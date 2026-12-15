@@ -58,6 +58,24 @@ public class SwingRenderingTest {
         }
     }
 
+    /** Tests host, part and slotted selectors through the Swing paint path. / Swing 그리기 경로에서 host·part·slotted 선택자를 검증한다. */
+    public void testShadowSelectorPaint() throws Exception {
+        Panel panel = createPanel();
+        try {
+            panel.setContent("<!doctype html><style>html,body{margin:0} #host::part(panel){background:#17a862}</style>"
+                    + "<div id=host><template shadowrootmode=open><style>:host{display:flex}"
+                    + "[part]{display:block;width:30px;height:40px;background:#990000}"
+                    + "::slotted(.assigned){display:block;width:40px;height:40px;background:#2345de}</style>"
+                    + "<div part=panel></div><slot></slot></template><div class=assigned></div></div>", "text/html");
+            awaitPixelAt(panel, 15, 20, 0x17a862);
+            awaitPixelAt(panel, 45, 20, 0x2345de);
+            Check.equal(0xffffff, pixel(panel, 100, 20), "the host lays out both styled boxes in a row");
+        } finally {
+            panel.dispose();
+            TestSupport.flushEdt();
+        }
+    }
+
     /**
      * Legacy font hints reach actual Swing painting with scripting disabled and preserve the original content.
      * <p>JavaScript를 끈 실제 Swing 그리기에서 과거 font 힌트와 원문 보존을 확인한다.

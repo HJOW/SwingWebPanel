@@ -1327,7 +1327,7 @@ public final class DomInterfaces {
                 new String[] { "a:name", "a:publicId", "a:systemId" }));
         bridge.defineInterface("Element", "Node", Element.class, join(PARENT_NODE, CHILD_NODE, new String[] { "a:namespaceURI",
             "a:prefix", "a:localName", "a:tagName", "a:id=", "a:className=", "a:classList", "a:attributes", "a:children", "a:shadowRoot",
-            "r:slot::string", "a:assignedSlot",
+            "r:slot::string", "a:assignedSlot", "a:part",
             "a:innerHTML=?@InnerHtml", "a:outerHTML=@OuterHtml", "m:hasAttributes()", "m:getAttributeNames()", "m:getAttribute(String)",
             "m:getAttributeNS(String?,String)", "m:setAttribute(String,String)", "m:setAttributeNS(String?,String,String)",
             "m:removeAttribute(String)", "m:removeAttributeNS(String?,String)", "m:hasAttribute(String)",

@@ -853,6 +853,12 @@ JPEG XL 화소 복호를 보류한 동안 `img`나 인라인 이미지 문서의
 
 기본 브라우저와 데스크톱은 AAC-LC·HE-AAC를 재생하지 않는다. `canPlayType`은 AAC MIME 및 `mp4a.40.*` 코덱에 빈 문자열을 반환한다. 인라인 오디오의 AAC 데이터는 기존 미지원 형식 경로를 따르며 Web Audio 디코딩은 `EncodingError`로 실패한다. 다른 코덱이 든 MP4의 재생 가능 여부는 해당 코덱에 따른다. 기존 AAC-LC 코드는 별도 `commercialCodecs` 서브프로젝트에 보관되며 기본 Maven 빌드와 배포 파일에 포함되지 않는다.
 
+### 5.53 Web Components (P63-06)
+
+문서의 `customElements`는 자율 요소와 기존 HTML 요소의 확장을 등록한다. `createElement`, 파서와 명시적 `upgrade`에서 정의를 적용하며 관찰 속성·연결·제거·입양 콜백을 전달한다. `attachShadow`와 전체 HTML 문서의 `<template shadowrootmode>`는 open·closed 루트를 만들며, 문서와 루트의 조회는 각 트리 범위 안에서 이루어진다. 슬롯의 이름·수동 할당과 대체 콘텐츠는 레이아웃에 반영된다. `slotchange`는 변경 관찰자 콜백 뒤에 전달된다. 합성 이벤트의 대상은 경계를 넘을 때 다시 지정되며 닫힌 루트의 내부 경로는 외부 리스너에서 감춰진다.
+
+작성자 시트는 소유 요소의 트리에 속한다. `:host`와 `:host()`·`:host-context()`는 호스트를 선택하고 `::slotted`와 `::part`는 할당된 요소와 노출된 파트에 적용한다. 중첩 호스트는 `exportparts`로 파트의 별칭을 공개할 수 있다. 트리 간 일반 선언은 외부 문맥이, 중요 선언은 내부 문맥이 우선한다. 루트별 사용자 정의 요소 등록부, `ElementInternals`, 섀도 루트의 생성 시트 채택이나 섀도 범위의 글꼴·애니메이션 이름은 이 단계의 구현 범위 밖에 남아 있다.
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

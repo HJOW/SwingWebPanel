@@ -968,6 +968,11 @@ public class Element extends Node {
         return list;
     }
 
+    /** Returns the live names exposed through the part attribute. / part 속성이 공개하는 이름의 라이브 목록을 반환한다. */
+    public final ClassList getPart() {
+        return getTokenList("part");
+    }
+
     // ---------------------------------------------------------------------------------------------------------------------------
     // 조회와 선택자
     // ---------------------------------------------------------------------------------------------------------------------------

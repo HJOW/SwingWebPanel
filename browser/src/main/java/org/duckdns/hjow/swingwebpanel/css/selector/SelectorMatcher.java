@@ -131,13 +131,40 @@ public final class SelectorMatcher {
      * @return true if it matches / 일치하면 true
      */
     public static boolean matches(ComplexSelector s, Element e, MatchContext ctx) {
+        return s.getSubject().getProjection() == null && matchesRule(s, e, e, ctx);
+    }
+
+    /** Matches a stylesheet selector with its originating and styled elements. / 기원 요소와 스타일을 받을 요소로 시트 선택자를 검사한다. */
+    public static boolean matchesRule(ComplexSelector s, Element origin, Element styled, MatchContext ctx) {
         String pe = s.getPseudoElement();
         String want = ctx.getPseudoElement();
         // 의사 요소가 같아야 한다(둘 다 없거나 같은 이름).
         if (pe == null ? want != null : !pe.equals(want)) {
             return false;
         }
-        return matchChain(s, s.getCompounds().size() - 1, e, null, ctx);
+        if (!matchChain(s, s.getCompounds().size() - 1, origin, null, ctx)) {
+            return false;
+        }
+        ShadowProjection projection = s.getSubject().getProjection();
+        if (projection == null) {
+            return true;
+        }
+        if (projection.getSlotted() != null) {
+            Element host = ctx.getShadowHost();
+            ctx.setShadowHost(null);
+            try {
+                return matchesNested(projection.getSlotted(), styled, ctx);
+            } finally {
+                ctx.setShadowHost(host);
+            }
+        }
+        // 파트 뒤에 붙은 상태 선택자는 파트의 실제 요소에서 확인한다.
+        for (SimpleSelector qualifier : s.getSubject().getPartQualifiers()) {
+            if (!matchSimple(qualifier, styled, ctx)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

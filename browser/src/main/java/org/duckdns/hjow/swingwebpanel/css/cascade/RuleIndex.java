@@ -124,6 +124,9 @@ final class RuleIndex {
     /** Scope shared by a sheet and its recursively imported sheets. / 시트와 하위에서 가져온 시트가 공유하는 범위. */
     private ShadowRoot addingScope;
 
+    /** Whether the sheet can select elements projected across a shadow boundary. / 시트가 섀도 경계를 넘는 대상을 선택하는지 여부. */
+    boolean usesProjection;
+
     /** The layer paths in the order of their first appearance. 레이어 경로(처음 나온 순서). */
     private final List<String> layerOrder = new ArrayList<String>();
 
@@ -562,6 +565,16 @@ final class RuleIndex {
             e.starting = inStarting;
             scan(sels.get(i));
             CompoundSelector subject = sels.get(i).getSubject();
+            if (subject.getProjection() != null) {
+                // 투영 선택자의 태그와 클래스는 스타일을 받는 요소가 아니라 슬롯 또는 호스트의 것이다.
+                usesProjection = true;
+                universal.add(e);
+                SelectorList slotted = subject.getProjection().getSlotted();
+                if (slotted != null) {
+                    scan(slotted.getSelectors().get(0));
+                }
+                continue;
+            }
             String id = null;
             String cls = null;
             String tag = null;

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-06-d3-c 슬롯·파트 스타일과 실제 HTML5test (2026-12-15) ===
+현재 작업 번호: P63-06-d3-c 및 P63-06 완료.
+완료한 내용: ::slotted가 슬롯에 배정된 요소를, ::part가 노출된 요소를 선택한다. 중첩 exportparts 매핑, 여러 파트 이름, 상태 의사 클래스와 생성 자식을 적용했다. Web Components의 지원 범위를 계약에 반영했다.
+변경 파일: ShadowProjection, ShadowStyleTargets, 선택자 파서·매처·계단식, Element·DomInterfaces, ShadowDomIntegrationTest, SwingRenderingTest, 계획·계약·기능 표·HTML5test 기록.
+검증 결과: JDK 6u45 컴파일, JRE 6u45 CSS·DOM·Swing 집중 시험 95건, 최종 화소를 포함한 SwingRenderingTest 13건 통과. 실제 컴포넌트와 데스크톱에서 components.custom·components.shadowdom·components.template 모두 Yes(440/588). AAC 코덱 세 행은 두 구성 모두 No다.
+미해결 사항: P63-06의 구현 범위 밖에 있는 기능은 계약 5.53 참조. P63 전체 회귀는 나머지 작업이 끝난 뒤 실행한다.
+다음 작업 번호: P63-07-f.
+
 === P63-06-d3-b 섀도 호스트 선택자와 우선순위 (2026-12-15) ===
 현재 작업 번호: P63-06-d3-b 완료.
 완료한 내용: :host, :host() 및 :host-context()가 현재 시트의 호스트를 선택하며 결합자는 해당 섀도 경계에서 호스트까지만 접근한다. 일반 선언은 외부 문맥, 중요 선언은 내부 문맥이 우선하며 같은 문맥에서는 style 속성의 우선순위를 보존한다.

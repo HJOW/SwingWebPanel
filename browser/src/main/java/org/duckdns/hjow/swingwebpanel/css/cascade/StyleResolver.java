@@ -20,6 +20,7 @@ import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.css.selector.ElementState;
 import org.duckdns.hjow.swingwebpanel.css.selector.MatchContext;
 import org.duckdns.hjow.swingwebpanel.css.selector.SelectorMatcher;
+import org.duckdns.hjow.swingwebpanel.css.selector.ShadowProjection;
 import org.duckdns.hjow.swingwebpanel.css.syntax.ComponentValue;
 import org.duckdns.hjow.swingwebpanel.css.values.CssKeyword;
 import org.duckdns.hjow.swingwebpanel.css.values.CssValue;
@@ -1289,7 +1290,8 @@ public final class StyleResolver implements DomMutationListener {
             RuleIndex.Entry c = cands.get(i);
             // 작성자 선택자는 해당 시트가 속한 트리의 요소에만 적용한다.
             Element host = c.treeScope == null ? null : c.treeScope.getHost();
-            if (c.origin == StyleSheet.ORIGIN_AUTHOR && c.treeScope != treeScope && el != host) {
+            ShadowProjection projection = c.selector.getSubject().getProjection();
+            if (projection == null && c.origin == StyleSheet.ORIGIN_AUTHOR && c.treeScope != treeScope && el != host) {
                 continue;
             }
             if ((c.pseudo == null) != (pseudo == null) || (pseudo != null && !pseudo.equals(c.pseudo))) {
@@ -1305,14 +1307,28 @@ public final class StyleResolver implements DomMutationListener {
             if (c.scopes != null) {
                 ctx.setScopeTest(c.scopes[c.scopes.length - 1]);
             }
-            boolean matched = SelectorMatcher.matches(c.selector, el, ctx);
+            Element origin = el;
+            boolean matched;
+            if (projection == null) {
+                matched = SelectorMatcher.matches(c.selector, el, ctx);
+            } else {
+                matched = false;
+                // 배정 또는 파트 이름으로 실제 노출된 기원 요소의 선택자만 검사한다.
+                for (Element candidate : ShadowStyleTargets.origins(projection, el, c.treeScope)) {
+                    if (SelectorMatcher.matchesRule(c.selector, candidate, el, ctx)) {
+                        origin = candidate;
+                        matched = true;
+                        break;
+                    }
+                }
+            }
             if (c.scopes != null) {
                 ctx.setScopeTest(null);
             }
             int proximity = 0;
             // 범위 안의 요소만 일치하고, 가까운 루트일수록 근접도 키가 크다.
             if (matched && c.scopes != null) {
-                Element subject = el;
+                Element subject = origin;
                 boolean allowSelf = !c.scopeRelative;
                 int d = -1;
                 // 가장 안쪽 @scope 부터 바깥으로: 요소가 범위 안에 있어야 하고, 안쪽 범위의 루트는 바깥 범위의 루트 아래에 있어야 한다(중첩된 시작 선택자는 바깥 범위에 상대적이다).
@@ -1323,7 +1339,7 @@ public final class StyleResolver implements DomMutationListener {
                         break;
                     }
                     if (k == c.scopes.length - 1) {
-                        d = c.scopes[k].distance(el, !c.scopeRelative, ctx);
+                        d = c.scopes[k].distance(origin, !c.scopeRelative, ctx);
                     }
                     subject = root;
                     allowSelf = false;
@@ -1719,7 +1735,7 @@ public final class StyleResolver implements DomMutationListener {
                 return;
             }
             RuleIndex idx = index;
-            if (idx != null && idx.usesHas) {
+            if (idx != null && (idx.usesHas || idx.usesProjection && FlatTree.shadowRoot(el) != null)) {
                 invalidate();
             } else if (idx != null && idx.usesSiblings && el.getParentElement() != null) {
                 invalidateSubtree(el.getParentElement());
@@ -1753,7 +1769,7 @@ public final class StyleResolver implements DomMutationListener {
                 return;
             }
             RuleIndex idx = index;
-            if (idx != null && idx.usesHas) {
+            if (idx != null && (idx.usesHas || idx.usesProjection && FlatTree.shadowRoot(t) != null)) {
                 invalidate();
             } else if (idx != null && idx.usesStructural && t instanceof Element) {
                 invalidateSubtree((Element) t);

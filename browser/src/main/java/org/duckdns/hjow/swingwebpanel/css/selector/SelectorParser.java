@@ -207,7 +207,7 @@ public final class SelectorParser {
             } else {
                 throw new SelectorSyntaxException("unexpected token " + in.get(pos).toCssText());
             }
-            if (c.getPseudoElement() != null) {
+            if (c.getPseudoElement() != null || c.getProjection() != null) {
                 throw new SelectorSyntaxException("a pseudo-element must be the last part of a selector");
             }
             combs.add(Character.valueOf(comb));
@@ -281,6 +281,8 @@ public final class SelectorParser {
     private CompoundSelector parseCompound() throws SelectorSyntaxException {
         List<SimpleSelector> simples = new ArrayList<SimpleSelector>();
         List<SimpleSelector> slotQualifiers = null;
+        List<SimpleSelector> partQualifiers = null;
+        ShadowProjection projection = null;
         String pseudoElement = null;
         SimpleSelector type = tryParseType();
         if (type != null) {
@@ -291,6 +293,27 @@ public final class SelectorParser {
             ComponentValue v = peek();
             if (v == null) {
                 break;
+            }
+            if (isTok(v, CssToken.COLON) && pseudoElement == null) {
+                if (projection != null) {
+                    if (partQualifiers == null) {
+                        partQualifiers = new ArrayList<SimpleSelector>();
+                    }
+                    pseudoElement = parsePseudo(partQualifiers);
+                    if (pseudoElement == null && (projection.getSlotted() != null
+                            || !isPartState(partQualifiers.get(partQualifiers.size() - 1)))) {
+                        throw new SelectorSyntaxException("unsupported state after shadow pseudo-element");
+                    }
+                    continue;
+                }
+                ComponentValue function = isTok(peekAt(1), CssToken.COLON) ? peekAt(2) : null;
+                if (function instanceof CssFunction) {
+                    projection = parseProjection((CssFunction) function);
+                    if (projection != null) {
+                        pos += 3;
+                        continue;
+                    }
+                }
             }
             // 내용 슬롯 이름 뒤에 슬롯의 의사 클래스와 지원하는 하위 의사 요소를 이어 쓴다.
             if (DetailsSummary.CONTENT_PSEUDO.equals(pseudoElement) && isTok(v, CssToken.COLON)) {
@@ -306,7 +329,7 @@ public final class SelectorParser {
                 }
                 continue;
             }
-            if (pseudoElement != null && !(v instanceof CssToken && ((CssToken) v).is(CssToken.WHITESPACE))
+            if ((pseudoElement != null || projection != null) && !(v instanceof CssToken && ((CssToken) v).is(CssToken.WHITESPACE))
                     && !(v instanceof CssToken && peekCombinator() != 0)) {
                 throw new SelectorSyntaxException("nothing may follow a pseudo-element in a compound selector");
             }
@@ -333,11 +356,60 @@ public final class SelectorParser {
                 break;
             }
         }
-        if (simples.isEmpty() && pseudoElement == null) {
+        if (simples.isEmpty() && pseudoElement == null && projection == null) {
             ComponentValue v = peek();
             throw new SelectorSyntaxException(v == null ? "a selector is missing" : "unexpected token " + v.toCssText());
         }
-        return slotQualifiers == null ? new CompoundSelector(simples, pseudoElement) : new CompoundSelector(simples, pseudoElement, slotQualifiers);
+        return new CompoundSelector(simples, pseudoElement, slotQualifiers, projection, partQualifiers);
+    }
+
+    /** Parses a slot selector or one or more exposed part names. / 슬롯 선택자 또는 하나 이상의 노출된 파트 이름을 파싱한다. */
+    private ShadowProjection parseProjection(CssFunction function) throws SelectorSyntaxException {
+        if (function.isNamed("slotted")) {
+            return new ShadowProjection(parseCompoundArgument(function.getArguments()), null);
+        }
+        if (!function.isNamed("part")) {
+            return null;
+        }
+        List<String> names = new ArrayList<String>();
+        // ::part()는 쉼표가 없는 하나 이상의 식별자를 받는다.
+        for (ComponentValue value : function.getArguments()) {
+            if (isTok(value, CssToken.WHITESPACE)) {
+                continue;
+            }
+            if (!isTok(value, CssToken.IDENT)) {
+                throw new SelectorSyntaxException("::part() takes one or more identifiers");
+            }
+            names.add(((CssToken) value).getValue());
+        }
+        if (names.isEmpty()) {
+            throw new SelectorSyntaxException("::part() needs at least one name");
+        }
+        return new ShadowProjection(null, names);
+    }
+
+    /** Allows state pseudo-classes that do not reveal the part's structural position. / 파트의 트리 구조를 공개하지 않는 상태 의사 클래스만 허용한다. */
+    private static boolean isPartState(SimpleSelector selector) {
+        switch (selector.getPseudoId()) {
+        case PseudoClasses.HOVER:
+        case PseudoClasses.ACTIVE:
+        case PseudoClasses.FOCUS:
+        case PseudoClasses.FOCUS_VISIBLE:
+        case PseudoClasses.FOCUS_WITHIN:
+        case PseudoClasses.ENABLED:
+        case PseudoClasses.DISABLED:
+        case PseudoClasses.CHECKED:
+        case PseudoClasses.INDETERMINATE:
+        case PseudoClasses.VALID:
+        case PseudoClasses.INVALID:
+        case PseudoClasses.REQUIRED:
+        case PseudoClasses.OPTIONAL:
+        case PseudoClasses.READ_ONLY:
+        case PseudoClasses.READ_WRITE:
+            return true;
+        default:
+            return false;
+        }
     }
 
     /**
@@ -633,7 +705,8 @@ public final class SelectorParser {
     private static SelectorList checkNoPseudoElements(SelectorList list) throws SelectorSyntaxException {
         // 목록의 모든 선택자에서 의사 요소가 없는지 확인한다.
         for (int i = 0; i < list.size(); i++) {
-            if (list.getSelectors().get(i).getPseudoElement() != null) {
+            ComplexSelector selector = list.getSelectors().get(i);
+            if (selector.getPseudoElement() != null || selector.getSubject().getProjection() != null) {
                 throw new SelectorSyntaxException("a pseudo-element is not allowed here");
             }
         }

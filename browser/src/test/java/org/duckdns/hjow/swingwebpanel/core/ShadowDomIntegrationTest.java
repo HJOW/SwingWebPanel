@@ -188,4 +188,35 @@ public final class ShadowDomIntegrationTest {
                 + "log.push(s.color,s.backgroundColor);document.title=log.join('|');</script>",
                 "rgb(255, 0, 0)|rgb(0, 0, 255)|rgb(0, 255, 0)|rgb(255, 165, 0)|false|rgb(255, 0, 0)|rgba(0, 0, 0, 0)");
     }
+
+    /** Tests that slotted styles address the assigned element and respect outer declarations. / slotted 스타일의 배정 요소 선택과 외부 선언 우선순위를 검증한다. */
+    public void testSlottedSelectorsAndCascade() throws Exception {
+        CustomElementsIntegrationTest.verify("<style>.sample{background:orange;color:red!important}</style>"
+                + "<div id=host><div slot=a class=sample id=assigned><b id=nested></b></div><div class=sample id=other></div></div>"
+                + "<script>var host=document.getElementById('host'),root=host.attachShadow({mode:'open'});"
+                + "root.innerHTML='<style>slot.main::slotted(.sample){color:lime!important;background:blue}"
+                + " slot.main::slotted(.sample)::before{content:\"slot\"} ::slotted(span){color:yellow}</style><slot name=a class=main></slot>';"
+                + "var assigned=document.getElementById('assigned'),s=getComputedStyle(assigned),log=[s.color,s.backgroundColor,"
+                + "getComputedStyle(assigned,'::before').content,getComputedStyle(document.getElementById('other')).color,"
+                + "document.querySelector('::slotted(.sample)')===null];"
+                + "root.lastChild.className='';log.push(getComputedStyle(assigned).color);"
+                + "document.title=log.join('|');</script>", "rgb(0, 255, 0)|rgb(255, 165, 0)|\"slot\"|rgb(255, 0, 0)|true|rgb(255, 0, 0)");
+    }
+
+    /** Tests exposure of closed parts, nested remapping, and multi-name matching. / 닫힌 루트의 파트 노출, 중첩 별칭과 이름 여러 개의 매칭을 검증한다. */
+    public void testPartSelectorsAndExportParts() throws Exception {
+        CustomElementsIntegrationTest.verify("<style>#outer::part(label hot){color:lime} #outer::part(hidden){color:purple}"
+                + "#outer::part(label){background:orange!important} #outer::part(label)::before{content:'part'}"
+                + "#outer::part(local){color:blue} #outer::part(local):checked{color:maroon}</style>"
+                + "<div id=outer></div><script>var host=document.getElementById('outer'),r=host.attachShadow({mode:'closed'});"
+                + "r.innerHTML='<div id=inner exportparts=\"name:label,warm:hot\"></div><input type=checkbox checked part=local>';"
+                + "var inner=r.firstChild,a=inner.attachShadow({mode:'closed'});"
+                + "a.innerHTML='<style>[part]{color:red;background:navy!important}</style><b part=\"name warm\"></b><i part=hidden></i>';"
+                + "var shown=a.querySelector('b'),hidden=a.querySelector('i'),s=getComputedStyle(shown);"
+                + "var log=[s.color,s.backgroundColor,getComputedStyle(shown,'::before').content,getComputedStyle(hidden).color,"
+                + "getComputedStyle(r.lastChild).color,document.querySelector('#outer::part(label)')===null];"
+                + "shown.part.remove('warm');log.push(getComputedStyle(shown).color);"
+                + "inner.setAttribute('exportparts','hidden');log.push(getComputedStyle(hidden).color);document.title=log.join('|');</script>",
+                "rgb(0, 255, 0)|rgb(0, 0, 128)|\"part\"|rgb(255, 0, 0)|rgb(128, 0, 0)|true|rgb(255, 0, 0)|rgb(128, 0, 128)");
+    }
 }
