@@ -9,10 +9,10 @@ import java.util.Set;
  * The registry of the pseudo-classes and pseudo-elements the selector parser knows. Each pseudo-class has a numeric id (used by the matcher
  * instead of string comparisons) and an argument kind that tells the parser what its parentheses may contain. A name that is not in the registry
  * makes the whole selector invalid, exactly as in a browser. Some pseudo-classes are known and valid but can never match in this engine
- * (for example <code>:fullscreen</code>); they are registered with {@link #NEVER}.
+ * (for example <code>:popover-open</code>); they are registered with {@link #NEVER}.
  * <p>
  * 선택자 파서가 아는 의사 클래스와 의사 요소의 등록부. 각 의사 클래스에는 숫자 id(매처가 문자열 비교 대신 사용)와 괄호 안에 올 수 있는 내용을
- * 알려 주는 인수 종류가 있다. 등록부에 없는 이름은 브라우저처럼 선택자 전체를 무효로 만든다. 일부 의사 클래스(예: <code>:fullscreen</code>)는
+ * 알려 주는 인수 종류가 있다. 등록부에 없는 이름은 브라우저처럼 선택자 전체를 무효로 만든다. 일부 의사 클래스(예: <code>:popover-open</code>)는
  * 올바르지만 이 엔진에서는 일치할 수 없으며 {@link #NEVER} 로 등록한다.
  */
 public final class PseudoClasses {
@@ -113,6 +113,8 @@ public final class PseudoClasses {
     public static final int TOOLBAR_POPUP = 47;
     /** Internal UA matching for individual toolbar choices. / 개별 도구 모음 선택지를 위한 내부 UA 선택자. */
     public static final int TOOLBAR_CHOICE = 48;
+    /** Id: <code>:fullscreen</code> (an element whose fullscreen flag is set). / 의사 클래스 id: <code>:fullscreen</code>(전체 화면 플래그가 켜진 요소). */
+    public static final int FULLSCREEN = 49;
     /** Id: valid pseudo-classes that never match in this engine. / 의사 클래스 id: 올바르지만 이 엔진에서는 일치하지 않는 의사 클래스. */
     public static final int NEVER = 99;
 
@@ -193,10 +195,11 @@ public final class PseudoClasses {
         add("defined", DEFINED, ARG_NONE);
         add("open", OPEN, ARG_NONE);
         add("modal", MODAL, ARG_NONE);
+        add("fullscreen", FULLSCREEN, ARG_NONE);
         add("-swingwebpanel-toolbar-command", TOOLBAR_COMMAND, ARG_NONE);
         add("-swingwebpanel-toolbar-popup", TOOLBAR_POPUP, ARG_NONE);
         add("-swingwebpanel-toolbar-choice", TOOLBAR_CHOICE, ARG_NONE);
-        String[] never = {"fullscreen", "popover-open", "picture-in-picture", "playing", "paused", "seeking", "buffering", "stalled",
+        String[] never = {"popover-open", "picture-in-picture", "playing", "paused", "seeking", "buffering", "stalled",
             "muted", "volume-locked", "autofill", "-webkit-autofill", "target-within", "local-link", "current", "past", "future",
             "user-valid", "user-invalid", "blank", "-moz-focusring", "-moz-placeholder", "-ms-input-placeholder"};
         // 항상 일치하지 않지만 문법상 올바른 의사 클래스를 등록한다.

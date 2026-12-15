@@ -37,9 +37,11 @@ public final class CrossOriginPolicy {
             + "(?:; *[a-z*][a-z0-9_.*-]*(?:=" + PARAM_VALUE + ")?)*+");
 
     /** Policy used when a response cannot opt in. / 응답이 정책을 적용할 수 없을 때 사용하는 값. */
-    public static final CrossOriginPolicy NONE = new CrossOriginPolicy(null, Embedder.UNSAFE_NONE, null, null, null);
+    public static final CrossOriginPolicy NONE = new CrossOriginPolicy(null, Embedder.UNSAFE_NONE, null, null, null, null);
     /** Feature controlling shared-memory isolation. / 공유 메모리 격리를 제어하는 기능. */
     private static final String ISOLATION = "cross-origin-isolated";
+    /** Feature controlling the Fullscreen API. / Fullscreen API 를 제어하는 기능. */
+    private static final String FULLSCREEN = "fullscreen";
 
     /** The effective opener token, or null for the default. / 적용되는 opener 토큰. 기본값이면 null. */
     private final String opener;
@@ -53,6 +55,8 @@ public final class CrossOriginPolicy {
     private final String cameraAllowlist;
     /** Response microphone feature declaration, or null for the default. / 응답 마이크 기능 선언, 기본값이면 null. */
     private final String microphoneAllowlist;
+    /** Response fullscreen feature declaration, or null for the default. / 응답 전체 화면 기능 선언, 기본값이면 null. */
+    private final String fullscreenAllowlist;
 
     /**
      * Records the parsed enforcement policies.
@@ -64,14 +68,16 @@ public final class CrossOriginPolicy {
      * @param isolationAllowlist the Permissions-Policy declaration or null / Permissions-Policy 선언 또는 null
      * @param cameraAllowlist camera declaration or null / 카메라 선언 또는 null
      * @param microphoneAllowlist microphone declaration or null / 마이크 선언 또는 null
+     * @param fullscreenAllowlist fullscreen declaration or null / 전체 화면 선언 또는 null
      */
     private CrossOriginPolicy(String opener, Embedder embedder, String isolationAllowlist,
-            String cameraAllowlist, String microphoneAllowlist) {
+            String cameraAllowlist, String microphoneAllowlist, String fullscreenAllowlist) {
         this.opener = opener;
         this.embedder = embedder;
         this.isolationAllowlist = isolationAllowlist;
         this.cameraAllowlist = cameraAllowlist;
         this.microphoneAllowlist = microphoneAllowlist;
+        this.fullscreenAllowlist = fullscreenAllowlist;
     }
 
     /**
@@ -98,10 +104,12 @@ public final class CrossOriginPolicy {
         String allowlist = OriginPermission.read(permissions, ISOLATION);
         String camera = OriginPermission.read(permissions, "camera");
         String microphone = OriginPermission.read(permissions, "microphone");
-        if (opener == null && value == Embedder.UNSAFE_NONE && allowlist == null && camera == null && microphone == null) {
+        String fullscreen = OriginPermission.read(permissions, FULLSCREEN);
+        if (opener == null && value == Embedder.UNSAFE_NONE && allowlist == null && camera == null && microphone == null
+                && fullscreen == null) {
             return NONE;
         }
-        return new CrossOriginPolicy(opener, value, allowlist, camera, microphone);
+        return new CrossOriginPolicy(opener, value, allowlist, camera, microphone, fullscreen);
     }
 
     /**
@@ -225,6 +233,35 @@ public final class CrossOriginPolicy {
                 && OriginPermission.containerAllows(allow, camera ? "camera" : "microphone", parent, source, target);
     }
 
+    /** Checks the response policy for fullscreen by the given document origin. / 지정한 문서 오리진의 전체 화면에 대한 응답 정책을 확인한다.
+     * @param origin document origin / 문서 오리진
+     * @return true if the feature is allowed / 기능을 허용하면 true */
+    public boolean allowsFullscreen(Origin origin) {
+        return OriginPermission.declaredAllows(fullscreenAllowlist, origin, origin);
+    }
+
+    /**
+     * Checks delegation of the fullscreen feature to a frame. The default allowlist is <code>self</code>; <code>allowfullscreen</code>
+     * on an iframe works like <code>allow="fullscreen *"</code> unless the <code>allow</code> attribute declares the feature itself.
+     * <p>
+     * 프레임에 전체 화면 기능을 위임하는지 확인한다. 기본 허용 목록은 <code>self</code> 이며, iframe 의 <code>allowfullscreen</code> 은
+     * <code>allow</code> 속성이 직접 그 기능을 선언하지 않으면 <code>allow="fullscreen *"</code> 과 같다.
+     *
+     * @param parent          embedding origin / 임베딩 오리진
+     * @param target          child origin / 자식 오리진
+     * @param source          the declared source origin of the frame / 프레임의 선언 src 오리진
+     * @param allow           the iframe allow attribute / iframe 의 allow 속성
+     * @param allowFullscreen true if the iframe has <code>allowfullscreen</code> / iframe 에 <code>allowfullscreen</code> 이 있으면 true
+     * @return true if permitted / 허용하면 true
+     */
+    public boolean allowsChildFullscreen(Origin parent, Origin target, Origin source, String allow, boolean allowFullscreen) {
+        if (!OriginPermission.declaredAllows(fullscreenAllowlist, parent, target)) {
+            return false;
+        }
+        return allowFullscreen && !OriginPermission.declares(allow, FULLSCREEN)
+                || OriginPermission.containerAllows(allow, FULLSCREEN, parent, source, target);
+    }
+
     /**
      * Creates the inherited embedder state of a locally created child document.
      * <p>
@@ -234,7 +271,7 @@ public final class CrossOriginPolicy {
      * @return the inherited response settings / 물려받은 응답 설정
      */
     public static CrossOriginPolicy inheritedEmbedder(Embedder policy) {
-        return policy == Embedder.UNSAFE_NONE ? NONE : new CrossOriginPolicy(null, policy, null, null, null);
+        return policy == Embedder.UNSAFE_NONE ? NONE : new CrossOriginPolicy(null, policy, null, null, null, null);
     }
 
     /**

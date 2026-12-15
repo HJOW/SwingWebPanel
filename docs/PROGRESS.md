@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-a Fullscreen API (2026-12-15) ===
+현재 작업 번호: P63-07-a 완료.
+완료한 내용: requestFullscreen/exitFullscreen/fullscreenElement/fullscreenEnabled/fullscreen, fullscreenchange·fullscreenerror와 onfullscreen* 핸들러(콘텐츠 속성 없음), :fullscreen·:modal, UA 스타일과 ::backdrop, fullscreen 권한 정책(Permissions-Policy 헤더, allowfullscreen, allow), 프레임의 부모 전파와 자식 종료, Esc 닫기 요청, 호스트 isFullscreen()·exitFullscreen()·fullscreenChanged(boolean)·PROPERTY_FULLSCREEN. 기본은 컴포넌트 뷰포트 안의 전체 화면이다.
+변경 파일: js/host/FullscreenApi(신규), dom/Document, css/selector/{PseudoClasses,HtmlStates,SelectorMatcher}, css/cssom/UaStyleSheet, layout/BoxBuilder, net/{CrossOriginPolicy,OriginPermission}, core/{PageRuntime,FrameContext,BrowserSession,PagePresentation,PageKeyboard}, js/host/{HostEnvironment,PageScripts,WindowGlobals}, SwingWebPanel, 시험 core/FullscreenIntegrationTest(신규), docs(API_CONTRACT 5.46, FEATURE_MATRIX WEB-18·API-42, progress/html5test·api-surface·cssg), AGENTS.md 계획.
+검증 결과: JDK 6u45 `mvn -B -o verify` 전체 BUILD SUCCESS(엔진 892, TLS 133(5 건너뜀), 브라우저 4678(48 건너뜀), 나머지 모듈 88·443·75, 실패 0). FullscreenIntegrationTest 6건. 실제 HTML5test(tools/html5test, JRE 6u45)에서 output.requestFullScreen이 component·desktop 모두 Yes, 점수 420/588. 규격: fullscreen.spec.whatwg.org(Last Updated 2026-11-13), HTML 닫기 요청(조회 2026-12-15).
+미해결 사항: 키보드 잠금, display-mode: fullscreen, 비디오 컨트롤 전체 화면 단추, 팝오버 없음. 데스크톱 앱은 fullscreenChanged를 재정의하지 않아 탭 영역 안에서만 전체 화면이다. 일시적 활성화는 컴포넌트가 하나를 공유한다. 실제 창에서 사람이 눈으로 확인하지는 않았다(화소 시험으로 대체). tools/sourcecheck가 이번에 건드리지 않은 core/WindowsVersionResource 반복문 주석 1건을 보고한다.
+다음 작업 번호: P63-07-b(Pointer Lock).
+
 === P63-05-a2-b3 JPEG XL 적합성 자료 확인과 작업 중지 (2026-12-15) ===
 현재 작업 번호: P63-05-a2-b3 미완료. 사용자 요청으로 이 상태에서 목표를 일시 중지한다.
 완료한 내용: ISO/IEC 18181-3:2025 공개 미리보기와 공식 전자 첨부를 찾았다. 공개 libjxl 모음에서 레벨별 목록, 시험 오차와 기준 화소 파일의 출처를 기록했다.

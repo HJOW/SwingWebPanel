@@ -95,7 +95,7 @@ JRE 6의 새 데스크톱 설정으로 HTML5test가 Windows 10과 414점을 표�
 | `hardware.bluetooth` | No | Java 한계(제외) | Bluetooth·USB·NFC 장치 API가 JRE 6에 없고 네이티브 코드 금지 | EXC-17 |
 | `hardware.usb` | No | Java 한계(제외) | Bluetooth·USB·NFC 장치 API가 JRE 6에 없고 네이티브 코드 금지 | EXC-17 |
 | `hardware.nfc` | No | Java 한계(제외) | Bluetooth·USB·NFC 장치 API가 JRE 6에 없고 네이티브 코드 금지 | EXC-17 |
-| `output.requestFullScreen` | No | 미구현 | requestFullscreen 없음 | P63-07-a |
+| `output.requestFullScreen` | No | 구현 완료(P63-07-a) | requestFullscreen 없음 → 구현. 2026-12-15 컴포넌트·데스크톱 모두 Yes, 점수 420/588 | P63-07-a |
 | `output.notifications` | No | 미구현 | Notification 없음 | P63-07-c |
 | `input.getGamepads` | No | Java 한계(제외) | getGamepads 없음. 게임패드는 JRE 6에서 접근 불가 | EXC-17 |
 | `input.pointerLock` | No | 미구현 | pointerLockElement 없음 | P63-07-b |

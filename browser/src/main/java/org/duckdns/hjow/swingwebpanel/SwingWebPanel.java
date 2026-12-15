@@ -189,6 +189,9 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      */
     public static final String PROPERTY_ZOOM = "zoom";
 
+    /** The name of the property that tells whether the page is in fullscreen. / 페이지가 전체 화면인지 알리는 속성의 이름. */
+    public static final String PROPERTY_FULLSCREEN = "fullscreen";
+
     /**
      * Name of the property that announces a change of {@link #setRootWindowClosingEnabled(boolean)}; the values are <code>Boolean</code>.
      * <p>
@@ -321,6 +324,8 @@ public class SwingWebPanel extends JPanel implements Scrollable {
 
     /** Closes the window that shows this component after a script closed it; set by the default popup window, or null. / 스크립트가 닫은 뒤 이 컴포넌트를 보이는 창을 닫는다. 기본 팝업 창이 정한다. 없으면 null. */
     private transient volatile Runnable windowCloser;
+    /** The fullscreen state that was last announced (event dispatch thread only). / 마지막으로 알린 전체 화면 상태(이벤트 디스패치 스레드에서만 쓴다). */
+    private transient boolean announcedFullscreen;
 
     /**
      * What a component needs to become the window that a page of another component opens (extension, API contract 5.28): it is passed
@@ -656,6 +661,17 @@ public class SwingWebPanel extends JPanel implements Scrollable {
                         if (!disposed) {
                             SwingWebPanel.this.popupBlocked(new WindowRequest(SwingWebPanel.this, request, null));
                         }
+                    }
+                });
+            }
+        });
+        session.setFullscreenHandler(new Runnable() {
+            /** Announces the latest fullscreen state on the event dispatch thread. / 최신 전체 화면 상태를 이벤트 디스패치 스레드에서 알린다. */
+            public void run() {
+                SwingUtilities.invokeLater(new Runnable() {
+                    /** Tells the property listeners and the host once for every change. / 변경마다 한 번 속성 리스너와 호스트에 알린다. */
+                    public void run() {
+                        announceFullscreen();
                     }
                 });
             }
@@ -1781,6 +1797,74 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      */
     protected void closeRootWindow() {
         System.exit(0);
+    }
+
+    /**
+     * Tells whether the page is in fullscreen: <code>element.requestFullscreen()</code> made an element of the top-level document fill
+     * the viewport of this component (extension method, API contract 5.46). It may be called from any thread.
+     * <p>
+     * 페이지가 전체 화면인지 알려 준다: <code>element.requestFullscreen()</code> 이 최상위 문서의 요소를 이 컴포넌트의 뷰포트에 가득 채운
+     * 상태이다(확장 메서드, API 계약 5.46). 어느 스레드에서나 부를 수 있다.
+     *
+     * @return true in fullscreen / 전체 화면이면 true
+     */
+    public boolean isFullscreen() {
+        return session.isFullscreen();
+    }
+
+    /**
+     * Ends the fullscreen of the page, as the Escape key does (extension method, API contract 5.46); nothing happens outside
+     * fullscreen. The page receives <code>fullscreenchange</code> events. A host that made its window full screen calls it when the
+     * user leaves that window mode. It may be called from any thread and returns before the page has left fullscreen.
+     * <p>
+     * Esc 키처럼 페이지의 전체 화면을 끝낸다(확장 메서드, API 계약 5.46). 전체 화면이 아니면 아무것도 하지 않는다. 페이지는
+     * <code>fullscreenchange</code> 이벤트를 받는다. 창을 전체 화면으로 만든 호스트는 사용자가 그 창 모드를 벗어날 때 부른다. 어느 스레드에서나
+     * 부를 수 있으며, 페이지가 전체 화면을 벗어나기 전에 반환한다.
+     *
+     * @throws IllegalStateException if the component was disposed / 컴포넌트가 폐기되었을 때
+     */
+    public void exitFullscreen() {
+        checkAlive();
+        session.exitFullscreen();
+    }
+
+    /**
+     * Is told that the page entered or left fullscreen (extension point, API contract 5.46). It is called on the event dispatch thread
+     * once for every change, after the {@link #PROPERTY_FULLSCREEN} property change. An element in fullscreen already fills the
+     * viewport of this component; a host that also wants a full screen window (for example <code>GraphicsDevice.setFullScreenWindow</code>
+     * or an undecorated frame) overrides this method, and restores its window when the argument is false. Leaving fullscreen is also
+     * reported when the page navigates away, {@link #clean()} runs or the component is disposed. The default does nothing.
+     * <p>
+     * 페이지가 전체 화면에 들어가거나 벗어났음을 알려 준다(확장 지점, API 계약 5.46). {@link #PROPERTY_FULLSCREEN} 속성 변경 뒤에 이벤트 디스패치
+     * 스레드에서 변경마다 한 번 불린다. 전체 화면 요소는 이미 이 컴포넌트의 뷰포트를 채운다. 창도 전체 화면으로 하려는 호스트(예:
+     * <code>GraphicsDevice.setFullScreenWindow</code> 나 장식 없는 프레임)는 이 메서드를 재정의하고 인수가 false 이면 창을 되돌린다. 페이지가
+     * 이동하거나 {@link #clean()} 이 실행되거나 컴포넌트가 폐기될 때 전체 화면이 끝나도 알린다. 기본 구현은 아무것도 하지 않는다.
+     * <p>
+     * 사용 예 / Example:
+     * <pre>
+     * SwingWebPanel panel = new SwingWebPanel() {
+     *     protected void fullscreenChanged(boolean fullscreen) {
+     *         GraphicsDevice screen = frame.getGraphicsConfiguration().getDevice();
+     *         screen.setFullScreenWindow(fullscreen ? frame : null);
+     *     }
+     * };
+     * </pre>
+     *
+     * @param fullscreen true when the page entered fullscreen / 전체 화면에 들어갔으면 true
+     */
+    protected void fullscreenChanged(boolean fullscreen) {
+        // 기본: 컴포넌트 영역 안의 전체 화면만 제공한다.
+    }
+
+    /** Announces a change of the fullscreen state; called on the event dispatch thread. / 전체 화면 상태의 변경을 알린다. 이벤트 디스패치 스레드에서 부른다. */
+    private void announceFullscreen() {
+        boolean now = session.isFullscreen();
+        if (now == announcedFullscreen) {
+            return;
+        }
+        announcedFullscreen = now;
+        firePropertyChange(PROPERTY_FULLSCREEN, !now, now);
+        fullscreenChanged(now);
     }
 
     /**

@@ -934,6 +934,19 @@ final class FrameContext implements BrowsingContext {
                 element.getAttribute("allow"), camera);
     }
 
+    /** Resolves the fullscreen feature through the parent and this frame's container policy. / 상위 문서와 이 프레임의 컨테이너 정책에 따라 전체 화면 기능을 판정한다.
+     * @param child the new document's effective origin / 새 문서의 유효 오리진
+     * @return true if permission is inherited / 권한을 물려받으면 true */
+    boolean inheritsFullscreen(Origin child) {
+        PageRuntime parent = owner.runtime;
+        if (parent == null || !parent.allowsFullscreen()) {
+            return false;
+        }
+        Origin parentOrigin = Origin.of(owner.document.getOriginUrl());
+        return parent.crossOriginPolicy().allowsChildFullscreen(parentOrigin, child, declaredSourceOrigin(parentOrigin),
+                element.getAttribute("allow"), "iframe".equals(element.getLocalName()) && element.hasAttribute("allowfullscreen"));
+    }
+
     /** Gets the source origin from the iframe declaration before redirects. / 리디렉션 전 iframe 선언에서 출처의 오리진을 가져온다.
      * @param parentOrigin containing document origin / 컨테이너 문서 오리진
      * @return origin used by the iframe's src allowlist token / iframe의 src 허용 목록 토큰에 쓰는 오리진 */

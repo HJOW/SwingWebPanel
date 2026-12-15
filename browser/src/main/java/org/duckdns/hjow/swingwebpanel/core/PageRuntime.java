@@ -121,6 +121,10 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
     private final boolean cameraAllowed;
     /** The inherited microphone feature state at navigation. / 이동 시 물려받은 마이크 기능 상태. */
     private final boolean microphoneAllowed;
+    /** The inherited fullscreen feature state at navigation. / 이동 시 물려받은 전체 화면 기능 상태. */
+    private final boolean fullscreenAllowed;
+    /** The DOM document that the runtime scripts. / 실행 환경이 다루는 DOM 문서. */
+    private final Document pageDocument;
     /** The loaded document response status. / 로드한 문서의 응답 상태. */
     private final int documentStatus;
     /** The name assigned by this top-level document. / 이 최상위 문서에서 설정한 이름. */
@@ -155,6 +159,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         this.documentStatus = documentStatus;
         frame = request.getFrame();
         browsingContext = frame != null ? frame : session.topContext();
+        pageDocument = document;
         pageUrl = document.getOriginUrl();
         taskTimeLimitMillis = frame == null ? view.scriptTaskTimeLimitMillis(document.getUrl(), DEFAULT_TASK_TIME_LIMIT_MILLIS)
                 : DEFAULT_TASK_TIME_LIMIT_MILLIS;
@@ -169,6 +174,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 && (frame == null ? "same-origin".equals(policy.getOpener()) : frame.inheritsIsolation(origin));
         cameraAllowed = policy.allowsCapture(origin, true) && (frame == null || frame.inheritsCapture(origin, true));
         microphoneAllowed = policy.allowsCapture(origin, false) && (frame == null || frame.inheritsCapture(origin, false));
+        fullscreenAllowed = policy.allowsFullscreen(origin) && (frame == null || frame.inheritsFullscreen(origin));
         webRequests = new PageWebRequests(fetcher, cookies, context, pageUrl, resources, blobUrls, presentation);
         presentation.setBlobUrlScope(blobUrls);
         parent = request.getCancelToken();
@@ -887,6 +893,36 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         session.noteUserActivation();
     }
 
+    /** Uses up the activation of the user's last action. / 사용자의 마지막 조작의 활성화를 소비한다.
+     * @return true if it was still valid / 아직 유효했으면 true */
+    @Override
+    public boolean consumeUserActivation() {
+        return session.consumeUserActivation();
+    }
+
+    /** Tells whether this document may use fullscreen. / 이 문서가 전체 화면을 쓸 수 있는지 알려 준다.
+     * @return true if allowed / 허용이면 true */
+    @Override
+    public boolean allowsFullscreen() {
+        return !closed.get() && fullscreenAllowed;
+    }
+
+    /** Renders the new fullscreen state and reports it to the component for a top-level document. / 새 전체 화면 상태를 그리고, 최상위 문서이면 컴포넌트에 알린다. */
+    @Override
+    public void fullscreenChanged() {
+        presentation.fullscreenChanged();
+        if (frame == null && !closed.get()) {
+            session.reportFullscreen(this, pageDocument.getFullscreenElement() != null);
+        }
+    }
+
+    /** Leaves fullscreen of this top-level document for the host or the Escape key. / 호스트나 Esc 키를 위해 이 최상위 문서의 전체 화면을 끝낸다. */
+    void fullyExitFullscreen() {
+        if (!closed.get()) {
+            scripts.fullyExitFullscreen();
+        }
+    }
+
     /** Tells whether the host says that it is online (<code>navigator.onLine</code>). / 호스트가 연결되어 있다고 하는지 알려 준다(<code>navigator.onLine</code>).
      * @return true while online / 연결된 동안 true */
     public boolean isOnline() {
@@ -1050,6 +1086,11 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         session.submitDocumentTask(new Runnable() {
             /** Restores controls only on the same live document. / 같은 살아 있는 문서에서만 컨트롤을 연결한다. */
             public void run() {
+                // 스크립트가 없으면 페이지가 전체 화면을 끝낼 수 없으므로 여기서 끝낸다.
+                if (!pageDocument.getFullscreenFlagged().isEmpty()) {
+                    pageDocument.removeAllFullscreen();
+                    presentation.fullscreenChanged();
+                }
                 enableUnscriptedAudio(session.getSnapshot(), false);
             }
         });
@@ -1089,6 +1130,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         resources.cancel();
         parent.removeHook(this);
         session.unregisterRuntime(this);
+        leaveFullscreen();
         // 스크립트가 더 실행될 수 없게 되었으므로 뷰가 로딩 진행률을 마무리하게 한다(스크립트를 끄면 load 를 기다리지 않는다).
         presentation.loadChanged();
         PageCleanup.submit(new Runnable() {
@@ -1110,6 +1152,27 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                     if (interrupted) {
                         Thread.currentThread().interrupt();
                     }
+                }
+            }
+        });
+    }
+
+    /** Ends the fullscreen state that a closing page holds: a top-level page tells the component, a frame page hands it to its parent. / 닫히는 페이지의 전체 화면 상태를 끝낸다. 최상위 페이지는 컴포넌트에 알리고 프레임 페이지는 부모에게 넘긴다. */
+    private void leaveFullscreen() {
+        if (frame == null) {
+            session.reportFullscreen(this, false);
+            return;
+        }
+        if (pageDocument.getFullscreenFlagged().isEmpty()) {
+            return;
+        }
+        final FrameContext leaving = frame;
+        session.submitDocumentTask(new Runnable() {
+            /** Ends the containers' fullscreen on the document queue. / 문서 큐에서 컨테이너의 전체 화면을 끝낸다. */
+            public void run() {
+                PageRuntime outer = leaving.owner.runtime;
+                if (outer != null && !outer.isClosed()) {
+                    outer.scripts.unloadFrameFullscreen(pageDocument, leaving.element);
                 }
             }
         });

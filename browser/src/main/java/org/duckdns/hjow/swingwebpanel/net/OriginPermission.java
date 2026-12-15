@@ -88,6 +88,29 @@ final class OriginPermission {
     }
 
     /**
+     * Tells whether an iframe <code>allow</code> attribute has a directive for a feature.
+     * <p>
+     * iframe 의 <code>allow</code> 속성에 그 기능의 지시문이 있는지 알려 준다.
+     *
+     * @param allow   the attribute or null / 속성 또는 null
+     * @param feature the feature name / 기능 이름
+     * @return true if declared / 선언되어 있으면 true
+     */
+    static boolean declares(String allow, String feature) {
+        if (allow == null) {
+            return false;
+        }
+        String[] directives = allow.split(";");
+        // 지시문마다 첫 낱말이 기능 이름인지 확인한다.
+        for (int i = 0; i < directives.length; i++) {
+            if (feature.equals(directives[i].trim().split("\\s+")[0])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Applies an iframe's container policy and the default allowlist of self.
      * <p>
      * iframe의 컨테이너 정책과 기본 허용 목록 self를 적용한다.

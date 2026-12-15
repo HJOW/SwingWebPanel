@@ -1123,6 +1123,118 @@ public class Document extends Node {
         return new ArrayList<Element>(topLayer);
     }
 
+    /** Elements whose fullscreen flag is set (Fullscreen Standard section 2). / 전체 화면 플래그가 켜진 요소(Fullscreen 표준 2 절). */
+    private final List<Element> fullscreenFlags = new ArrayList<Element>(0);
+
+    /** Iframe elements whose iframe fullscreen flag is set. / iframe 전체 화면 플래그가 켜진 iframe 요소. */
+    private final List<Element> iframeFullscreenFlags = new ArrayList<Element>(0);
+
+    /**
+     * Returns the fullscreen element of this document: the topmost element of the top layer whose fullscreen flag is set.
+     * <p>
+     * 이 문서의 전체 화면 요소를 반환한다: 최상위 계층에서 전체 화면 플래그가 켜진 것 가운데 가장 위의 요소.
+     *
+     * @return the element or null / 요소. 없으면 null
+     */
+    public synchronized Element getFullscreenElement() {
+        // 최상위 계층의 위쪽부터 플래그가 켜진 요소를 찾는다.
+        for (int i = topLayer.size() - 1; i >= 0; i--) {
+            if (fullscreenFlags.contains(topLayer.get(i))) {
+                return topLayer.get(i);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Tells whether the fullscreen flag of an element is set; such an element matches <code>:fullscreen</code> and <code>:modal</code>.
+     * <p>
+     * 요소의 전체 화면 플래그가 켜져 있는지 알려 준다. 그런 요소는 <code>:fullscreen</code> 과 <code>:modal</code> 에 일치한다.
+     *
+     * @param e the element / 요소
+     * @return true if set / 켜져 있으면 true
+     */
+    public synchronized boolean isFullscreen(Element e) {
+        return !fullscreenFlags.isEmpty() && fullscreenFlags.contains(e);
+    }
+
+    /**
+     * Tells whether an <code>iframe</code> element was itself requested to be fullscreen (its iframe fullscreen flag), in which case
+     * leaving the fullscreen of the nested document does not leave the fullscreen of this document.
+     * <p>
+     * <code>iframe</code> 요소 자신의 전체 화면을 요청했는지(iframe 전체 화면 플래그) 알려 준다. 그러면 중첩 문서가 전체 화면을 끝내도 이 문서의
+     * 전체 화면은 끝나지 않는다.
+     *
+     * @param e the iframe element / iframe 요소
+     * @return true if set / 켜져 있으면 true
+     */
+    public synchronized boolean isIframeFullscreen(Element e) {
+        return !iframeFullscreenFlags.isEmpty() && iframeFullscreenFlags.contains(e);
+    }
+
+    /**
+     * Returns the elements whose fullscreen flag is set.
+     * <p>
+     * 전체 화면 플래그가 켜진 요소를 반환한다.
+     *
+     * @return a new list / 새 목록
+     */
+    public synchronized List<Element> getFullscreenFlagged() {
+        return new ArrayList<Element>(fullscreenFlags);
+    }
+
+    /**
+     * Fullscreens an element (Fullscreen Standard, "fullscreen an element"): sets its flag and moves it to the end of the top layer.
+     * <p>
+     * 요소를 전체 화면으로 만든다(Fullscreen 표준의 "fullscreen an element"): 플래그를 켜고 최상위 계층의 끝으로 옮긴다.
+     *
+     * @param e the element / 요소
+     */
+    public synchronized void addFullscreen(Element e) {
+        if (!fullscreenFlags.contains(e)) {
+            fullscreenFlags.add(e);
+        }
+        addToTopLayer(e);
+    }
+
+    /**
+     * Sets the iframe fullscreen flag of an <code>iframe</code> element.
+     * <p>
+     * <code>iframe</code> 요소의 iframe 전체 화면 플래그를 켠다.
+     *
+     * @param e the iframe element / iframe 요소
+     */
+    public synchronized void markIframeFullscreen(Element e) {
+        if (!iframeFullscreenFlags.contains(e)) {
+            iframeFullscreenFlags.add(e);
+        }
+    }
+
+    /**
+     * Unfullscreens an element (Fullscreen Standard, "unfullscreen an element"): clears its flags and removes it from the top layer.
+     * <p>
+     * 요소의 전체 화면을 끝낸다(Fullscreen 표준의 "unfullscreen an element"): 플래그를 끄고 최상위 계층에서 뺀다.
+     *
+     * @param e the element / 요소
+     */
+    public synchronized void removeFullscreen(Element e) {
+        iframeFullscreenFlags.remove(e);
+        if (fullscreenFlags.remove(e)) {
+            topLayer.remove(e);
+        }
+    }
+
+    /**
+     * Unfullscreens every element of this document (Fullscreen Standard, "unfullscreen a document").
+     * <p>
+     * 이 문서의 모든 요소의 전체 화면을 끝낸다(Fullscreen 표준의 "unfullscreen a document").
+     */
+    public synchronized void removeAllFullscreen() {
+        iframeFullscreenFlags.clear();
+        topLayer.removeAll(fullscreenFlags);
+        fullscreenFlags.clear();
+    }
+
     /**
      * The last remembered sizes of the elements (CSS Box Sizing 4 section 5.2.1), by element, weakly held.
      * <p>

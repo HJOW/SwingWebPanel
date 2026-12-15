@@ -334,6 +334,7 @@ final class WindowGlobals {
         page.getXPath().install(g);
         new ElementExtras(page).install(g);
         new PointerApi(page).install();
+        page.fullscreen().install();
         page.getLifecycle().install();
         elementStates = new ElementStates(page);
         elementStates.install();

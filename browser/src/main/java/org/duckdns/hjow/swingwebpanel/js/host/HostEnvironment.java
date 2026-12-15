@@ -98,6 +98,41 @@ public abstract class HostEnvironment {
     }
 
     /**
+     * Uses up the transient activation of the last action of the user, if it is still valid (a fullscreen request needs it). The
+     * default has no activation.
+     * <p>
+     * 사용자의 마지막 조작의 일시적 활성화가 아직 유효하면 소비한다(전체 화면 요청에 필요하다). 기본 구현에는 활성화가 없다.
+     *
+     * @return true if there was a valid activation / 유효한 활성화가 있었으면 true
+     */
+    public boolean consumeUserActivation() {
+        return false;
+    }
+
+    /**
+     * Tells whether the document may use the <code>fullscreen</code> feature (permissions policy and the container of its frame). The
+     * default refuses.
+     * <p>
+     * 문서가 <code>fullscreen</code> 기능을 쓸 수 있는지 알려 준다(권한 정책과 프레임의 컨테이너). 기본 구현은 거절한다.
+     *
+     * @return true if allowed / 허용이면 true
+     */
+    public boolean allowsFullscreen() {
+        return false;
+    }
+
+    /**
+     * Called after the fullscreen flags of the document changed, so that styles and layout are computed again and the component learns
+     * about the state of its top-level document. The default calls {@link #documentChanged()}.
+     * <p>
+     * 문서의 전체 화면 플래그가 바뀐 뒤 호출되어 스타일과 배치를 다시 계산하고 컴포넌트가 최상위 문서의 상태를 알게 한다. 기본 구현은
+     * {@link #documentChanged()} 를 부른다.
+     */
+    public void fullscreenChanged() {
+        documentChanged();
+    }
+
+    /**
      * Returns the browsing context of the document: the top-level document of the component or a nested context of a frame. The scripts use
      * it for <code>parent</code>, <code>top</code>, <code>frames</code> and <code>frameElement</code>; the default is null, a document that
      * stands alone (it is its own parent and top).

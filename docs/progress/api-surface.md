@@ -49,6 +49,6 @@
 | --- | --- | --- |
 | `document.evaluate/createExpression/createNSResolver`, `XPathResult`, `XPathEvaluator` | 미구현 | DOM Level 3 XPath. XPath 1.0 해석기가 필요 |
 | `caretRangeFromPoint`, `caretPositionFromPoint`, `rootElement`(SVG 문서) | 후보 | |
-| `document.fullscreen*`, `exitFullscreen`, `pointerLockElement`, `timeline/getAnimations`, `startViewTransition`, `hasStorageAccess/requestStorageAccess`, `Element.requestFullscreen/requestPointerLock/set·release·hasPointerCapture/checkVisibility/popover/showPopover/animate/getAnimations/setHTMLUnsafe/getHTML/computedStyleMap` | 제외 | Fullscreen/Pointer Lock/Web Animations/View Transitions/Popover 등 별도 규격 |
+| `pointerLockElement`, `timeline/getAnimations`, `startViewTransition`, `hasStorageAccess/requestStorageAccess`, `Element.requestPointerLock/set·release·hasPointerCapture/checkVisibility/popover/showPopover/animate/getAnimations/setHTMLUnsafe/getHTML/computedStyleMap` | 제외 | Fullscreen/Pointer Lock/Web Animations/View Transitions/Popover 등 별도 규격 |
 | `HTMLObjectElement.validity`, `HTMLImageElement.x/y`, `input.showPicker`, `dialog.requestClose`, `script.supports`, `style.blocking`, SVG 요소의 `width/height/viewBox/getBBox` | 제외·후보 | HTML Living Standard 에만 있는 멤버와 SVG DOM(HEI-09) |
 | `video.textTracks/audioTracks/videoTracks/mediaGroup/controller` 등 | 제외 | EXC-01 과 REC 4.8.10 의 삭제된 기능 |

@@ -458,6 +458,8 @@ public final class PageScripts {
      * <code>audio</code>, <code>video</code> 요소의 상태 기계. 작업은 {@link #loads} 로 도착한다.
      */
     private final MediaElements media = new MediaElements(this, loads);
+    /** The Fullscreen API of the document. / 문서의 Fullscreen API. */
+    private final FullscreenApi fullscreen = new FullscreenApi(this);
 
     /**
      * The canvases of the page: the script interface of <code>canvas</code> and its 2D context, and the pictures that the renderer paints.
@@ -686,6 +688,7 @@ public final class PageScripts {
                 images.mutated(record, connected);
                 media.mutated(record, connected);
                 globals.mutated(record);
+                fullscreen.mutated(record);
                 if (connected) {
                     // 문서에 연결된 곳에 삽입된 script 요소는 삽입 즉시 준비한다.
                     if (record.getType() == MutationRecord.CHILD_LIST) {
@@ -819,6 +822,45 @@ public final class PageScripts {
              */
             public void run() {
                 media.control(target, part, fraction);
+            }
+        });
+    }
+
+    /** Returns the Fullscreen API of this document. / 이 문서의 Fullscreen API 를 반환한다.
+     * @return the API / API */
+    FullscreenApi fullscreen() {
+        return fullscreen;
+    }
+
+    /**
+     * Fully leaves fullscreen, as the Escape key and the host do. Nothing happens if the document is not in fullscreen. Call it on the
+     * document queue of the top-level document.
+     * <p>
+     * Esc 키와 호스트처럼 전체 화면을 완전히 끝낸다. 문서가 전체 화면이 아니면 아무것도 하지 않는다. 최상위 문서의 문서 큐에서 부른다.
+     */
+    public void fullyExitFullscreen() {
+        runTask(new Runnable() {
+            /** Leaves fullscreen under the page lock. / 페이지 잠금 아래에서 전체 화면을 끝낸다. */
+            public void run() {
+                fullscreen.fullyExit();
+            }
+        });
+    }
+
+    /**
+     * Ends the fullscreen that a frame document of this page held while it goes away, together with the containers that only showed it.
+     * Call it on the document queue.
+     * <p>
+     * 사라지는 이 페이지의 프레임 문서가 가지던 전체 화면과, 그것을 보이기만 하던 컨테이너의 전체 화면을 끝낸다. 문서 큐에서 부른다.
+     *
+     * @param child     the document that goes away / 사라지는 문서
+     * @param container the element of this document that shows it / 그 문서를 보이는 이 문서의 요소
+     */
+    public void unloadFrameFullscreen(final Document child, final Element container) {
+        runTask(new Runnable() {
+            /** Ends the fullscreen under the page lock. / 페이지 잠금 아래에서 전체 화면을 끝낸다. */
+            public void run() {
+                FullscreenApi.unload(PageScripts.this, child, container);
             }
         });
     }
@@ -3142,7 +3184,8 @@ public final class PageScripts {
      */
     private void activateHandler(final Element element, String attr) {
         final String type = attr.substring(2);
-        if (type.length() == 0) {
+        // 전체 화면 이벤트는 규격상 콘텐츠 속성 처리기가 없다.
+        if (type.length() == 0 || "fullscreenchange".equals(type) || "fullscreenerror".equals(type)) {
             return;
         }
         EventTarget target = element;

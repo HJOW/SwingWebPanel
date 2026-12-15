@@ -769,6 +769,8 @@ public final class SelectorMatcher {
             return HtmlStates.isOpen(e);
         case PseudoClasses.MODAL:
             return HtmlStates.isModal(e);
+        case PseudoClasses.FULLSCREEN:
+            return HtmlStates.isFullscreen(e);
         case PseudoClasses.TOOLBAR_COMMAND:
             return org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu.isToolbarCommand(e);
         case PseudoClasses.TOOLBAR_POPUP:

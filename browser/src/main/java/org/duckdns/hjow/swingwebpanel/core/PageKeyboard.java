@@ -274,6 +274,13 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
         }
         boolean again = !down.add(Integer.valueOf(event.getKeyCode()));
         Key key = new Key(event, again, composing);
+        // 전체 화면의 Esc 는 닫기 요청이다: 페이지에 keydown 을 보내지 않고 전체 화면을 끝낸다(HTML 표준의 close request).
+        if (event.getKeyCode() == KeyEvent.VK_ESCAPE && !key.composing
+                && !key.has(KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK | KeyEvent.META_DOWN_MASK) && session.isFullscreen()) {
+            session.exitFullscreen();
+            event.consume();
+            return;
+        }
         if (event.getSource() instanceof javax.swing.text.JTextComponent && !key.composing
                 && !key.has(KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK | KeyEvent.META_DOWN_MASK)) {
             // 삭제는 keydown 뒤, 텍스트 영역 줄바꿈은 keypress 뒤에 처리한다.

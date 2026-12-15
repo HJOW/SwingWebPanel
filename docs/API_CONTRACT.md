@@ -41,6 +41,7 @@ public class SwingWebPanel extends javax.swing.JPanel implements javax.swing.Scr
 | `addConsoleListener`/`removeConsoleListener`/`getConsoleListeners()` | 리스너 | void / 배열 | IAE(null), ISE(폐기, 등록만) | 콘솔 출력 통지(확장, 5.20) |
 | `postMessage(Object[,String])`, `addWebMessageListener`/`removeWebMessageListener`/`getWebMessageListeners()` | 메시지와 대상 오리진, 리스너 | void / 배열 | IAE, ISE | Java 호스트와 페이지 스크립트 간 `message` 통신(5.22, C-MESSAGE-1~8) |
 | `setRootWindowClosingEnabled(boolean)`/`isRootWindowClosingEnabled()` | 허용 여부 | void / boolean | ISE(폐기, 변경만) | 본 창의 `window.close()` 허용(확장, 5.23). 허용하면 기본 동작은 `System.exit(0)` |
+| `isFullscreen()`, `exitFullscreen()`, `protected fullscreenChanged(boolean)` | - / 전체 화면 여부 | boolean / void | ISE(폐기, `exitFullscreen`) | 페이지의 전체 화면 조회·끝내기·통지(확장, 5.46) |
 | `new SwingWebPanel(CookieJar)`, `getCookieJar()`, `clearCookies()`, `CookieJar` | 공유 쿠키 저장소 | - / `CookieJar` / void | IAE(null 저장소), ISE(폐기, `clearCookies`) | 컴포넌트 사이의 쿠키 공유와 쿠키 삭제(확장, 5.24) |
 | `copy()`, `cut()`, `paste()`, `selectAll()` | - | void | ISE(폐기) | 호스트의 편집 명령(확장, 5.26) |
 | `setDefaultFontFamily(String,String)`/`getDefaultFontFamily(String)`, `setDefaultFontSize(int)`/`getDefaultFontSize()`, `setDefaultMonospaceFontSize(int)`/`getDefaultMonospaceFontSize()` | 종류와 패밀리, 크기 | void / String / int | IAE, ISE(폐기, 변경만) | 컴포넌트별 기본 글꼴(확장, 5.27) |
@@ -72,6 +73,7 @@ IAE = `IllegalArgumentException`, ISE = `IllegalStateException`.
 | JavaScript | **활성**(`true`). 사용자 문서에도 기록한다 |
 | `isRootWindowClosingEnabled()` | `false`(본 창의 `window.close()` 는 무시한다, 5.23) |
 | 기본 글꼴(5.27) | 패밀리 네 종류 모두 `""`(내장 글꼴), `getDefaultFontSize()` = 16, `getDefaultMonospaceFontSize()` = 0 |
+| `isFullscreen()` | `false`(전체 화면이 아니다, 5.46) |
 | `isPopupBlockingEnabled()` | `true`(사용자의 조작 없이 부른 `window.open` 은 차단한다, 5.28) |
 | `getFindResult()` | `FindResult.NONE`(찾는 글 없음, 5.29) |
 | `isTls13ModuleEnabled()` | `false`(기본 JRE TLS, 5.31) |
@@ -81,7 +83,7 @@ IAE = `IllegalArgumentException`, ISE = `IllegalStateException`.
 
 ## 4. 속성 변경 통지 (P03-06)
 
-`PropertyChangeListener` 로 `"page"`(String), `"statusText"`(String), `"progress"`(Integer), `"title"`(String), `"rootWindowClosingEnabled"`(Boolean, 5.23), `"defaultFonts"`(String, 5.27), `"popupBlockingEnabled"`(Boolean, 5.28), `"findResult"`(`FindResult`, 5.29)를 EDT 에서 통지한다.
+`PropertyChangeListener` 로 `"page"`(String), `"statusText"`(String), `"progress"`(Integer), `"title"`(String), `"rootWindowClosingEnabled"`(Boolean, 5.23), `"defaultFonts"`(String, 5.27), `"popupBlockingEnabled"`(Boolean, 5.28), `"findResult"`(`FindResult`, 5.29), `"fullscreen"`(Boolean, 5.46)을 EDT 에서 통지한다.
 값이 실제로 달라졌을 때만 통지한다. `"title"` 은 새 페이지가 확정될 때와, 스크립트가 문서의 제목을 바꿀 때 통지한다(5.25).
 `"tls13ModuleEnabled"`(Boolean, `PROPERTY_TLS13_MODULE_ENABLED`)도 값이 바뀔 때 EDT에 게시한다(5.31).
 
@@ -803,6 +805,18 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 ### 5.44 캔버스 2D 인스턴스 호환 (P63-13-i)
 
 같은 영역의 실제 오프스크린 2D 컨텍스트는 `instanceof CanvasRenderingContext2D`를 통과한다. 두 프로토타입과 멤버·수신자 검사는 각 HTML 인터페이스를 따른다.
+
+### 5.46 전체 화면 (P63-07-a)
+
+웹 페이지의 Fullscreen API는 [WHATWG Fullscreen Standard(Living Standard, 2026-11-13 조회)](https://fullscreen.spec.whatwg.org/)와 HTML Standard의 닫기 요청 규칙(2026-12-15 조회)을 따른다. `element.requestFullscreen(options)`, `document.exitFullscreen()`, `document.fullscreenEnabled`, `document.fullscreen`, `document.fullscreenElement`, `fullscreenchange`·`fullscreenerror` 이벤트, `Element`·`Document`의 `onfullscreenchange`·`onfullscreenerror`(콘텐츠 속성 처리기는 없다), `:fullscreen`과 `:modal`(전체 화면 요소도 일치), UA 스타일(`*|*:not(:root):fullscreen`, `iframe:fullscreen`, `::backdrop`)을 제공한다.
+
+- **기본 범위**: 전체 화면 요소는 이 컴포넌트의 뷰포트를 채운다(창 전체 화면이 아니다). 요소는 문서의 최상위 계층으로 옮겨 그려지고 대화상자 위에 놓인다. 루트 요소는 이미 뷰포트를 채우므로 흐름에 그대로 둔다.
+- **요청 조건**: HTML 요소(`dialog` 제외)와 SVG `svg`, MathML `math`만 가능하다. 요소가 문서에 연결되어 있고, 문서가 권한을 가지며, 사용자의 일시적 활성화(마우스 단추나 키를 누른 뒤 약 5초)가 있어야 한다. 활성화는 성공한 요청이 소비한다. 조건을 만족하지 못하면 프라미스를 `TypeError`로 거절하고 요소에 `fullscreenerror`를 발생시킨다. `FullscreenOptions`의 `navigationUI`와 `keyboardLock`은 값만 검사하고 효과는 없다(키보드 잠금 미지원).
+- **권한**: `fullscreen` 권한 정책 기능(기본 `self`). 응답의 `Permissions-Policy: fullscreen=(...)`와 프레임의 `allowfullscreen`(`allow="fullscreen *"`과 같음)·`allow="fullscreen ..."`가 적용된다. 교차 오리진 프레임은 위임이 있어야 한다. 위임은 프레임을 이동할 때 정해진다.
+- **프레임**: 프레임 안의 요소가 전체 화면이 되면 부모 문서의 컨테이너 요소도 차례로 전체 화면이 된다. 이벤트는 위쪽 문서부터 발생한다. 자식의 `exitFullscreen()`·Esc·프레임 이동·프레임 제거는 컨테이너 사슬을 함께 끝낸다.
+- **끝내기**: `exitFullscreen()`, Esc 키(페이지에 `keydown`을 보내지 않고 모든 전체 화면을 끝낸다. 대화상자의 닫기 요청보다 앞선다), 전체 화면 요소의 제거, 페이지 이동, `clean()`, JavaScript 끄기, 호스트의 `exitFullscreen()`.
+- **호스트 메서드**: `public boolean isFullscreen()`은 최상위 문서가 전체 화면인지 알려 준다. `public void exitFullscreen()`은 Esc처럼 모든 전체 화면을 끝낸다(어느 스레드에서나 호출 가능, 전체 화면이 아니면 무시, 폐기 뒤는 `IllegalStateException`). `protected void fullscreenChanged(boolean)`은 상태가 바뀔 때마다 한 번 EDT에서 불린다(`PROPERTY_FULLSCREEN`="fullscreen" 알림 뒤, 페이지 이동·`clean()`·폐기로 끝날 때도 호출). 기본 구현은 아무것도 하지 않으며, 창도 전체 화면으로 하려는 호스트가 재정의한다. 팝업으로 열린 컴포넌트는 자기 상태를 따로 가진다.
+- **차이**: 일시적 활성화는 규격처럼 창 계층(부모·같은 오리진 자식에만 전파)이 아니라 컴포넌트 전체가 하나를 쓴다. 비디오 컨트롤의 전체 화면 단추와 `display-mode: fullscreen` 미디어 질의, 팝오버, 화면 방향 잠금은 없다.
 
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 

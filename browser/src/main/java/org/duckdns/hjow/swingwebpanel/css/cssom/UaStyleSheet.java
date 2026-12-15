@@ -31,6 +31,12 @@ public final class UaStyleSheet {
             + "dialog:modal { position: fixed; overflow: auto; inset-block: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em) }\n"
             + "::backdrop { position: fixed; inset: 0 }\n"
             + "dialog::backdrop { background: rgba(0,0,0,0.1) }\n"
+            // Fullscreen 표준 5.2 절의 기본 스타일. 루트 요소는 이미 뷰포트를 채우므로 제외한다.
+            + "*|*:not(:root):fullscreen { position:fixed !important; inset:0 !important; margin:0 !important; box-sizing:border-box !important;"
+            + " min-width:0 !important; max-width:none !important; min-height:0 !important; max-height:none !important; width:100% !important;"
+            + " height:100% !important; transform:none !important; object-fit:contain }\n"
+            + "iframe:fullscreen { border:none !important; padding:0 !important }\n"
+            + "*|*:not(:root):fullscreen::backdrop { background:black }\n"
             + "address, blockquote, center, dialog, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, search, xmp,"
             + " article, aside, h1, h2, h3, h4, h5, h6, hgroup, nav, section, dir, dd, dl, dt, menu, ol, ul, details, summary, fieldset, optgroup { display: block }\n"
             + "li { display: list-item }\n"

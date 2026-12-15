@@ -557,15 +557,30 @@ final class HtmlStates {
     }
 
     /**
-     * Implements <code>:modal</code> (HTML Standard): an open <code>dialog</code> that is in the top layer of its document (opened with <code>showModal()</code>).
+     * Implements <code>:modal</code> (HTML Standard): an open <code>dialog</code> that is in the top layer of its document (opened with <code>showModal()</code>),
+     * or an element whose fullscreen flag is set.
      * <p>
-     * <code>:modal</code> 을 구현한다(HTML 표준): 문서의 최상위 계층에 있는 열린 <code>dialog</code>(<code>showModal()</code> 로 연 것).
+     * <code>:modal</code> 을 구현한다(HTML 표준): 문서의 최상위 계층에 있는 열린 <code>dialog</code>(<code>showModal()</code> 로 연 것)이거나
+     * 전체 화면 플래그가 켜진 요소.
      *
      * @param e element / 요소
-     * @return true for modal dialogs / 모달 대화상자이면 true
+     * @return true for modal dialogs and fullscreen elements / 모달 대화상자와 전체 화면 요소이면 true
      */
     static boolean isModal(Element e) {
-        return isHtmlNamed(e, "dialog") && e.getAttribute("open") != null && e.getOwnerDocument() != null && e.getOwnerDocument().isInTopLayer(e);
+        return isFullscreen(e)
+                || isHtmlNamed(e, "dialog") && e.getAttribute("open") != null && e.getOwnerDocument() != null && e.getOwnerDocument().isInTopLayer(e);
+    }
+
+    /**
+     * Implements <code>:fullscreen</code> (Fullscreen Standard section 5.1): an element whose fullscreen flag is set.
+     * <p>
+     * <code>:fullscreen</code> 을 구현한다(Fullscreen 표준 5.1 절): 전체 화면 플래그가 켜진 요소.
+     *
+     * @param e element / 요소
+     * @return true for fullscreen elements / 전체 화면 요소이면 true
+     */
+    static boolean isFullscreen(Element e) {
+        return e.getOwnerDocument() != null && e.getOwnerDocument().isFullscreen(e);
     }
 
     /**

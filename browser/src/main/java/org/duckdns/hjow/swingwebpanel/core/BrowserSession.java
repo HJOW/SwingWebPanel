@@ -102,6 +102,10 @@ public final class BrowserSession implements FormSubmitSink {
 
     /** The time (system clock, milliseconds) until which the last action of the user counts as an activation; 0 if none or consumed. / 사용자의 마지막 조작이 활성화로 인정되는 시각(시스템 시계, 밀리초). 없거나 소비했으면 0. */
     private long activationUntil;
+    /** The page whose top-level document is in fullscreen, or null; guarded by the session lock. / 최상위 문서가 전체 화면인 페이지. 없으면 null. 세션 잠금으로 보호한다. */
+    private PageRuntime fullscreenPage;
+    /** What tells the component about a fullscreen change. / 전체 화면 변경을 컴포넌트에 알리는 것. */
+    private Runnable fullscreenHandler;
 
     /** How long an action of the user allows a page to open a window, in milliseconds (the transient activation duration). / 사용자의 조작이 페이지의 창 열기를 허용하는 시간(밀리초, 일시적 활성화 시간). */
     private static final long ACTIVATION_MILLIS = 5000L;
@@ -598,6 +602,78 @@ public final class BrowserSession implements FormSubmitSink {
             boolean valid = activationUntil != 0 && System.currentTimeMillis() <= activationUntil;
             activationUntil = 0;
             return valid;
+        }
+    }
+
+    /**
+     * Records the fullscreen state of the top-level document of a page and tells the component when it changes.
+     * <p>
+     * 페이지 최상위 문서의 전체 화면 상태를 기록하고 바뀌면 컴포넌트에 알린다.
+     *
+     * @param page   the page that reports / 알리는 페이지
+     * @param active true if its document is in fullscreen / 그 문서가 전체 화면이면 true
+     */
+    void reportFullscreen(PageRuntime page, boolean active) {
+        Runnable handler;
+        synchronized (lock) {
+            boolean before = fullscreenPage != null;
+            if (active) {
+                fullscreenPage = page;
+            } else if (fullscreenPage == page) {
+                // 다른 페이지가 이미 차지한 상태는 건드리지 않는다.
+                fullscreenPage = null;
+            }
+            handler = before == (fullscreenPage != null) ? null : fullscreenHandler;
+        }
+        if (handler != null) {
+            handler.run();
+        }
+    }
+
+    /**
+     * Tells whether the top-level document is in fullscreen.
+     * <p>
+     * 최상위 문서가 전체 화면인지 알려 준다.
+     *
+     * @return true in fullscreen / 전체 화면이면 true
+     */
+    public boolean isFullscreen() {
+        synchronized (lock) {
+            return fullscreenPage != null;
+        }
+    }
+
+    /**
+     * Fully leaves fullscreen for the host or the Escape key; nothing happens outside fullscreen. It may be called from any thread.
+     * <p>
+     * 호스트나 Esc 키를 위해 전체 화면을 완전히 끝낸다. 전체 화면이 아니면 아무것도 하지 않는다. 어느 스레드에서나 부를 수 있다.
+     */
+    public void exitFullscreen() {
+        final PageRuntime page;
+        synchronized (lock) {
+            page = fullscreenPage;
+        }
+        if (page == null) {
+            return;
+        }
+        submitDocumentTask(new Runnable() {
+            /** Leaves fullscreen on the document queue. / 문서 큐에서 전체 화면을 끝낸다. */
+            public void run() {
+                page.fullyExitFullscreen();
+            }
+        });
+    }
+
+    /**
+     * Sets what tells the component that the fullscreen state changed. It is called on any thread.
+     * <p>
+     * 전체 화면 상태가 바뀌었음을 컴포넌트에 알리는 것을 정한다. 어느 스레드에서나 불린다.
+     *
+     * @param handler the handler / 처리기
+     */
+    public void setFullscreenHandler(Runnable handler) {
+        synchronized (lock) {
+            fullscreenHandler = handler;
         }
     }
 

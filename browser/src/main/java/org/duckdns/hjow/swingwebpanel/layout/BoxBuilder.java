@@ -2745,6 +2745,10 @@ final class BoxBuilder {
         List<Element> out = new ArrayList<Element>();
         // 요소마다 자신과 조상이 모두 표시되는지 확인한다.
         for (int i = 0; i < all.size(); i++) {
+            // 전체 화면이 된 루트 요소는 이미 화면 전체이므로 흐름에 그대로 둔다(Fullscreen 표준 5.2 절의 :not(:root)).
+            if (all.get(i) == doc.getDocumentElement()) {
+                continue;
+            }
             boolean shown = true;
             // 요소에서 루트까지 올라가며 display:none 을 찾는다.
             for (Element a = all.get(i); a != null && shown; a = a.getParentElement()) {

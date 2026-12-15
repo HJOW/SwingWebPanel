@@ -390,6 +390,14 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         invalidate();
     }
 
+    /** Computes styles and layout again after the fullscreen flags of the document changed (<code>:fullscreen</code>, top layer). / 문서의 전체 화면 플래그가 바뀐 뒤 스타일과 배치를 다시 계산한다(<code>:fullscreen</code>, 최상위 계층). */
+    synchronized void fullscreenChanged() {
+        if (css != null) {
+            css.getResolver().invalidate();
+        }
+        invalidate();
+    }
+
     /** Hands ownership from the loader to the document queue on success or abandonment. / 성공·포기 모두에서 로더 소유권을 문서 큐로 인계한다. */
     void parsingFinished() {
         parsing = false;
