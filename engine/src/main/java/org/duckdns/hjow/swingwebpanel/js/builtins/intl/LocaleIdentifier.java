@@ -1,7 +1,13 @@
 package org.duckdns.hjow.swingwebpanel.js.builtins.intl;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * Checks the well-formed locale tag syntax used by ECMA-402 before applying CLDR aliases.
@@ -10,6 +16,145 @@ import java.util.Set;
 final class LocaleIdentifier {
     /** Prevents instances of the static grammar checker. / 정적 문법 검사기의 인스턴스 생성을 막는다. */
     private LocaleIdentifier() {
+    }
+
+    /** Returns the canonical tag and extensions after the caller has checked validity. / 호출자가 유효성을 확인한 뒤 정준 태그와 확장 문자열을 반환한다. */
+    static String canonicalize(String input) {
+        String[] parts = lowerAscii(input).split("-");
+        int core = languageEnd(parts, 0, parts.length);
+        LocaleBase base = LocaleBase.parse(parts, 0, core).canonical();
+        Map<String, String> extensions = new TreeMap<String, String>();
+        int next = core;
+        while (next < parts.length) { // 사설 사용을 만나기 전까지 확장을 분리해 키 순서로 기록한다.
+            String singleton = parts[next++];
+            int end = next;
+            while (end < parts.length && ("x".equals(singleton) || parts[end].length() != 1)) { // 이 확장에 속한 부분 태그의 끝을 찾는다.
+                end++;
+            }
+            String value;
+            if ("u".equals(singleton)) {
+                value = canonicalUnicode(parts, next, end);
+            } else if ("t".equals(singleton)) {
+                value = canonicalTransform(parts, next, end);
+            } else {
+                value = join(parts, next, end);
+            }
+            extensions.put(singleton, value);
+            next = end;
+        }
+        StringBuilder result = new StringBuilder(base.tag());
+        for (Map.Entry<String, String> extension : extensions.entrySet()) { // 사설 사용은 뒤의 별도 블록에서 마지막에 덧붙인다.
+            if (!"x".equals(extension.getKey())) {
+                result.append('-').append(extension.getKey()).append('-').append(extension.getValue());
+            }
+        }
+        if (extensions.containsKey("x")) {
+            result.append("-x-").append(extensions.get("x"));
+        }
+        return result.toString();
+    }
+
+    /** Changes only the already canonicalized tag's language, script and region. / 정준 태그의 언어, 문자 체계와 지역만 바꾼다. */
+    static String likely(String canonical, boolean maximize) {
+        String[] parts = lowerAscii(canonical).split("-");
+        int core = languageEnd(parts, 0, parts.length);
+        LocaleBase base = LocaleBase.parse(parts, 0, core);
+        LocaleBase updated = maximize ? base.maximize() : base.minimize();
+        return updated.tag() + (core == parts.length ? "" : "-" + join(parts, core, parts.length));
+    }
+
+    /** Orders attributes and Unicode keywords, keeps their first occurrence and applies aliases. / 속성과 유니코드 키워드를 정렬하고 첫 등장과 별칭을 적용한다. */
+    private static String canonicalUnicode(String[] parts, int start, int end) {
+        Set<String> attributes = new TreeSet<String>();
+        int next = start;
+        while (next < end && parts[next].length() >= 3) { // 처음 키에 앞선 속성은 중복 제거한다.
+            attributes.add(parts[next++]);
+        }
+        Map<String, String> keywords = new TreeMap<String, String>();
+        while (next < end) { // 같은 키를 두 번 적으면 처음에 적은 값을 유지한다.
+            String key = canonicalKey(parts[next++]);
+            int valueStart = next;
+            while (next < end && parts[next].length() >= 3) { // 다음 키 전까지 하나의 값을 읽는다.
+                next++;
+            }
+            if (!keywords.containsKey(key)) {
+                String value = canonicalType(key, join(parts, valueStart, next));
+                keywords.put(key, "true".equals(value) ? "" : value);
+            }
+        }
+        StringBuilder extension = new StringBuilder();
+        for (String attribute : attributes) { // 속성을 키워드보다 먼저 출력한다.
+            append(extension, attribute);
+        }
+        for (Map.Entry<String, String> keyword : keywords.entrySet()) { // 부울 true의 빈 값은 키만 출력한다.
+            append(extension, keyword.getKey());
+            append(extension, keyword.getValue());
+        }
+        return extension.toString();
+    }
+
+    /** Orders transform fields and canonicalizes the optional source language. / 변환 필드를 정렬하고 선택 원본 언어를 정규화한다. */
+    private static String canonicalTransform(String[] parts, int start, int end) {
+        int next = isTransformKey(parts[start]) ? start : languageEnd(parts, start, end);
+        StringBuilder extension = new StringBuilder();
+        if (next != start) {
+            append(extension, lowerAscii(LocaleBase.parse(parts, start, next).canonical().tag()));
+        }
+        List<String> fields = new ArrayList<String>();
+        while (next < end) { // 변환 키의 값은 true라도 반드시 남겨야 한다.
+            String key = canonicalKey(parts[next++]);
+            int valueStart = next;
+            while (next < end && parts[next].length() >= 3) { // 다음 키 또는 변환 확장의 끝까지 읽는다.
+                next++;
+            }
+            fields.add(key + "-" + canonicalType(key, join(parts, valueStart, next)));
+        }
+        Collections.sort(fields);
+        for (String field : fields) { // 변환 확장에서는 중복 키를 그대로 출력한다.
+            append(extension, field);
+        }
+        return extension.toString();
+    }
+
+    /** Replaces a standardized extension key alias if the data contains one. / 표에 있는 확장 키 별칭을 대체한다. */
+    private static String canonicalKey(String key) {
+        String replacement = CldrLocaleData.table("extensionKey").get(key);
+        return replacement == null ? key : replacement;
+    }
+
+    /** Applies CLDR extension value and subdivision aliases. / CLDR 확장 값 및 하위 행정 구역 별칭을 적용한다. */
+    private static String canonicalType(String key, String value) {
+        String alias = CldrLocaleData.table("extensionType").get(key + ":" + value);
+        if (alias != null) {
+            value = lowerAscii(alias);
+        }
+        if ("rg".equals(key) || "sd".equals(key)) {
+            String subdivision = CldrLocaleData.table("subdivisionAlias").get(value);
+            if (subdivision != null) {
+                String first = lowerAscii(subdivision.split(" ")[0]);
+                return isRegion(first) ? first + "zzzz" : first;
+            }
+        }
+        return value;
+    }
+
+    /** Joins a span of subtags. / 여러 부분 태그를 연결한다. */
+    private static String join(String[] parts, int start, int end) {
+        StringBuilder value = new StringBuilder();
+        for (int i = start; i < end; i++) { // 빈 범위는 빈 값으로 표현한다.
+            append(value, parts[i]);
+        }
+        return value.toString();
+    }
+
+    /** Appends a nonempty hyphen-delimited component. / 비어 있지 않은 요소를 하이픈으로 연결한다. */
+    private static void append(StringBuilder value, String part) {
+        if (part.length() != 0) {
+            if (value.length() != 0) {
+                value.append('-');
+            }
+            value.append(part);
+        }
     }
 
     /** Returns whether the input matches ECMA-402 IsWellFormedLanguageTag. / 입력이 ECMA-402 IsWellFormedLanguageTag에 맞는지 반환한다. */
@@ -51,7 +196,7 @@ final class LocaleIdentifier {
     }
 
     /** Reads the language core up to an extension or a transformed field. / 확장이나 변환 필드 앞까지 언어 코어를 읽는다. */
-    private static int languageEnd(String[] parts, int start, int limit) {
+    static int languageEnd(String[] parts, int start, int limit) {
         String language = parts[start];
         if (language.length() < 2 || language.length() == 4 || !all(language, true)) {
             return -1;
@@ -73,7 +218,7 @@ final class LocaleIdentifier {
     }
 
     /** Checks a Unicode region code. / 유니코드 지역 코드를 검사한다. */
-    private static boolean isRegion(String part) {
+    static boolean isRegion(String part) {
         return part.length() == 2 && all(part, true) || part.length() == 3
                 && isDigit(part.charAt(0)) && isDigit(part.charAt(1)) && isDigit(part.charAt(2));
     }
@@ -141,7 +286,7 @@ final class LocaleIdentifier {
     }
 
     /** Lowercases only ASCII letters without depending on the Java default locale. / Java 기본 로케일과 무관하게 ASCII 문자만 소문자로 바꾼다. */
-    private static String lowerAscii(String text) {
+    static String lowerAscii(String text) {
         char[] chars = text.toCharArray();
         for (int i = 0; i < chars.length; i++) { // ASCII 대문자만 같은 위치의 소문자로 바꾼다.
             if (chars[i] >= 'A' && chars[i] <= 'Z') {
