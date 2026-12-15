@@ -429,6 +429,15 @@ public class MixedDocumentsIntegrationTest {
         awaitPixel(79, 5, 0xffffff, "the presentation transform does not override the CSS property");
     }
 
+    /** Checks that the outer SVG viewport reports its live CSS content size. / 바깥 SVG 뷰포트가 실제 CSS 콘텐츠 치수를 반환하는지 확인한다. */
+    public void testSvgViewportReadsHostLayout() throws Exception {
+        String html = "<!doctype html><body style='margin:0'><svg id='s' width='2' height='3' style='width:70px;height:32px;margin-left:9px'>"
+                + "<rect width='20' height='15' fill='green'/></svg>" + REPORT
+                + "<script>window.onload=function(){var v=document.getElementById('s').viewport;put('size',[v.x,v.width,v.height].join('|'));};</script>";
+        open("/svg-viewport", "text/html; charset=UTF-8", html);
+        Check.equal("9|70|32", await("size"), "the viewport uses CSS layout rather than its intrinsic attributes");
+    }
+
     /**
      * Checks SVG element style, data, focus and event handling on a published page.
      * 게시된 페이지에서 SVG 요소의 스타일, 데이터, 포커스와 이벤트를 확인한다.

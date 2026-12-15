@@ -135,6 +135,7 @@ final class SvgDomBindings {
         JsObject root = bridge.getInterface("SVGSVGElement").getPrototype();
         installBounds(bridge, graphics);
         new SvgCoordinateQueries(bridge, env).install(graphics);
+        new SvgViewportBindings(bridge, env).install(element, graphics, root);
         installClassName(bridge, element);
         installViewBox(bridge, root);
         installLengths(bridge, root, env);
@@ -415,7 +416,7 @@ final class SvgDomBindings {
      * @param root whether the receiver must be an SVG root / SVG 루트가 필수인지 여부
      * @return the checked SVG element / 확인한 SVG 요소
      */
-    private static Element requireElement(JsValue value, boolean root) {
+    static Element requireElement(JsValue value, boolean root) {
         Element element = (Element) DomBridge.targetOf(value, Element.class);
         if (element == null || !Namespaces.SVG.equals(element.getNamespaceURI())
                 || (root && !"svg".equals(element.getLocalName()))) {

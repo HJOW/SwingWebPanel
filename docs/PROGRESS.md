@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b4 SVG 뷰포트 및 다시 그리기 호환 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b4 완료, 상위 P63-10-c3-b3-b 진행 중.
+완료한 내용: SVG 뷰포트 조상, 읽기 전용 뷰포트 치수, 기준 픽셀 길이, 레거시 콘텐츠 유형 속성 반영 및 문서 선택 해제를 연결했다. SVG 2의 다시 그리기 메서드 호환 동작을 적용했다.
+변경 파일: SvgViewportBindings, SvgDomBindings, HostEnvironment, PageRuntime, DomBindingTest, MixedDocumentsIntegrationTest, 계획과 기능 표.
+검증 결과: JRE 6u45 집중 시험 95건 통과(build/p63-10-c3-b3-b4-focus.log). SVG 1.1 구조·타입·스크립트·스타일 및 SVG 2 구조 문서를 2026-12-16 tools/webfetch로 조회했다.
+미해결 사항: SVG 1.1 뷰 변경과 환경별 실제 배율 및 팬, 교차 영역, 애니메이션 시계 등의 레거시 연산과 길이 배치 예외를 추적한다.
+다음 작업 번호: P63-10-c3-b3-b의 나머지 레거시 연산.
+
 === P63-10-c3-b3-b3-b SVG와 HTML 혼합 선택 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b3-b 및 상위 P63-10-c3-b3-b3 완료.
 완료한 내용: DOM 선택 범위가 HTML과 여러 SVG text 배치에 걸치면 문서 순서대로 SVG 글리프 강조와 복사 문자열을 HTML의 선택 조각과 조합한다.

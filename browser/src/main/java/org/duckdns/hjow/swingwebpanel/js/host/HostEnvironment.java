@@ -871,7 +871,7 @@ public abstract class HostEnvironment {
         return new double[4];
     }
 
-    /** Returns SVG content dimensions, six viewport transform components, and the host root transform flag, or null. / SVG 콘텐츠 치수·뷰포트 변환 성분 여섯 개·호스트 루트 변환 플래그를 반환한다. 없으면 null. */
+    /** Returns SVG content dimensions, six viewport transform components, the host root transform flag and the layout origin, or null. / SVG 콘텐츠 치수·변환 성분 여섯 개·호스트 루트 변환 플래그·레이아웃 원점을 반환한다. 없으면 null. */
     public double[] getSvgViewport(Element element) {
         return null;
     }

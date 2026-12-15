@@ -318,6 +318,22 @@ public class DomBindingTest {
                 "collapsed selection, excessive length and invalid indexes use the SVG 1.1 selection contract");
     }
 
+    /** Checks SVG viewport ancestors, legacy metadata and redraw compatibility hooks. / SVG 뷰포트 조상, 레거시 메타데이터와 다시 그리기 호환 메서드를 확인한다. */
+    public void testSvgViewportCompatibility() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg id='s' viewBox='0 0 200 100'>"
+                + "<svg id='u' x='20' y='10' width='50%' height='25%'><text id='t'>ABC</text></svg></svg>");
+        Check.equal("true,true,true,true,20,10,100,25,true", e.eval("var d=document,s=d.getElementById('s'),u=d.getElementById('u'),"
+                + "t=d.getElementById('t'),v=u.viewport;[s.viewportElement===null,t.viewportElement===u,t.nearestViewportElement===u,"
+                + "t.farthestViewportElement===s,v.x,v.y,v.width,v.height,v instanceof DOMRectReadOnly].join()"),
+                "ancestors and nested viewport dimensions use the containing coordinate system");
+        Check.equal("application/ecmascript,text/css,custom/type,true,1,0,TypeError", e.eval(
+                "var script=s.contentScriptType,style=s.contentStyleType;s.contentStyleType='custom/type';"
+                + "var handle=s.suspendRedraw({valueOf:function(){return 10;}});s.unsuspendRedraw(handle);s.unsuspendRedrawAll();s.forceRedraw();"
+                + "t.selectSubString(0,2);s.deselectAll();var err='';try{s.suspendRedraw()}catch(e){err=e.name}"
+                + "[script,style,s.getAttribute('contentStyleType'),s.pixelUnitToMillimeterX===s.screenPixelToMillimeterY,"
+                + "handle,getSelection().rangeCount,err].join()"), "metadata reflection and SVG 2 redraw operations");
+    }
+
     /** Checks live SVG position lists against the rendered text and polygon geometry. / 실시간 SVG 위치 목록을 텍스트 및 다각형 배치로 확인한다. */
     public void testSvgLengthAndPointLists() {
         DomTestEnv e = new DomTestEnv("<!doctype html><svg id='s' viewBox='0 0 200 100'>"
