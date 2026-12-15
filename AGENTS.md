@@ -2810,14 +2810,14 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
                     - [x] P63-05-c2-c3-b3-b2-c3. RGB·회색의 내장 프로파일과 별색 다성분 ICC 프로파일의 표시를 검증한다.
                       - [x] P63-05-c2-c3-b3-b2-c3-a. RGB·회색 ICC 행렬·곡선을 원래 정밀도의 표본에 적용하고 YCC 변환 및 알파와 함께 검증한다.
                       - [x] P63-05-c2-c3-b3-b2-c3-b. 3채널 ICC 조회 변환과 4~8색 별색 프로파일을 기본 프로파일 대체와 함께 검증한다.
-    - [ ] P63-05-c3. JPEG XR 인코더를 캔버스 출력에 연결한다. 독립 디코더로 출력 화소를 확인하고 HTML5test `canvas.jpegxr`를 통과한다.
+    - [x] P63-05-c3. JPEG XR 인코더를 캔버스 출력에 연결한다. 독립 디코더로 출력 화소를 확인하고 HTML5test `canvas.jpegxr`를 통과한다.
       - [x] P63-05-c3-a. 16×16 매크로블록별 균일 RGB·알파를 DC 무손실 스트림으로 인코딩하고 독립 복호기로 검증한다. 캔버스 MIME 협상에서 이 범위의 원본을 JPEG XR로 저장한다.
       - [x] P63-05-c3-b. 순방향 블록 변환과 저역·고역의 가변 길이 부호를 연결한다. 일반 RGB·알파, 경계 여백 및 품질 인수가 포함된 입출력을 검증한다.
         - [x] P63-05-c3-b1. 4×4 정수 순방향 변환과 두 단계 계수의 역변환 일치 여부를 검증한다.
         - [x] P63-05-c3-b2. 계수 적응 탐색, 런·수준 부호 및 보정 쓰기를 읽기와 대조한다.
         - [x] P63-05-c3-b3. 저역·고역 예측과 패턴 쓰기를 완성하여 일반 RGB·알파 영상을 무손실 인코딩하고 독립 복호기로 검증한다.
         - [x] P63-05-c3-b4. JPEG XR 품질 인수의 양자화 적용과 캔버스 경계 사례를 검증한다.
-      - [ ] P63-05-c3-c. HTMLCanvas·OffscreenCanvas의 내보내기와 실제 HTML5test `canvas.jpegxr`를 검증한다.
+      - [x] P63-05-c3-c. HTMLCanvas·OffscreenCanvas의 내보내기와 실제 HTML5test `canvas.jpegxr`를 검증한다. JRE 6u45에서 JPEG XR 전용 시험 74건을 통과했고 컴포넌트와 데스크톱 기본 실행에서 `canvas.jpegxr`가 모두 Yes였다(2026-12-15).
   - [x] P63-05-d. WebP 인코더(`toDataURL`·`toBlob`·`OffscreenCanvas.convertToBlob`의 `image/webp`, 품질 인수). 현재는 PNG로 대체한다. 기대: 자체·독립 디코더로 왕복, html5test `canvas.webp` 통과.
   - [x] P63-05-e. `ImageBitmapRenderingContext`(`getContext('bitmaprenderer')`, `transferFromImageBitmap`)를 캔버스와 OffscreenCanvas에 구현하고, 2D 컨텍스트인데 3D 예외로 분류한 EXC-02를 정정한다. 기대: 화소·소유권 이전 시험, html5test `offscreen.context` 통과.
 - [ ] P63-06. Web Components. Custom Elements(자율·내장 확장 요소, 생명 주기 콜백, 업그레이드, `customElements.define/get/whenDefined/upgrade`)와 Shadow DOM(`attachShadow` open·closed, 슬롯 배정, 이벤트 대상 재지정, `:host`·`::slotted`·`::part`, 선언적 섀도 DOM)을 DOM·CSS·레이아웃·입력에 연결한다. 기준: DOM Standard와 HTML Living Standard의 조회 판본. 완료 조건: 규격 사례와 실제 Swing 페이지 시험, html5test `components.*` 통과.

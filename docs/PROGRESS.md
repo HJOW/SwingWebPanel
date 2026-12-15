@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-c3-c JPEG XR 캔버스 최종 확인 (2026-12-15) ===
+현재 작업 번호: P63-05-c3-c 및 P63-05-c3 완료.
+완료한 내용: HTMLCanvas·OffscreenCanvas의 세 내보내기 진입점과 실제 HTML5test 판정을 대조했다.
+변경 파일: AGENTS.md, docs/progress/html5test.md, 이 문서.
+검증 결과: Maven -Pdesktop-video,desktop-pdf -pl desktopapp -am -Dtest.filter=JpegXr verify의 JRE 6u45 전용 74건 및 데스크톱 실행 시험 통과(build/p63-05-c3-b4-mvn.log). JRE 6u45의 tools/html5test 컴포넌트와 데스크톱 모두 canvas.jpegxr Yes, 415/588.
+미해결 사항: 폭 한 매크로블록 하드 타일의 중첩 모드 2 복호. HEIC 배포 권리 확인.
+다음 작업 번호: P63-05-a2의 규격·적합성 자료 가용성과 컨테이너 작업을 재확인한다.
+
 === P63-13-j·k Web SQL 및 FileSystem API 정책 반영 (2026-12-15) ===
 현재 작업 번호: P63-13-j 완료, P63-13-k 계획 갱신.
 완료한 내용: 사용자가 지원 기능 단락에 추가한 대로 Web SQL을 명시적 예외(EXC-18)로 기록했다. 기본 비활성 FileSystem API의 컴포넌트별 Java 설정과 저장, 스크립트 연결, 기본·활성 구성 시험을 P63-13-k1~k4에 적었다.
@@ -8470,6 +8478,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-15 · P63-05-c3-c JPEG XR 캔버스 검증
+
+JRE 6u45에서 JPEG XR 전용 74건을 통과했다. 컴포넌트와 데스크톱 기본 설정에서 HTML5test의 `canvas.jpegxr`가 모두 Yes였다.
 
 ### 2026-12-15 · P63-13-j·k 변경된 사용자 요구 반영
 
