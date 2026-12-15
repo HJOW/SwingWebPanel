@@ -37,7 +37,9 @@ public final class JpegXlContainerTest {
      * @throws Exception on construction or extraction failure / 자료 생성 또는 추출 실패 시 발생
      */
     public void testSingleCodestreamBoxSizes() throws Exception {
-        Check.isTrue(RGB_STREAM == JpegXlContainer.read(RGB_STREAM, DecodeLimits.DEFAULT), "bare stream");
+        JpegXlContainer bare = JpegXlContainer.read(RGB_STREAM, DecodeLimits.DEFAULT);
+        Check.isTrue(RGB_STREAM == bare.codestream, "bare stream");
+        Check.isTrue(bare.level == JpegXlLevel.LEVEL_5, "default level for a bare stream");
         byte[] metadata = box("xml ", new byte[] { '<', 'x', '/', '>' }, 8);
         assertStream(join(header(0), metadata, box("jxlc", RGB_STREAM, 16)));
         assertStream(join(header(0), box("jxlc", RGB_STREAM, 8), metadata));
@@ -112,6 +114,29 @@ public final class JpegXlContainerTest {
     }
 
     /**
+     * Reads the optional level box in its required position and rejects invalid level declarations.
+     * <p>
+     * 지정된 위치의 선택 레벨 상자를 읽고 잘못된 레벨 선언을 거부한다.
+     *
+     * @throws Exception on construction or decoding failure / 자료 작성 또는 해석 실패 시 발생
+     */
+    public void testDeclaredLevel() throws Exception {
+        byte[] fileHeader = header(0);
+        byte[] stream = box("jxlc", RGB_STREAM, 8);
+        byte[] level10 = box("jxll", new byte[] { 10 }, 8);
+        JpegXlContainer defaultLevel = JpegXlContainer.read(join(fileHeader, stream), DecodeLimits.DEFAULT);
+        Check.isTrue(defaultLevel.level == JpegXlLevel.LEVEL_5, "default level for a container");
+        JpegXlContainer explicit = JpegXlContainer.read(join(fileHeader, level10, stream), DecodeLimits.DEFAULT);
+        Check.isTrue(explicit.level == JpegXlLevel.LEVEL_10, "explicit level 10");
+        Check.isTrue(Arrays.equals(RGB_STREAM, explicit.codestream), "level box does not change stream bytes");
+        assertFailure(join(fileHeader, stream, level10), DecodeLimits.DEFAULT, MediaException.Kind.CORRUPT);
+        assertFailure(join(fileHeader, level10, level10, stream), DecodeLimits.DEFAULT, MediaException.Kind.CORRUPT);
+        assertFailure(join(fileHeader, box("jxll", new byte[] { 10, 0 }, 8), stream), DecodeLimits.DEFAULT, MediaException.Kind.CORRUPT);
+        assertFailure(join(fileHeader, box("jxll", new byte[] { 9 }, 8), stream), DecodeLimits.DEFAULT,
+                MediaException.Kind.UNSUPPORTED_FORMAT);
+    }
+
+    /**
      * Compares extracted bytes to the independently generated stream.
      * <p>
      * 추출한 바이트를 독립적으로 만든 스트림과 비교한다.
@@ -120,7 +145,7 @@ public final class JpegXlContainerTest {
      * @throws MediaException on extraction failure / 추출 실패 시 발생
      */
     private static void assertStream(byte[] file) throws MediaException {
-        Check.isTrue(Arrays.equals(RGB_STREAM, JpegXlContainer.read(file, DecodeLimits.DEFAULT)), "libjxl codestream bytes");
+        Check.isTrue(Arrays.equals(RGB_STREAM, JpegXlContainer.read(file, DecodeLimits.DEFAULT).codestream), "libjxl codestream bytes");
     }
 
     /**

@@ -72,7 +72,7 @@ public final class JpegXlImageHeaderTest {
             fields.put(1, 1);
             byte[] encoded = fields.bytes();
             DecodeLimits limits = new DecodeLimits(1L << 30, encoded.length, 1, 1L << 30);
-            JpegXlImageHeader header = JpegXlImageHeader.read(new JpegXlBits(encoded), limits);
+            JpegXlImageHeader header = JpegXlImageHeader.read(new JpegXlBits(encoded), JpegXlLevel.LEVEL_10, limits);
             Check.equal(1 << bits[choice], header.width, "full width case " + choice);
             Check.equal(1, header.height, "full height");
         }
@@ -104,6 +104,52 @@ public final class JpegXlImageHeaderTest {
         }
         assertFailure(bytes("89504e470d0a1a0a"), DecodeLimits.DEFAULT, MediaException.Kind.CORRUPT);
         assertFailure(sample, new DecodeLimits(1000, sample.length, 1, 1000), MediaException.Kind.TOO_LARGE);
+    }
+
+    /**
+     * Checks level boundaries separately from the browser image budget.
+     * <p>
+     * 레벨의 경계를 브라우저 이미지 한도와 함께 검증한다.
+     *
+     * @throws MediaException if dimensions inside the declared level are rejected / 레벨 안쪽의 치수가 거부되면 발생
+     */
+    public void testLevelPixelLimits() throws MediaException {
+        JpegXlLevel.LEVEL_5.validateSize(1 << 18, 1024);
+        JpegXlLevel.LEVEL_10.validateSize(1 << 30, 1024);
+        assertLevelFailure(JpegXlLevel.LEVEL_5, (1L << 18) + 1, 1);
+        assertLevelFailure(JpegXlLevel.LEVEL_5, 1 << 18, 1025);
+        assertLevelFailure(JpegXlLevel.LEVEL_10, (1L << 30) + 1, 1);
+        assertLevelFailure(JpegXlLevel.LEVEL_10, 1 << 30, 1025);
+        Fields fields = new Fields();
+        fields.put(0, 1);
+        fields.put(0, 2);
+        fields.put(0, 9);
+        fields.put(0, 3);
+        fields.put(3, 2);
+        fields.put(1 << 18, 30);
+        fields.put(1, 1);
+        byte[] encoded = fields.bytes();
+        assertFailure(encoded, DecodeLimits.DEFAULT, MediaException.Kind.CORRUPT);
+        Check.equal(262145, JpegXlImageHeader.read(new JpegXlBits(encoded), JpegXlLevel.LEVEL_10, DecodeLimits.DEFAULT).width,
+                "level 10 accepts this dimension");
+    }
+
+    /**
+     * Checks rejection when one of the Main profile level limits is exceeded.
+     * <p>
+     * Main 프로필의 레벨 한도 중 하나를 넘으면 거부하는지 확인한다.
+     *
+     * @param level declared level / 선언한 레벨
+     * @param width image width / 이미지 너비
+     * @param height image height / 이미지 높이
+     */
+    private static void assertLevelFailure(JpegXlLevel level, long width, long height) {
+        try {
+            level.validateSize(width, height);
+            Check.isTrue(false, "expected level size rejection");
+        } catch (MediaException ex) {
+            Check.isTrue(ex.getKind() == MediaException.Kind.CORRUPT, "invalid for this level");
+        }
     }
 
     /**
@@ -139,7 +185,7 @@ public final class JpegXlImageHeaderTest {
      * @throws MediaException if the header cannot be read / 헤더를 읽을 수 없으면 발생
      */
     private static JpegXlImageHeader read(byte[] data) throws MediaException {
-        return JpegXlImageHeader.read(new JpegXlBits(data), DecodeLimits.DEFAULT);
+        return JpegXlImageHeader.read(new JpegXlBits(data), JpegXlLevel.LEVEL_5, DecodeLimits.DEFAULT);
     }
 
     /**
@@ -153,7 +199,7 @@ public final class JpegXlImageHeaderTest {
      */
     private static void assertFailure(byte[] data, DecodeLimits limits, MediaException.Kind kind) {
         try {
-            JpegXlImageHeader.read(new JpegXlBits(data), limits);
+            JpegXlImageHeader.read(new JpegXlBits(data), JpegXlLevel.LEVEL_5, limits);
             Check.isTrue(false, "expected " + kind);
         } catch (MediaException ex) {
             Check.isTrue(ex.getKind() == kind, "expected " + kind + ", got " + ex.getKind());

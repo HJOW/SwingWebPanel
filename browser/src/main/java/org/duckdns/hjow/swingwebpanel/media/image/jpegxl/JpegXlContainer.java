@@ -30,27 +30,45 @@ final class JpegXlContainer {
     /** A box containing a numbered part of the codestream. / 코드스트림의 번호가 있는 부분을 담은 상자. */
     private static final int PARTIAL = 0x6a786c70;
 
-    /** Utility class. / 유틸리티 클래스. */
-    private JpegXlContainer() {
+    /** The optional box declaring the level of the codestream. / 코드스트림의 레벨을 선언하는 선택 상자. */
+    private static final int LEVEL_BOX = 0x6a786c6c;
+
+    /** Image codestream bytes, treated as read-only. / 읽기 전용으로 쓰는 이미지 코드스트림 바이트. */
+    final byte[] codestream;
+
+    /** The level declared by the file or implied by its absence. / 파일이 명시하거나 기본값으로 정한 레벨. */
+    final JpegXlLevel level;
+
+    /**
+     * Stores the extracted stream and associated level.
+     * <p>
+     * 추출한 스트림과 그 레벨을 저장한다.
+     *
+     * @param codestream image codestream / 이미지 코드스트림
+     * @param level codestream level / 코드스트림 레벨
+     */
+    private JpegXlContainer(byte[] codestream, JpegXlLevel level) {
+        this.codestream = codestream;
+        this.level = level;
     }
 
     /**
-     * Reads the codestream; a bare stream is returned by reference. The bytes must be treated as read-only.
+     * Reads the codestream and its level; a bare stream is kept by reference. The bytes must be treated as read-only.
      * <p>
-     * 코드스트림을 읽으며 독립 스트림은 원래 배열을 반환한다. 반환 바이트는 읽기 전용으로 사용한다.
+     * 코드스트림과 레벨을 읽으며 독립 스트림은 원래 배열을 사용한다. 바이트는 읽기 전용으로 사용한다.
      *
      * @param data encoded image bytes / 인코딩된 이미지 바이트
      * @param limits decoder limits / 디코더 한도
-     * @return consecutive codestream bytes / 연속한 코드스트림 바이트
+     * @return consecutive codestream bytes and level / 연속한 코드스트림 바이트와 레벨
      * @throws MediaException on a bad signature, malformed boxes, unsupported versions or size limits / 잘못된 서명, 상자나 판본 또는 크기 초과 시 발생
      */
-    static byte[] read(byte[] data, DecodeLimits limits) throws MediaException {
+    static JpegXlContainer read(byte[] data, DecodeLimits limits) throws MediaException {
         if (data.length > limits.getMaxBytes()) {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "JPEG XL encoded size");
         }
         // 두 형식의 서명을 구분하고 독립 스트림은 복사하지 않는다.
         if (hasCodestreamMarker(data)) {
-            return data;
+            return new JpegXlContainer(data, JpegXlLevel.LEVEL_5);
         }
         if (data.length < SIGNATURE.length) {
             throw corrupt("signature is truncated");
@@ -64,6 +82,7 @@ final class JpegXlContainer {
 
         Box fileType = boxAt(data, SIGNATURE.length);
         int version = fileVersion(data, fileType);
+        JpegXlLevel level = JpegXlLevel.LEVEL_5;
         Box complete = null;
         long[] partPositions = null;
         int partCount = 0;
@@ -101,6 +120,17 @@ final class JpegXlContainer {
                 }
                 partPositions[partCount++] = ((long) index << 32) | offset;
                 partBytes += box.end - (box.payload + 4);
+            } else if (box.type == LEVEL_BOX) {
+                // 레벨 상자는 파일 유형 바로 다음에 한 번만 나타날 수 있다.
+                if (offset != fileType.end || box.end - box.payload != 1) {
+                    throw corrupt("invalid level box");
+                }
+                int value = data[box.payload] & 255;
+                if (value == 10) {
+                    level = JpegXlLevel.LEVEL_10;
+                } else if (value != 5) {
+                    throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL Main profile level " + value);
+                }
             } else if (box.type == FILE_TYPE || box.type == SIGNATURE_TYPE) {
                 throw corrupt("repeated header box");
             }
@@ -116,7 +146,7 @@ final class JpegXlContainer {
         if (!hasCodestreamMarker(result)) {
             throw corrupt("missing codestream marker");
         }
-        return result;
+        return new JpegXlContainer(result, level);
     }
 
     /**
