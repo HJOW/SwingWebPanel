@@ -1,0 +1,12 @@
+SwingWebPanel's local English command model is derived from Speech Commands
+recordings collected by Pete Warden and Google.
+
+Dataset: Speech Commands: A Dataset for Limited-Vocabulary Speech Recognition
+https://arxiv.org/abs/1804.03209
+Tutorial excerpt: https://storage.googleapis.com/download.tensorflow.org/data/mini_speech_commands.zip
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+SwingWebPanel extracted temporal and mel-frequency features from the WAV
+recordings and clustered the training features into acoustic prototypes.
+The model does not contain the original WAV recordings.
