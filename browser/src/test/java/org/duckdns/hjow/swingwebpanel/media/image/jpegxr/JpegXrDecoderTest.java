@@ -419,6 +419,15 @@ public final class JpegXrDecoderTest {
         compareLinear("jpegxr-ycc444-ictcp-hlg", 2259, 19, 17, 2);
     }
 
+    /** Checks gray and RGB matrix/TRC profiles in files with original and YCC-coded colors.
+     * 원래 색과 YCC 색 파일의 회색·RGB 행렬/TRC 프로파일을 대조한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testEmbeddedRgbAndGrayProfiles() throws Exception {
+        compareLinear("jpegxr-icc-gray16", 910, 19, 17, 2);
+        compareLinear("jpegxr-icc-rgba64", 3132, 19, 17, 2);
+        compareLinear("jpegxr-icc-ycc444-alpha", 4268, 35, 33, 1);
+    }
+
     /** Compares the original component values including unreproduced spot inks and opacity.
      * 화면에서 생략한 별색과 알파를 포함한 원래 성분 값을 대조한다.
      * @param name fixture basename / 시험 자료 이름

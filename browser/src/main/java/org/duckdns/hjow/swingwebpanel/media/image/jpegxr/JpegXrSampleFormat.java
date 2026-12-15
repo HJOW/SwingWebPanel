@@ -54,6 +54,31 @@ final class JpegXrSampleFormat {
         }
     }
 
+    /** Normalizes a device channel without converting it to an eight-bit display value.
+     * 장치 채널을 8비트 표시값으로 바꾸기 전의 정규화 값을 반환한다.
+     * @param sample reconstructed sample / 복원한 표본
+     * @param green whether this is the green channel of RGB565 / RGB565의 녹색 채널인지 여부
+     * @return original normalized device channel / 정규화한 원래 장치 채널 값 */
+    double normalized(long sample, boolean green) {
+        if (linearOutput()) {
+            return linear(sample);
+        }
+        if (depth == 2) {
+            return unsigned16(sample) / 65535.0;
+        }
+        long value = scaled ? (sample + 3) >> 3 : sample;
+        switch (depth) {
+            case 8:
+                return clip(value + 16, 31) / 31.0;
+            case 9:
+                return clip(value + 512, 1023) / 1023.0;
+            case 10:
+                return green ? clip(value + 32, 63) / 63.0 : clip((value + 32) >> 1, 31) / 31.0;
+            default:
+                return display(sample, green) / 255.0;
+        }
+    }
+
     /** Checks whether the stored output is interpreted as linear color or opacity.
      * 저장한 출력이 선형 색 또는 불투명도로 해석되는지 확인한다.
      * @return true for fixed-point and floating-point formats / 고정 또는 부동소수점 형식이면 true */

@@ -2807,6 +2807,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
                       - [x] P63-05-c2-c3-b3-b2-c2-a. YCC 샘플 깊이·알파, 비상수 휘도·YCgCo, 전체·제한 신호 범위를 표시하고 참조 화소와 대조한다.
                       - [x] P63-05-c2-c3-b3-b2-c2-b. BT.2020 상수 휘도와 ICtCp의 전달 함수 및 원색 변환을 검증한다.
                     - [ ] P63-05-c2-c3-b3-b2-c3. RGB·회색의 내장 프로파일과 별색 다성분 ICC 프로파일의 표시를 검증한다.
+                      - [x] P63-05-c2-c3-b3-b2-c3-a. RGB·회색 ICC 행렬·곡선을 원래 정밀도의 표본에 적용하고 YCC 변환 및 알파와 함께 검증한다.
+                      - [ ] P63-05-c2-c3-b3-b2-c3-b. 3채널 ICC 조회 변환과 4~8색 별색 프로파일을 기본 프로파일 대체와 함께 검증한다.
     - [ ] P63-05-c3. JPEG XR 인코더를 캔버스 출력에 연결한다. 독립 디코더로 출력 화소를 확인하고 HTML5test `canvas.jpegxr`를 통과한다.
   - [x] P63-05-d. WebP 인코더(`toDataURL`·`toBlob`·`OffscreenCanvas.convertToBlob`의 `image/webp`, 품질 인수). 현재는 PNG로 대체한다. 기대: 자체·독립 디코더로 왕복, html5test `canvas.webp` 통과.
   - [x] P63-05-e. `ImageBitmapRenderingContext`(`getContext('bitmaprenderer')`, `transferFromImageBitmap`)를 캔버스와 OffscreenCanvas에 구현하고, 2D 컨텍스트인데 3D 예외로 분류한 EXC-02를 정정한다. 기대: 화소·소유권 이전 시험, html5test `offscreen.context` 통과.

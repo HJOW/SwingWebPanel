@@ -41,8 +41,9 @@ final class JpegXrYcc {
     /** Reads the matrix, range and display transform for a native YCC output.
      * 원래 YCC 출력의 행렬과 신호 범위 및 표시 변환을 읽는다.
      * @param depth JPEG XR output depth identifier / JPEG XR 출력 깊이 번호
-     * @param info optional packed PTM color metadata / 선택 PTM 색 메타데이터 */
-    JpegXrYcc(int depth, int info) {
+     * @param info optional packed PTM color metadata / 선택 PTM 색 메타데이터
+     * @param embedded embedded RGB conversion or null / 내장 RGB 변환 또는 null */
+    JpegXrYcc(int depth, int info, ColorProfile embedded) {
         signed = depth == 3;
         matrix = info == 0 && signed ? 8 : (info >>> 16) & 255;
         int white = depth == 1 ? 256 : depth == 9 ? 1024 : 65536;
@@ -100,7 +101,7 @@ final class JpegXrYcc {
             nb = pb = nr = pr = 0;
         }
         ColorProfile color = ColorProfile.fromCicp(primaries, hdr == null || transfer == 18 ? transfer : 8);
-        profile = color == null ? ColorProfile.SRGB : color;
+        profile = embedded != null ? embedded : color == null ? ColorProfile.SRGB : color;
     }
 
     /** Converts one native YCC triplet and keeps the supplied opacity.
@@ -132,7 +133,7 @@ final class JpegXrYcc {
             blue = luma + 2 * (1 - kb) * u / chromaRange;
             green = (luma - kr * red - kb * blue) / kg;
         }
-        return profile.convertPixel(alpha << 24 | display(red) << 16 | display(green) << 8 | display(blue));
+        return profile.convertEncoded(red, green, blue, alpha);
     }
 
     /** Converts a YCC signal that requires linear-light matrix operations.
@@ -163,10 +164,4 @@ final class JpegXrYcc {
         return profile.convertLinear(red, green, blue, alpha);
     }
 
-    /** Clips and rounds a normalized channel to the display range. / 정규화한 채널을 8비트 표시 범위로 제한하고 반올림한다.
-     * @param value normalized channel / 정규화한 채널
-     * @return byte value / 바이트 값 */
-    private static int display(double value) {
-        return !(value > 0) ? 0 : value >= 1 ? 255 : (int) (value * 255 + 0.5);
-    }
 }

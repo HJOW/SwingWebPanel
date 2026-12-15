@@ -160,6 +160,9 @@ public final class ColorProfile {
      */
     private final float[][] linear;
 
+    /** Source transfer curves for conversions that use more than eight-bit precision. / 8비트보다 정밀한 변환에 쓰는 원본 전달 곡선. */
+    private final Transfer[] transfers;
+
     /**
      * The matrix from the linear device values to linear sRGB, row by row (nine numbers), or null for gray profiles and sRGB.
      * <p>
@@ -202,6 +205,7 @@ public final class ColorProfile {
      */
     private ColorProfile() {
         this.linear = null;
+        this.transfers = null;
         this.matrix = null;
         this.gray = false;
         this.hlg = false;
@@ -223,6 +227,7 @@ public final class ColorProfile {
      */
     private ColorProfile(Transfer[] transfers, double[][] m, boolean gray, boolean hlg, double[] luma, boolean plain) {
         this.linear = new float[transfers.length][256];
+        this.transfers = transfers.clone();
         // 채널마다 8비트 값 256 개의 선형 값을 미리 계산한다.
         for (int c = 0; c < transfers.length; c++) {
             for (int i = 0; i < 256; i++) {
@@ -423,6 +428,35 @@ public final class ColorProfile {
             b = matrix[6] * red + matrix[7] * green + matrix[8] * blue;
         }
         return alpha << 24 | encodeLinearSrgb((float) r) << 16 | encodeLinearSrgb((float) g) << 8 | encodeLinearSrgb((float) b);
+    }
+
+    /** Converts normalized encoded device channels directly to sRGB.
+     * 정규화한 부호화 장치 채널을 직접 sRGB로 변환한다.
+     * @param red encoded red or gray / 부호화한 적색 또는 회색
+     * @param green encoded green / 부호화한 녹색
+     * @param blue encoded blue / 부호화한 청색
+     * @param alpha unsigned eight-bit opacity / 부호 없는 8비트 알파
+     * @return sRGB ARGB pixel / sRGB ARGB 화소 */
+    public int convertEncoded(double red, double green, double blue, int alpha) {
+        double r = unitRange(red);
+        double g = unitRange(green);
+        double b = unitRange(blue);
+        // 회색조는 적색 위치에 실린 한 채널에만 곡선을 적용한다.
+        if (gray) {
+            int value = encodeLinearSrgb((float) transfers[0].toLinear(r));
+            return alpha << 24 | value << 16 | value << 8 | value;
+        }
+        if (transfers == null) {
+            return alpha << 24 | (int) (r * 255 + 0.5) << 16 | (int) (g * 255 + 0.5) << 8 | (int) (b * 255 + 0.5);
+        }
+        return convertLinear(transfers[0].toLinear(r), transfers[1].toLinear(g), transfers[2].toLinear(b), alpha);
+    }
+
+    /** Clips a curve argument to the declared unit domain. / 곡선 입력을 정의된 0~1 범위로 제한한다.
+     * @param value curve argument / 곡선 입력값
+     * @return value between zero and one / 0과 1 사이의 값 */
+    private static double unitRange(double value) {
+        return value > 0 ? Math.min(1, value) : 0;
     }
 
     /**
