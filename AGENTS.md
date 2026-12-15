@@ -2991,6 +2991,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [ ] P63-13-e. Web Speech API 음성 합성(`speechSynthesis`, `SpeechSynthesisUtterance`, 음성 목록과 `voiceschanged`, 이벤트·일시정지·취소). 외부 라이브러리 없이 순수 Java 합성기(예: 포먼트 합성)와 음성 자료를 만든다. 자료의 출처·이용 조건과 지원 언어를 먼저 기록하고, Java Sound로 출력하며 장치가 없는 경로도 처리한다. 완료 뒤 EXC-09의 CSS Speech를 다시 판정한다.
   - [ ] P63-13-f. Web Speech API 음성 인식(`SpeechRecognition`, 권한, 결과·오류 이벤트). 순수 Java 인식기와 음향·언어 모델의 출처·이용 조건·규모를 먼저 조사해 기록한다. 입력 장치는 Java Sound 캡처(P55-05와 같은 권한 경계)를 사용한다.
   - [ ] P63-13-g. 국제화 API `Intl`(ECMA-402 제13판 이상: `Collator`, `NumberFormat`, `DateTimeFormat`, `PluralRules`, `RelativeTimeFormat`, `ListFormat`, `Segmenter`, `DisplayNames`, `Locale`, `supportedValuesOf`)와 `toLocaleString` 계열의 연결. JRE 6 `java.text`·`java.util` 지역 자료로 가능한 범위와 번들해야 할 CLDR 자료의 크기·이용 조건을 정한다. 엔진 모듈의 무의존 경계를 지킨다. EXC-16을 해제한다.
+    - [x] P63-13-g1. ECMA-402 제13판과 UTS #35의 로케일 태그 문법을 엔진에서 검증한다. `js.builtins.intl`에서 잘못된 구분자·변형·확장과 비공개 사용 및 반복 키의 허용 범위를 대조한다.
+    - [ ] P63-13-g2. CLDR 별칭과 likelySubtags를 사용해 로케일을 정규화하고 `Intl.getCanonicalLocales` 및 `Intl.Locale`의 옵션과 변환을 연결한다.
+    - [ ] P63-13-g3. 지역별 수치·날짜·비교·언어 자료를 명세 알고리즘에 연결하고 나머지 `Intl` 객체와 기존 프로토타입 지역화 연산을 검증한다.
   - [x] P63-13-h. 캔버스 히트 영역(W3C HTML Canvas 2D Context REC 2015의 `addHitRegion`, `removeHitRegion`, `clearHitRegions`, `MouseEvent.region`)과 포인터 입력 연결. EXC-08을 해제했다. JRE 6 Swing 클릭 및 HTML5test `canvas.hittest`를 검증했다.
   - [x] P63-13-i. OffscreenCanvas 2D 컨텍스트의 `instanceof CanvasRenderingContext2D` 호환. 현행 규격의 두 인터페이스는 상속 관계가 없으므로 방식(프로토타입 체인 또는 그 밖의 방법)과 규격 차이를 기능 표에 기록하고, 두 컨텍스트의 메서드·브랜드 검사 회귀를 확인한다.
   - [x] P63-13-j. Web SQL Database는 명시적 미지원으로 기록한다(2026-12-15 사용자 결정, EXC-18). `openDatabase`·`openDatabaseSync`와 Web SQL 인터페이스를 정의하지 않는다. JRE 6u45 데스크톱 페이지에서 두 함수가 없고 `storage.sqlDatabase`가 No임을 확인했다.
