@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-08-b1 WebM·조각화 ISO BMFF 바이트 스트림 구분 (2026-12-15) ===
+현재 작업 번호: P63-08-b1 완료.
+완료한 내용: WebM의 EBML 헤더·Info·Tracks·Cluster와 ISO BMFF의 ftyp·moov·moof·mdat 범위를 분리 수신한다. 시간 단위와 ISO tfdt, WebM 블록의 코덱 지연을 반영한 표시 시각, 파일 내부의 미디어 표본 범위를 확인한다. 길이 미정 WebM 클러스터는 다음 상위 요소 또는 스트림 끝에서 완성한다. W3C MSE REC 2016-11-17 및 WebM·ISO BMFF 바이트 스트림 2026-11-09 수정본을 2026-12-15 tools/webfetch로 조회했다.
+변경 파일: MediaSegments, IsoMediaSegments, WebmSegments, MediaSegmentsTest, stream-fragments.mp4, 계획·진행·HTML5test 기록.
+검증 결과: JDK/JRE 6u45 집중 24건 통과(build/p63-08-b1-focus.log), sourcecheck 위반 0건. 정상 실파일의 헤더·본문을 불규칙하게 잘라 추가하고 손상·취소·최종 무한 클러스터를 확인했다. 재구성한 8kHz FLAC의 8,400 PCM 표본이 전체 입력 직접 복호와 일치했다.
+미해결 사항: JavaScript 인터페이스와 요소에 실제 미디어 연결은 P63-08-b2·b3에서 구현한다.
+다음 작업 번호: P63-08-b2.
+
 === P63-08-a2-b WebM 영상 트랙 선택과 실제 브라우저 검사 (2026-12-15) ===
 현재 작업 번호: P63-08-a2-b, P63-08-a2 및 P63-08-a 완료.
 완료한 내용: 선택 영상 모듈에서 지원 WebM 영상·오디오 트랙을 열거하고 공통 시간축에 연결했다. 영상 선택 시 해당 복호기를 현재 위치에 맞추며 일시정지 중에도 새 화면을 요청한다.

@@ -400,3 +400,9 @@ JRE 6u45의 실제 컴포넌트와 데스크톱 기본 구성에서 모두 `secu
 FFmpeg의 `lavfi sine`로 만든 440 Hz·880 Hz를 다중 트랙으로 묶었다. `flac/dual-tracks.mp4`는 8 kHz FLAC 두 트랙, `opus/dual-tracks.ogg`는 48 kHz Opus 두 논리 스트림, `webm/dual-tracks.webm`은 48 kHz Opus 두 트랙과 `lavfi color`로 만든 32×24 빨강·파랑 VP8 두 트랙으로 구성했다. `ffprobe`로 각 트랙을 확인했다. MP4의 각 `-map 0:a:<번호> -c:a pcm_s16le -f hash -hash sha256` 결과를 `ContainerAudioTest`에서 대조한다.
 
 JRE 6u45의 실제 컴포넌트와 데스크톱 기본 구성은 `video.audiotracks`와 `video.videotracks`가 모두 Yes였고 총점은 466/588이다. 동일한 목록 객체, 빈 목록 및 `TrackEvent`를 별도 스크립트로 확인했다. 선택 모듈 시험의 `selectable-vp8.webm`은 위 WebM에서 `-map 0:v -c:v copy`로 두 영상만 분리했다. 정지 상태의 0.32초에서 Swing으로 그린 빨강·파랑 화소를 대조했다. 원본은 `build/p63-08-a-component/`와 `build/p63-08-a-desktop/`에 있다.
+
+## Media Source 바이트 스트림 자료 (P63-08-b1, 2026-12-15)
+
+`tools/webfetch`와 JRE 25로 W3C Media Source Extensions 2016 권고안과 2026-11-09에 수정된 WebM·ISO BMFF 바이트 스트림을 조회했다. [MSE 권고안](https://www.w3.org/TR/2016/REC-media-source-20161117/) · [WebM 바이트 스트림](https://www.w3.org/TR/mse-byte-stream-format-webm/) · [ISO BMFF 바이트 스트림](https://www.w3.org/TR/mse-byte-stream-format-isobmff/)
+
+`flac/stream-fragments.mp4`는 FFmpeg `lavfi sine=frequency=620:sample_rate=8000:duration=1.05`와 `-c:a flac -strict -2 -movflags +empty_moov+default_base_moof+frag_keyframe -frag_duration 250000`으로 만들었다. `MediaSegmentsTest`는 실제 WebM·MP4를 작은 조각으로 추가하고 경계, 타임스탬프, 입력 잘림·리셋을 확인한다. 조각화 FLAC은 재구성한 8,400 표본을 전체 파일의 직접 복호와 대조했다.
