@@ -6,8 +6,8 @@ import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ExifOrientation;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoder;
 
-/** Decodes tagged JPEG XR images with grayscale or YUV components and unsigned sample formats.
- * 회색 또는 YUV 성분을 부호 없는 표본 형식으로 담은 태그 기반 JPEG XR 영상을 복호한다. */
+/** Decodes tagged JPEG XR images with grayscale or YUV components.
+ * 회색 또는 YUV 성분을 담은 태그 기반 JPEG XR 영상을 복호한다. */
 public final class JpegXrDecoder implements ImageDecoder {
     /** Prefix of the TIFF-ordered UUIDs for common JPEG XR pixel formats. / 일반 JPEG XR 픽셀 형식 UUID의 TIFF 순서 접두부. */
     private static final byte[] PIXEL_FORMAT_PREFIX = { 0x24, (byte) 0xC3, (byte) 0xDD, 0x6F, 0x03, 0x4E, (byte) 0xFE, 0x4B,
@@ -26,6 +26,24 @@ public final class JpegXrDecoder implements ImageDecoder {
     private static final int RGBA16 = 0x16;
     /** 64bppPRGBA pixel format selector. / 64bppPRGBA 픽셀 형식 번호. */
     private static final int PRGBA16 = 0x17;
+    /** 16bppGrayFixedPoint pixel format selector. / 16bppGrayFixedPoint 픽셀 형식 번호. */
+    private static final int GRAY_FIXED16 = 0x13;
+    /** 32bppGrayFixedPoint pixel format selector. / 32bppGrayFixedPoint 픽셀 형식 번호. */
+    private static final int GRAY_FIXED32 = 0x3F;
+    /** 16bppGrayHalf pixel format selector. / 16bppGrayHalf 픽셀 형식 번호. */
+    private static final int GRAY_HALF = 0x3E;
+    /** 32bppGrayFloat pixel format selector. / 32bppGrayFloat 픽셀 형식 번호. */
+    private static final int GRAY_FLOAT = 0x11;
+    /** 64bppRGBAFixedPoint pixel format selector. / 64bppRGBAFixedPoint 픽셀 형식 번호. */
+    private static final int RGBA_FIXED16 = 0x1D;
+    /** 128bppRGBAFixedPoint pixel format selector. / 128bppRGBAFixedPoint 픽셀 형식 번호. */
+    private static final int RGBA_FIXED32 = 0x1E;
+    /** 64bppRGBAHalf pixel format selector. / 64bppRGBAHalf 픽셀 형식 번호. */
+    private static final int RGBA_HALF = 0x3A;
+    /** 128bppRGBAFloat pixel format selector. / 128bppRGBAFloat 픽셀 형식 번호. */
+    private static final int RGBA_FLOAT = 0x19;
+    /** 128bppPRGBAFloat pixel format selector. / 128bppPRGBAFloat 픽셀 형식 번호. */
+    private static final int PRGBA_FLOAT = 0x1A;
     /** Corresponding TIFF orientations for the eight T.832 transforms. / T.832 변환 여덟 개에 대응하는 TIFF 방향. */
     private static final int[] TIFF_ORIENTATION = { 1, 4, 2, 3, 6, 7, 5, 8 };
 
@@ -63,8 +81,11 @@ public final class JpegXrDecoder implements ImageDecoder {
         JpegXrImageHeader header = stream.image;
         int format = pixelFormat(container.pixelFormat);
         int depth = expectedDepth(format);
-        boolean gray = format == MONO || format == GRAY8 || format == GRAY16;
-        boolean alphaFormat = format == BGRA || format == PBGRA || format == RGBA16 || format == PRGBA16;
+        boolean gray = format == MONO || format == GRAY8 || format == GRAY16 || format == GRAY_FIXED16
+                || format == GRAY_FIXED32 || format == GRAY_HALF || format == GRAY_FLOAT;
+        boolean premultiplied = format == PBGRA || format == PRGBA16 || format == PRGBA_FLOAT;
+        boolean alphaFormat = premultiplied || format == BGRA || format == RGBA16 || format == RGBA_FIXED16
+                || format == RGBA_FIXED32 || format == RGBA_HALF || format == RGBA_FLOAT;
         int internal = stream.primary.color;
         boolean subsampled = (internal == 1 || internal == 2) && supportsChromaOverlap(header);
         boolean validColor = gray ? header.outputColor == 0 && internal == 0
@@ -92,7 +113,7 @@ public final class JpegXrDecoder implements ImageDecoder {
         }
         int[][] planes = reconstruct(stream);
         int[] alphaSamples = interleaved ? planes[stream.primary.components] : (alpha == null ? null : reconstruct(alpha)[0]);
-        int[] pixels = formatPixels(planes, stream, alphaSamples, alpha, format == PBGRA || format == PRGBA16);
+        int[] pixels = formatPixels(planes, stream, alphaSamples, alpha, premultiplied);
         DecodedImage decoded = new DecodedImage(header.width, header.height, pixels);
         return ExifOrientation.apply(decoded, TIFF_ORIENTATION[container.orientation]);
     }
@@ -126,7 +147,7 @@ public final class JpegXrDecoder implements ImageDecoder {
         return uuid[PIXEL_FORMAT_PREFIX.length] & 255;
     }
 
-    /** Returns the bit depth associated with a supported unsigned file format. / 지원하는 부호 없는 파일 픽셀 형식의 비트 깊이를 반환한다.
+    /** Returns the bit depth associated with a supported pixel format. / 지원하는 파일 픽셀 형식의 비트 깊이를 반환한다.
      * @param format pixel format selector / 픽셀 형식 번호
      * @return expected depth number, or -1 if unsupported / 기대 비트 깊이 번호. 미지원이면 -1. */
     private static int expectedDepth(int format) {
@@ -145,6 +166,26 @@ public final class JpegXrDecoder implements ImageDecoder {
             case RGBA16:
             case PRGBA16:
                 return 2;
+            case GRAY_FIXED16:
+            case 0x12: // 48bppRGBFixedPoint
+            case 0x40: // 64bppRGBFixedPoint
+            case RGBA_FIXED16:
+                return 3;
+            case GRAY_HALF:
+            case 0x3B: // 48bppRGBHalf
+            case 0x42: // 64bppRGBHalf
+            case RGBA_HALF:
+                return 4;
+            case GRAY_FIXED32:
+            case 0x18: // 96bppRGBFixedPoint
+            case 0x41: // 128bppRGBFixedPoint
+            case RGBA_FIXED32:
+                return 6;
+            case GRAY_FLOAT:
+            case 0x1B: // 128bppRGBFloat
+            case RGBA_FLOAT:
+            case PRGBA_FLOAT:
+                return 7;
             case 0x09: // 16bppBGR555
                 return 8;
             case 0x14: // 32bppBGR101010
@@ -354,8 +395,16 @@ public final class JpegXrDecoder implements ImageDecoder {
                 int r;
                 int g;
                 int b;
-                // 16비트 사전 곱셈은 알파를 제거한 뒤 채널을 8비트로 줄인다.
-                if (premultiplied && header.outputDepth == 2) {
+                // 선형 표본은 사전 곱셈을 먼저 제거하고 색에만 sRGB 전달 함수를 적용한다.
+                if (colorFormat.linearOutput()) {
+                    double alphaValue = opacity == null ? 1 : alphaFormat.linear(opacity[alphaOffset + x]);
+                    a = JpegXrSampleFormat.linearOpacity(alphaValue);
+                    double divisor = premultiplied ? alphaValue : 1;
+                    r = colorFormat.displayLinear(red, divisor);
+                    g = colorFormat.displayLinear(green, divisor);
+                    b = colorFormat.displayLinear(blue, divisor);
+                } else if (premultiplied && header.outputDepth == 2) {
+                    // 16비트 사전 곱셈은 알파를 제거한 뒤 채널을 8비트로 줄인다.
                     int opacity16 = alphaFormat.unsigned16(opacity[alphaOffset + x]);
                     a = opacity16 >>> 8;
                     r = straight(colorFormat.unsigned16(red), opacity16, 65535) >>> 8;

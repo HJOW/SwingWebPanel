@@ -318,6 +318,56 @@ public final class JpegXrDecoderTest {
         compareDepth("bgr101010", 2222, 9);
     }
 
+    /** Checks signed fixed-point and half-precision files against the reference decoder's TIFF samples.
+     * 부호 있는 고정 및 절반 정밀도 부동소수점 파일을 참조 복호기의 TIFF 표본과 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testSignedFixedPointAndHalfDisplayFormats() throws Exception {
+        compareLinear("jpegxr-depth-fixed16", 778, 19, 17, 3);
+        compareLinear("jpegxr-depth-fixed32", 778, 19, 17, 6);
+        compareLinear("jpegxr-depth-half", 777, 19, 17, 4);
+    }
+
+    /** Checks gray, RGB and both forms of alpha with WIC floating-point samples.
+     * 회색, RGB 및 두 알파 형식을 WIC 부동소수점 표본과 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testFloatingPointDisplayFormats() throws Exception {
+        compareLinear("wic-linear-gray32float", 1094, 21, 19, 7);
+        compareLinear("wic-linear-rgb128float", 3863, 21, 19, 7);
+        compareLinear("wic-linear-rgba128float", 4777, 21, 19, 7);
+        compareLinear("wic-linear-prgba128float", 5030, 21, 19, 7);
+    }
+
+    /** Compares the clipped linear display with independently calculated sRGB output.
+     * 선형 표본을 범위 제한한 표시 결과를 독립적으로 계산한 sRGB 출력과 비교한다.
+     * @param fixture encoded and raw fixture basename / 부호화 및 기준 시험 자료 이름
+     * @param length encoded length / 부호화 파일 길이
+     * @param width expected image width / 기대 영상 폭
+     * @param height expected image height / 기대 영상 높이
+     * @param depth expected codestream depth identifier / 기대 스트림 비트 깊이 번호
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    private static void compareLinear(String fixture, int length, int width, int height, int depth) throws Exception {
+        byte[] contents = JpegXrContainerTest.fixture(fixture + ".wdp", length);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
+        Check.equal(depth, stream.image.outputDepth, "expected sample depth for " + fixture);
+        DecodedImage image = new JpegXrDecoder().decode(contents, DecodeLimits.DEFAULT);
+        Check.equal(width, image.getWidth(), fixture + " width");
+        Check.equal(height, image.getHeight(), fixture + " height");
+        int[] pixels = image.getFrames().get(0).getArgb();
+        byte[] expected = JpegXrContainerTest.fixture(fixture + ".raw", width * height * 4);
+        // 8비트 알파는 정확히 같아야 하고 색 전달 함수의 표에서 생기는 1단계 반올림 차이는 허용한다.
+        for (int i = 0; i < pixels.length; i++) {
+            Check.equal(expected[i * 4 + 3] & 255, pixels[i] >>> 24, fixture + " opacity at " + i);
+            // BGRA 기준 자료의 세 색 채널을 순서대로 비교한다.
+            for (int c = 0; c < 3; c++) {
+                int actual = (pixels[i] >>> (c * 8)) & 255;
+                int reference = expected[i * 4 + c] & 255;
+                Check.isTrue(Math.abs(reference - actual) <= 1,
+                        fixture + " pixel " + i + " channel " + c + ": expected " + reference + ", got " + actual);
+            }
+        }
+    }
+
     /** Checks a fixture's depth and compares the display pixels derived from native WIC samples.
      * 시험 자료의 깊이를 확인하고 WIC의 원래 깊이 표본에서 변환한 표시 화소와 비교한다.
      * @param name fixture format name / 시험 자료 형식 이름

@@ -1,7 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.media.image.jpegxr;
 
-/** Converts unsigned JPEG XR samples to the browser's eight-bit channels (T.832 §9.10).
- * T.832 9.10절에 따라 JPEG XR 부호 없는 표본을 브라우저의 8비트 채널로 바꾼다. */
+import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
+
+/** Converts reconstructed JPEG XR samples into the browser's eight-bit channels (T.832 §9.10).
+ * T.832 9.10절에 따라 복원한 JPEG XR 표본을 브라우저의 8비트 채널로 바꾼다. */
 final class JpegXrSampleFormat {
     /** Output bit depth from the image header. / 영상 헤더의 출력 비트 깊이 번호. */
     private final int depth;
@@ -9,15 +11,21 @@ final class JpegXrSampleFormat {
     private final int shift;
     /** True if the coefficient plane uses scaled arithmetic. / 계수 평면의 크기 조정 연산 사용 여부. */
     private final boolean scaled;
+    /** Number of mantissa bits before 32-bit float conversion. / 32비트 부동소수점 변환 전의 가수 비트 수. */
+    private final int mantissa;
+    /** Exponent bias of the coded 32-bit float values. / 부호화 32비트 부동소수점의 지수 바이어스. */
+    private final int exponentBias;
 
-    /** Creates a formatter for the unsigned output of one color or alpha plane.
-     * 한 색 또는 알파 평면의 부호 없는 출력을 위한 변환기를 만든다.
+    /** Creates a formatter for the output of one color or alpha plane.
+     * 한 색 또는 알파 평면의 출력을 위한 변환기를 만든다.
      * @param depth output depth number / 출력 비트 깊이 번호
      * @param plane coefficient plane settings / 계수 평면 설정 */
     JpegXrSampleFormat(int depth, JpegXrPlaneHeader plane) {
         this.depth = depth;
-        shift = Math.min(16, plane.outputShift);
+        shift = Math.min(depth == 6 ? 32 : 16, plane.outputShift);
         scaled = plane.scaled;
+        mantissa = plane.mantissaBits;
+        exponentBias = plane.exponentBias;
     }
 
     /** Removes scaled arithmetic, adds unsigned bias, then normalizes to an ARGB channel.
@@ -44,6 +52,71 @@ final class JpegXrSampleFormat {
             default:
                 return clip(value + 128, 255);
         }
+    }
+
+    /** Checks whether the stored output is interpreted as linear color or opacity.
+     * 저장한 출력이 선형 색 또는 불투명도로 해석되는지 확인한다.
+     * @return true for fixed-point and floating-point formats / 고정 또는 부동소수점 형식이면 true */
+    boolean linearOutput() {
+        return depth == 3 || depth == 4 || depth == 6 || depth == 7;
+    }
+
+    /** Encodes a linear color sample as an eight-bit sRGB channel. / 선형 색 표본을 8비트 sRGB 채널로 바꾼다.
+     * @param sample signed reconstructed sample / 부호 있는 복원 표본
+     * @param divisor premultiplied opacity or one for straight color / 사전 곱셈을 제거할 불투명도. 원래 색이면 1.
+     * @return display channel from zero through 255 / 0부터 255까지의 표시 채널 */
+    int displayLinear(long sample, double divisor) {
+        return divisor > 0 ? ColorProfile.encodeLinearSrgb((float) (linear(sample) / divisor)) : 0;
+    }
+
+    /** Returns the fixed-point or floating-point sample before display normalization.
+     * 표시용 정규화 전의 고정 또는 부동소수점 표본을 반환한다.
+     * @param sample signed reconstructed coefficient / 부호 있는 복원 표본
+     * @return linear value before clipping / 범위를 제한하기 전의 선형 값 */
+    double linear(long sample) {
+        long value = scaled ? (sample + 3) >> 3 : sample;
+        switch (depth) {
+            case 3:
+                return Math.scalb((double) Math.max(-32768, Math.min(32767, value << shift)), -13);
+            case 4:
+                return half(value);
+            case 6:
+                return Math.scalb((double) value, shift - 24);
+            default:
+                long magnitude = Math.abs(value);
+                long exponent = magnitude >>> mantissa;
+                long fraction = magnitude & ((1L << mantissa) - 1);
+                // 정규수의 선행 1은 생략되어 있고 지수 0은 비정규수다.
+                if (exponent != 0) {
+                    fraction |= 1L << mantissa;
+                }
+                int adjusted = (int) Math.min(1024L, Math.max(1L, exponent) - exponentBias - mantissa);
+                return Math.scalb(value < 0 ? -fraction : (double) fraction, adjusted);
+        }
+    }
+
+    /** Converts a normalized alpha value without applying a color transfer function.
+     * 색 전달 함수는 적용하지 않고 정규화한 알파 값을 변환한다.
+     * @param value linear opacity / 선형 불투명도
+     * @return clipped eight-bit opacity / 범위를 제한한 8비트 불투명도 */
+    static int linearOpacity(double value) {
+        return !(value > 0) ? 0 : value >= 1 ? 255 : (int) (value * 255 + 0.5);
+    }
+
+    /** Decodes the sign-magnitude representation of an IEEE half-precision sample.
+     * 부호와 크기로 표현한 IEEE 절반 정밀도 표본을 복호한다.
+     * @param value signed magnitude of the raw half-float bits / 부호를 분리해 저장한 절반 정밀도 비트의 크기
+     * @return floating-point sample / 부동소수점 표본 */
+    private static double half(long value) {
+        int bits = (int) Math.min(32767L, Math.abs(value));
+        int exponent = bits >>> 10;
+        int fraction = bits & 1023;
+        if (exponent == 31) {
+            return fraction == 0 ? (value < 0 ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY) : Double.NaN;
+        }
+        // 정규수에는 가수의 선행 1을 채우고 최소 지수에서 비정규수를 처리한다.
+        int mantissaValue = fraction + (exponent == 0 ? 0 : 1024);
+        return Math.scalb(value < 0 ? -mantissaValue : (double) mantissaValue, Math.max(1, exponent) - 25);
     }
 
     /** Preserves the original unsigned sixteen-bit precision for opacity calculations.

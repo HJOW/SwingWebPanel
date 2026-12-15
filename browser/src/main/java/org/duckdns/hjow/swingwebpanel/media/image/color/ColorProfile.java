@@ -65,9 +65,9 @@ public final class ColorProfile {
          * @return opaque ARGB pixel / 불투명 ARGB 화소
          */
         public int convert(double x, double y, double z) {
-            int red = encode((float) (matrix[0][0] * x + matrix[0][1] * y + matrix[0][2] * z));
-            int green = encode((float) (matrix[1][0] * x + matrix[1][1] * y + matrix[1][2] * z));
-            int blue = encode((float) (matrix[2][0] * x + matrix[2][1] * y + matrix[2][2] * z));
+            int red = encodeLinearSrgb((float) (matrix[0][0] * x + matrix[0][1] * y + matrix[0][2] * z));
+            int green = encodeLinearSrgb((float) (matrix[1][0] * x + matrix[1][1] * y + matrix[1][2] * z));
+            int blue = encodeLinearSrgb((float) (matrix[2][0] * x + matrix[2][1] * y + matrix[2][2] * z));
             return 0xFF000000 | red << 16 | green << 8 | blue;
         }
 
@@ -395,7 +395,7 @@ public final class ColorProfile {
             g = matrix[3] * e0 + matrix[4] * e1 + matrix[5] * e2;
             b = matrix[6] * e0 + matrix[7] * e1 + matrix[8] * e2;
         }
-        return a | (encode(r) << 16) | (encode(g) << 8) | encode(b);
+        return a | (encodeLinearSrgb(r) << 16) | (encodeLinearSrgb(g) << 8) | encodeLinearSrgb(b);
     }
 
     /**
@@ -406,7 +406,7 @@ public final class ColorProfile {
      * @param v linear value / 선형 값
      * @return value 0 to 255 / 값 0~255
      */
-    private static int encode(float v) {
+    public static int encodeLinearSrgb(float v) {
         if (!(v > 0f)) {
             return 0;
         }
