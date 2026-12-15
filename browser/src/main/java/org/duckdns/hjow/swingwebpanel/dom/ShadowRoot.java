@@ -123,4 +123,9 @@ public final class ShadowRoot extends DocumentFragment {
         document().noteShadowTree();
         slotAssignments = null;
     }
+
+    /** Stops a local event at its root and crosses other events to the host. / 루트 내부 이벤트는 경계에서 멈추고 나머지는 호스트로 전달한다. */
+    protected EventTarget getEventParent(Event event) {
+        return !event.isComposed() && EventPath.shadowRoot(event.getTarget()) == this ? null : host;
+    }
 }

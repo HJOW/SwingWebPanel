@@ -269,6 +269,7 @@ public final class FocusManager {
      */
     private static void send(Element target, String type, boolean bubbles, Element related) {
         FocusEvent event = new FocusEvent(type, bubbles, false);
+        event.setComposed(true);
         event.setRelatedTarget(related);
         target.dispatchTrustedEvent(event);
     }

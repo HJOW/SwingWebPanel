@@ -1615,6 +1615,7 @@ public abstract class Node extends EventTarget {
      * @return parent / 부모
      */
     protected EventTarget getEventParent(Event event) {
-        return parent;
+        Element slot = ShadowSlots.assignedSlot(this, false);
+        return slot == null ? parent : slot;
     }
 }

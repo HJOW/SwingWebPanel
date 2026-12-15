@@ -582,6 +582,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 if (target != null) {
                     org.duckdns.hjow.swingwebpanel.dom.MouseEvent base = mouseEvent("wheel", pointer, loc, null, true, true, 0, 0);
                     WheelEvent wheel = new WheelEvent("wheel", true, true);
+                    wheel.setComposed(true);
                     wheel.setCoordinates(base.getScreenX(), base.getScreenY(), base.getClientX(), base.getClientY(), base.getPageX(), base.getPageY(),
                             base.getOffsetX(), base.getOffsetY());
                     wheel.setButtons(0, pointer.buttons());
@@ -891,6 +892,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
     void clickElement(PageSnapshot snapshot, Element target) {
         final long navigation = session.getNavigationCount();
         org.duckdns.hjow.swingwebpanel.dom.MouseEvent click = new org.duckdns.hjow.swingwebpanel.dom.MouseEvent("click", true, true);
+        click.setComposed(true);
         click.setCoordinates(0, 0, 0, 0, 0, 0, 0, 0);
         if (LegacyContextMenu.isToolbarCommand(target)) {
             dispatchToolbarCommand(snapshot, target, click);
@@ -1547,6 +1549,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
     private org.duckdns.hjow.swingwebpanel.dom.MouseEvent mouseEvent(String type, Pointer p, Located loc, Element related, boolean bubbles,
             boolean cancelable, int button, int detail) {
         org.duckdns.hjow.swingwebpanel.dom.MouseEvent e = new org.duckdns.hjow.swingwebpanel.dom.MouseEvent(type, bubbles, cancelable);
+        e.setComposed(!"mouseenter".equals(type) && !"mouseleave".equals(type));
         fillMouse(e, p, loc, related, button, detail);
         return e;
     }

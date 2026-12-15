@@ -1530,6 +1530,7 @@ final class PageFormHost implements FormHost.ImageButtons, EventListener {
                         return;
                     }
                     CompositionEvent ev = new CompositionEvent(type, true, false);
+                    ev.setComposed(true);
                     ev.setData(data);
                     control.dispatchTrustedEvent(ev);
                 }

@@ -745,6 +745,7 @@ public final class PageKeyboard extends KeyAdapter implements FocusListener {
                     return;
                 }
                 KeyboardEvent event = new KeyboardEvent(type, true, true);
+                event.setComposed(true);
                 event.setKey(key.key, key.code, key.location, key.keyCode, key.charCode);
                 event.setStates(key.repeat, key.composing);
                 event.setModifiers(key.has(KeyEvent.CTRL_DOWN_MASK), key.has(KeyEvent.SHIFT_DOWN_MASK), key.has(KeyEvent.ALT_DOWN_MASK),

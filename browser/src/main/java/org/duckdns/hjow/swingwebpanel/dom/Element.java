@@ -51,7 +51,9 @@ public class Element extends Node {
             if (LegacyContextMenu.isHistoricalCommand(this)) {
                 return LegacyContextMenu.clickHistoricalCommand(this);
             }
-            return dispatchEvent(new MouseEvent("click", true, true));
+            MouseEvent event = new MouseEvent("click", true, true);
+            event.setComposed(true);
+            return dispatchEvent(event);
         } finally {
             scriptClickInProgress = false;
         }

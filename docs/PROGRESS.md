@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-06-d1 섀도 합성 이벤트 (2026-12-15) ===
+현재 작업 번호: P63-06-d1 완료.
+완료한 내용: 슬롯을 포함하는 경로와 그 경로에서 보이는 대상·관련 대상을 전달 전에 확보한다. 호스트의 대상 단계, 비합성 이벤트의 경계, 닫힌 루트의 composedPath 숨김을 적용했다. 마우스·키보드·포커스·입력 관련 이벤트의 합성 플래그를 연결했다.
+변경 파일: Event, EventTarget, EventPath, Node, ShadowRoot, Element, FocusManager, MouseEvent, FocusEvent, RelatedEvent, PageInput, PageKeyboard, PageFormHost, Editor, ShadowDomIntegrationTest, 계획과 기능 표.
+검증 결과: JDK 6u45 컴파일 및 JRE 6u45 섀도·기존 UI 이벤트·입력·편집·파서 회귀 152건 통과(build/p63-06-events-focus.log). AAC 수정과 P63-06-c1까지 포함한 Maven -Pdesktop-video,desktop-pdf verify는 6,320건 통과, 57건 건너뜀, 실패 0 및 데스크톱 JAR 실행 성공(build/p63-aac-shadow-verify.log).
+미해결 사항: 올해 최종 P63 회귀는 이후 작업까지 포함해 다시 실행한다. 합성 트리의 표시·입력과 스타일은 P63-06-d2·d3에서 이어간다.
+다음 작업 번호: P63-06-d2.
+
 === P63-06-c3 섀도 슬롯 배정 (2026-12-15) ===
 현재 작업 번호: P63-06-c3 및 P63-06-c 완료.
 완료한 내용: 첫 이름 슬롯과 수동 배정을 계산하고 assignedSlot·assignedNodes·assignedElements를 연결했다. 평탄화 옵션은 중첩 슬롯과 대체 콘텐츠를 펼치며 닫힌 트리의 assignedSlot은 숨긴다. slotchange는 변경 관찰자 콜백 뒤에 슬롯별로 한 번 전달한다.

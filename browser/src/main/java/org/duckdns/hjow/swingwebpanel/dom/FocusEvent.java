@@ -47,7 +47,7 @@ public class FocusEvent extends UiEvent {
      *
      * @return the other element or null / 상대 요소. 없으면 null
      */
-    public EventTarget getRelatedTarget() {
+    EventTarget originalRelatedTarget() {
         return relatedTarget;
     }
 }

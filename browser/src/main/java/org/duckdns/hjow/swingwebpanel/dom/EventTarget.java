@@ -454,30 +454,29 @@ public abstract class EventTarget {
         event.dispatching = true;
         event.dispatched = true;
         event.target = this;
-        List<EventTarget> path = new ArrayList<EventTarget>();
-        EventTarget t = this;
-        // 대상에서 시작해 바깥 조상으로 올라가며 이벤트 경로를 만든다. 순환을 막기 위해 길이를 제한한다.
-        while (t != null && path.size() < 100000) {
-            path.add(t);
-            t = t.getEventParent(event);
-        }
-        event.path = path;
+        event.relatedTarget = event.originalRelatedTarget();
         try {
-            // 캡처 단계: 가장 바깥에서 대상의 부모까지.
-            for (int i = path.size() - 1; i >= 1; i--) {
-                event.eventPhase = Event.CAPTURING_PHASE;
-                path.get(i).invoke(event, true);
+            List<EventPath.Entry> path = EventPath.build(this, event);
+            event.path = path;
+            EventPath.Entry last = path.isEmpty() ? null : path.get(path.size() - 1);
+            boolean clearTargets = last == null || EventPath.shadowRoot(last.target) != null || EventPath.shadowRoot(last.related) != null;
+            // 가장 바깥쪽부터 캡처 리스너를 호출하고, 재지정된 호스트에서도 대상 단계로 전달한다.
+            for (int i = path.size() - 1; i >= 0; i--) {
+                invokeEntry(path.get(i), event, true);
             }
-            // 대상 단계: 먼저 캡처 리스너, 그다음 버블 리스너.
-            event.eventPhase = Event.AT_TARGET;
-            invoke(event, true);
-            invoke(event, false);
-            // 버블 단계: 이벤트가 버블하면 대상의 부모부터 바깥으로.
-            if (event.isBubbles()) {
-                for (int i = 1; i < path.size(); i++) {
-                    event.eventPhase = Event.BUBBLING_PHASE;
-                    path.get(i).invoke(event, false);
+            // 대상부터 바깥으로 전달하며, 버블이 꺼져 있어도 재지정된 호스트는 대상 단계에서 호출한다.
+            for (EventPath.Entry entry : path) {
+                if (entry.invocation == entry.target || event.isBubbles()) {
+                    invokeEntry(entry, event, false);
                 }
+            }
+            // 경로가 섀도 트리 안에서 끝난 이벤트가 내부 노드를 이후에 노출하지 않도록 한다.
+            if (clearTargets) {
+                event.target = null;
+                event.relatedTarget = null;
+            } else {
+                event.target = last.target;
+                event.relatedTarget = last.related;
             }
         } finally {
             event.eventPhase = Event.NONE;
@@ -488,6 +487,18 @@ public abstract class EventTarget {
             event.path = Collections.emptyList();
         }
         return !event.canceled;
+    }
+
+    /** Delivers the event values as seen from a path entry. / 경로 항목에서 관찰할 수 있는 이벤트 값을 전달한다. */
+    private static void invokeEntry(EventPath.Entry entry, Event event, boolean capture) {
+        event.target = entry.target;
+        event.relatedTarget = entry.related;
+        if (entry.invocation == entry.target) {
+            event.eventPhase = Event.AT_TARGET;
+        } else {
+            event.eventPhase = capture ? Event.CAPTURING_PHASE : Event.BUBBLING_PHASE;
+        }
+        entry.invocation.invoke(event, capture);
     }
 
     /**

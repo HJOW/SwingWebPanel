@@ -19,7 +19,7 @@ public final class RelatedEvent extends Event {
 
     /** Returns the other target supplied when this event was created. / 이벤트를 만들 때 지정한 관련 대상을 반환한다.
      * @return related target or null / 관련 대상 또는 null */
-    public EventTarget getRelatedTarget() {
+    EventTarget originalRelatedTarget() {
         return relatedTarget;
     }
 }

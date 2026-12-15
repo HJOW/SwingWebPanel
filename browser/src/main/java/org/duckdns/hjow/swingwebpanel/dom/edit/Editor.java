@@ -965,6 +965,7 @@ public final class Editor {
         // 조합 텍스트 입력(insertCompositionText)의 beforeinput 은 취소할 수 없고 isComposing 이다(Input Events).
         boolean composing = "insertCompositionText".equals(inputType);
         InputEvent before = new InputEvent("beforeinput", true, !composing);
+        before.setComposed(true);
         before.setInput(data, inputType, composing);
         before.setDataTransfer(transfer);
         before.setTargetRanges(ranges);
@@ -987,6 +988,7 @@ public final class Editor {
         }
         if (host.isConnected()) {
             InputEvent after = new InputEvent("input", true, false);
+            after.setComposed(true);
             after.setInput(data, inputType, composing);
             after.setDataTransfer(transfer);
             env.dispatch(host, after);
@@ -2822,6 +2824,7 @@ public final class Editor {
         }
         if (host != null) {
             InputEvent before = new InputEvent("beforeinput", true, true);
+            before.setComposed(true);
             before.setInput(null, inputType, false);
             if (!env.dispatch(host, before)) {
                 return false;
@@ -2832,6 +2835,7 @@ public final class Editor {
         Element after = getSelectionHost();
         if (done && after != null) {
             InputEvent input = new InputEvent("input", true, false);
+            input.setComposed(true);
             input.setInput(null, inputType, false);
             env.dispatch(after, input);
         }

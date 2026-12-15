@@ -111,4 +111,37 @@ public final class ShadowDomIntegrationTest {
                 + "Promise.resolve().then(()=>document.title=log.join('|'));</script>",
                 "script|mutations:2|slotchange:true:true");
     }
+
+    /** Tests closed-root retargeting, composed phases and internal related targets. / 닫힌 루트의 대상 재지정, 합성 단계 및 내부 관련 대상을 검증한다. */
+    public void testComposedEventRetargeting() throws Exception {
+        CustomElementsIntegrationTest.verify("<script>var host=document.body.appendChild(document.createElement('div'));"
+                + "var root=host.attachShadow({mode:'closed'});root.innerHTML='<b></b><i></i>';var inside=root.firstChild,other=root.lastChild,log=[];"
+                + "document.addEventListener('probe',e=>log.push('doc-capture:'+e.eventPhase+':'+(e.target===host)+':'+e.composedPath().includes(root)),true);"
+                + "host.addEventListener('probe',e=>log.push('host-capture:'+e.eventPhase),true);"
+                + "inside.addEventListener('probe',e=>log.push('inside:'+e.eventPhase+':'+(e.composedPath()[0]===inside)));"
+                + "root.addEventListener('probe',e=>log.push('root:'+e.eventPhase+':'+(e.target===inside)));"
+                + "host.addEventListener('probe',e=>log.push('host:'+e.eventPhase+':'+(e.target===host)));"
+                + "document.addEventListener('probe',e=>log.push('doc:'+e.eventPhase));"
+                + "var local=new Event('probe',{bubbles:true});inside.dispatchEvent(local);log.push(local.target===null);"
+                + "var event=new Event('probe',{composed:true,bubbles:true});inside.dispatchEvent(event);"
+                + "log.push(event.target===host,event.composedPath().length);"
+                + "inside.dispatchEvent(new Event('probe',{composed:true}));"
+                + "root.addEventListener('mouseout',e=>log.push('related:'+(e.relatedTarget===other)));"
+                + "host.addEventListener('mouseout',()=>log.push('unexpected'));"
+                + "inside.dispatchEvent(new MouseEvent('mouseout',{bubbles:true,composed:true,relatedTarget:other}));"
+                + "document.title=log.join('|');</script>", "inside:2:true|root:3:true|true|doc-capture:1:true:false|host-capture:2|"
+                + "inside:2:true|root:3:true|host:2:true|doc:3|true|0|doc-capture:1:true:false|host-capture:2|inside:2:true|host:2:true|related:true");
+    }
+
+    /** Tests that a light-tree event goes through its closed slot without exposing it. / 일반 트리 이벤트가 닫힌 슬롯을 숨기면서 슬롯을 통해 전달되는지 확인한다. */
+    public void testSlottedEventPath() throws Exception {
+        CustomElementsIntegrationTest.verify("<script>var host=document.body.appendChild(document.createElement('div'));"
+                + "var root=host.attachShadow({mode:'closed'});root.innerHTML='<slot></slot>';var slot=root.firstChild;"
+                + "var child=host.appendChild(document.createElement('span')),log=[];"
+                + "slot.addEventListener('probe',e=>log.push(e.target===child,e.composedPath()[1]===slot));"
+                + "host.addEventListener('probe',e=>log.push(e.eventPhase,e.target===child,e.composedPath().includes(slot)));"
+                + "document.addEventListener('probe',e=>log.push(e.target===child,e.composedPath()[1]===host));"
+                + "child.dispatchEvent(new Event('probe',{bubbles:true}));document.title=log.join('|');</script>",
+                "true|true|3|true|false|true|true");
+    }
 }

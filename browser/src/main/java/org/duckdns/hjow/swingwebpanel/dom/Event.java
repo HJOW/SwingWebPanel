@@ -1,6 +1,5 @@
 package org.duckdns.hjow.swingwebpanel.dom;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -87,11 +86,14 @@ public class Event {
     private final long timeStamp = System.currentTimeMillis();
 
     /**
-     * Original target.
+     * Dispatch target visible at the current listener.
      * <p>
-     * 원래 대상.
+     * 현재 리스너에서 관찰할 수 있는 전달 대상.
      */
     EventTarget target;
+
+    /** The related target visible at the current listener. / 현재 리스너에서 보이는 관련 대상. */
+    EventTarget relatedTarget;
 
     /**
      * Target whose listeners are being run.
@@ -154,7 +156,7 @@ public class Event {
      * <p>
      * 현재 전달에 대해 계산한 이벤트 경로(대상이 첫 번째).
      */
-    List<EventTarget> path = Collections.emptyList();
+    List<EventPath.Entry> path = Collections.emptyList();
 
     /**
      * Creates an event of a type that does not bubble and cannot be cancelled.
@@ -206,6 +208,7 @@ public class Event {
         this.canceled = false;
         this.dispatched = false;
         this.target = null;
+        this.relatedTarget = null;
     }
 
     /**
@@ -228,6 +231,16 @@ public class Event {
      */
     public EventTarget getTarget() {
         return target;
+    }
+
+    /** Supplies the related target before dispatch retargeting. / 이벤트 재지정 전의 관련 대상을 제공한다. */
+    EventTarget originalRelatedTarget() {
+        return null;
+    }
+
+    /** Returns the related target visible to the current listener. / 현재 리스너에서 보이는 관련 대상을 반환한다. */
+    public EventTarget getRelatedTarget() {
+        return dispatched ? relatedTarget : originalRelatedTarget();
     }
 
     /**
@@ -378,6 +391,6 @@ public class Event {
      * @return path copy / 경로 복사본
      */
     public List<EventTarget> composedPath() {
-        return new ArrayList<EventTarget>(path);
+        return EventPath.visible(path, currentTarget);
     }
 }
