@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-a4-a IndexedDB 구조화 복제 파일 표현 (2026-12-16) ===
+현재 작업 번호: P63-11-a4-a 완료.
+완료한 내용: 순환 객체와 공유 참조를 번호로 표현하고 Blob·File·ArrayBuffer의 바이트와 서로게이트를 포함한 문자열을 보존하는 이진 형식을 구현했다. RTCCertificate와 CryptoKey는 파일에 비공개 키를 쓰지 않고 프로세스 내부 핸들을 참조한다.
+변경 파일: CloneStorageFormat, IndexedDbCloneStorageTest, 작업 계획.
+검증 결과: JRE 6u45 Maven IndexedDb 집중 시험에서 8건 통과하고 선택 TLS 모듈이 필요한 1건은 건너뛰었다(build/p63-11-a4-a-focus.log). TLS 모듈을 클래스패스에 넣어 같은 JRE의 TestRunner에서 IndexedDbCloneStorageTest 2건이 모두 통과했다(build/p63-11-a4-a-dtls.log). 복원한 RTCCertificate로 같은 오리진의 RTCPeerConnection을 만들고 만료와 같은 서명기 핸들을 확인했다.
+미해결 사항: 데이터베이스 확정 파일과 깨진 스냅샷 초기화, 공개 clean의 연동을 별도로 검증한다.
+다음 작업 번호: P63-11-a4-b.
+
 === P63-11-a3-a IndexedDB 스크립트 바인딩 (2026-12-16) ===
 현재 작업 번호: P63-11-a3-a 완료.
 완료한 내용: Window와 Worker에 팩토리, 요청·연결 이벤트, 버전 변경 큐와 객체 저장소·인덱스·커서를 연결했다. 요청과 완결 이벤트는 렐름의 작업 큐에서 전달하며 마이크로태스크 검사점에서 활성 상태를 정리한다. Blob·File 바이트, ArrayBuffer 및 순환 참조는 구조화 복제한다.
