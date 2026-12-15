@@ -2893,6 +2893,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [ ] P63-08-a. `AudioTrackList`·`VideoTrackList`(`audioTracks`, `videoTracks`, 선택·활성 변경과 이벤트), 컨테이너 트랙 열거.
     - [x] P63-08-a1. `HTMLMediaElement`의 살아 있는 목록과 트랙 메타데이터, 인덱스·ID 조회, `TrackEvent`를 구현했다. 실시간 스트림의 구성원 및 선택·활성 상태를 재생에 연결하고 소스 교체, 기존 자막·WebRTC를 포함한 JRE 6u45 집중 검사 59건을 통과했다(2026-12-15).
     - [ ] P63-08-a2. 기본 오디오 컨테이너와 선택 비디오의 재생 가능한 트랙을 열거하고 기존 재생 경로에 ID로 연결한다. 여러 트랙의 다른 PCM·영상, 토글과 선택 시 재생 위치, 실패 소스와 실제 두 HTML5test 행을 검증한다.
+      - [x] P63-08-a2-a. 단일 PCM과 WebM Opus·Vorbis, MP4 FLAC, Ogg의 지원 트랙을 기존 PCM 출력과 한 시간축에 연결했다. MP4의 독립 PCM 대조와 WebM·Ogg의 두 트랙 선택을 포함해 JRE 6u45에서 91건을 통과했다(2026-12-15).
+      - [ ] P63-08-a2-b. 선택 비디오 모듈의 WebM VP8·VP9·AV1 트랙과 함께 표시되는 오디오를 같은 목록에 연결한다. 일시정지 중 영상 선택과 탐색 위치, 손상 입력 및 두 HTML5test 구성을 확인한다.
   - [ ] P63-08-b. Media Source Extensions(`MediaSource`, `SourceBuffer`, `isTypeSupported`). WebM과 조각화 ISO BMFF의 지원 오디오 코덱, 모듈 활성 시 WebM VP8·VP9·AV1을 지원한다. MPEG-2 TS에는 지원 코덱 범위를 적용하며 AAC 바이트 스트림은 P63-09-a의 사용자 정책대로 거부한다.
   - [ ] P63-08-c. Encrypted Media Extensions와 Clear Key(`org.w3.clearkey`, CENC `cenc`·`cbcs` 복호). 다른 키 시스템은 지원하지 않는다고 응답한다. EXC-07의 EME 부분을 정정한다.
   - [ ] P63-08-d. HLS(m3u8)·DASH(MPD) 재생과 `canPlayType`(지원 코덱 범위 안에서).

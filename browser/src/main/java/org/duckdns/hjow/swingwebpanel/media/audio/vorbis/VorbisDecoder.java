@@ -4,6 +4,7 @@ import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteAudioDecoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
+import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.ogg.OggPacket;
 import org.duckdns.hjow.swingwebpanel.media.audio.ogg.OggPacketStream;
 import org.duckdns.hjow.swingwebpanel.media.audio.ogg.OggReader;
@@ -94,6 +95,24 @@ public final class VorbisDecoder extends ByteAudioDecoder {
         if (stream == null) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "no Vorbis stream in the Ogg file");
         }
+        return createTrack(data, stream);
+    }
+
+    /** Opens a specific Ogg Vorbis logical stream. / 지정한 Ogg Vorbis 논리 스트림을 연다.
+     * @param data owned input on success / 성공하면 소유할 입력
+     * @param stream selected logical stream / 선택한 논리 스트림
+     * @return PCM decoder / PCM 복호기
+     * @throws MediaException if the stream is damaged / 스트림이 손상됐으면 */
+    public static PcmSource openTrack(ByteSource data, OggStream stream) throws MediaException {
+        return createTrack(data, stream);
+    }
+
+    /** Creates the common narrow and wide Vorbis source. / 일반·고정밀 경로의 공통 Vorbis 소스를 만든다.
+     * @param data input owned on success / 성공하면 소유할 입력
+     * @param stream selected logical stream / 선택 논리 스트림
+     * @return Vorbis decoder / Vorbis 복호기
+     * @throws MediaException if the stream is damaged / 스트림이 손상됐으면 */
+    private static VorbisSource createTrack(ByteSource data, OggStream stream) throws MediaException {
         OggPacketStream packets = stream.openPackets(0);
         OggPacket id = packets.next();
         OggPacket comment = packets.next();

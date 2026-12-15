@@ -1,11 +1,14 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.dom.TrackEvent;
 import org.duckdns.hjow.swingwebpanel.js.host.web.MediaStreamApi.Track;
+import org.duckdns.hjow.swingwebpanel.media.playback.TrackPlayback;
 
 /**
  * Live audio and video track lists for one media element. Public views are read by the DOM bridge.
@@ -33,6 +36,31 @@ public final class PlaybackTracks {
         streamMembers = null;
         audio.clear();
         video.clear();
+    }
+
+    /** Publishes tracks from a successfully opened file. / 정상적으로 연 파일의 트랙을 공개한다.
+     * @param playback the file player's track state / 파일 재생기의 트랙 상태 */
+    void loadFile(TrackPlayback playback) {
+        for (TrackPlayback.Track track : playback.tracks()) { // 복호기가 공개한 순서를 유지해 목록을 채운다.
+            if (track.video) {
+                video.add(new Video(track.id, track.kind, track.label, track.language, null, track.initial));
+            } else {
+                audio.add(new Audio(track.id, track.kind, track.label, track.language, null, track.initial));
+            }
+        }
+    }
+
+    /** Updates decoder selection from the HTML lists. / HTML 목록의 선택을 복호기에 반영한다.
+     * @param playback the file player's track state / 파일 재생기의 트랙 상태 */
+    void apply(TrackPlayback playback) {
+        Set<String> enabled = new HashSet<String>();
+        for (Item track : audio.items) { // 켠 오디오의 ID만 공통 재생 시간축에 넘긴다.
+            if (track.active) {
+                enabled.add(track.getId());
+            }
+        }
+        Item selected = video.item(video.getSelectedIndex());
+        playback.choose(enabled, selected == null ? null : selected.getId());
     }
 
     /** Reflects membership of an assigned media stream. / 할당한 미디어 스트림의 구성원을 반영한다.

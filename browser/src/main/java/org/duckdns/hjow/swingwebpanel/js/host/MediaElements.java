@@ -40,6 +40,7 @@ import org.duckdns.hjow.swingwebpanel.media.playback.MediaInfo;
 import org.duckdns.hjow.swingwebpanel.media.playback.MediaPlayer;
 import org.duckdns.hjow.swingwebpanel.media.playback.MediaRanges;
 import org.duckdns.hjow.swingwebpanel.media.playback.PlaybackListener;
+import org.duckdns.hjow.swingwebpanel.media.playback.TrackPlayback;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.js.host.web.MediaStreamApi.Stream;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.MediaElementTap;
@@ -1900,6 +1901,8 @@ final class MediaElements implements MediaControlSource.VideoText {
     void playbackTracksChanged(Media m) {
         if (m.liveSource != null) {
             liveChanged(m, m.liveSource);
+        } else if (m.player != null) {
+            m.playbackTracks.apply(m.player.trackPlayback());
         }
     }
 
@@ -2653,7 +2656,7 @@ final class MediaElements implements MediaControlSource.VideoText {
         PlayerLink link = new PlayerLink(m, m.epoch);
         DecodeLimits limits = new DecodeLimits(DecodeLimits.DEFAULT_MAX_PIXELS, MediaSpool.MAX_BYTES,
                 DecodeLimits.DEFAULT_MAX_FRAMES, DecodeLimits.DEFAULT_MAX_TOTAL_PIXELS);
-        MediaPlayer p = new MediaPlayer(new ElementOutputs(m, host().getAudioOutputFactory()), link, limits, m.videoProvider);
+        MediaPlayer p = new MediaPlayer(new ElementOutputs(m, host().getAudioOutputFactory()), link, limits, m.videoProvider, new TrackPlayback());
         m.link = link;
         m.player = p;
         // 그래프에 연결된 요소는 새 리소스가 같은 오리진에서 왔는지 다시 정한다.
@@ -2898,6 +2901,9 @@ final class MediaElements implements MediaControlSource.VideoText {
         }
         m.info = info;
         m.duration = info.getDuration();
+        if (m.player != null) {
+            m.playbackTracks.loadFile(m.player.trackPlayback());
+        }
         reportState(m, null);
         queue(m, "durationchange");
         m.readyState = HAVE_METADATA;

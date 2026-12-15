@@ -7,6 +7,7 @@ import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteAudioDecoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.Bytes;
+import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.mp4.Mp4File;
 import org.duckdns.hjow.swingwebpanel.media.audio.mp4.Mp4Track;
 import org.duckdns.hjow.swingwebpanel.media.audio.ogg.OggPacket;
@@ -123,6 +124,15 @@ public final class FlacDecoder extends ByteAudioDecoder {
         return wide ? new FlacFloatSource(source) : source;
     }
 
+    /** Opens FLAC from the selected MP4 sample table. / 선택한 MP4 샘플 표로 FLAC을 연다.
+     * @param data input owned by the decoder on success / 성공하면 복호기가 소유할 입력
+     * @param track chosen sample table / 선택한 샘플 표
+     * @return PCM decoder / PCM 복호기
+     * @throws MediaException if the track is invalid / 트랙이 올바르지 않으면 */
+    public static PcmSource openMp4Track(ByteSource data, Mp4Track track) throws MediaException {
+        return Mp4FlacSource.open(data, track);
+    }
+
     /**
      * Opens a native FLAC file whose metadata starts at an offset.
      * <p>
@@ -196,6 +206,24 @@ public final class FlacDecoder extends ByteAudioDecoder {
         if (stream == null) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "no FLAC stream in the Ogg file");
         }
+        return createOggTrack(d, stream);
+    }
+
+    /** Opens the specified Ogg FLAC stream. / 지정한 Ogg FLAC 스트림을 연다.
+     * @param d owned input on success / 성공하면 소유할 입력
+     * @param stream chosen logical stream / 선택 논리 스트림
+     * @return PCM decoder / PCM 복호기
+     * @throws MediaException if the stream is damaged / 스트림이 손상됐으면 */
+    public static PcmSource openOggTrack(ByteSource d, OggStream stream) throws MediaException {
+        return createOggTrack(d, stream);
+    }
+
+    /** Creates the common Ogg FLAC source for both output precisions. / 두 출력 정밀도가 사용하는 공통 Ogg FLAC 소스를 만든다.
+     * @param d owned input on success / 성공하면 소유할 입력
+     * @param stream selected logical stream / 선택 논리 스트림
+     * @return FLAC source / FLAC 소스
+     * @throws MediaException if the stream is damaged / 스트림이 손상됐으면 */
+    private static FlacPcmSource createOggTrack(ByteSource d, OggStream stream) throws MediaException {
         byte[] id = stream.getFirstPacket();
         if (id == null || id.length < 13 + 4 + FlacStreamInfo.SIZE || !Bytes.matches(id, 9, "fLaC")) {
             throw new MediaException(MediaException.Kind.CORRUPT, "invalid Ogg FLAC identification header");

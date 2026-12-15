@@ -77,8 +77,29 @@ public final class WebmDecoder extends ByteAudioDecoder {
         if (t == null) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "the file has no audio track");
         }
+        return createTrack(data, t, limits, wide);
+    }
+
+    /** Opens a specific previously indexed WebM track. / 앞서 색인한 특정 WebM 트랙을 연다.
+     * @param data owned encoded input after a successful open / 열기에 성공하면 소유하는 입력
+     * @param track WebM track entry / WebM 트랙 항목
+     * @param limits playback decode limits / 재생 복호 한도
+     * @return PCM source / PCM 소스
+     * @throws MediaException if the track cannot be opened / 트랙을 열 수 없으면 */
+    public static PcmSource openTrack(ByteSource data, WebmFile.Track track, DecodeLimits limits) throws MediaException {
+        return (PcmSource) createTrack(data, track, limits, false);
+    }
+
+    /** Reuses the existing Ogg remux path for one selected WebM track. / 선택 WebM 트랙 하나에 기존 Ogg 재포장 경로를 사용한다.
+     * @param data encoded input / 인코딩 입력
+     * @param t selected track / 선택 트랙
+     * @param limits decode limits / 복호 한도
+     * @param wide whether to preserve the source precision / 원래 정밀도를 보존할지 여부
+     * @return PCM source in the requested precision / 요청 정밀도의 PCM 소스
+     * @throws MediaException if decoding cannot be initialized / 복호를 초기화할 수 없으면 */
+    private static Object createTrack(ByteSource data, WebmFile.Track t, DecodeLimits limits, boolean wide) throws MediaException {
         boolean opus = "A_OPUS".equals(t.getCodecId());
-        if (!opus && !"A_VORBIS".equals(t.getCodecId())) {
+        if (t.hasContentEncodings() || (!opus && !"A_VORBIS".equals(t.getCodecId()))) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "the WebM audio codec " + t.getCodecId() + " is not supported");
         }
         ByteAudioDecoder codec = opus ? new OpusDecoder() : new VorbisDecoder();

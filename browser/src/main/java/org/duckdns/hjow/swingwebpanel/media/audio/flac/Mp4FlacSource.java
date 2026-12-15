@@ -36,7 +36,15 @@ final class Mp4FlacSource extends FlacPcmSource {
      * @return the PCM source / PCM 소스
      * @throws MediaException for malformed or incompatible input / 손상되었거나 호환되지 않는 입력이면 발생 */
     static Mp4FlacSource open(ByteSource data) throws MediaException {
-        Mp4Track track = Mp4File.parseSource(data).firstAudioTrack();
+        return open(data, Mp4File.parseSource(data).firstAudioTrack());
+    }
+
+    /** Opens a chosen ISO base media audio track. / 선택한 ISO 기본 미디어 오디오 트랙을 연다.
+     * @param data encoded input / 인코딩 입력
+     * @param track selected track / 선택 트랙
+     * @return FLAC PCM source / FLAC PCM 소스
+     * @throws MediaException if the track is malformed or incomplete / 트랙이 손상되거나 불완전하면 */
+    static Mp4FlacSource open(ByteSource data, Mp4Track track) throws MediaException {
         if (track == null || !"fLaC".equals(track.getFormat())) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "the MP4 file has no FLAC audio track");
         }

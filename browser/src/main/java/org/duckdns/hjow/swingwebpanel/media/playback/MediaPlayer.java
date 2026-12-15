@@ -2,10 +2,12 @@ package org.duckdns.hjow.swingwebpanel.media.playback;
 
 import java.awt.image.BufferedImage;
 import java.lang.ref.WeakReference;
+import java.util.Collections;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
 import org.duckdns.hjow.swingwebpanel.media.audio.BufferedPcmSource;
+import org.duckdns.hjow.swingwebpanel.media.audio.ContainerAudio;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
@@ -393,6 +395,9 @@ public final class MediaPlayer {
     /** Optional video provider selected by the host for this load. / 호스트가 이번 로드에 선택한 비디오 공급자. */
     private final VideoProvider videoProvider;
 
+    /** Document track state when this is an HTML media element player. / HTML 미디어 요소의 재생기일 때 문서 트랙 상태. */
+    private final TrackPlayback tracks;
+
     /** Picture last published by the playback thread. / 재생 스레드가 마지막으로 공개한 화면. */
     private volatile BufferedImage videoFrame;
 
@@ -431,6 +436,16 @@ public final class MediaPlayer {
      * @param videoProvider provider, or null for an audio-only player / 공급자 또는 오디오 재생기이면 null
      */
     public MediaPlayer(AudioOutputFactory outputs, PlaybackListener listener, DecodeLimits limits, VideoProvider videoProvider) {
+        this(outputs, listener, limits, videoProvider, null);
+    }
+
+    /** Creates a player with optional selectable resource tracks. / 리소스 트랙 선택을 지원할 수 있는 재생기를 만든다.
+     * @param outputs sound output factory / 소리 출력 팩터리
+     * @param listener worker listener / 작업 리스너
+     * @param limits audio decode limits / 오디오 복호 한도
+     * @param videoProvider optional video service / 선택 영상 서비스
+     * @param tracks document track state, or null for the original player contract / 문서 트랙 상태. 기존 재생 계약이면 null */
+    public MediaPlayer(AudioOutputFactory outputs, PlaybackListener listener, DecodeLimits limits, VideoProvider videoProvider, TrackPlayback tracks) {
         if (listener == null) {
             throw new IllegalArgumentException("listener must not be null");
         }
@@ -438,6 +453,13 @@ public final class MediaPlayer {
         this.listener = new WeakReference<PlaybackListener>(listener);
         this.limits = limits == null ? DecodeLimits.DEFAULT : limits;
         this.videoProvider = videoProvider;
+        this.tracks = tracks;
+    }
+
+    /** Returns the element's track state, if enabled. / 활성화된 요소의 트랙 상태를 반환한다.
+     * @return shared track state or null / 공유 트랙 상태 또는 null */
+    public TrackPlayback trackPlayback() {
+        return tracks;
     }
 
     /** Returns the latest read-only video image. / 최근 읽기 전용 영상 이미지를 반환한다.
@@ -980,6 +1002,9 @@ public final class MediaPlayer {
                 // 최종 응답의 결과를 받으면 같은 형식의 일반 디코딩에서 오류 여부를 판정한다.
             }
             if (early != null) {
+                if (tracks != null) {
+                    tracks.publish(Collections.singletonList(new TrackPlayback.Track("", false, "", "", "", true)));
+                }
                 return early;
             }
             progressiveInput.close();
@@ -995,7 +1020,21 @@ public final class MediaPlayer {
             }
             encoded = data;
         }
-        return videoProvider == null ? AudioDecoders.openMedia(encoded, mime, limits) : videoProvider.open(encoded);
+        return openComplete(encoded);
+    }
+
+    /** Opens a complete resource through its configured playback route. / 설정한 재생 경로로 완성 리소스를 연다.
+     * @param encoded completed input / 완성 입력
+     * @return PCM or video timeline / PCM 또는 영상 시간축
+     * @throws MediaException if the decoder cannot be opened / 복호기를 열 수 없으면 */
+    private PcmSource openComplete(MediaData encoded) throws MediaException {
+        if (videoProvider != null) {
+            if (tracks != null && videoProvider instanceof TrackPlayback.VideoTracks) {
+                return ((TrackPlayback.VideoTracks) videoProvider).openTracks(encoded, tracks);
+            }
+            return videoProvider.open(encoded);
+        }
+        return tracks == null ? AudioDecoders.openMedia(encoded, mime, limits) : ContainerAudio.open(encoded, mime, limits, tracks);
     }
 
     /**
@@ -1810,7 +1849,8 @@ public final class MediaPlayer {
      * @param length the valid bytes / 유효한 바이트 수
      */
     private void applyGain(byte[] b, int length) {
-        int gain = muted ? 0 : volumeGain;
+        boolean tracksSilent = tracks != null && !tracks.tracks().isEmpty() && tracks.audio().isEmpty();
+        int gain = muted || tracksSilent ? 0 : volumeGain;
         if (gain == UNITY_GAIN) {
             return;
         }

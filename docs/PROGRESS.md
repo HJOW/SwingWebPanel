@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-08-a2-a 컨테이너 오디오 트랙 선택과 PCM 시간축 (2026-12-15) ===
+현재 작업 번호: P63-08-a2-a 완료.
+완료한 내용: MediaPlayer의 기존 호출은 유지하고 HTML 미디어 요소에서 컨테이너 PCM 트랙의 ID·레이블·언어와 활성 선택을 연결했다. WebM Opus·Vorbis, MP4 FLAC 및 Ogg의 초기 Opus·Vorbis·FLAC 멀티플렉스에 적용한다. 두 활성 트랙은 하나의 PCM 출력에 합치고 전부 비활성화하면 같은 시계에서 무음을 출력한다. AAC 미지원은 유지된다.
+변경 파일: ContainerAudio, TrackAudioMix, TrackPlayback, MediaPlayer, MediaElements, PlaybackTracks, WebM·MP4·Ogg 색인/복호 진입점, ContainerAudioTest, 440/880 Hz 시험 미디어 3개, 계획·진행·계약·HTML5test 기록.
+검증 결과: JDK/JRE 6u45에서 브라우저·선택 모듈 JAR에 변경을 연결해 미디어·자막·WebRTC 및 컨테이너 회귀 91건 통과(build/p63-08-a2-a-focus.log). MP4 FLAC 두 트랙은 FFmpeg가 복호한 PCM16과 해시가 일치했다. Ogg·WebM Opus는 두 트랙을 같은 시각에서 독립적으로 선택해 주파수를 확인했다. sourcecheck 위반 0건.
+미해결 사항: 파일 비디오 트랙과 두 실제 HTML5test 비교는 P63-08-a2-b에서 완료한다.
+다음 작업 번호: P63-08-a2-b.
+
 === P63-08-a1 미디어 요소의 오디오·비디오 트랙 목록 (2026-12-15) ===
 현재 작업 번호: P63-08-a1 완료.
 완료한 내용: HTMLMediaElement에 정체성을 유지하는 AudioTrackList·VideoTrackList와 변경 이벤트를 추가했다. MediaStream의 구성원, 오디오별 enabled와 단일 영상 selected를 실제 재생에 적용한다. 리소스 교체는 이벤트 없이 목록을 비우며 스트림 구성원 변경은 TrackEvent를 예약한다. 기준은 WHATWG HTML LS §4.8.11.10·15(2026-12-14 판본, 2026-12-15 tools/webfetch 조회)다.

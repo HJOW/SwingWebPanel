@@ -11,6 +11,10 @@ public final class Mp4Track {
 
     /** Track id. / 트랙 id. */
     int id;
+    /** Language tag coded in mdhd. / mdhd에 기록한 언어 태그. */
+    String language = "";
+    /** Handler name from hdlr. / hdlr의 핸들러 이름. */
+    String label = "";
     /** Handler type, for example soun. / 핸들러 종류. 예: soun. */
     String handler = "";
     /** Four character code of the sample entry, for example mp4a or Opus. / 샘플 엔트리의 4글자 코드. 예: mp4a, Opus. */
@@ -47,6 +51,18 @@ public final class Mp4Track {
      */
     public int getId() {
         return id;
+    }
+
+    /** Returns the media language. / 미디어 언어를 반환한다.
+     * @return language code or empty string / 언어 코드 또는 빈 문자열 */
+    public String getLanguage() {
+        return language;
+    }
+
+    /** Returns the container's handler name. / 컨테이너의 핸들러 이름을 반환한다.
+     * @return label or empty string / 이름 또는 빈 문자열 */
+    public String getLabel() {
+        return label;
     }
 
     /**

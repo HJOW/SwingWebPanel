@@ -265,9 +265,28 @@ public final class Mp4File {
                 if (ctx.timescale <= 0) {
                     ctx.timescale = 1;
                 }
+                int language = body + (v == 1 ? 32 : 20);
+                if (language <= boxEnd - 2) {
+                    int packed = (d.get(language) << 8) | d.get(language + 1);
+                    int a = packed >> 10 & 31;
+                    int b = packed >> 5 & 31;
+                    int c = packed & 31;
+                    if (a >= 1 && a <= 26 && b >= 1 && b <= 26 && c >= 1 && c <= 26) {
+                        String code = new String(new char[] { (char) ('a' + a - 1), (char) ('a' + b - 1), (char) ('a' + c - 1) });
+                        ctx.language = "und".equals(code) ? "" : code;
+                    }
+                }
             } else if ("hdlr".equals(t) && ctx != null) {
                 need(body, 12, boxEnd);
                 ctx.handler = type(d, body + 8);
+                int startName = body + 24;
+                int endName = startName;
+                while (endName < boxEnd && d.get(endName) != 0 && endName - startName < 4096) { // NUL로 끝나는 이름의 범위를 찾는다.
+                    endName++;
+                }
+                if (endName > startName) {
+                    ctx.label = new String(Bytes.copy(d, startName, endName - startName), java.nio.charset.Charset.forName("UTF-8"));
+                }
             } else if ("elst".equals(t) && ctx != null) {
                 readElst(body, boxEnd, ctx);
             } else if ("stsd".equals(t) && ctx != null) {

@@ -394,3 +394,7 @@ JRE 6u45 실제 컴포넌트·데스크톱의 클래스패스에 선택 TLS JAR�
 ## 자격 증명 관리 (P63-07-l, 2026-12-15)
 
 JRE 6u45의 실제 컴포넌트와 데스크톱 기본 구성에서 모두 `security.credential`과 `security.authentication`이 Yes였고 총점은 462/588이었다. 같은 사이트 문서에서 암호 자격 증명 생성과 기본 무인 조회 결과 `null`을 확인했다. 사이트의 인증 행은 `navigator.credentials`를 탐지하며 두 구성에서 `PublicKeyCredential`은 `undefined`다. 원본은 `build/p63-07-l2-component/`와 `build/p63-07-l2-desktop/`에 있다.
+
+## 컨테이너 트랙 시험 자료 (P63-08-a2-a, 2026-12-15)
+
+FFmpeg의 `lavfi sine`로 만든 440 Hz·880 Hz를 다중 트랙으로 묶었다. `flac/dual-tracks.mp4`는 8 kHz FLAC 두 트랙, `opus/dual-tracks.ogg`는 48 kHz Opus 두 논리 스트림, `webm/dual-tracks.webm`은 48 kHz Opus 두 트랙과 `lavfi color`로 만든 32×24 빨강·파랑 VP8 두 트랙으로 구성했다. `ffprobe`로 각 트랙을 확인했다. MP4의 각 `-map 0:a:<번호> -c:a pcm_s16le -f hash -hash sha256` 결과를 `ContainerAudioTest`에서 대조한다.

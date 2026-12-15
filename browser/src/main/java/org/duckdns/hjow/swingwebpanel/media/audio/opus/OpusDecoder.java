@@ -1,12 +1,14 @@
 package org.duckdns.hjow.swingwebpanel.media.audio.opus;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteAudioDecoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmFloatAdapter;
+import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.ogg.OggReader;
 import org.duckdns.hjow.swingwebpanel.media.audio.ogg.OggStream;
 
@@ -116,5 +118,14 @@ public final class OpusDecoder extends ByteAudioDecoder {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "no Opus stream in the Ogg file");
         }
         return OpusSource.open(data, streams);
+    }
+
+    /** Opens one independent Ogg Opus stream. / Ogg Opus의 독립 스트림 하나를 연다.
+     * @param data input owned on success / 성공하면 소유할 입력
+     * @param stream selected logical stream / 선택 논리 스트림
+     * @return PCM decoder / PCM 복호기
+     * @throws MediaException if the stream is damaged / 스트림이 손상됐으면 */
+    public static PcmSource openTrack(ByteSource data, OggStream stream) throws MediaException {
+        return OpusSource.open(data, Collections.singletonList(stream));
     }
 }

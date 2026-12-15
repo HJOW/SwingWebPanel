@@ -44,6 +44,16 @@ public final class WebmFile {
         int type;
         /** Codec id, for example A_OPUS. / 코덱 id. 예: A_OPUS. */
         String codecId = "";
+        /** Optional display name. / 선택 표시 이름. */
+        String name = "";
+        /** Legacy language code, empty if absent. / 기존 언어 코드. 없으면 빈 문자열. */
+        String language = "";
+        /** BCP 47 language tag, preferred over the legacy code. / 기존 코드보다 우선하는 BCP 47 언어 태그. */
+        String languageTag = "";
+        /** Whether this track is eligible for the initial selection. / 초기 선택 후보인지 여부. */
+        boolean defaultTrack = true;
+        /** Whether players are allowed to use this track. / 재생기가 이 트랙을 사용할 수 있는지 여부. */
+        boolean enabled = true;
         /** Codec private data. / 코덱 비공개 데이터. */
         byte[] codecPrivate = new byte[0];
         /** Number of channels. / 채널 수. */
@@ -88,6 +98,31 @@ public final class WebmFile {
          */
         public int getNumber() {
             return number;
+        }
+
+        /** Returns the track name. / 트랙 이름을 반환한다.
+         * @return name or empty string / 이름 또는 빈 문자열 */
+        public String getName() {
+            return name;
+        }
+
+        /** Returns the track's preferred language tag. / 트랙의 우선 언어 태그를 반환한다.
+         * @return language or empty string / 언어 또는 빈 문자열 */
+        public String getLanguage() {
+            String value = languageTag.length() == 0 ? language : languageTag;
+            return ("und".equals(value) || !value.matches("[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*")) ? "" : value;
+        }
+
+        /** Reports whether the track may be selected by default. / 트랙을 기본으로 선택할 수 있는지 알려 준다.
+         * @return default track flag / 기본 트랙 플래그 */
+        public boolean isDefaultTrack() {
+            return defaultTrack;
+        }
+
+        /** Reports whether the track is enabled in the container. / 컨테이너에서 이 트랙을 허용하는지 알려 준다.
+         * @return enabled flag / 허용 플래그 */
+        public boolean isEnabled() {
+            return enabled;
         }
 
         /** Returns the Matroska track type. / Matroska 트랙 종류를 반환한다.
@@ -735,6 +770,16 @@ public final class WebmFile {
                 t.type = (int) uint(p, s);
             } else if (id == 0x86) {
                 t.codecId = identifier(p, s);
+            } else if (id == 0x536E && s <= 4096) {
+                t.name = new String(Bytes.copy(d, p, s), java.nio.charset.Charset.forName("UTF-8"));
+            } else if (id == 0x22B59C && s <= 64) {
+                t.language = identifier(p, s);
+            } else if (id == 0x22B59D && s <= 64) {
+                t.languageTag = identifier(p, s);
+            } else if (id == 0x88) {
+                t.defaultTrack = uint(p, s) != 0;
+            } else if (id == 0xB9) {
+                t.enabled = uint(p, s) != 0;
             } else if (id == 0x63A2) {
                 if (s > MAX_CODEC_PRIVATE_BYTES) {
                     throw new MediaException(MediaException.Kind.TOO_LARGE, "WebM codec initialization data is too large");
