@@ -853,6 +853,8 @@ JPEG XL 화소 복호를 보류한 동안 `img`나 인라인 이미지 문서의
 
 기본 브라우저와 데스크톱은 AAC-LC·HE-AAC를 재생하지 않는다. `canPlayType`은 AAC MIME 및 `mp4a.40.*` 코덱에 빈 문자열을 반환한다. 인라인 오디오의 AAC 데이터는 기존 미지원 형식 경로를 따르며 Web Audio 디코딩은 `EncodingError`로 실패한다. 다른 코덱이 든 MP4의 재생 가능 여부는 해당 코덱에 따른다. 기존 AAC-LC 코드는 별도 `commercialCodecs` 서브프로젝트에 보관되며 기본 Maven 빌드와 배포 파일에 포함되지 않는다.
 
+기본 배포의 상용 코덱 제외 정책은 HEVC 기반 HEIC, AC-3·E-AC-3, AC-4 및 MPEG-H 3D Audio에도 적용한다. 브라우저는 해당 코덱을 광고하지 않고 미지원 미디어 응답을 사용한다. 기존의 AC-3·E-AC-3 공용 동기 프레임 헤더 파서는 `commercialCodecs`에 보관한다.
+
 ### 5.53 Web Components (P63-06)
 
 문서의 `customElements`는 자율 요소와 기존 HTML 요소의 확장을 등록한다. `createElement`, 파서와 명시적 `upgrade`에서 정의를 적용하며 관찰 속성·연결·제거·입양 콜백을 전달한다. `attachShadow`와 전체 HTML 문서의 `<template shadowrootmode>`는 open·closed 루트를 만들며, 문서와 루트의 조회는 각 트리 범위 안에서 이루어진다. 슬롯의 이름·수동 할당과 대체 콘텐츠는 레이아웃에 반영된다. `slotchange`는 변경 관찰자 콜백 뒤에 전달된다. 합성 이벤트의 대상은 경계를 넘을 때 다시 지정되며 닫힌 루트의 내부 경로는 외부 리스너에서 감춰진다.

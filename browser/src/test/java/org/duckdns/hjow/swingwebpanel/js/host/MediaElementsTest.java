@@ -591,6 +591,10 @@ public class MediaElementsTest {
         Check.equal("", js(f, "document.getElementById('a').canPlayType('audio/mp4; codecs=\"mp4a.40.2\"')"), "no AAC-LC in MP4");
         Check.equal("", js(f, "document.getElementById('a').canPlayType('audio/mp4; codecs=\"mp4a.40.5\"')"), "no HE-AAC in MP4");
         Check.equal("", js(f, "document.getElementById('a').canPlayType('audio/mp4; codecs=\"mp4a.40.29\"')"), "no HE-AAC v2 in MP4");
+        Check.equal("", js(f, "document.getElementById('a').canPlayType('audio/ac3')"), "no AC-3 in the default browser");
+        Check.equal("", js(f, "document.getElementById('a').canPlayType('audio/mp4; codecs=\"ec-3\"')"), "no E-AC-3 in MP4");
+        Check.equal("", js(f, "document.getElementById('a').canPlayType('audio/mp4; codecs=\"ac-4\"')"), "no AC-4 in MP4");
+        Check.equal("", js(f, "document.getElementById('a').canPlayType('audio/mp4; codecs=\"mhm1\"')"), "no MPEG-H in MP4");
         Check.equal("probably", js(f, "document.getElementById('a').canPlayType('audio/mp4; codecs=\"flac\"')"), "MP4 FLAC stays available");
         Check.equal("", js(f, "document.getElementById('a').canPlayType('video/mp4')"), "video type");
         Check.equal("", js(f, "document.getElementById('a').canPlayType('')"), "empty");

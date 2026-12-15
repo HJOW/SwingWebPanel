@@ -450,3 +450,7 @@ JRE 6u45 기본 SwingWebPanel에서 실제 사이트 판 9의 `offline.serviceWo
 AC-4는 기본 AC-4인 TS 103 190-1 V1.4.1과 몰입·개인화 음향인 TS 103 190-2 V1.3.1(두 판본 모두 2025-07)을 확인하고 각각 PDF를 확보했다. 기본 복호와 몰입·객체 렌더링의 구현 및 독립 PCM 대조가 필요하다. [ETSI Part 1](https://www.etsi.org/deliver/etsi_ts/103100_103199/10319001/01.04.01_60/ts_10319001v010401p.pdf) [ETSI Part 2](https://www.etsi.org/deliver/etsi_ts/103100_103199/10319002/01.03.01_60/ts_10319002v010301p.pdf)
 
 MPEG-H 3D Audio는 ISO/IEC 23008-3:2026(4판)으로 추적한다. MPEG 공개 회의 목록의 2024-07-20 DIS `w24059.zip`은 30,735,940바이트로 받았다. 참조 소프트웨어는 Part 6, 적합성 검사는 Part 9가 맡는다. 공개 DIS와 배포 가능한 코드·자료의 권한은 별개로 취급한다. DIS는 규격 대조 자료로 사용하며 코드나 PDF를 제품에 포함하지 않는다. 지원 프로필과 MP4 표본 진입점, 참조 파형을 연결하는 작업은 남아 있다. [ISO/IEC 23008-3:2026](https://www.iso.org/standard/90199.html) [MPEG 공개 문서 목록](https://www.mpeg.org/standards/MPEG-H/3/) [Part 6](https://www.mpeg.org/standards/MPEG-H/6/) [Part 9 적합성](https://www.iso.org/standard/81584.html)
+
+### 상용 코덱 범위 (2026-12-16)
+
+사용자 결정으로 H.265 기반 HEIC, AAC, E-AC-3와 결합된 Dolby Digital 경로, AC-4 및 MPEG-H 3D Audio를 제품의 구현 범위에서 제외한다. HEVC·AC-4·MPEG-H의 공식 라이선스 프로그램과 Dolby Digital·Dolby Digital Plus의 제품 라이선스 설명을 확인했다. 기존 AAC-LC 복호와 AC-3·E-AC-3 공용 헤더 파서는 `commercialCodecs`에 보관한다. 소스 조사에서 HEVC·AC-4·MPEG-H 전용 복호 구현은 발견되지 않았다. 독립 AC-3에 적용되는 국가별 권리 범위와 계약은 현재 자료로 검증하지 않았다. [HEVC Advance](https://accessadvance.com/hevc-advance-patent-pool-general-pool-terms/) [Dolby AC-4 및 Dolby Digital Plus 제품 정보](https://professional.dolby.com/en-gb/technologies/ac-4/) [MPEG-H 3D Audio 라이선스 프로그램](https://www.via-la.com/licensing-programs/mpeg-h/)
