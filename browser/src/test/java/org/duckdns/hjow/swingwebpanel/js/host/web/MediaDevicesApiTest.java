@@ -6,6 +6,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sound.sampled.AudioFormat;
+import org.duckdns.hjow.swingwebpanel.DisplayCaptureRequest;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameTestSupport;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider;
@@ -38,6 +39,65 @@ public final class MediaDevicesApiTest {
         } finally {
             secure.scripts.dispose();
             insecure.scripts.dispose();
+        }
+    }
+
+    /** Checks display capture validation, gesture, focus, and policy before any chooser is created. / 선택 창을 만들기 전에 화면 캡처 입력·활성화·포커스·권한을 확인한다. */
+    public void testDisplayCaptureRequiresGestureAndPermission() {
+        WebFixture page = new WebFixture("https://example.test/", "<p>Capture</p>");
+        try {
+            page.js("var d=navigator.mediaDevices,out=[];function capture(p){p.catch(e=>out.push(e.name));}"
+                    + "capture(d.getDisplayMedia.call({}));capture(d.getDisplayMedia({video:false}));"
+                    + "capture(d.getDisplayMedia({video:{width:{exact:20}}}));capture(d.getDisplayMedia({video:{advanced:[]}}));"
+                    + "capture(d.getDisplayMedia());");
+            page.run();
+            Check.equal("TypeError,TypeError,TypeError,TypeError,InvalidStateError", page.js("out.join(',')"), "initial validation");
+            page.env.displayActivation = true;
+            page.js("capture(d.getDisplayMedia())");
+            page.run();
+            Check.equal("InvalidStateError", page.js("out.pop()"), "a gesture without focus is insufficient");
+            page.env.displayFocus = true;
+            page.js("capture(d.getDisplayMedia())");
+            page.run();
+            Check.equal("NotAllowedError", page.js("out.pop()"), "policy denial is distinct");
+            Check.isNull(page.env.displayRequest, "denied requests do not create a chooser");
+            page.env.allowDisplay = true;
+            page.js("capture(d.getDisplayMedia({video:{width:{max:320,ideal:640},frameRate:12},audio:true}))");
+            DisplayCaptureRequest first = page.env.displayRequest;
+            Check.isTrue(first != null && first.isPending(), "grant and gesture create a pending choice");
+            Check.equal(320, first.getWidthLimit(), "maximum bounds the preferred width");
+            Check.equal(12, first.getFrameRate(), "requested frame rate");
+            first.reject();
+            page.run();
+            Check.equal("NotAllowedError", page.js("out.pop()"), "declining ends the first request");
+            page.js("capture(d.getDisplayMedia())");
+            Check.isTrue(first != page.env.displayRequest, "every request requires its own choice");
+        } finally {
+            page.scripts.dispose();
+        }
+    }
+
+    /** Closes a pending display selection and a source returned after the document was disposed. / 문서 폐기 때 대기 중인 선택과 늦게 반환한 입력을 닫는다. */
+    public void testDisplayCaptureCancellationClosesLateSource() {
+        WebFixture page = new WebFixture("https://example.test/", "<p>Capture</p>");
+        final AtomicBoolean dismissed = new AtomicBoolean();
+        final SyntheticCamera source = new SyntheticCamera();
+        page.env.displayActivation = true;
+        page.env.displayFocus = true;
+        page.env.allowDisplay = true;
+        try {
+            page.js("navigator.mediaDevices.getDisplayMedia()");
+            DisplayCaptureRequest pending = page.env.displayRequest;
+            pending.onCancel(new Runnable() {
+                /** Records the cancelled selection. / 취소된 선택을 기록한다. */
+                public void run() { dismissed.set(true); }
+            });
+            page.scripts.dispose();
+            Check.isTrue(dismissed.get() && !pending.isPending(), "document disposal dismisses the chooser");
+            pending.approve(source);
+            Check.equal(0L, source.closed.getCount(), "a late selection releases its camera handle");
+        } finally {
+            page.scripts.dispose();
         }
     }
 

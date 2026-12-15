@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.js.host.web;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.DisplayCaptureRequest;
 import org.duckdns.hjow.swingwebpanel.css.selector.CssSelectorEngine;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.html.HtmlMarkupSupport;
@@ -137,6 +138,14 @@ final class WebFixture {
         MediaCaptureProvider captureProvider;
         /** Whether this fixture grants its origin a synthetic camera. / 시험 오리진에 합성 카메라를 허용할지 여부. */
         boolean allowCamera;
+        /** Whether the document has transient activation for screen selection. / 문서에 화면 선택용 일시적 활성화가 있는지 여부. */
+        boolean displayActivation;
+        /** Whether the test display window is focused. / 시험 화면 창에 포커스가 있는지 여부. */
+        boolean displayFocus;
+        /** Whether the test response's display policy authorizes capture. / 시험 응답의 화면 정책이 캡처를 허용하는지 여부. */
+        boolean allowDisplay;
+        /** The last one-time chooser request from the fixture document. / 시험 문서의 최근 일회성 선택 요청. */
+        DisplayCaptureRequest displayRequest;
         /** Optional non-system PCM output. / 선택 비시스템 PCM 출력. */
         AudioOutputFactory audioOutputFactory;
 
@@ -145,6 +154,18 @@ final class WebFixture {
         public AudioOutputFactory getAudioOutputFactory() {
             return audioOutputFactory;
         }
+
+        /** Returns the fixture activation flag. / 시험 활성화 표시를 반환한다. */
+        public boolean hasTransientUserActivation() { return displayActivation; }
+
+        /** Returns the fixture focus flag. / 시험 포커스 표시를 반환한다. */
+        public boolean isDisplayCaptureFocused() { return displayFocus; }
+
+        /** Returns the fixture display permission. / 시험 화면 캡처 권한을 반환한다. */
+        public boolean allowsDisplayCapture() { return allowDisplay; }
+
+        /** Records the request for the test to answer. / 시험에서 답할 요청을 보관한다. */
+        public void chooseDisplayCapture(DisplayCaptureRequest request) { displayRequest = request; }
 
         /** Grants the requested synthetic devices in capture-enabled fixtures. / 캡처를 켠 시험에서 요청한 합성 장치를 허용한다.
          * @param camera camera request / 카메라 요청

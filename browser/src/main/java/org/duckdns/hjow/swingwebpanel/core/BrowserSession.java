@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import org.duckdns.hjow.swingwebpanel.DisplayCaptureRequest;
+
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
 import java.util.ArrayList;
@@ -116,6 +118,18 @@ public final class BrowserSession implements FormSubmitSink {
     private volatile boolean notificationsEnabled;
     /** Host display for granted notifications. / 허용된 알림의 호스트 표시부. */
     private volatile NotificationHandler notificationHandler;
+
+    /** Adapter that lets the component present a one-time display capture selection. / 컴포넌트가 일회성 화면 캡처를 선택하게 하는 어댑터. */
+    private volatile DisplayCaptureHandler displayCaptureHandler;
+
+    /** The Swing host's display capture selection callback. / Swing 호스트의 화면 캡처 선택 콜백. */
+    public interface DisplayCaptureHandler {
+        /** Tells whether the containing Swing window is focused. / 문서를 담은 Swing 창에 포커스가 있는지 반환한다. */
+        boolean hasFocus();
+
+        /** Offers the request to the host chooser. / 호스트 선택 창에 요청을 제안한다. */
+        void choose(DisplayCaptureRequest request);
+    }
 
     /**
      * Displays a granted page notification on the host.
@@ -634,9 +648,16 @@ public final class BrowserSession implements FormSubmitSink {
      */
     public boolean consumeUserActivation() {
         synchronized (lock) {
-            boolean valid = activationUntil != 0 && System.currentTimeMillis() <= activationUntil;
+            boolean valid = hasTransientUserActivation();
             activationUntil = 0;
             return valid;
+        }
+    }
+
+    /** Reads current transient user activation without consuming it. / 사용자의 일시적 활성화를 소모하지 않고 읽는다. */
+    public boolean hasTransientUserActivation() {
+        synchronized (lock) {
+            return activationUntil != 0 && System.currentTimeMillis() <= activationUntil;
         }
     }
 
@@ -809,6 +830,27 @@ public final class BrowserSession implements FormSubmitSink {
             return;
         }
         handler.show(request);
+    }
+
+    /** Connects the Swing chooser to the session. / 세션에 Swing 선택 창을 연결한다. */
+    public void setDisplayCaptureHandler(DisplayCaptureHandler handler) {
+        displayCaptureHandler = handler;
+    }
+
+    /** Checks focus through the component's Swing adapter. / 컴포넌트의 Swing 어댑터로 포커스를 확인한다. */
+    public boolean isDisplayCaptureFocused() {
+        DisplayCaptureHandler handler = displayCaptureHandler;
+        return handler != null && handler.hasFocus();
+    }
+
+    /** Offers the choice to the component's chooser, or rejects if it has no adapter. / 컴포넌트 선택 창에 요청을 넘기거나 선택 어댑터가 없으면 거절한다. */
+    public void chooseDisplayCapture(DisplayCaptureRequest request) {
+        DisplayCaptureHandler handler = displayCaptureHandler;
+        if (handler == null) {
+            request.reject();
+        } else {
+            handler.choose(request);
+        }
     }
 
     /**

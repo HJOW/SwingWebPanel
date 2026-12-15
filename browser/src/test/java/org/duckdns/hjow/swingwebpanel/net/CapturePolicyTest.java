@@ -2,7 +2,7 @@ package org.duckdns.hjow.swingwebpanel.net;
 
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
-/** Verifies independent camera and microphone response and frame policies. / 독립적인 카메라·마이크의 응답 및 프레임 정책을 검증한다. */
+/** Verifies independent response and frame policies for capture features. / 각 캡처 기능의 독립된 응답 및 프레임 정책을 검증한다. */
 public final class CapturePolicyTest {
     /** Creates the capture policy suite. / 캡처 정책 시험 모음을 만든다. */
     public CapturePolicyTest() {
@@ -27,5 +27,26 @@ public final class CapturePolicyTest {
         Check.isTrue(!policy.allowsChildCapture(parent, child, child, "camera *", true), "container cannot override a response denial");
         Check.isTrue(!policy.allowsChildCapture(parent, other, child, "microphone *", false), "header limits a wildcard frame");
         Check.isTrue(!policy.allowsChildCapture(parent, Origin.opaque(), child, "microphone *", false), "opaque frame is denied");
+    }
+
+    /** Checks display capture inheritance, delegation and response denial. / 화면 캡처의 상속·위임과 응답 거부를 확인한다. */
+    public void testDisplayCapturePolicy() {
+        String address = "https://parent.example/";
+        Origin parent = Origin.of(address);
+        Origin child = Origin.of("https://child.example/");
+        Origin other = Origin.of("https://other.example/");
+        ResourceResponse response = new ResourceResponse(address);
+        response.addHeader("Permissions-Policy", "display-capture=(self \"https://child.example\"), camera=()");
+        CrossOriginPolicy policy = CrossOriginPolicy.from(response);
+        Check.isTrue(policy.allowsDisplayCapture(parent), "display capture allows self independently of camera");
+        Check.isFalse(policy.allowsCapture(parent, true), "camera denial is preserved");
+        Check.isTrue(policy.allowsChildDisplayCapture(parent, parent, parent, null), "same-origin frame inherits the feature");
+        Check.isFalse(policy.allowsChildDisplayCapture(parent, child, child, null), "cross-origin needs frame delegation");
+        Check.isTrue(policy.allowsChildDisplayCapture(parent, child, child, "display-capture"), "frame delegates to its source");
+        Check.isFalse(policy.allowsChildDisplayCapture(parent, other, child, "display-capture *"), "header bounds a frame wildcard");
+        Check.isFalse(policy.allowsChildDisplayCapture(parent, Origin.opaque(), child, "display-capture *"), "opaque frame is denied");
+        ResourceResponse denied = new ResourceResponse(address);
+        denied.addHeader("Permissions-Policy", "display-capture=()");
+        Check.isFalse(CrossOriginPolicy.from(denied).allowsDisplayCapture(parent), "response can deny display capture");
     }
 }

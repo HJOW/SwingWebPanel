@@ -934,6 +934,17 @@ final class FrameContext implements BrowsingContext {
                 element.getAttribute("allow"), camera);
     }
 
+    /** Checks inherited display capture authority for the effective child origin. / 유효한 자식 오리진에 화면 캡처 권한이 상속되는지 확인한다. */
+    boolean inheritsDisplayCapture(Origin child) {
+        PageRuntime parent = owner.runtime;
+        if (parent == null || !parent.allowsDisplayCapture()) {
+            return false;
+        }
+        Origin parentOrigin = Origin.of(owner.document.getOriginUrl());
+        return parent.crossOriginPolicy().allowsChildDisplayCapture(parentOrigin, child, declaredSourceOrigin(parentOrigin),
+                element.getAttribute("allow"));
+    }
+
     /** Resolves the fullscreen feature through the parent and this frame's container policy. / 상위 문서와 이 프레임의 컨테이너 정책에 따라 전체 화면 기능을 판정한다.
      * @param child the new document's effective origin / 새 문서의 유효 오리진
      * @return true if permission is inherited / 권한을 물려받으면 true */

@@ -8,6 +8,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.SwingUtilities;
+import org.duckdns.hjow.swingwebpanel.DisplayCaptureRequest;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.WebMessageEvent;
 import org.duckdns.hjow.swingwebpanel.content.ContentType;
@@ -121,6 +122,8 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
     private final boolean cameraAllowed;
     /** The inherited microphone feature state at navigation. / 이동 시 물려받은 마이크 기능 상태. */
     private final boolean microphoneAllowed;
+    /** Effective display-capture permission for this document. / 문서에 적용되는 화면 캡처 권한. */
+    private final boolean displayCaptureAllowed;
     /** The inherited fullscreen feature state at navigation. / 이동 시 물려받은 전체 화면 기능 상태. */
     private final boolean fullscreenAllowed;
     /** The DOM document that the runtime scripts. / 실행 환경이 다루는 DOM 문서. */
@@ -174,6 +177,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 && (frame == null ? "same-origin".equals(policy.getOpener()) : frame.inheritsIsolation(origin));
         cameraAllowed = policy.allowsCapture(origin, true) && (frame == null || frame.inheritsCapture(origin, true));
         microphoneAllowed = policy.allowsCapture(origin, false) && (frame == null || frame.inheritsCapture(origin, false));
+        displayCaptureAllowed = policy.allowsDisplayCapture(origin) && (frame == null || frame.inheritsDisplayCapture(origin));
         fullscreenAllowed = policy.allowsFullscreen(origin) && (frame == null || frame.inheritsFullscreen(origin));
         webRequests = new PageWebRequests(fetcher, cookies, context, pageUrl, resources, blobUrls, presentation);
         presentation.setBlobUrlScope(blobUrls);
@@ -901,6 +905,12 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         return session.consumeUserActivation();
     }
 
+    /** Checks the session activation without consuming it. / 세션 활성화를 소모하지 않고 확인한다. */
+    @Override
+    public boolean hasTransientUserActivation() {
+        return !closed.get() && session.hasTransientUserActivation();
+    }
+
     /** Tells whether this document may use fullscreen. / 이 문서가 전체 화면을 쓸 수 있는지 알려 준다.
      * @return true if allowed / 허용이면 true */
     @Override
@@ -1493,6 +1503,28 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
     @Override
     public org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider getMediaCaptureProvider() {
         return closed.get() ? null : session.mediaCaptureProvider();
+    }
+
+    /** Checks whether the active policy of this page allows display capture. / 이 페이지의 유효 정책이 화면 캡처를 허용하는지 확인한다. */
+    @Override
+    public boolean allowsDisplayCapture() {
+        return !closed.get() && displayCaptureAllowed;
+    }
+
+    /** Checks focus and visibility of the owning Swing window. / 소유 Swing 창이 보이고 포커스를 가졌는지 확인한다. */
+    @Override
+    public boolean isDisplayCaptureFocused() {
+        return !closed.get() && session.isDisplayCaptureFocused();
+    }
+
+    /** Passes a one-time display selection to the owning component. / 일회성 화면 선택을 소유 컴포넌트에 전달한다. */
+    @Override
+    public void chooseDisplayCapture(DisplayCaptureRequest request) {
+        if (!closed.get()) {
+            session.chooseDisplayCapture(request);
+        } else {
+            request.reject();
+        }
     }
 
     /** Returns this live document's effective embedding permission for a kind. / 활성 문서에서 한 종류에 적용되는 임베딩 권한을 반환한다.

@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.js.host;
 
 import org.duckdns.hjow.swingwebpanel.js.host.structured.HostMessageValues;
 import org.duckdns.hjow.swingwebpanel.core.Version;
+import org.duckdns.hjow.swingwebpanel.DisplayCaptureRequest;
 import org.duckdns.hjow.swingwebpanel.css.cascade.StyleResolver;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaQueryList;
@@ -127,6 +128,11 @@ public abstract class HostEnvironment {
      * @return true if there was a valid activation / 유효한 활성화가 있었으면 true
      */
     public boolean consumeUserActivation() {
+        return false;
+    }
+
+    /** Checks transient activation without consuming it. / 소모하지 않고 일시적 사용자 활성화를 확인한다. */
+    public boolean hasTransientUserActivation() {
         return false;
     }
 
@@ -352,6 +358,21 @@ public abstract class HostEnvironment {
      * @return provider or null if no input is supplied / 공급자, 입력을 제공하지 않으면 null */
     public MediaCaptureProvider getMediaCaptureProvider() {
         return null;
+    }
+
+    /** Checks whether the document's permissions policy permits display capture. / 문서 권한 정책이 화면 캡처를 허용하는지 확인한다. */
+    public boolean allowsDisplayCapture() {
+        return false;
+    }
+
+    /** Checks focus of the containing top-level window. / 문서를 담은 최상위 창의 포커스를 확인한다. */
+    public boolean isDisplayCaptureFocused() {
+        return false;
+    }
+
+    /** Presents the one-time selection request to the host. / 일회성 선택 요청을 호스트에 제안한다. */
+    public void chooseDisplayCapture(DisplayCaptureRequest request) {
+        request.reject();
     }
 
     /**

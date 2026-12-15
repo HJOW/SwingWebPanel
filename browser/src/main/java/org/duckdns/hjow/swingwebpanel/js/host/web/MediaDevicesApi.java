@@ -2,7 +2,9 @@ package org.duckdns.hjow.swingwebpanel.js.host.web;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.DisplayCaptureRequest;
 import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
@@ -16,9 +18,16 @@ import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.js.host.WebRequestSource;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider.Input;
+import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider.Video;
+import org.duckdns.hjow.swingwebpanel.net.Origin;
 
 /** Connects secure Window media requests with the owning document's capture policy. / 보안 Window의 미디어 요청을 문서의 캡처 정책에 연결한다. */
 public final class MediaDevicesApi {
+    /** Recognized constraints inspected for forbidden min and exact requirements. / 금지된 min·exact를 검사하는 인식 가능한 제약. */
+    private static final String[] DISPLAY_CONSTRAINTS = { "width", "height", "aspectRatio", "frameRate", "resizeMode",
+        "displaySurface", "cursor", "sampleRate", "sampleSize", "channelCount", "echoCancellation", "autoGainControl",
+        "noiseSuppression", "latency", "deviceId", "groupId", "restrictOwnAudio", "suppressLocalAudioPlayback" };
+
     /** The non-constructible script MediaDevices object. / 스크립트에서 생성할 수 없는 MediaDevices 객체. */
     public static final class Devices extends EventTarget {
         /** API associated with the receiver's Window. / 수신 객체가 속한 Window의 API. */
@@ -54,6 +63,7 @@ public final class MediaDevicesApi {
         });
         JsObject prototype = bridge.defineInterface("MediaDevices", "EventTarget", Devices.class, new String[0]).getPrototype();
         Natives.method(api.realm(), prototype, "getUserMedia", 0, this, "getUserMedia");
+        Natives.method(api.realm(), prototype, "getDisplayMedia", 0, this, "getDisplayMedia");
         navigator.defineData("mediaDevices", bridge.wrap(new Devices(this)), false, true, true);
     }
 
@@ -67,6 +77,212 @@ public final class MediaDevicesApi {
             return Promises.rejected(api.realm(), JsException.typeError("Illegal invocation").getValue(api.realm()));
         }
         return ((Devices) receiver).owner.request(Js.arg(args, 0), api);
+    }
+
+    /** Requests consent to capture a display from the receiver's Window. / 수신 객체의 Window에서 화면 캡처 동의를 요청한다. */
+    JsValue getDisplayMedia(JsValue self, JsValue[] args) {
+        Object receiver = self instanceof HostObject ? ((HostObject) self).getTarget() : null;
+        if (!(receiver instanceof Devices)) {
+            return Promises.rejected(api.realm(), JsException.typeError("Illegal invocation").getValue(api.realm()));
+        }
+        return ((Devices) receiver).owner.displayRequest(Js.arg(args, 0), api);
+    }
+
+    /** Checks display capture permissions and schedules a per-request source selection. / 화면 캡처 권한을 검사하고 요청마다 출처 선택을 예약한다. */
+    private JsValue displayRequest(JsValue value, WebApis resultApi) {
+        try {
+            if (!value.isObject() && !value.isNull() && !value.isUndefined()) {
+                throw JsException.typeError("DisplayMediaStreamOptions must be a dictionary");
+            }
+            JsObject options = value.isObject() ? (JsObject) value : resultApi.realm().newObject();
+            JsValue video = options.get("video");
+            if (video != Js.UNDEFINED && !requested(video)) {
+                throw JsException.typeError("Display capture requires video");
+            }
+            JsObject constraints = displayConstraints(video);
+            displayConstraints(options.get("audio"));
+            // 사용자 활성화와 포커스가 있는 문서에서만 선택 창을 요청할 수 있다.
+            if (!isActiveDocument() || !page.getEnvironment().hasTransientUserActivation() || !page.getEnvironment().isDisplayCaptureFocused()) {
+                throw resultApi.domError("InvalidStateError", "Display capture requires a focused document and a user gesture");
+            }
+            if (!page.getEnvironment().allowsDisplayCapture()) {
+                throw resultApi.domError("NotAllowedError", "Display capture is disallowed by the permissions policy");
+            }
+            int width = displayLimit(constraints, "width", 0);
+            int height = displayLimit(constraints, "height", 0);
+            int rate = Math.min(30, displayLimit(constraints, "frameRate", 15));
+            Promises.Deferred result = Promises.create(resultApi.realm());
+            new DisplayOpen(width, height, rate, resultApi, result).start();
+            return result.promise;
+        } catch (JsException error) {
+            return Promises.rejected(resultApi.realm(), error.getValue(resultApi.realm()));
+        }
+    }
+
+    /** Accepts basic preferences and rejects constraints that force a preselected source. / 기본 선호값을 수용하고 출처를 미리 강제할 수 있는 제약은 거부한다. */
+    private static JsObject displayConstraints(JsValue value) {
+        if (!value.isObject()) {
+            return null;
+        }
+        JsObject constraints = (JsObject) value;
+        if (constraints.get("advanced") != Js.UNDEFINED) {
+            throw JsException.typeError("Display capture does not accept advanced constraints");
+        }
+        // 화면 선택을 강제하는 min과 exact는 인식되는 제약마다 검사한다.
+        for (String name : DISPLAY_CONSTRAINTS) {
+            JsValue field = constraints.get(name);
+            if (field instanceof JsObject && (((JsObject) field).get("min") != Js.UNDEFINED
+                    || ((JsObject) field).get("exact") != Js.UNDEFINED)) {
+                throw JsException.typeError("Display capture does not accept min or exact");
+            }
+        }
+        return constraints;
+    }
+
+    /** Takes a positive numeric preference, limited by a supplied maximum when present. / 양수 선호값을 읽고 최대값이 지정되면 적용한다. */
+    private int displayLimit(JsObject video, String name, int fallback) {
+        if (video == null) {
+            return fallback;
+        }
+        JsValue value = video.get(name);
+        if (value instanceof JsObject) {
+            JsObject range = (JsObject) value;
+            double max = displayNumber(range.get("max"), Double.POSITIVE_INFINITY);
+            double ideal = displayNumber(range.get("ideal"), fallback > 0 ? fallback : max);
+            return Double.isInfinite(max) && Double.isInfinite(ideal) ? fallback : (int) Math.min(max, ideal);
+        }
+        return (int) displayNumber(value, fallback);
+    }
+
+    /** Resolves an explicitly supplied finite display constraint. / 명시한 유한 화면 제약값을 해석한다. */
+    private double displayNumber(JsValue value, double fallback) {
+        if (value == Js.UNDEFINED) {
+            return fallback;
+        }
+        double number = Ops.toNumber(value);
+        if (Double.isNaN(number) || Double.isInfinite(number) || number < 1 || number > Integer.MAX_VALUE) {
+            throw api.domError("OverconstrainedError", "Display size and frame rate require a positive value");
+        }
+        return number;
+    }
+
+    /** Owns the one-time picker and any approved input until the stream takes it. / 스트림에 입력을 넘길 때까지 일회성 선택 창과 승인 입력을 소유한다. */
+    private final class DisplayOpen implements DisplayCaptureRequest.Listener, WebRequestSource.Call {
+        /** Pending chooser associated with the initiating document. / 시작 문서의 대기 중인 선택 창. */
+        private final DisplayCaptureRequest request;
+        /** The caller's context for Promise settlement. / 프라미스를 확정하는 호출자 문맥. */
+        private final WebApis resultApi;
+        /** Pending Promise from getDisplayMedia. / getDisplayMedia가 반환한 대기 프라미스. */
+        private final Promises.Deferred result;
+        /** Source owned here until passed to the MediaStream. / MediaStream에 넘기기 전까지 소유하는 입력. */
+        private Video pending;
+        /** Whether cancellation or delivery has taken ownership. / 취소 또는 전달이 소유권을 가져갔는지 여부. */
+        private boolean finished;
+
+        /** Records the consent request and caller. / 동의 요청과 호출자를 보관한다. */
+        DisplayOpen(int width, int height, int rate, WebApis resultApi, Promises.Deferred result) {
+            this.resultApi = resultApi;
+            this.result = result;
+            request = new DisplayCaptureRequest(Origin.of(page.getDocument().getOriginUrl()).serialize(), width, height, rate, this);
+        }
+
+        /** Registers lifecycle ownership before presenting the selector. / 선택 창을 표시하기 전에 수명 소유권을 등록한다. */
+        void start() {
+            api.track(this);
+            if (request.isPending()) {
+                page.getEnvironment().chooseDisplayCapture(request);
+            }
+        }
+
+        /** Receives a decision from Swing or a host selection thread. / Swing 또는 호스트 선택 스레드에서 결정을 받는다. */
+        public void completed(Video input, final String error) {
+            boolean accept;
+            synchronized (this) {
+                accept = !finished;
+                if (accept) {
+                    pending = input;
+                }
+            }
+            if (!accept) {
+                closeDisplay(input);
+                return;
+            }
+            api.post(new Runnable() {
+                /** Creates or rejects the stream on the document task queue. / 문서 작업 큐에서 스트림을 만들거나 거부한다. */
+                public void run() {
+                    deliver(error);
+                }
+            });
+        }
+
+        /** Rechecks the document and transfers any approved input. / 문서 상태를 다시 확인한 뒤 승인 입력을 넘긴다. */
+        private void deliver(String error) {
+            Video input;
+            synchronized (this) {
+                if (finished) {
+                    return;
+                }
+                input = finish();
+            }
+            if (error != null || !isActiveDocument() || !resultApi.active()) {
+                closeDisplay(input);
+                settle(null, error == null ? "AbortError" : error);
+                return;
+            }
+            try {
+                JsValue stream = api.bridge().wrap(api.mediaStreams.capture(Collections.<Input>singletonList(input)));
+                settle(stream, null);
+            } catch (RuntimeException failed) {
+                closeDisplay(input);
+                settle(null, "NotReadableError");
+            }
+        }
+
+        /** Completes the caller's Promise in its own context. / 호출자 프라미스를 해당 문맥에서 완료한다. */
+        private void settle(final JsValue stream, final String error) {
+            resultApi.post(new Runnable() {
+                /** Delivers the stream value or permission error. / 스트림 값 또는 권한 오류를 전달한다. */
+                public void run() {
+                    if (error == null) {
+                        result.resolve(stream);
+                    } else {
+                        result.reject(resultApi.domError(error, "Display capture failed").getValue(resultApi.realm()));
+                    }
+                }
+            });
+        }
+
+        /** Removes page tracking and transfers the input while holding the request lock. / 요청 잠금을 유지하며 페이지 추적을 해제하고 입력을 넘긴다. */
+        private Video finish() {
+            finished = true;
+            api.untrack(this);
+            Video video = pending;
+            pending = null;
+            return video;
+        }
+
+        /** Closes the picker and any input acquired before navigation. / 탐색 전에 연 선택 창과 승인 입력을 닫는다. */
+        public void cancel() {
+            Video input;
+            synchronized (this) {
+                if (finished) {
+                    return;
+                }
+                input = finish();
+            }
+            try {
+                request.cancel();
+            } finally {
+                closeDisplay(input);
+            }
+        }
+    }
+
+    /** Closes an input that was never handed to a stream. / 스트림으로 넘기지 않은 입력을 닫는다. */
+    private static void closeDisplay(Video input) {
+        if (input != null) {
+            input.close();
+        }
     }
 
     /** Processes the constraints in the receiver's document. / 수신 객체의 문서에서 제약 사전을 처리한다.

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-i1 화면 공유 요청과 문서의 권한 확인 (2026-12-15) ===
+현재 작업 번호: P63-07-i1 완료.
+완료한 내용: 보안 창의 getDisplayMedia가 요청마다 일시적 사용자 활성화, 창 포커스와 display-capture 권한을 확인한다. 문서 종료 시 선택을 취소하고 늦게 전달된 장치를 닫는다. Screen Capture 작업 초안(2026-08-27, https://www.w3.org/TR/2026/WD-screen-capture-20260827/, 2026-12-15 조회)을 참고했다.
+변경 파일: DisplayCaptureRequest, SwingWebPanel, BrowserSession, FrameContext, PageRuntime, HostEnvironment, MediaDevicesApi, CrossOriginPolicy, MediaDevicesApiTest, CapturePolicyTest, WebFixture, 계획·진행 문서.
+검증 결과: JDK 6u45 컴파일 및 JRE 6u45 집중 회귀 16건 통과(실제 포인터 선택 시험 1건 건너뜀, build/p63-07-i1-capture-focus.log). sourcecheck 위반 0건.
+미해결 사항: 기본 모니터 선택 대화 상자, Robot 캡처, 공유 표시, 실제 HTML5test는 P63-07-i2에 남아 있다.
+다음 작업 번호: P63-07-i2.
+
 === P63-07-h4-c Web Crypto 실제 HTML5test 확인 (2026-12-15) ===
 현재 작업 번호: P63-07-h4-c 및 P63-07-h 완료.
 완료한 내용: 컴포넌트와 데스크톱 기본 구성의 실제 HTML5test를 비교하고, 사이트 문서에서 프로젝트 대상 알고리즘별 서명·암복호·키 파생을 실행했다.

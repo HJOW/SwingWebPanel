@@ -877,6 +877,34 @@ public class SwingWebPanel extends JPanel implements Scrollable {
                 });
             }
         });
+        session.setDisplayCaptureHandler(new BrowserSession.DisplayCaptureHandler() {
+            /** Checks the owning active window without changing Swing focus. / Swing 포커스를 변경하지 않고 활성 소유 창을 확인한다. */
+            public boolean hasFocus() {
+                java.awt.Window window = SwingUtilities.getWindowAncestor(SwingWebPanel.this);
+                return !disposed && isShowing() && window != null && window.isFocused();
+            }
+
+            /** Shows the component's chooser on the EDT. / EDT에서 컴포넌트의 화면 선택 창을 표시한다. */
+            public void choose(final DisplayCaptureRequest request) {
+                SwingUtilities.invokeLater(new Runnable() {
+                    /** Checks that the request is live when it reaches Swing. / 요청이 Swing에 도착했을 때 유효한지 확인한다. */
+                    public void run() {
+                        if (!request.isPending()) {
+                            return;
+                        }
+                        if (disposed || !hasFocus()) {
+                            request.reject();
+                        } else {
+                            try {
+                                chooseDisplayCapture(request);
+                            } catch (RuntimeException unavailable) {
+                                request.unreadable();
+                            }
+                        }
+                    }
+                });
+            }
+        });
         internalListeners.add(input);
         addMouseListener(input);
         addMouseMotionListener(input);
@@ -1907,6 +1935,11 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      */
     public boolean isPointerLocked() {
         return session.isPointerLocked();
+    }
+
+    /** Lets the host select a display on the EDT for this single request. / 이 요청에 한해 호스트가 EDT에서 화면을 선택하게 한다. */
+    protected void chooseDisplayCapture(DisplayCaptureRequest request) {
+        request.unavailable();
     }
 
     /**

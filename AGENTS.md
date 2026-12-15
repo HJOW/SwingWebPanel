@@ -2871,6 +2871,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P63-07-h4-b. 공용 NIST 곡선으로 P-256·384·521 ECDSA·ECDH를 구현했다. 원시 점·SPKI·PKCS#8·JWK, 키 용도 및 RFC 6979 서명과 RFC 5903 공유 비밀을 포함한 JRE 6u45 집중 회귀 19건이 통과했다(2026-12-15).
       - [x] P63-07-h4-c. JRE 6u45 실제 컴포넌트·데스크톱 HTML5test에서 `security.crypto`가 Yes이고 448/588을 기록했다. 두 구성의 사이트 문서에서 알고리즘 시험 17개가 각각 성공했다(2026-12-15).
   - [ ] P63-07-i. `getDisplayMedia`(권한 확인 뒤 `java.awt.Robot` 화면 캡처, 트랙 수명).
+    - [x] P63-07-i1. 보안 Window의 `getDisplayMedia`, 순간 사용자 활성화·창 포커스·`display-capture` 권한 정책과 요청 수명을 구현했다. 미허용·비활성·잘못된 제약과 문서 이동 중 취소를 포함한 JRE 6u45 집중 회귀 16건이 통과했다(2026-12-15).
+    - [ ] P63-07-i2. 매 요청마다 모니터를 고르는 Swing 대화 상자와 선택 범위의 Java 6 Robot 입력, 공유 중지·화면 트랙 설정을 구현한다. 테스트 입력과 실제 색상 프레임 캡처, 컴포넌트·데스크톱 HTML5test를 확인한다.
   - [ ] P63-07-j. `enumerateDevices`(Java Sound 장치와 호스트 영상 공급자, 권한 전 레이블 숨김, `devicechange`).
   - [ ] P63-07-k. WebRTC 1.0 전송 인터페이스: `RTCIceTransport`, `RTCDtlsTransport`, `RTCSctpTransport`, `RTCCertificate`(`generateCertificate`), `pc.sctp`, `addTransceiver`와 `sender.transport`.
   - [ ] P63-07-l. Credential Management(`navigator.credentials`, `PasswordCredential`, `FederatedCredential`, 호스트 자격 증명 저장소). WebAuthn의 인증 장치(`PublicKeyCredential`)는 EXC-17로 제외한다.

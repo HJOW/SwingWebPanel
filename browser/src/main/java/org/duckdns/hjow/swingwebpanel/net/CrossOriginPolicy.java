@@ -37,11 +37,13 @@ public final class CrossOriginPolicy {
             + "(?:; *[a-z*][a-z0-9_.*-]*(?:=" + PARAM_VALUE + ")?)*+");
 
     /** Policy used when a response cannot opt in. / 응답이 정책을 적용할 수 없을 때 사용하는 값. */
-    public static final CrossOriginPolicy NONE = new CrossOriginPolicy(null, Embedder.UNSAFE_NONE, null, null, null, null);
+    public static final CrossOriginPolicy NONE = new CrossOriginPolicy(null, Embedder.UNSAFE_NONE, null, null, null, null, null);
     /** Feature controlling shared-memory isolation. / 공유 메모리 격리를 제어하는 기능. */
     private static final String ISOLATION = "cross-origin-isolated";
     /** Feature controlling the Fullscreen API. / Fullscreen API 를 제어하는 기능. */
     private static final String FULLSCREEN = "fullscreen";
+    /** Feature controlling display capture. / 화면 캡처를 제어하는 기능. */
+    private static final String DISPLAY_CAPTURE = "display-capture";
 
     /** The effective opener token, or null for the default. / 적용되는 opener 토큰. 기본값이면 null. */
     private final String opener;
@@ -57,6 +59,8 @@ public final class CrossOriginPolicy {
     private final String microphoneAllowlist;
     /** Response fullscreen feature declaration, or null for the default. / 응답 전체 화면 기능 선언, 기본값이면 null. */
     private final String fullscreenAllowlist;
+    /** Response display capture declaration, or null for the default. / 응답 화면 캡처 선언. 기본값이면 null. */
+    private final String displayCaptureAllowlist;
 
     /**
      * Records the parsed enforcement policies.
@@ -69,15 +73,17 @@ public final class CrossOriginPolicy {
      * @param cameraAllowlist camera declaration or null / 카메라 선언 또는 null
      * @param microphoneAllowlist microphone declaration or null / 마이크 선언 또는 null
      * @param fullscreenAllowlist fullscreen declaration or null / 전체 화면 선언 또는 null
+     * @param displayCaptureAllowlist display capture declaration or null / 화면 캡처 선언 또는 null
      */
     private CrossOriginPolicy(String opener, Embedder embedder, String isolationAllowlist,
-            String cameraAllowlist, String microphoneAllowlist, String fullscreenAllowlist) {
+            String cameraAllowlist, String microphoneAllowlist, String fullscreenAllowlist, String displayCaptureAllowlist) {
         this.opener = opener;
         this.embedder = embedder;
         this.isolationAllowlist = isolationAllowlist;
         this.cameraAllowlist = cameraAllowlist;
         this.microphoneAllowlist = microphoneAllowlist;
         this.fullscreenAllowlist = fullscreenAllowlist;
+        this.displayCaptureAllowlist = displayCaptureAllowlist;
     }
 
     /**
@@ -105,11 +111,12 @@ public final class CrossOriginPolicy {
         String camera = OriginPermission.read(permissions, "camera");
         String microphone = OriginPermission.read(permissions, "microphone");
         String fullscreen = OriginPermission.read(permissions, FULLSCREEN);
+        String displayCapture = OriginPermission.read(permissions, DISPLAY_CAPTURE);
         if (opener == null && value == Embedder.UNSAFE_NONE && allowlist == null && camera == null && microphone == null
-                && fullscreen == null) {
+                && fullscreen == null && displayCapture == null) {
             return NONE;
         }
-        return new CrossOriginPolicy(opener, value, allowlist, camera, microphone, fullscreen);
+        return new CrossOriginPolicy(opener, value, allowlist, camera, microphone, fullscreen, displayCapture);
     }
 
     /**
@@ -233,6 +240,17 @@ public final class CrossOriginPolicy {
                 && OriginPermission.containerAllows(allow, camera ? "camera" : "microphone", parent, source, target);
     }
 
+    /** Checks this origin's display capture response policy. / 문서 오리진의 화면 캡처 응답 정책을 확인한다. */
+    public boolean allowsDisplayCapture(Origin origin) {
+        return !origin.isOpaque() && OriginPermission.declaredAllows(displayCaptureAllowlist, origin, origin);
+    }
+
+    /** Checks display capture delegation under the response and frame policies. / 응답과 프레임 정책의 화면 캡처 권한 위임을 확인한다. */
+    public boolean allowsChildDisplayCapture(Origin parent, Origin target, Origin source, String allow) {
+        return !target.isOpaque() && OriginPermission.declaredAllows(displayCaptureAllowlist, parent, target)
+                && OriginPermission.containerAllows(allow, DISPLAY_CAPTURE, parent, source, target);
+    }
+
     /** Checks the response policy for fullscreen by the given document origin. / 지정한 문서 오리진의 전체 화면에 대한 응답 정책을 확인한다.
      * @param origin document origin / 문서 오리진
      * @return true if the feature is allowed / 기능을 허용하면 true */
@@ -271,7 +289,7 @@ public final class CrossOriginPolicy {
      * @return the inherited response settings / 물려받은 응답 설정
      */
     public static CrossOriginPolicy inheritedEmbedder(Embedder policy) {
-        return policy == Embedder.UNSAFE_NONE ? NONE : new CrossOriginPolicy(null, policy, null, null, null, null);
+        return policy == Embedder.UNSAFE_NONE ? NONE : new CrossOriginPolicy(null, policy, null, null, null, null, null);
     }
 
     /**
