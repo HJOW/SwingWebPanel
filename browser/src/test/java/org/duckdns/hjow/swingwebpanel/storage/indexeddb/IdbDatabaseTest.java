@@ -3,11 +3,13 @@ package org.duckdns.hjow.swingwebpanel.storage.indexeddb;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredClone;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbDatabase.Mode;
+import org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbDatabase.IndexDefinition;
 import org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbDatabase.State;
 import org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbDatabase.Transaction;
 import org.duckdns.hjow.swingwebpanel.testing.Block;
@@ -137,6 +139,96 @@ public final class IdbDatabaseTest {
         });
     }
 
+    /** Checks atomic secondary index entries and unique constraints. / 보조 인덱스 항목의 원자성과 고유 제약을 확인한다. */
+    public void testIndexWritesAndRollback() throws Exception {
+        IdbDatabase database = open(new IdbCatalog());
+        Transaction schema = database.upgrade(2);
+        schema.createIndex("a", new IndexDefinition("index", IdbKeyPath.single("tag"), true, false),
+                Collections.<IdbKey, List<IdbKey>>emptyMap());
+        schema.commit();
+        final Transaction writer = database.begin(FIRST, Mode.READWRITE);
+        final IdbKey blue = IdbKey.string("blue");
+        final IdbKey red = IdbKey.string("red");
+        final IdbKey second = IdbKey.number(2);
+        ClonedValue original = cloned("original");
+        writer.put("a", KEY, original, false, indexKey(blue));
+        writer.put("a", second, cloned("other"), false, indexKey(red));
+        expect("ConstraintError", new Block() {
+            /** Attempts to replace a record with another record's unique index key. / 다른 레코드의 고유 인덱스 키로 레코드를 교체하려고 한다. */
+            public void run() {
+                writer.put("a", KEY, cloned("conflict"), true, indexKey(red));
+            }
+        });
+        Check.same(original, writer.get("a", KEY), "the rejected replacement preserves the value");
+        Check.equal(KEY, writer.indexPrimaryKey("a", "index", blue), "the rejected replacement keeps the original index key");
+        Check.equal(second, writer.indexPrimaryKey("a", "index", red), "the other record retains its index key");
+        writer.delete("a", new IdbKeyRange(second, second, false, false));
+        writer.put("a", KEY, cloned("replacement"), true, indexKey(red));
+        Check.isTrue(writer.indexPrimaryKey("a", "index", blue) == null, "the successful replacement removes the former index entry");
+        writer.commit();
+        Transaction rolledBack = database.begin(FIRST, Mode.READWRITE);
+        rolledBack.delete("a", IdbKeyRange.ALL);
+        rolledBack.abort();
+        Transaction reader = database.begin(FIRST, Mode.READONLY);
+        Check.equal(KEY, reader.indexPrimaryKey("a", "index", red), "abort restores index entries together with records");
+        reader.commit();
+    }
+
+    /** Checks generated keys across deletion, ordinary numeric insertion and rollback. / 삭제·일반 숫자키 입력·롤백에서 자동 생성 키를 확인한다. */
+    public void testGeneratedKeysAreTransactional() throws Exception {
+        IdbDatabase database = open(new IdbCatalog());
+        Transaction schema = database.upgrade(2);
+        schema.createStore("keys", null, true);
+        schema.commit();
+        List<String> scope = Collections.singletonList("keys");
+        Transaction first = database.begin(scope, Mode.READWRITE);
+        Check.equal(KEY, first.nextKey("keys"), "the first generated key is one");
+        first.put("keys", KEY, cloned("one"), false);
+        first.put("keys", IdbKey.number(22.75), cloned("explicit"), false);
+        Check.equal(IdbKey.number(23), first.nextKey("keys"), "the next generated key follows a large fractional primary key");
+        first.delete("keys", IdbKeyRange.ALL);
+        first.commit();
+        Transaction aborted = database.begin(scope, Mode.READWRITE);
+        Check.equal(IdbKey.number(23), aborted.nextKey("keys"), "deleting every record does not reset the generator");
+        aborted.put("keys", IdbKey.number(999), cloned("discarded"), false);
+        aborted.abort();
+        final Transaction writer = database.begin(scope, Mode.READWRITE);
+        Check.equal(IdbKey.number(23), writer.nextKey("keys"), "abort rolls back generator changes");
+        writer.put("keys", IdbKey.number(Double.POSITIVE_INFINITY), cloned("infinite"), true);
+        expect("ConstraintError", new Block() {
+            /** Tries to generate a key after exhausting the key generator. / 키 생성기를 다 쓴 뒤 키 생성을 시도한다. */
+            public void run() {
+                writer.nextKey("keys");
+            }
+        });
+        writer.commit();
+    }
+
+    /** Checks that disjoint transactions cannot combine into an over-quota commit. / 다른 범위 트랜잭션의 동시 확정으로 전체 한도를 넘길 수 없는지 확인한다. */
+    public void testCombinedCommitQuota() throws Exception {
+        final IdbDatabase database = open(new IdbCatalog());
+        Transaction first = database.begin(FIRST, Mode.READWRITE);
+        final Transaction second = database.begin(SECOND, Mode.READWRITE);
+        char[] text = new char[4 * 1024 * 1024];
+        final ClonedValue big = StructuredClone.serialize(null, Js.str(new String(text)), 20L * 1024 * 1024, null);
+        for (int i = 0; i < 5; i++) { // 트랜잭션별로는 한도 안이고 합치면 초과하는 논리 크기의 레코드를 넣는다.
+            first.put("a", IdbKey.number(i), big, true);
+            second.put("b", IdbKey.number(i), big, true);
+        }
+        first.commit();
+        expect("QuotaExceededError", new Block() {
+            /** Attempts the commit after the disjoint transaction has increased database usage. / 다른 범위 트랜잭션이 사용량을 늘린 뒤 커밋을 시도한다. */
+            public void run() {
+                second.commit();
+            }
+        });
+        Check.equal(State.ABORTED, second.state(), "the over-quota commit aborts its transaction");
+        Transaction read = database.begin(Arrays.asList("a", "b"), Mode.READONLY);
+        Check.equal(5, read.records("a").size(), "the first transaction remains committed");
+        Check.isTrue(read.records("b").isEmpty(), "the aborted transaction published no records");
+        read.commit();
+    }
+
     /** Commits a schema with two object stores. / 객체 저장소 두 개를 포함한 스키마를 확정한다. */
     private static IdbDatabase open(IdbCatalog catalog) {
         IdbDatabase database = catalog.database(SITE, "test");
@@ -150,6 +242,11 @@ public final class IdbDatabaseTest {
     /** Creates a detached primitive record for the backend tests. / 저장 계층 시험을 위한 분리된 원시 레코드를 만든다. */
     private static ClonedValue cloned(String value) {
         return StructuredClone.serialize(null, Js.str(value));
+    }
+
+    /** Provides one extracted key for the test's secondary index. / 시험용 보조 인덱스에 추출한 키 하나를 제공한다. */
+    private static Map<String, List<IdbKey>> indexKey(IdbKey key) {
+        return Collections.singletonMap("index", Collections.singletonList(key));
     }
 
     /** Verifies an expected backend failure name. / 예상하는 저장 계층 오류 이름을 검증한다. */

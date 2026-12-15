@@ -6,13 +6,25 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 
 /** An IndexedDB backend with isolated transaction views and ordered conflicting transactions. / 격리된 트랜잭션 뷰와 경합 순서를 제공하는 IndexedDB 저장 계층. */
 public final class IdbDatabase {
+    /** Maximum usable automatic key, including the integer 2^53. / 정수 2^53을 포함한 최대 자동 생성 키. */
+    private static final long MAX_GENERATED_KEY = 9007199254740992L;
+    /** Logical storage limit of one database in bytes. / 데이터베이스 하나의 논리 저장 한도(바이트). */
+    private static final long MAX_DATABASE_BYTES = 64L * 1024 * 1024;
+    /** Limit on the total number of records in one database. / 데이터베이스 전체 레코드 수의 한도. */
+    private static final int MAX_RECORDS = 100000;
+    /** Limit of the object store count in one database. / 데이터베이스 하나에 들어갈 수 있는 객체 저장소 수. */
+    private static final int MAX_STORES = 1024;
+    /** Limit of the index count in one object store. / 객체 저장소 하나에 들어갈 수 있는 인덱스 수. */
+    private static final int MAX_INDEXES = 128;
     /** Transaction modes supported by the database backend. / 데이터베이스 저장 계층에서 지원하는 트랜잭션 모드. */
     public enum Mode {
         /** Reads committed data from a stable snapshot. / 안정된 스냅샷에서 확정 데이터를 읽는다. */
@@ -33,6 +45,29 @@ public final class IdbDatabase {
         COMMITTED,
         /** Transaction has discarded its changes. / 트랜잭션이 변경을 폐기한 상태. */
         ABORTED
+    }
+
+    /** Immutable index definition used to extract index keys before saving a record. / 레코드 저장 전에 인덱스 키를 추출하는 데 쓰는 불변 인덱스 정의. */
+    public static final class IndexDefinition {
+        /** Index name within one object store. / 객체 저장소 하나 안의 인덱스 이름. */
+        public final String name;
+        /** Path used to derive index keys. / 인덱스 키를 추출할 경로. */
+        public final IdbKeyPath keyPath;
+        /** Whether another primary key may share an index key. / 다른 기본 키가 같은 인덱스 키를 사용하지 못하게 할지 여부. */
+        public final boolean unique;
+        /** Whether an array supplies several index keys. / 배열이 인덱스 키 여러 개를 만드는지 여부. */
+        public final boolean multiEntry;
+
+        /** Specifies an index definition. / 인덱스 정의를 지정한다. */
+        public IndexDefinition(String name, IdbKeyPath keyPath, boolean unique, boolean multiEntry) {
+            if (keyPath == null || keyPath.isCompound() && multiEntry) {
+                throw new IdbFailure("InvalidAccessError", "A multiEntry index cannot use a compound key path");
+            }
+            this.name = name;
+            this.keyPath = keyPath;
+            this.unique = unique;
+            this.multiEntry = multiEntry;
+        }
     }
 
     /** Owner origin of the database. / 데이터베이스의 소유 오리진. */
@@ -297,6 +332,9 @@ public final class IdbDatabase {
                 if (view.containsKey(name)) {
                     throw new IdbFailure("ConstraintError", "The object store already exists");
                 }
+                if (view.size() >= MAX_STORES) {
+                    throw new IdbFailure("QuotaExceededError", "The database has too many object stores");
+                }
                 if (autoIncrement && path != null && (path.isCompound() || path.paths().get(0).length() == 0)) {
                     throw new IdbFailure("InvalidAccessError", "An auto-increment store needs a scalar nonempty or absent key path");
                 }
@@ -320,36 +358,194 @@ public final class IdbDatabase {
             }
         }
 
-        /** Stores a detached value at a primary key while holding the writer's view. / 쓰기 전용 뷰에서 분리된 값을 기본 키에 저장한다. */
-        public void put(String name, IdbKey key, ClonedValue value, boolean overwrite) {
+        /** Returns a snapshot of the store's primary keys and cloned records. / 스토어의 기본 키와 복제 레코드를 스냅샷으로 반환한다. */
+        public Map<IdbKey, ClonedValue> records(String name) {
+            synchronized (database) {
+                return new TreeMap<IdbKey, ClonedValue>(store(name).records);
+            }
+        }
+
+        /** Reads the next generated key without consuming it before a successful write. / 쓰기 성공 전에 소모하지 않고 다음 생성 키를 읽는다. */
+        public IdbKey nextKey(String name) {
             synchronized (database) {
                 requireWritable();
-                Store store = store(name);
-                if (!overwrite && store.records.containsKey(key)) {
+                Store target = store(name);
+                if (!target.autoIncrement) {
+                    throw new IdbFailure("DataError", "The object store has no key generator");
+                }
+                if (target.generator > MAX_GENERATED_KEY) {
+                    throw new IdbFailure("ConstraintError", "The object store key generator is exhausted");
+                }
+                return IdbKey.number(target.generator);
+            }
+        }
+
+        /** Returns the definitions of a store's indexes in name order. / 스토어 인덱스의 정의를 이름 순서대로 반환한다. */
+        public List<IndexDefinition> indexes(String name) {
+            synchronized (database) {
+                List<IndexDefinition> result = new ArrayList<IndexDefinition>();
+                for (Index index : store(name).indexes.values()) { // 복사 가능한 불변 인덱스 정의만 반환한다.
+                    result.add(index.definition);
+                }
+                return result;
+            }
+        }
+
+        /** Builds an index in the exclusive schema transaction after validating all initial records. / 초기 레코드를 모두 검증한 뒤 버전 변경 트랜잭션에서 인덱스를 만든다. */
+        public void createIndex(String storeName, IndexDefinition definition, Map<IdbKey, List<IdbKey>> initial) {
+            synchronized (database) {
+                requireVersionChange();
+                Store target = store(storeName);
+                if (target.indexes.containsKey(definition.name)) {
+                    throw new IdbFailure("ConstraintError", "The index already exists");
+                }
+                if (target.indexes.size() >= MAX_INDEXES) {
+                    throw new IdbFailure("QuotaExceededError", "The object store has too many indexes");
+                }
+                if (!target.records.keySet().containsAll(initial.keySet())) {
+                    throw new IdbFailure("DataError", "The index input names a missing record");
+                }
+                Index index = new Index(definition);
+                for (Map.Entry<IdbKey, List<IdbKey>> record : initial.entrySet()) { // 임시 인덱스에 고유 키 조건이 맞는지 확인한 뒤 실제 뷰에 넣는다.
+                    Set<IdbKey> keys = new TreeSet<IdbKey>(record.getValue());
+                    index.checkKeys(record.getKey(), keys);
+                    checkQuota(index.bytes + Index.bytesOf(keys), 0);
+                    index.insert(record.getKey(), keys);
+                }
+                target.indexes.put(definition.name, index);
+                target.bytes += index.bytes;
+            }
+        }
+
+        /** Removes one index from the current schema. / 현재 스키마에서 인덱스 하나를 제거한다. */
+        public void deleteIndex(String storeName, String name) {
+            synchronized (database) {
+                requireVersionChange();
+                Store target = store(storeName);
+                Index index = target.index(name);
+                target.indexes.remove(name);
+                target.bytes -= index.bytes;
+            }
+        }
+
+        /** Resolves the first primary key in an index entry's ordered set. / 인덱스 버킷에서 순서상 첫 기본 키를 구한다. */
+        public IdbKey indexPrimaryKey(String storeName, String indexName, IdbKey key) {
+            synchronized (database) {
+                TreeSet<IdbKey> found = store(storeName).index(indexName).byKey.get(key);
+                return found == null ? null : found.first();
+            }
+        }
+
+        /** Stores a detached value at a primary key while holding the writer's view. / 쓰기 전용 뷰에서 분리된 값을 기본 키에 저장한다. */
+        public void put(String name, IdbKey key, ClonedValue value, boolean overwrite) {
+            put(name, key, value, overwrite, Collections.<String, List<IdbKey>>emptyMap());
+        }
+
+        /** Updates the cloned record, index entries and key generator atomically. / 복제 레코드, 인덱스 항목과 생성 키를 한 번에 갱신한다. */
+        public void put(String name, IdbKey key, ClonedValue value, boolean overwrite, Map<String, List<IdbKey>> extracted) {
+            synchronized (database) {
+                requireWritable();
+                Store target = store(name);
+                ClonedValue existing = target.records.get(key);
+                if (!overwrite && existing != null) {
                     throw new IdbFailure("ConstraintError", "The object store already contains the primary key");
                 }
-                store.records.put(key, value);
+                if (!target.indexes.keySet().containsAll(extracted.keySet())) {
+                    throw new IdbFailure("DataError", "The record input names a missing index");
+                }
+                long delta = existing == null ? key.estimatedBytes() + value.getSize() : value.getSize() - existing.getSize();
+                Map<String, Set<IdbKey>> validated = new TreeMap<String, Set<IdbKey>>();
+                for (Index index : target.indexes.values()) { // 고유 인덱스 충돌을 먼저 검사해 실패한 쓰기가 기존 레코드를 바꾸지 않도록 한다.
+                    List<IdbKey> raw = extracted.get(index.definition.name);
+                    Set<IdbKey> keys = raw == null ? Collections.<IdbKey>emptySet() : new TreeSet<IdbKey>(raw);
+                    index.checkKeys(key, keys);
+                    delta += Index.bytesOf(keys) - Index.bytesOf(index.byPrimary.get(key));
+                    validated.put(index.definition.name, keys);
+                }
+                checkQuota(delta, existing == null ? 1 : 0);
+                for (Index index : target.indexes.values()) { // 모든 검증을 마친 뒤 순방향·역방향 인덱스를 교체한다.
+                    index.remove(key);
+                    index.insert(key, validated.get(index.definition.name));
+                }
+                target.records.put(key, value);
+                target.bytes += delta;
+                target.updateGenerator(key);
+            }
+        }
+
+        /** Removes every record in the selected range along with its index entries. / 선택 범위의 레코드와 인덱스 항목을 모두 삭제한다. */
+        public void delete(String name, IdbKeyRange range) {
+            synchronized (database) {
+                requireWritable();
+                Store target = store(name);
+                List<IdbKey> remove = new ArrayList<IdbKey>();
+                for (IdbKey key : target.records.keySet()) { // 순회 중에 맵을 변경하지 않고 범위에 속한 키를 모은다.
+                    if (range.includes(key)) {
+                        remove.add(key);
+                    }
+                }
+                for (IdbKey key : remove) { // 저장 레코드와 모든 인덱스의 해당 기본 키를 삭제한다.
+                    ClonedValue value = target.records.remove(key);
+                    target.bytes -= key.estimatedBytes() + value.getSize();
+                    for (Index index : target.indexes.values()) { // 삭제한 인덱스 키의 저장 용량도 회수한다.
+                        target.bytes -= index.remove(key);
+                    }
+                }
+            }
+        }
+
+        /** Checks the candidate committed state including unrelated concurrent commits. / 무관한 동시 커밋을 포함해 확정될 후보 상태를 검사한다. */
+        private void checkQuota(long bytes, int records) {
+            Collection<Store> values;
+            if (mode == Mode.VERSIONCHANGE) {
+                values = view.values();
+            } else {
+                List<Store> merged = new ArrayList<Store>(database.committed.size());
+                for (Map.Entry<String, Store> entry : database.committed.entrySet()) { // 변경한 스코프는 전용 뷰, 나머지는 최신 확정 스토어를 사용한다.
+                    Store changed = view.get(entry.getKey());
+                    merged.add(changed == null ? entry.getValue() : changed);
+                }
+                values = merged;
+            }
+            for (Store store : values) { // 바이트와 레코드 개수 한도를 후보 상태에 적용한다.
+                bytes += store.bytes;
+                records += store.records.size();
+            }
+            if (bytes > MAX_DATABASE_BYTES || records > MAX_RECORDS) {
+                throw new IdbFailure("QuotaExceededError", "The database storage limit was exceeded");
             }
         }
 
         /** Publishes the completed changes and releases any waiting transactions. / 완료한 변경을 확정하고 대기 트랜잭션의 실행을 허용한다. */
         public void commit() {
             List<Runnable> notifications = new ArrayList<Runnable>();
+            IdbFailure denied = null;
             synchronized (database) {
                 requireStarted();
-                if (mode == Mode.VERSIONCHANGE) { // 스키마 및 버전은 한 번에 교체한다.
-                    database.committed.clear();
-                    database.committed.putAll(view);
-                    database.version = requestedVersion;
-                } else if (mode == Mode.READWRITE) { // 경합하지 않는 동시 쓰기의 결과는 해당 스코프 밖에 있으므로 유지한다.
-                    database.committed.putAll(view);
+                try {
+                    if (mode != Mode.READONLY) {
+                        checkQuota(0, 0);
+                    }
+                    if (mode == Mode.VERSIONCHANGE) { // 스키마 및 버전은 한 번에 교체한다.
+                        database.committed.clear();
+                        database.committed.putAll(view);
+                        database.version = requestedVersion;
+                    } else if (mode == Mode.READWRITE) { // 경합하지 않는 동시 쓰기의 결과는 해당 스코프 밖에 있으므로 유지한다.
+                        database.committed.putAll(view);
+                    }
+                    state = State.COMMITTED;
+                    view.clear();
+                } catch (IdbFailure quota) {
+                    discard(quota);
+                    denied = quota;
                 }
-                state = State.COMMITTED;
-                view.clear();
                 database.live.remove(this);
                 database.schedule(notifications);
             }
             notifyReady(notifications);
+            if (denied != null) {
+                throw denied;
+            }
         }
 
         /** Aborts a started or waiting transaction and discards its private changes. / 시작 또는 대기 중인 트랜잭션을 중단하고 전용 변경을 폐기한다. */
@@ -408,7 +604,13 @@ public final class IdbDatabase {
         /** Whether the store has a key generator. / 스토어에 키 생성기가 있는지 여부. */
         final boolean autoIncrement;
         /** Detached values sorted by primary key. / 기본 키 순서로 정렬한 분리 값. */
-        final Map<IdbKey, ClonedValue> records = new TreeMap<IdbKey, ClonedValue>();
+        final NavigableMap<IdbKey, ClonedValue> records = new TreeMap<IdbKey, ClonedValue>();
+        /** Index snapshots by name. / 이름별 인덱스 스냅샷. */
+        final Map<String, Index> indexes = new TreeMap<String, Index>();
+        /** Next usable generated numeric key. / 다음에 사용할 수 있는 자동 생성 숫자 키. */
+        long generator = 1;
+        /** Logical bytes occupied by records and secondary keys. / 레코드와 보조 키가 차지하는 논리 바이트. */
+        long bytes;
 
         /** Creates an empty object store snapshot. / 빈 객체 저장소 스냅샷을 만든다. */
         Store(IdbKeyPath path, boolean autoIncrement) {
@@ -420,7 +622,114 @@ public final class IdbDatabase {
         Store copy() {
             Store result = new Store(path, autoIncrement);
             result.records.putAll(records);
+            result.generator = generator;
+            result.bytes = bytes;
+            for (Map.Entry<String, Index> entry : indexes.entrySet()) { // 기존 읽기 작업에 영향을 주지 않도록 인덱스 맵도 복사한다.
+                result.indexes.put(entry.getKey(), entry.getValue().copy());
+            }
             return result;
+        }
+
+        /** Looks up an index by its name. / 이름으로 인덱스를 구한다. */
+        Index index(String name) {
+            Index result = indexes.get(name);
+            if (result == null) {
+                throw new IdbFailure("NotFoundError", "The object store has no such index");
+            }
+            return result;
+        }
+
+        /** Advances the key generator for a successful numeric primary key. / 확정된 숫자 기본 키에 맞춰 키 생성기를 진행시킨다. */
+        void updateGenerator(IdbKey key) {
+            if (autoIncrement && key.kind() == IdbKey.Kind.NUMBER && key.numericValue() >= generator) {
+                generator = (long) Math.floor(Math.min(key.numericValue(), MAX_GENERATED_KEY)) + 1;
+            }
+        }
+    }
+
+    /** Sorted buckets of primary keys, with a reverse map for efficient record updates. / 기본 키를 정렬한 버킷과 레코드 갱신을 위한 역방향 맵. */
+    private static final class Index {
+        /** Current immutable index definition. / 현재 불변 인덱스 정의. */
+        final IndexDefinition definition;
+        /** Index keys mapped to ordered primary keys. / 인덱스 키에서 정렬한 기본 키 매핑. */
+        final NavigableMap<IdbKey, TreeSet<IdbKey>> byKey = new TreeMap<IdbKey, TreeSet<IdbKey>>();
+        /** Primary keys mapped back to immutable sets of index keys. / 기본 키에서 불변 인덱스 키 집합으로 역매핑. */
+        final Map<IdbKey, Set<IdbKey>> byPrimary = new TreeMap<IdbKey, Set<IdbKey>>();
+        /** Used bytes attributable to these secondary keys. / 보조 키 사용 바이트 수. */
+        long bytes;
+
+        /** Creates an empty index. / 빈 인덱스를 만든다. */
+        Index(IndexDefinition definition) {
+            this.definition = definition;
+        }
+
+        /** Copies only mutable maps and buckets into an isolated transaction. / 변경 가능한 맵과 버킷만 격리 트랜잭션에 복사한다. */
+        Index copy() {
+            Index result = new Index(definition);
+            result.byPrimary.putAll(byPrimary);
+            result.bytes = bytes;
+            for (Map.Entry<IdbKey, TreeSet<IdbKey>> entry : byKey.entrySet()) { // 쓰기 작업이 볼 수 있는 기본 키 집합을 분리한다.
+                result.byKey.put(entry.getKey(), new TreeSet<IdbKey>(entry.getValue()));
+            }
+            return result;
+        }
+
+        /** Checks for a conflicting primary key in any requested unique bucket. / 요청한 고유 버킷마다 경합하는 다른 기본 키가 있는지 검사한다. */
+        void checkKeys(IdbKey primary, Set<IdbKey> next) {
+            if (definition.unique) {
+                for (IdbKey key : next) { // 기존 레코드 자신의 키는 고유 인덱스 충돌이 아니다.
+                    TreeSet<IdbKey> bucket = byKey.get(key);
+                    if (bucket != null && !bucket.first().equals(primary)) {
+                        throw new IdbFailure("ConstraintError", "A unique index already contains the key");
+                    }
+                }
+            }
+        }
+
+        /** Installs the validated index entries for a primary key. / 기본 키의 검증된 인덱스 항목을 등록한다. */
+        void insert(IdbKey primary, Set<IdbKey> keys) {
+            if (keys.isEmpty()) {
+                return;
+            }
+            for (IdbKey key : keys) { // 인덱스 키마다 기본 키를 정렬된 버킷에 연결한다.
+                TreeSet<IdbKey> bucket = byKey.get(key);
+                if (bucket == null) {
+                    bucket = new TreeSet<IdbKey>();
+                    byKey.put(key, bucket);
+                }
+                bucket.add(primary);
+            }
+            byPrimary.put(primary, Collections.unmodifiableSet(keys));
+            bytes += bytesOf(keys);
+        }
+
+        /** Removes all index entries for one primary key and returns the recovered bytes. / 기본 키 하나의 모든 인덱스 항목을 없애고 회수한 바이트를 반환한다. */
+        long remove(IdbKey primary) {
+            Set<IdbKey> keys = byPrimary.remove(primary);
+            if (keys == null) {
+                return 0;
+            }
+            for (IdbKey key : keys) { // 비어 있는 버킷을 인덱스에서 제거한다.
+                TreeSet<IdbKey> bucket = byKey.get(key);
+                bucket.remove(primary);
+                if (bucket.isEmpty()) {
+                    byKey.remove(key);
+                }
+            }
+            long recovered = bytesOf(keys);
+            bytes -= recovered;
+            return recovered;
+        }
+
+        /** Estimates secondary key data and per-entry overhead. / 보조 키 데이터와 항목마다 드는 비용을 추정한다. */
+        static long bytesOf(Set<IdbKey> keys) {
+            long total = 0;
+            if (keys != null) {
+                for (IdbKey key : keys) { // 키 표현과 기본 키 참조 크기를 더한다.
+                    total += key.estimatedBytes() + 8;
+                }
+            }
+            return total;
         }
     }
 }

@@ -99,6 +99,27 @@ public final class IdbKey implements Comparable<IdbKey> {
         return (List<IdbKey>) value;
     }
 
+    /** Estimates the serialized bytes occupied by this key, including type framing. / 타입 구분을 포함해 이 키의 직렬화 바이트 수를 추정한다. */
+    long estimatedBytes() {
+        switch (kind) { // 타입별 데이터 길이와 저장 헤더 크기를 더한다.
+            case NUMBER:
+            case DATE:
+                return 9;
+            case STRING:
+                return 5 + 2L * stringValue().length();
+            case BINARY:
+                return 5L + ((byte[]) value).length;
+            case ARRAY:
+                long bytes = 5;
+                for (IdbKey item : arrayValue()) { // 각 하위 키의 헤더와 값을 포함한다.
+                    bytes += item.estimatedBytes();
+                }
+                return bytes;
+            default:
+                throw new AssertionError(kind);
+        }
+    }
+
     /** Compares key kinds first, then their values. / 키 종류를 우선 비교하고 값을 비교한다. */
     public int compareTo(IdbKey other) {
         if (kind != other.kind) {
