@@ -2957,7 +2957,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
               - [x] P63-10-c3-b3-b3-a. `InlineSvg`, `SvgRenderer`, `SvgCoordinateQueries`의 루트 CSS transform을 한 번만 적용하고 픽셀·행렬·선택 표시를 JRE 6에서 검증했다.
               - [x] P63-10-c3-b3-b3-b. 인라인 SVG text 배치 여러 개와 HTML을 가로지르는 Selection 강조와 복사를 Swing에서 검증했다.
             - [x] P63-10-c3-b3-b4. `SvgViewportBindings`의 뷰포트 조회, `deselectAll`과 SVG 2 다시 그리기 호환 메서드를 JRE 6 실제 페이지와 DOM에서 검증했다.
-- [ ] P63-11. 저장소와 오프라인.
+- [x] P63-11. 저장소와 오프라인. IndexedDB, Cache 및 Service Worker의 계획 사례를 JRE 6과 실제 HTML5test로 검증했다.
   - [x] P63-11-a. IndexedDB의 트랜잭션, 객체 저장소, 인덱스, 커서, 키 범위, Blob·ArrayBuffer, 오리진별 저장 파일과 `clean()` 연동을 검증했다. 같은 오리진에서 RTCCertificate를 복원해 서명기 핸들과 만료가 유지되는지 선택 TLS 환경에서 확인했다.
     - [x] P63-11-a1. IndexedDB 3.0의 키 변환, 정렬, 키 범위와 키 경로를 구현했다. 숫자·날짜·문자열·바이너리·배열, 잘못된 키와 생성 키 삽입을 검증했다.
       - [x] P63-11-a1-a. 값과 저장 키의 변환, 비교, 열린·닫힌 키 범위를 구현하고 JRE 6에서 검증했다.
@@ -2973,7 +2973,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P63-11-a4-a. 참조 번호를 사용하는 구조화 복제 이진 형식에서 순환·바이너리·File 및 불투명 키 핸들의 왕복과 손상 입력을 JRE 6u45에서 검증했다. 선택 TLS 환경의 같은 오리진에서 복원한 RTCCertificate의 만료와 서명기 사용을 확인했다.
       - [x] P63-11-a4-b. 스토어 스키마·생성 키·레코드·인덱스의 확정 파일과 오리진 격리, 손상 초기화 및 clean 연동을 검증했다. 쓰기 실패가 기존 확정 상태에 영향을 주지 않고 새 연결에서 파일을 다시 읽는다.
     - [x] P63-11-a5. JRE 6u45의 실제 페이지·Worker와 HTML5test에서 IndexedDB 기본·Blob·ArrayBuffer 항목을 검증했다. 기본 컴포넌트에서 세 행이 Yes이고 점수는 501/588이다.
-  - [ ] P63-11-b. Service Worker와 Cache API(등록·범위·수명 주기, fetch 가로채기, 보안 컨텍스트, 정리).
+  - [x] P63-11-b. Service Worker와 Cache API의 등록·범위·수명 주기, fetch 가로채기, 보안 컨텍스트 및 정리를 검증했다.
     - [x] P63-11-b1. 보안 Window·Worker의 CacheStorage·Cache, 요청·응답 스냅샷, Vary 조회와 addAll 원자성 및 clean 연동을 구현했다. JRE 6u45에서 로컬 HTTP 응답의 저장·조회, 오리진 격리와 같은 오리진 Worker 공유, 실패 배치 롤백을 검증했다.
     - [x] P63-11-b2. 보안 문맥과 같은 오리진·스코프를 검사하는 Service Worker 등록, 갱신·설치·활성화·해제, Worker 전역과 이벤트를 구현하고 검증했다.
       - [x] P63-11-b2-a. 등록 URL, 기본 스코프, Service-Worker-Allowed 상한, 같은 오리진과 신뢰 문맥을 검증하고 진입 파일 네트워크 요청을 준비했다. 로컬 HTTP 서버에서 진입 리디렉션 차단을 확인했다.
@@ -2985,15 +2985,16 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
             - [x] P63-11-b2-b2-b1. 같은 오리진 Window 클라이언트의 조회 및 claim, 양방향 구조화 메시지를 검증했다. 제어 범위, 신뢰 이벤트, 송신 Window와 ArrayBuffer 양방향 전달을 실제 Swing 페이지로 대조했다.
             - [x] P63-11-b2-b2-b2. 기존 제어 문서가 남아 있을 때 등록 해제 및 네트워크 접근 수명을 검증했다.
           - [x] P63-11-b2-b2-c. 모듈 의존 파일이 바뀔 때의 업데이트 및 재시작의 일관성을 검증했다.
-    - [ ] P63-11-b3. 탐색·하위 리소스·Fetch 요청 가로채기, respondWith·waitUntil, 오프라인 Cache 응답 및 등록 정리를 실제 페이지와 HTML5test로 검증한다.
+    - [x] P63-11-b3. 탐색·하위 리소스·Fetch 요청 가로채기, respondWith·waitUntil, 오프라인 Cache 응답 및 등록 정리를 실제 페이지와 HTML5test로 검증했다.
       - [x] P63-11-b3-a. 같은 오리진 GET 탐색·제어 문서 Fetch에서 FetchEvent와 respondWith를 연결하고, 실제 오프라인 Cache 응답 및 워커 자신이 보낸 원격 네트워크 요청의 재가로채기 방지를 검증했다. HTML5test `offline.serviceWorkers`가 Yes다.
-      - [ ] P63-11-b3-b. 교차 오리진 응답 필터, 요청 본문, 프레임·스트리밍 경로와 네트워크 중단 및 재시작을 적합성 사례로 검증한다.
+      - [x] P63-11-b3-b. 교차 오리진 응답 필터, 요청 본문, 프레임·스트리밍 경로와 네트워크 중단 및 재시작을 검증했다.
         - [x] P63-11-b3-b1. 버퍼에 담긴 요청 본문과 Fetch 옵션을 워커 렐름으로 전달하고, 보안 문맥의 스코프에 해당하는 iframe 탐색을 검증한다. 이진 POST의 복제, 불변 헤더, iframe 탐색 대상과 응답 문서를 Swing에서 대조한다.
-        - [ ] P63-11-b3-b2. 교차 오리진 요청과 응답 필터, 스트리밍 본문 및 네트워크 중단·재시작을 검증한다.
+        - [x] P63-11-b3-b2. 교차 오리진 요청과 응답 필터, 스트리밍 본문 및 네트워크 중단·재시작을 검증했다.
           - [x] P63-11-b3-b2-a. 서로 다른 두 HTTP 오리진에서 제어 문서 Fetch의 합성 응답과 CORS 통과·실패, no-cors 응답의 비공개 본문, same-origin 응답 필터를 검증했다.
           - [x] P63-11-b3-b2-b. 반복해서 읽을 수 있는 Blob 요청 본문을 워커의 독립적인 ReadableStream으로 제공하고 복제 및 가로채기 없는 실제 업로드를 검증했다.
           - [x] P63-11-b3-b2-c. 읽기 스트림 응답을 청크별로 전달하고 읽기 취소, 원격 응답 잘림 및 새 요청의 성공을 검증했다.
           - [x] P63-11-b3-b2-d. 불투명 HTTP 응답의 복제와 Cache 보관 및 제어 문서의 Fetch 전달에서 공개 상태·헤더·본문을 가리고 cors 요청에서는 거부하는지 확인했다.
+          - [x] P63-11-b3-b2-e. 이미지 요청의 대상과 no-cors 모드, 원격 응답의 표시·캔버스 화소 보호 및 가상 교차 오리진 이미지 응답을 검증했다.
   - 메모: Push API와 Web SQL의 미지원 동작은 EXC-17·18에 기록한다. 기본 비활성 FileSystem API는 P63-13-k에서 구현한다.
 - [ ] P63-12. WebAssembly. 순수 Java 해석기(WebAssembly 2.0 core)와 JS API(`compile`, `instantiate`, `Module`, `Instance`, `Memory`, `Table`, `Global`, 스트리밍)를 엔진 경계 규칙에 맞춰 구현한다. 완료 조건: 공식 시험 자료(`tools/`로 내려받고 판본 기록)와 실제 페이지 시험. 2026-12-16 사용자 지시로 현재 목표의 작업 범위에서 제외한다.
 - [ ] P63-13. P63-04 결정에 따른 구현. 각 하위 항목은 규격의 조회 판본, `docs/API_CONTRACT.md`와 기능 표의 갱신, JRE 6 시험을 갖춘다.

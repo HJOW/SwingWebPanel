@@ -222,8 +222,8 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
         if (version == null || !"activated".equals(version.state)) {
             return null;
         }
-        // 스크립트 Fetch는 원래 모드를 보존해 교차 오리진 가로채기를 처리한다. 나머지 리소스는 같은 오리진으로 제한한다.
-        if (request.getFetchMode() == null && !version.policy.origin.isSameOrigin(Origin.of(request.getUrl()))) {
+        // 선택한 목적에서 가져오기 모드를 알 수 있을 때만 교차 오리진 요청을 전달한다.
+        if (request.getServiceWorkerMode() == null && !version.policy.origin.isSameOrigin(Origin.of(request.getUrl()))) {
             return null;
         }
         ServiceWorkerRuntime runtime = version.runtime;

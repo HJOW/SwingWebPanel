@@ -269,6 +269,44 @@ public final class ServiceWorkerIntegrationTest {
         }
     }
 
+    /** Uses worker responses for image requests without allowing canvas to read opaque network pixels. / 워커 이미지 응답을 표시하고 불투명한 원격 화소를 캔버스에 노출하지 않는지 검증한다. */
+    public void testImageDestinationAndOpaquePixels() throws Exception {
+        TestHttpServer local = new TestHttpServer();
+        TestHttpServer remote = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            remote.routeFixed("/pixel.svg", TestHttpServer.Response.ok("image/svg+xml",
+                    "<svg xmlns='http://www.w3.org/2000/svg' width='2' height='2'><rect width='2' height='2' fill='red'/></svg>"));
+            remote.start();
+            String target = quote(remote.url("/pixel.svg"));
+            local.routeFixed("/register", TestHttpServer.Response.html(REPORT + "<script>(async function(){var c=navigator.serviceWorker;"
+                    + "await c.register('/worker.js');await c.ready;report('registered');})().catch(bad);</script>"));
+            local.routeFixed("/page", TestHttpServer.Response.html(REPORT + "<script>(async function(){"
+                    + "function load(url){return new Promise((resolve,reject)=>{var image=new Image();"
+                    + "image.onload=()=>resolve(image);image.onerror=()=>reject(Error(url));image.src=url;});}"
+                    + "var image=await load('/stored-image');var virtual=await load(" + quote(remote.url("/virtual.svg")) + ");"
+                    + "var canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);"
+                    + "var error;try{ctx.getImageData(0,0,1,1);}catch(e){error=e.name;}"
+                    + "report([image.naturalWidth,virtual.naturalWidth,error].join('|'));})().catch(bad);</script>"));
+            local.routeFixed("/worker.js", TestHttpServer.Response.ok("text/javascript", "self.onfetch=function(e){"
+                    + "if(e.request.destination!=='image'||e.request.mode!=='no-cors')return;"
+                    + "var path=new URL(e.request.url).pathname;"
+                    + "if(path==='/stored-image')e.respondWith(fetch(" + target + ",{mode:'no-cors'}));"
+                    + "if(path==='/virtual.svg')e.respondWith(new Response("
+                    + quote("<svg xmlns='http://www.w3.org/2000/svg' width='3' height='2'/>")
+                    + ",{headers:{'Content-Type':'image/svg+xml'}}));};"));
+            local.start();
+            panel.setPage(local.url("/register"));
+            Check.equal("registered", await(panel), "worker active before creating image requests");
+            panel.setPage(local.url("/page"));
+            Check.equal("2|3|SecurityError", await(panel, "registered"), "image resources are displayed and keep their Fetch origin for canvas");
+        } finally {
+            panel.dispose();
+            local.stop();
+            remote.stop();
+        }
+    }
+
     /** Verifies that an update waits for the last of two controlled frames to close. / 제어하는 프레임 두 개 중 마지막 프레임이 닫힐 때까지 갱신이 대기하는지 검증한다. */
     public void testUpdateWaitsForBothClients() throws Exception {
         final AtomicInteger revision = new AtomicInteger(1);

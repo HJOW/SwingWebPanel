@@ -438,6 +438,52 @@ public final class ResourceRequest {
         return purpose == RequestPurpose.DOCUMENT ? "document" : "";
     }
 
+    /** Returns the mode used when dispatching an interceptable request to a worker. / 가로챌 요청을 워커에 전달할 때 쓰는 모드를 반환한다. */
+    public String getServiceWorkerMode() {
+        if (getNavigationDestination().length() != 0) {
+            return "navigate";
+        }
+        if (fetchMode != null) {
+            return fetchMode;
+        }
+        switch (purpose) {
+        case IMAGE:
+        case SCRIPT:
+        case STYLESHEET:
+        case AUDIO:
+        case TRACK:
+            return "no-cors";
+        default:
+            return null;
+        }
+    }
+
+    /** Returns the JS Request destination for a resource with a concrete HTML consumer. / 구체적인 HTML 소비자가 있는 리소스의 JS Request 대상을 반환한다. */
+    public String getServiceWorkerDestination() {
+        switch (purpose) {
+        case IMAGE:
+        case IMAGE_CORS:
+            return "image";
+        case SCRIPT:
+        case SCRIPT_CORS:
+        case MODULE:
+            return "script";
+        case STYLESHEET:
+        case STYLESHEET_CORS:
+            return "style";
+        case AUDIO:
+            return "audio";
+        case TRACK:
+        case TRACK_CORS:
+            return "track";
+        case FONT:
+        case FONT_NO_CORS:
+            return "font";
+        default:
+            return getNavigationDestination();
+        }
+    }
+
     /**
      * Sets the request body and its Content-Type.
      * <p>

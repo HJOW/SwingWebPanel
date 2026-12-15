@@ -661,12 +661,14 @@ final class FetchApi {
         request.method = source.getMethod();
         request.referrer = source.getReferrer() == null ? "no-referrer" : source.getReferrer();
         request.credentials = !source.isSendCredentials() ? "omit" : source.isSameOriginCredentialsOnly() ? "same-origin" : "include";
-        request.destination = source.getNavigationDestination();
-        if (request.destination.length() != 0) {
-            request.mode = "navigate";
+        request.destination = source.getServiceWorkerDestination();
+        String mode = source.getServiceWorkerMode();
+        if (mode != null) {
+            request.mode = mode;
+        }
+        if ("navigate".equals(mode)) {
             request.redirect = "manual";
-        } else if (source.getFetchMode() != null) {
-            request.mode = source.getFetchMode();
+        } else if (source.getFetchRedirect() != null) {
             request.redirect = source.getFetchRedirect();
         }
         List<String[]> headers = new ArrayList<String[]>();

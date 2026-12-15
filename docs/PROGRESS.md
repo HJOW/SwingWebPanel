@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-b3-b2-e Service Worker 이미지 리소스 (2026-12-16) ===
+현재 작업 번호: P63-11 계획 사례 완료.
+완료한 내용: 제어 문서의 no-cors 하위 리소스가 자신의 모드와 대상을 전달한다. 워커가 전달한 불투명 원격 이미지를 표시하고 원격 응답의 오리진을 캔버스 보호에 이용한다.
+변경 파일: ResourceRequest, ServiceWorkerRegistry, FetchApi, WebApis, ServiceWorkerIntegrationTest, 계획 및 공개 계약.
+검증 결과: JDK 6u45 직접 컴파일과 JRE 6u45 ServiceWorker 집중 시험 15건 통과(build/p63-sw-assets-focus.log). 두 오리진에서 워커를 통한 실제 SVG 표시와 가상 응답의 고유 너비, 캔버스 SecurityError를 대조했다. HTML5test 네 구성에서 offline.serviceWorkers Yes를 재확인했다.
+미해결 사항: 수동 리디렉션 Fetch, 교차 오리진 CORS 전용 리소스, WindowClient 포커스와 탐색, 구형 importScripts의 전체 종속 갱신 규칙은 공개 계약 또는 세부 기록에 남겼다.
+다음 작업 번호: P63-13-g3 및 P63-14.
+
 === P63-14 CLDR 라이선스의 제품 JAR 대조 (2026-12-16) ===
 현재 작업 번호: P63-14 진행 중.
 완료한 내용: CLDR 배포 고지를 엔진 JAR의 자료로 분류하고 엔진과 단일 JAR의 실제 항목 대조를 갱신했다.
