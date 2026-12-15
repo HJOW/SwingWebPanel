@@ -1086,6 +1086,7 @@ Java 호스트 설정, 페이지·프레임·Worker의 비동기 진입점 노�
 - `Intl.Locale.prototype.getCalendars()`, `getCollations()`, `getHourCycles()`, `getNumberingSystems()`, `getTimeZones()`, `getTextInfo()`, `getWeekInfo()`는 번들의 CLDR 48 및 IANA tzdb 2026c 자료를 사용한다. 시간대 조회는 태그의 명시 지역을 기준으로 정렬된 ID를 반환한다. 주간 정보는 ISO 요일 번호로 시작일과 주말을 제공한다. 이 조회는 날짜·숫자 서식이나 정렬 서비스와 독립적이다. [ECMA-402 제13판 §15](https://tc39.es/ecma402/2026/#locale-objects)
 - `Intl.ListFormat`은 CLDR 48에서 상속한 지역별 연결·선택·단위 템플릿을 사용한다. 긴 목록·짧은 목록·좁은 목록 각각에 대해 문자열 또는 유형을 표시한 조각을 돌려준다. 입력은 문자열 원소를 내는 이터러블이다. [ECMA-402 제13판 §14](https://tc39.es/ecma402/2026/#listformat-objects)
 - `Intl.PluralRules`는 CLDR 48의 기수·서수·구간 규칙을 사용한다. 숫자뿐 아니라 BigInt와 수를 나타내는 문자열의 정밀도를 유지하고, 유효 자리·소수 자리·반올림 방향·단위·끝 0과 축약 표기의 자릿수로 복수형 범주를 결정한다. [ECMA-402 제13판 §17](https://tc39.es/ecma402/2026/#pluralrules-objects), [UTS #35 Part 3의 복수형 피연산자](https://www.unicode.org/reports/tr35/tr35-numbers.html#Operands)
+- `Intl.RelativeTimeFormat`은 CLDR 48의 긴·짧은·좁은 상대 시간 표현을 사용한다. `numeric: "auto"`는 로케일에 있는 `어제`와 같은 표현을 쓴다. `formatToParts`는 분할한 숫자 부분에 시간 단위를 붙인다. `numberingSystem`이나 `nu`로 지정할 수 있는 자료는 열 개의 십진 숫자 매핑을 제공하는 체계다. [ECMA-402 제13판 §18](https://tc39.es/ecma402/2026/#relativetimeformat-objects)
 - 로케일별 자료 조회와 숫자·날짜·정렬 등의 서비스는 P63-13-g에서 구현을 추적한다. 현재 `toLocaleString`과 `localeCompare`에는 기존 ECMA-262 기본 동작이 적용된다.
 
 ## 8.6 스크립트 음성 합성 (P63-13-e)

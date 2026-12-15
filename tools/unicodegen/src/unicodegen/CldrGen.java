@@ -65,6 +65,18 @@ final class CldrGen extends DefaultHandler {
     private String compactMagnitude;
     /** Text of the current compact decimal pattern. / 읽고 있는 십진수 축약 패턴의 내용. */
     private StringBuilder compactPattern;
+    /** Relative unit and style, such as day or week-short. / day 또는 week-short 같은 상대 단위와 스타일. */
+    private String relativeField;
+    /** Future or past relative template group. / 미래 또는 과거 상대 템플릿 그룹. */
+    private String relativeDirection;
+    /** Table key of the relative or number data field being collected. / 수집 중인 상대 또는 숫자 자료 필드의 표 키. */
+    private String dataKey;
+    /** Table name of the relative or number data field being collected. / 수집 중인 상대 또는 숫자 자료 필드의 표 이름. */
+    private String dataTable;
+    /** Text of a data field that may contain localized characters. / 로케일 문자를 포함할 수 있는 자료 필드의 내용. */
+    private StringBuilder localizedText;
+    /** Active number symbol group's numbering system. / 현재 숫자 기호 그룹의 숫자 체계. */
+    private String symbols;
 
     /** Constructs one extractor with empty output. / 빈 출력으로 변환기 하나를 만든다. */
     private CldrGen() {
@@ -82,6 +94,7 @@ final class CldrGen extends DefaultHandler {
             data.read(parser, archive, archive.getEntry("common/supplemental/plurals.xml"));
             data.read(parser, archive, archive.getEntry("common/supplemental/ordinals.xml"));
             data.read(parser, archive, archive.getEntry("common/supplemental/pluralRanges.xml"));
+            data.read(parser, archive, archive.getEntry("common/supplemental/numberingSystems.xml"));
             ZipEntry scripts = archive.getEntry("common/properties/scriptMetadata.txt");
             if (scripts == null || scripts.getSize() < 1 || scripts.getSize() > MAX_ENTRY) {
                 throw new IOException("Missing or oversized CLDR script metadata");
@@ -222,6 +235,32 @@ final class CldrGen extends DefaultHandler {
             if (compactMagnitude.matches("10+")) {
                 compactPattern = new StringBuilder();
             }
+        } else if ("numberingSystem".equals(name) && "numeric".equals(attributes.getValue("type"))) {
+            String digits = attributes.getValue("digits");
+            if (digits.codePointCount(0, digits.length()) == 10) {
+                add("digits", attributes.getValue("id"), digits);
+            }
+        } else if (locale != null && "field".equals(name)) {
+            String field = attributes.getValue("type");
+            if (field.matches("(year|quarter|month|week|day|hour|minute|second)(-short|-narrow)?")) {
+                relativeField = field;
+            }
+        } else if (relativeField != null && "relativeTime".equals(name)) {
+            relativeDirection = attributes.getValue("type");
+        } else if (relativeField != null && "relative".equals(name) && attributes.getValue("alt") == null) {
+            localized("relativeName", locale + ":" + relativeField + ":" + attributes.getValue("type"));
+        } else if (relativeDirection != null && "relativeTimePattern".equals(name) && attributes.getValue("alt") == null) {
+            localized("relativePattern", locale + ":" + relativeField + ":" + relativeDirection + ":" + attributes.getValue("count"));
+        } else if (locale != null && "symbols".equals(name)) {
+            symbols = attributes.getValue("numberSystem");
+        } else if (symbols != null && ("decimal".equals(name) || "group".equals(name)) && attributes.getValue("alt") == null) {
+            localized("numberSymbol", locale + ":" + symbols + ":" + name);
+        } else if (locale != null && "minimumGroupingDigits".equals(name)) {
+            localized("numberGrouping", locale);
+        } else if (latinDecimal && compactLength == null && "pattern".equals(name)
+                && attributes.getValue("alt") == null
+                && (attributes.getValue("type") == null || "standard".equals(attributes.getValue("type")))) {
+            localized("numberPattern", locale);
         }
     }
 
@@ -262,6 +301,19 @@ final class CldrGen extends DefaultHandler {
             compactLength = null;
         } else if ("decimalFormats".equals(name)) {
             latinDecimal = false;
+        } else if ("field".equals(name)) {
+            relativeField = null;
+        } else if ("relativeTime".equals(name)) {
+            relativeDirection = null;
+        } else if ("symbols".equals(name)) {
+            symbols = null;
+        } else if (localizedText != null && ("relative".equals(name) || "relativeTimePattern".equals(name)
+                || "group".equals(name) || "decimal".equals(name) || "minimumGroupingDigits".equals(name) || "pattern".equals(name))) {
+            String data = localizedText.toString();
+            if (!"↑↑↑".equals(data) && !"∅∅∅".equals(data)) {
+                add(dataTable, dataKey, data);
+            }
+            localizedText = null;
         }
     }
 
@@ -278,6 +330,9 @@ final class CldrGen extends DefaultHandler {
         }
         if (compactPattern != null) {
             compactPattern.append(value, start, length);
+        }
+        if (localizedText != null) {
+            localizedText.append(value, start, length);
         }
     }
 
@@ -340,6 +395,13 @@ final class CldrGen extends DefaultHandler {
         }
     }
 
+    /** Starts collecting one localized string. / 지역화 문자열 하나의 수집을 시작한다. */
+    private void localized(String table, String key) {
+        dataTable = table;
+        dataKey = key;
+        localizedText = new StringBuilder();
+    }
+
     /** Serializes a nonempty ordered set with spaces between values. / 비어 있지 않은 순서 집합을 공백 구분 문자열로 바꾼다. */
     private static String join(Set<String> values) {
         StringBuilder result = new StringBuilder();
@@ -378,14 +440,16 @@ final class CldrGen extends DefaultHandler {
     private void add(String table, String name, String replacement) throws SAXException {
         boolean list = table.equals("listPattern");
         boolean plural = table.equals("pluralCardinal") || table.equals("pluralOrdinal");
+        boolean localized = table.startsWith("relative") || table.startsWith("number") || table.equals("digits");
         if (name == null || replacement == null || !name.matches("[A-Za-z0-9_:-]+")
                 || !(list ? replacement.matches("[^\\t\\r\\n]*\\{0\\}[^\\t\\r\\n]*\\{1\\}[^\\t\\r\\n]*")
                     : plural ? replacement.matches("[A-Za-z0-9 ,.=%!]+")
+                    : localized ? replacement.matches("[^\\t\\r\\n]+")
                     : table.equals("zones") ? replacement.matches("[A-Za-z0-9_ /+-]+") : replacement.matches("[A-Za-z0-9_ -]+"))) {
             throw new SAXException("Invalid CLDR row: " + table + " " + name + " " + replacement);
         }
         String row = table + "\t" + name.replace('_', '-').toLowerCase(Locale.US);
-        String target = list || table.equals("zones") ? replacement : replacement.replace('_', '-');
+        String target = list || localized || table.equals("zones") ? replacement : replacement.replace('_', '-');
         String previous = rows.put(row, target);
         if (previous != null && !previous.equals(target)) {
             throw new SAXException("Conflicting CLDR row: " + row);
@@ -396,7 +460,8 @@ final class CldrGen extends DefaultHandler {
     private void save(File output) throws IOException {
         String[] tables = {"languageAlias", "scriptAlias", "territoryAlias", "variantAlias", "subdivisionAlias", "likelySubtag",
             "extensionType", "calendars", "hours", "firstDay", "weekendStart", "weekendEnd", "numbering", "collations", "direction",
-            "listPattern", "listAlias", "locale", "pluralCardinal", "pluralOrdinal", "pluralRange"};
+            "listPattern", "listAlias", "locale", "pluralCardinal", "pluralOrdinal", "pluralRange", "relativeName",
+            "relativePattern", "numberSymbol", "numberGrouping", "numberPattern", "digits"};
         for (String table : tables) { // 누락된 필수 자료에서 불완전한 출력 파일을 만들지 않는다.
             if (rows.subMap(table + "\t", table + "\n").isEmpty()) {
                 throw new IOException("Missing CLDR table: " + table);

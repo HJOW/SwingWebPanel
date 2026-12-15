@@ -40,17 +40,36 @@ final class IntlServiceLocales {
 
     /** Resolves the first available locale or the operating locale's default. / 사용 가능한 첫 로케일 또는 실행 환경의 기본 로케일을 결정한다. */
     static String resolve(Set<String> requested, String matcher) {
+        return resolveWithTag(requested, matcher).locale;
+    }
+
+    /** Resolves the data locale and retains the matching originally requested tag. / 자료 로케일을 결정하고 일치한 원래 요청 태그를 보존한다. */
+    static Match resolveWithTag(Set<String> requested, String matcher) {
         boolean bestFit = "best fit".equals(matcher);
         for (String tag : requested) { // 호출자가 나열한 우선순위 순서로 로케일을 조회한다.
             String match = match(tag, bestFit);
             if (match != null) {
-                return match;
+                return new Match(match, tag);
             }
         }
         Locale host = Locale.getDefault();
         String tag = host.getLanguage() + (host.getCountry().length() == 0 ? "" : "-" + host.getCountry());
         String match = LocaleIdentifier.isWellFormed(tag) ? match(IntlInstaller.canonical(tag), true) : null;
-        return match == null ? "en" : match;
+        return new Match(match == null ? "en" : match, null);
+    }
+
+    /** Resolved data locale with the original match, if any. / 결정된 자료 로케일과 일치한 원래 태그. */
+    static final class Match {
+        /** Data locale without Unicode keyword extensions. / 유니코드 키워드 확장을 제외한 자료 로케일. */
+        final String locale;
+        /** First matching requested locale, or null for the default. / 처음 일치한 요청 로케일. 기본값이면 null. */
+        final String requested;
+
+        /** Stores both parts of resolved locale selection. / 로케일 선택 결과 두 값을 보관한다. */
+        Match(String locale, String requested) {
+            this.locale = locale;
+            this.requested = requested;
+        }
     }
 
     /** Returns the requested canonical tags supported by the selected matcher. / 선택한 조회 방식이 지원하는 요청 정준 태그를 돌려준다. */

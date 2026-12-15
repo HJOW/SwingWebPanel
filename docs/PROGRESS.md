@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-c Intl.RelativeTimeFormat (2026-12-16) ===
+현재 작업 번호: P63-13-g3-c 완료.
+완료한 내용: CLDR 48의 상대 시간 필드와 십진 숫자·구분자·그룹화를 사용해 format, formatToParts, resolvedOptions와 supportedLocalesOf를 구현했다.
+변경 파일: RelativeTimeFormatBuiltins, LocalizedDecimal, IntlServiceLocales, CldrLocaleData, IntlInstaller, IntlRelativeTimeFormatTest, ConformanceTable, CLDR 변환기와 자료, 계약·계획·기능 표.
+검증 결과: JRE 6u45 Maven Intl 시험 14건과 직접 MetaConformance 9건 통과(build/p63-intl-relative-regression.log 및 build/p63-intl-relative-metadata.log). 영어·한국어·프랑스어 날짜 이름, 아라비아 숫자와 인도식 그룹, 음의 0 및 부분의 단위를 확인했다. 1,407,388바이트 자료의 재생성 SHA-256 F94DBEA170C0AA4C71B6D7B95DFF5DF983288434ED61AB69F927110FF93E6EF8이 일치했다.
+미해결 사항: 실제 정렬·분할·일반 숫자/통화·날짜·이름 서비스와 프로토타입 지역화 연결.
+다음 작업 번호: P63-13-g3-d.
+
 === P63-13-g3-b2 Intl.PluralRules (2026-12-16) ===
 현재 작업 번호: P63-13-g3-b 완료.
 완료한 내용: PluralRules 생성자, 로케일 조회·기수·서수 값·구간 선택·결정 옵션을 설치했다. 십진 숫자 옵션을 적용하고 BigInt와 문자열의 정확한 값을 CLDR 규칙에 연결한다.

@@ -1,0 +1,147 @@
+package org.duckdns.hjow.swingwebpanel.js.builtins.intl;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import org.duckdns.hjow.swingwebpanel.js.Js;
+import org.duckdns.hjow.swingwebpanel.js.JsException;
+import org.duckdns.hjow.swingwebpanel.js.JsObject;
+import org.duckdns.hjow.swingwebpanel.js.JsRealm;
+import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.Ops;
+
+/** Renders decimal digits and grouping using the selected locale and numbering system. / 선택 로케일과 숫자 체계로 십진 숫자와 구분자를 표시한다. */
+final class LocalizedDecimal {
+    /** Resolved Unicode numbering system identifier. / 결정된 유니코드 숫자 체계 식별자. */
+    final String numbering;
+    /** Resolved locale including a retained numbering system extension. / 유지한 숫자 체계 확장을 포함한 결정 로케일. */
+    final String locale;
+    /** Digit for every ASCII value from zero through nine. / ASCII 0~9에 대응하는 숫자. */
+    private final int[] digits = new int[10];
+    /** Localized decimal separator. / 지역화한 소수 구분자. */
+    private final String decimal;
+    /** Localized grouping separator. / 지역화한 자릿수 구분자. */
+    private final String group;
+    /** Size of the least-significant group or zero if grouping is disabled by the locale. / 최하위 자릿수 그룹의 크기. 지역 그룹화가 꺼져 있으면 0. */
+    private final int primary;
+    /** Size of the repeated groups after the first group. / 처음 그룹 다음에 반복하는 그룹의 크기. */
+    private final int secondary;
+    /** Minimum number of digits required to the left of the first group separator. / 첫 자릿수 구분자 왼쪽에 필요한 최소 자릿수. */
+    private final int minimumGrouping;
+
+    /** Resolves a decimal numbering system, applicable separators and grouping sizes. / 적용할 십진 숫자 체계, 구분자, 그룹 크기를 결정한다. */
+    LocalizedDecimal(IntlServiceLocales.Match match, JsValue explicit) {
+        String request = match.requested == null ? null : LocaleIdentifier.unicodeKeywords(match.requested).values.get("nu");
+        String selected = supported(request) ? request : CldrLocaleData.inherited("numbering", match.locale, "");
+        if (!explicit.isUndefined()) {
+            String option = Ops.toString(explicit);
+            if (!option.matches("[A-Za-z0-9]{3,8}(?:-[A-Za-z0-9]{3,8})*")) {
+                throw JsException.rangeError("Invalid numberingSystem option: " + option);
+            }
+            option = LocaleIdentifier.unicodeKeywords(IntlInstaller.canonical("und-u-nu-" + option)).values.get("nu");
+            if (supported(option)) {
+                selected = option;
+            }
+        }
+        numbering = supported(selected) ? selected : "latn";
+        locale = numbering.equals(request) ? match.locale + "-u-nu-" + numbering : match.locale;
+        String glyphs = CldrLocaleData.table("digits").get(numbering);
+        int offset = 0;
+        for (int i = 0; i < digits.length; i++) { // 보충 평면의 숫자도 코드 포인트 단위로 저장한다.
+            digits[i] = glyphs.codePointAt(offset);
+            offset += Character.charCount(digits[i]);
+        }
+        decimal = symbol(match.locale, numbering, "decimal", ".");
+        group = symbol(match.locale, numbering, "group", ",");
+        String pattern = CldrLocaleData.inherited("numberPattern", match.locale, "");
+        String integerPattern = pattern == null ? "#,##0" : pattern.split("\\.", 2)[0];
+        int comma = integerPattern.lastIndexOf(',');
+        int previous = comma <= 0 ? -1 : integerPattern.lastIndexOf(',', comma - 1);
+        primary = comma < 0 ? 0 : integerPattern.length() - comma - 1;
+        secondary = previous < 0 ? primary : comma - previous - 1;
+        String min = CldrLocaleData.inherited("numberGrouping", match.locale, "");
+        minimumGrouping = min == null ? 1 : Integer.parseInt(min);
+    }
+
+    /** Checks if the chosen system has an explicit ten-digit glyph mapping. / 선택 숫자 체계에 열 개의 숫자 매핑이 있는지 확인한다. */
+    private static boolean supported(String system) {
+        return system != null && CldrLocaleData.table("digits").containsKey(system);
+    }
+
+    /** Finds a localized symbol or its default when missing. / 지역 구분자 또는 없으면 기본값을 찾는다. */
+    private static String symbol(String locale, String numbering, String name, String fallback) {
+        String value = CldrLocaleData.inherited("numberSymbol", locale, ":" + numbering + ":" + name);
+        return value == null ? fallback : value;
+    }
+
+    /** Adds decimal number parts to an existing formatted result. / 기존 서식 결과에 십진 숫자 부분을 추가한다. */
+    void append(BigDecimal value, String unit, Parts result) {
+        String text = value.toPlainString();
+        int separator = text.indexOf('.');
+        String integral = separator < 0 ? text : text.substring(0, separator);
+        int length = integral.length();
+        if (primary > 0 && length >= primary + minimumGrouping) {
+            int end = length - primary;
+            int first = (end - 1) % secondary + 1;
+            result.add("integer", translate(integral.substring(0, first)), unit);
+            for (int from = first; from < end; from += secondary) { // 가장 오른쪽 그룹 앞까지 동일한 너비의 그룹을 반복한다.
+                result.add("group", group, unit);
+                result.add("integer", translate(integral.substring(from, from + secondary)), unit);
+            }
+            result.add("group", group, unit);
+            result.add("integer", translate(integral.substring(end)), unit);
+        } else {
+            result.add("integer", translate(integral), unit);
+        }
+        if (separator >= 0) {
+            result.add("decimal", decimal, unit);
+            result.add("fraction", translate(text.substring(separator + 1)), unit);
+        }
+    }
+
+    /** Replaces ASCII digits with digits from the resolved numbering system. / ASCII 숫자를 결정한 체계의 숫자로 바꾼다. */
+    private String translate(String text) {
+        StringBuilder result = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) { // 숫자 하나를 스칼라 값 하나로 변환한다.
+            result.appendCodePoint(digits[text.charAt(i) - '0']);
+        }
+        return result.toString();
+    }
+
+    /** Accumulates typed fields as either parts objects or the final formatted string. / 유형이 있는 필드를 부분 객체 또는 최종 문자열로 모은다. */
+    static final class Parts {
+        /** Realm that owns the constructed objects. / 생성한 객체를 소유한 렐름. */
+        private final JsRealm realm;
+        /** String consumer when the caller requested text. / 호출자가 문자열을 요청했을 때 수집기. */
+        private final StringBuilder text;
+        /** Individual formatted parts when the caller requested objects. / 호출자가 객체를 요청했을 때 각 서식 부분. */
+        private final List<JsValue> list;
+
+        /** Selects the requested result shape. / 요청한 결과 형태를 선택한다. */
+        Parts(JsRealm realm, boolean parts) {
+            this.realm = realm;
+            text = parts ? null : new StringBuilder();
+            list = parts ? new ArrayList<JsValue>() : null;
+        }
+
+        /** Appends a part and optionally associates it with a relative unit. / 부분 하나를 추가하고 필요한 경우 상대 단위를 연결한다. */
+        void add(String type, String value, String unit) {
+            if (text != null) {
+                text.append(value);
+            } else if (value.length() != 0) {
+                JsObject part = realm.newObject();
+                part.defineData("type", Js.str(type), true, true, true);
+                part.defineData("value", Js.str(value), true, true, true);
+                if (unit != null) {
+                    part.defineData("unit", Js.str(unit), true, true, true);
+                }
+                list.add(part);
+            }
+        }
+
+        /** Returns the completed text or parts array. / 완성한 문자열 또는 부분 배열을 반환한다. */
+        JsValue result() {
+            return text == null ? realm.newArray(list) : Js.str(text.toString());
+        }
+    }
+}

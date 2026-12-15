@@ -43,6 +43,20 @@ final class CldrLocaleData {
         return value != null ? LocaleIdentifier.lowerAscii(value) : end == -1 ? "root" : name.substring(0, end);
     }
 
+    /** Reads a localized entry through CLDR inheritance. / CLDR 상속 순서로 지역 자료 항목을 읽는다. */
+    static String inherited(String tableName, String locale, String keySuffix) {
+        Map<String, String> table = table(tableName);
+        String name = LocaleIdentifier.lowerAscii(locale);
+        while (name != null) { // 가장 구체적인 로케일부터 루트까지 값을 확인한다.
+            String value = table.get(name + keySuffix);
+            if (value != null) {
+                return value;
+            }
+            name = parent(name, false);
+        }
+        return null;
+    }
+
     /** Reads the generated package resource without using host locale services. / 호스트 로케일 서비스에 의존하지 않고 생성하는 패키지 자료를 읽는다. */
     private static Map<String, Map<String, String>> load() {
         InputStream input = CldrLocaleData.class.getResourceAsStream("locale.tsv");
