@@ -2942,7 +2942,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
               - [x] P63-10-c3-b3-b3-b. 인라인 SVG text 배치 여러 개와 HTML을 가로지르는 Selection 강조와 복사를 Swing에서 검증했다.
             - [x] P63-10-c3-b3-b4. `SvgViewportBindings`의 뷰포트 조회, `deselectAll`과 SVG 2 다시 그리기 호환 메서드를 JRE 6 실제 페이지와 DOM에서 검증했다.
 - [ ] P63-11. 저장소와 오프라인.
-  - [ ] P63-11-a. IndexedDB(트랜잭션, 객체 저장소, 인덱스, 커서, 키 범위, Blob·ArrayBuffer 값, 오리진별 영속 저장, `clean()` 연동). 저장 위치와 손상 처리는 localStorage 정책(P16)과 맞춘다. 같은 오리진에서 RTCCertificate의 저장·복원과 서명 키 핸들 및 만료 보존을 검증한다(P63-07-k3-c 후속).
+  - [x] P63-11-a. IndexedDB의 트랜잭션, 객체 저장소, 인덱스, 커서, 키 범위, Blob·ArrayBuffer, 오리진별 저장 파일과 `clean()` 연동을 검증했다. 같은 오리진에서 RTCCertificate를 복원해 서명기 핸들과 만료가 유지되는지 선택 TLS 환경에서 확인했다.
     - [x] P63-11-a1. IndexedDB 3.0의 키 변환, 정렬, 키 범위와 키 경로를 구현했다. 숫자·날짜·문자열·바이너리·배열, 잘못된 키와 생성 키 삽입을 검증했다.
       - [x] P63-11-a1-a. 값과 저장 키의 변환, 비교, 열린·닫힌 키 범위를 구현하고 JRE 6에서 검증했다.
       - [x] P63-11-a1-b. 단일·복합 키 경로, multiEntry와 생성 키 주입을 구현하고 JRE 6에서 검증했다.
@@ -2956,7 +2956,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P63-11-a4. 프로세스 임시 파일에 구조화 복제 그래프를 기록한다. Blob·ArrayBuffer·RTCCertificate 저장·복원, 손상 복구와 clean을 JRE 6u45에서 검증했다.
       - [x] P63-11-a4-a. 참조 번호를 사용하는 구조화 복제 이진 형식에서 순환·바이너리·File 및 불투명 키 핸들의 왕복과 손상 입력을 JRE 6u45에서 검증했다. 선택 TLS 환경의 같은 오리진에서 복원한 RTCCertificate의 만료와 서명기 사용을 확인했다.
       - [x] P63-11-a4-b. 스토어 스키마·생성 키·레코드·인덱스의 확정 파일과 오리진 격리, 손상 초기화 및 clean 연동을 검증했다. 쓰기 실패가 기존 확정 상태에 영향을 주지 않고 새 연결에서 파일을 다시 읽는다.
-    - [ ] P63-11-a5. JRE 6 실제 페이지·Worker와 HTML5test의 IndexedDB 기본·Blob·ArrayBuffer 항목을 검증한다.
+    - [x] P63-11-a5. JRE 6u45의 실제 페이지·Worker와 HTML5test에서 IndexedDB 기본·Blob·ArrayBuffer 항목을 검증했다. 기본 컴포넌트에서 세 행이 Yes이고 점수는 501/588이다.
   - [ ] P63-11-b. Service Worker와 Cache API(등록·범위·수명 주기, fetch 가로채기, 보안 컨텍스트, 정리).
   - 메모: Push API와 Web SQL의 미지원 동작은 EXC-17·18에 기록한다. 기본 비활성 FileSystem API는 P63-13-k에서 구현한다.
 - [ ] P63-12. WebAssembly. 순수 Java 해석기(WebAssembly 2.0 core)와 JS API(`compile`, `instantiate`, `Module`, `Instance`, `Memory`, `Table`, `Global`, 스트리밍)를 엔진 경계 규칙에 맞춰 구현한다. 완료 조건: 공식 시험 자료(`tools/`로 내려받고 판본 기록)와 실제 페이지 시험.

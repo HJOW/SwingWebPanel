@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-a5 IndexedDB 사이트 검사 (2026-12-16) ===
+현재 작업 번호: P63-11-a5 및 P63-11-a 완료.
+완료한 내용: JRE 6u45의 SwingWebPanel 기본 구성으로 실제 HTML5test를 열어 IndexedDB 감지 결과를 확인했다.
+변경 파일: 작업 계획, 진행 문서 및 실제 HTML5test 기록.
+검증 결과: `tools/html5test/run.bat --out build/p63-11-a5-html5test --timeout 75` 점수 501/588, `storage.indexedDB.basic`, `storage.indexedDB.blob`, `storage.indexedDB.arraybuffer` 모두 Yes. 실제 페이지·Worker에서 데이터 읽기·쓰기와 이전 연결 차단, 별도 파일 재읽기 검사는 P63-11-a3·a4에서 확인했다.
+미해결 사항: Service Worker와 Cache API는 P63-11-b에 남아 있다.
+다음 작업 번호: P63-11-b.
+
 === P63-11-a3-b IndexedDB 스키마 연산 순서와 중단 (2026-12-16) ===
 현재 작업 번호: P63-11-a3-b 및 P63-11-a3 완료.
 완료한 내용: 업그레이드 중 객체 저장소와 인덱스의 이름을 쓰기 가능하게 하고 기존 핸들과 커서가 같은 소스를 유지하게 했다. 스키마 변경 이전에 예약한 레코드 연산은 전용 뷰에 순서대로 적용하며 이벤트는 작업 큐에서 보낸다. 고유 인덱스의 기존 데이터 중복과 요청 처리기 예외는 변경을 롤백한다.

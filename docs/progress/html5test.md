@@ -426,3 +426,9 @@ JRE 6u45 기본 컴포넌트와 데스크톱의 실제 HTML5test는 `streaming.e
 JRE 6u45 기본 컴포넌트와 데스크톱은 실제 HTML5test 두 스트리밍 형식 행이 Yes이며 총점은 각각 471/588이다. 사이트 문서의 별도 HLS·DASH 매니페스트로 추가한 FLAC은 두 형식 모두 `1.05:1`로 끝났다. 매니페스트 일반 유형은 `maybe`, FLAC 선언은 `probably`, AAC 선언은 빈 문자열이었다. 원본은 `build/p63-08-d3-component/`와 `build/p63-08-d3-desktop/`에 있다.
 
 Java 6 시험에서는 HTTP 리디렉션 기준 URL, 분할 범위와 하위 CSP, 탐색한 DASH 문서의 매니페스트 재사용을 확인했다. 선택 영상을 켠 Swing 시험은 DASH WebM의 0.31초 화면에서 선택한 빨강 VP8 트랙의 화소를 대조했다.
+
+## IndexedDB (P63-11-a5, 2026-12-16)
+
+JRE 6u45에서 기본 SwingWebPanel 구성으로 실제 사이트 판 9의 `storage.indexedDB.basic`, `storage.indexedDB.blob`, `storage.indexedDB.arraybuffer` 세 행이 모두 Yes였다. 점수는 501/588이다. 원본은 `build/p63-11-a5-html5test/report.tsv`에 있다.
+
+사이트 감지와 별도로 `IndexedDbIntegrationTest`에서 페이지 및 Worker 요청과 연결 대기, 레코드·인덱스·커서, 파일 재열기 뒤 File과 ArrayBuffer 복원을 검증했다. 선택 TLS 환경에서 RTCCertificate의 만료와 서명기 핸들 보존을 확인했다.
