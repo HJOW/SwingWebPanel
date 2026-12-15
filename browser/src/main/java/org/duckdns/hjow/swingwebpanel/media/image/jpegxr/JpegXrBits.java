@@ -61,4 +61,20 @@ final class JpegXrBits {
     long bitPosition() {
         return position;
     }
+
+    /** Returns the number of whole bytes remaining in the bounded stream. / 한도가 정해진 스트림에 남은 완전한 바이트 수를 반환한다.
+     * @return number of complete bytes / 완전한 바이트 수 */
+    long remainingBytes() {
+        return (end - position) >>> 3;
+    }
+
+    /** Skips whole bytes within the bounded stream. / 스트림 범위에서 완전한 바이트를 건너뛴다.
+     * @param bytes bytes to skip / 건너뛸 바이트 수
+     * @throws MediaException if the skip crosses the stream boundary / 스트림 끝을 넘어가면 발생 */
+    void skipBytes(long bytes) throws MediaException {
+        if (bytes < 0 || bytes > remainingBytes()) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "JPEG XR: byte range exceeds the coded stream");
+        }
+        position += bytes << 3;
+    }
 }
