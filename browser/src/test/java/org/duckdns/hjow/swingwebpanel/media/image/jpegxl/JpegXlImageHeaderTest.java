@@ -53,6 +53,7 @@ public final class JpegXlImageHeaderTest {
             fields.put(0, 1);
             fields.put(1, 1);
             fields.put(ratio, 3);
+            fields.put(0, 3);
             JpegXlImageHeader header = read(fields.bytes());
             Check.equal(widths[ratio], header.width, "ratio " + ratio);
             Check.equal(40, header.height, "compact height");
@@ -132,6 +133,89 @@ public final class JpegXlImageHeaderTest {
         assertFailure(encoded, DecodeLimits.DEFAULT, MediaException.Kind.CORRUPT);
         Check.equal(262145, JpegXlImageHeader.read(new JpegXlBits(encoded), JpegXlLevel.LEVEL_10, DecodeLimits.DEFAULT).width,
                 "level 10 accepts this dimension");
+    }
+
+    /**
+     * Reads all optional fields and verifies that the next header field remains at the expected bit position.
+     * <p>
+     * 모든 선택 필드를 읽고 다음 헤더 필드의 비트 위치가 맞는지 확인한다.
+     *
+     * @throws MediaException if the valid header cannot be read / 유효한 헤더를 읽을 수 없으면 발생
+     */
+    public void testIntrinsicSizePreviewAndTiming() throws MediaException {
+        Fields fields = imageWithExtraFields();
+        fields.put(1, 1);
+        fields.put(1, 1);
+        fields.put(7, 5);
+        fields.put(0, 3);
+        fields.put(15, 5);
+        fields.put(1, 1);
+        fields.put(0, 1);
+        fields.put(1, 2);
+        fields.put(7, 8);
+        fields.put(5, 3);
+        fields.put(1, 1);
+        fields.put(3, 2);
+        fields.put(23999, 30);
+        fields.put(1, 2);
+        fields.put(3, 2);
+        fields.put(0xfedcba98, 32);
+        fields.put(1, 1);
+        fields.put(13, 4);
+        JpegXlBits bits = new JpegXlBits(fields.bytes());
+        JpegXlImageHeader header = JpegXlImageHeader.read(bits, JpegXlLevel.LEVEL_5, DecodeLimits.DEFAULT);
+        Check.isTrue(!header.allDefault && header.extraFields, "extra metadata flags");
+        Check.equal(128, header.intrinsic.width, "recommended width");
+        Check.equal(64, header.intrinsic.height, "recommended height");
+        Check.equal(128, header.preview.width, "preview width for 16:9");
+        Check.equal(72, header.preview.height, "preview height");
+        Check.equal(24000, header.animation.numerator, "tick numerator");
+        Check.equal(1001, header.animation.denominator, "tick denominator");
+        Check.isTrue(header.animation.loops == 0xfedcba98L && header.animation.timecodes, "unsigned loops and timecodes");
+        Check.equal(13, (int) bits.read(4), "next field position");
+    }
+
+    /**
+     * Compares the clock from a libjxl conformance file and rejects an oversized preview.
+     * <p>
+     * libjxl 적합성 파일의 시계를 비교하고 과대한 미리보기 크기를 거부한다.
+     *
+     * @throws MediaException if the reference header cannot be read / 기준 헤더를 읽을 수 없으면 발생
+     */
+    public void testReferenceAnimationAndPreviewLimit() throws MediaException {
+        JpegXlImageHeader header = read(bytes("ff0a383b4100d6040810608100008205"));
+        Check.equal(480, header.displayWidth(), "reference animation width");
+        Check.equal(360, header.displayHeight(), "reference animation height");
+        Check.equal(100, header.animation.numerator, "reference animation ticks per second");
+        Check.equal(1, header.animation.denominator, "reference animation denominator");
+        Check.isTrue(header.animation.loops == 0 && !header.animation.timecodes, "repeat without explicit timecodes");
+        Fields fields = imageWithExtraFields();
+        fields.put(0, 1);
+        fields.put(1, 1);
+        fields.put(1, 1);
+        fields.put(3, 2);
+        fields.put(480, 9);
+        fields.put(1, 3);
+        fields.put(0, 1);
+        assertFailure(fields.bytes(), DecodeLimits.DEFAULT, MediaException.Kind.CORRUPT);
+    }
+
+    /**
+     * Starts a compact 8-by-8 test image with extra metadata and orientation 5.
+     * <p>
+     * 추가 메타데이터와 방향 5를 가지는 8×8 축약 시험 이미지의 머리를 만든다.
+     *
+     * @return fields up to the intrinsic size flag / 내재 크기 플래그 앞까지의 필드
+     */
+    private static Fields imageWithExtraFields() {
+        Fields fields = new Fields();
+        fields.put(1, 1);
+        fields.put(0, 5);
+        fields.put(1, 3);
+        fields.put(0, 1);
+        fields.put(1, 1);
+        fields.put(4, 3);
+        return fields;
     }
 
     /**

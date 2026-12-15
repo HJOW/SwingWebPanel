@@ -18,6 +18,8 @@ Part 1 2판 B.2.1과 D.1~D.3에 따라 하위 비트부터 필드를 읽고 원�
 
 Part 2 9.3에 따라 `jxll`은 파일 유형 바로 다음에 놓일 수 있으며, 생략된 파일은 레벨 5를 사용한다. Main 프로필의 레벨 5·10에 맞는 치수와 화소 수를 검사한다. 세부 수치는 2024년 Part 1의 부속서 M에 해당하는 2022년 개정문의 공개 표에서 대조했다. JRE 6u45에서 레벨 10 적합성 자료 `cmyk_layers`의 추출 길이는 387,091바이트, 표시 크기는 참조 디코더와 같은 512×512였다. 기본·명시 레벨, 위치·길이, 중복과 레벨별 한도 시험을 포함한 JPEG XL 전용 9건이 통과했다. [Part 2 9.3 미리보기](https://cdn.standards.iteh.ai/samples/85253/b33aefceade04c1d921bdf9eabac49c3/ISO-IEC-18181-2-2024.pdf#page=9) [레벨 개정문 공개 표](https://cdn.standards.iteh.ai/samples/81554/e06f9be5943943f6840b6a9dc24b0dba/ISO-IEC-18181-1-2022-Amd-1-2022.pdf#page=7)
 
+Part 1 D.3.3~D.3.4의 선택 표시 치수, 미리보기와 애니메이션 헤더를 읽는다. `animation_newtons_cradle`은 JRE 6u45와 libjxl 기반 ffprobe에서 모두 480×360, 프레임 시계 단위 1/100초였다. 합성 헤더는 권장 128×64, 미리보기 128×72, 24000/1001 틱, 32비트 반복 횟수 및 선택 필드 이후 비트 위치를 검증했다. JPEG XL 전용 11건이 통과했다. Part 1의 공개 PDF 미리보기는 14쪽이며 공개 색인이 추가 구절을 제공한다. 참조 적합성 목록과 입력을 확보했고 Part 1과 Part 3 전체 판본 확인은 P63-05-a2-b3에 기록했다. [D.3.3~D.3.4 공개 색인](https://previewnorm.com/iso/ISO%20IEC%2018181-1-2024%20PDF.pdf#page=26) [적합성 모음](https://github.com/libjxl/conformance)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)

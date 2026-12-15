@@ -58,4 +58,19 @@ final class JpegXlBits {
         buffered -= size;
         return value;
     }
+
+    /**
+     * Reads B.2.2's two-bit selection of one of four unsigned distributions.
+     * <p>
+     * B.2.2의 2비트 선택값으로 네 부호 없는 값 범위 중 하나를 읽는다.
+     *
+     * @param bases four starting values / 네 범위의 시작 값
+     * @param widths four bit counts, zero for a constant / 네 비트 수. 상수는 0으로 적는다.
+     * @return unsigned 32-bit value / 부호 없는 32비트 값
+     * @throws MediaException if the field is truncated / 필드가 잘렸을 때 발생
+     */
+    long readU32(int[] bases, int[] widths) throws MediaException {
+        int choice = (int) read(2);
+        return (bases[choice] + read(widths[choice])) & 0xffffffffL;
+    }
 }
