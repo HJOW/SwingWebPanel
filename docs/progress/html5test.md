@@ -49,7 +49,7 @@ JRE 6의 새 데스크톱 설정으로 HTML5test가 Windows 10과 414점을 표�
 
 ## 4. 판정 기준
 
-- **사용자 명시 미지원**: 상단 요구사항이 지원하지 않는다고 적은 기능. 3D 가속·WebGL·WebGPU, AV1·VP9·VP8 외 비디오 코덱, 허용 목록 밖 URL 스킴(`data:` 포함). 계속 No로 남는다.
+- **사용자 명시 미지원**: 3D 가속·WebGL·WebGPU, AV1·VP9·VP8 외 비디오 코덱, 허용 목록 밖 URL 스킴, Web SQL(EXC-18). 계속 No로 남는다.
 - **Java 한계 후보**: JRE 6 공개 API에 해당 장치·서비스 접근 수단이 없고 네이티브 코드가 금지되어 실제 기능을 만들 수 없는 것. 사용자는 이 항목들을 제외하기로 정했다(7절 3, EXC-17).
 - **오판·비규격 검사·설정 기본값**: 기능은 있으나 사이트의 판정이나 기본 설정 때문에 No로 표시된 것.
 - **실제 결함·실제 차이·미구현**: 구현이나 수정이 필요한 것.
@@ -181,9 +181,9 @@ JRE 6의 새 데스크톱 설정으로 HTML5test가 Windows 10과 414점을 표�
 | `storage.indexedDB.basic` | No | 미구현 | indexedDB 없음 | P63-11-a |
 | `storage.indexedDB.blob` | No | 미구현 | indexedDB 없음 | P63-11-a |
 | `storage.indexedDB.arraybuffer` | No | 미구현 | indexedDB 없음 | P63-11-a |
-| `storage.sqlDatabase` | No | 폐기 규격(구현 대상) | openDatabase 없음. IndexedDB 지원 시 배점에서 빠짐 | P63-13-j |
-| `files.getFileSystem` | No | 폐기·비표준(구현 대상) | requestFileSystem·getFileSystem 없음 | P63-13-k |
-| `files.fileSystem` | No | 폐기·비표준(구현 대상) | requestFileSystem·getFileSystem 없음 | P63-13-k |
+| `storage.sqlDatabase` | No | 사용자 명시 미지원 | `window.openDatabase` 미노출. IndexedDB 지원 시 배점에서 빠짐 | P63-13-j, EXC-18 |
+| `files.getFileSystem` | No | 기본 비활성(구현 예정) | 검사 대상은 `navigator.getFileSystem` 계열. 호스트 활성 구성에서 Yes 검증 | P63-13-k |
+| `files.fileSystem` | No | 기본 비활성(구현 예정) | 검사 대상은 `window.requestFileSystem` 계열. 호스트 활성 구성에서 Yes 검증 | P63-13-k |
 | `scripting.es6.i18n` | No | 미구현 | Intl 없음(EXC-16) | P63-13-g |
 
 ## 6. 재현
@@ -203,11 +203,17 @@ tools/html5test/run.sh --mode desktop --home build/html5test/home --out build/ht
 1. **User-Agent**: User-Agent는 항상 `swingwebpanel/<메이저>.<마이너> (<운영체제 정보>)`로 시작한다(예: `swingwebpanel/0.4 (Windows NT 10.0; Win64; x64)`). 버전과 운영체제 정보는 실행 환경에서 구한다. `setUserAgent`로 지정한 값은 앞부분 뒤에 공백 하나를 두고 붙는 `<추가사항>`이며 기본값은 빈 문자열이다. 앞부분은 바꿀 수 없고 `getUserAgent()`는 `<추가사항>`만 반환한다. 사용자가 상단 "목표 - 지원 기능"의 두 메서드 설명을 이 정책으로 고쳤다(P63-13-a). JRE 6u45와 7u80은 이 PC(Windows 11)에서 각각 `Windows 8`·`6.2`, `Windows 8.1`·`6.3`을 보고하고 JRE 8u202 이상은 `Windows 10`·`10.0`을 보고했다. 따라서 Java 6·7에서는 실제 Windows 버전을 따로 구해야 한다.
 2. **URL 스킴**: `data:`와 `javascript:`를 지원 스킴에 추가한다(P63-13-b·c). 사용자가 상단 "목표 - 지원 기능"의 지원 스킴 목록에 두 스킴을 직접 추가했다.
 3. **장치·외부 서비스 API**: Java 한계로 제외한다(기능 표 EXC-17).
-4. **기존 예외와 폐기·비규격 감지 항목**: Java 한계가 아닌 것은 작업 대상으로 한다. 음성 합성·인식, `Intl`, 캔버스 히트 영역, OffscreenCanvas 2D의 `instanceof` 호환, Web SQL, FileSystem API를 P63-13-e~k로 추가했다.
+4. **기존 예외와 폐기·비규격 감지 항목**: 음성 합성·인식, `Intl`, 캔버스 히트 영역, OffscreenCanvas 2D의 `instanceof` 호환을 P63-13-e~i로 추적한다. Web SQL 및 FileSystem API에는 12월 15일의 아래 결정을 적용한다.
 5. **이미지 형식**: JPEG XL, HEIC, JPEG XR을 구현 대상에 넣는다(P63-05).
 6. **데스크톱 비디오**: 비디오 모듈을 사용할 수 있으면 비디오 재생 설정을 기본으로 켠다(P63-02).
 
-이 결정을 반영하면 HTML5test에서 No로 남을 행은 사용자 명시 미지원(3D 가속·WebGL·WebGPU·VR, AV1·VP9·VP8 외 비디오 코덱) 16행과 EXC-17의 장치·외부 서비스 API 행이다. `security.authentication`은 사이트가 `navigator.credentials`만 검사하므로 Credential Management를 구현하면 통과로 표시될 수 있다.
+사용자가 지정한 미지원 항목과 EXC-17의 장치·외부 서비스 API 행은 No로 남는다. `security.authentication`은 사이트가 `navigator.credentials`만 검사하므로 Credential Management를 구현하면 통과로 표시될 수 있다.
+
+### Web SQL과 FileSystem API 정책 (2026-12-15)
+
+Web SQL은 미지원으로 확정했다(P63-13-j). FileSystem API는 호스트가 Java 메서드로 켤 수 있게 구현하며 기본값은 비활성이다(P63-13-k). HTML5test 엔진 9와 W3C 자료를 `tools/webfetch`로 JRE 25에서 2026-12-15에 조회했다. 레거시 디렉터리·파일 동작은 2012년 작업 초안을 기준으로 하고, 2014년 노트에 작업 중단이 기록되어 있다. [HTML5test 검사 코드](https://html5test.co/scripts/9/engine.js) [2012년 작업 초안](https://www.w3.org/TR/2012/WD-file-system-api-20120417/) [2014년 중단 노트](https://www.w3.org/TR/2014/NOTE-file-system-api-20140424/)
+
+JRE 6u45 데스크톱 기본 실행에서 세 행이 모두 No였다. 같은 페이지에서 `openDatabase`와 `openDatabaseSync`, `requestFileSystem`과 `webkitRequestFileSystem`, `navigator.getFileSystem`, `resolveLocalFileSystemURL`이 모두 `undefined`임을 확인했다(`build/p63-filesystem-default/`). FileSystem API 활성 구성에서는 두 파일 시스템 행과 실제 파일 읽기·쓰기를 검증한다.
 
 ## 8. 데이터 URL 구현 확인(2026-12-15)
 

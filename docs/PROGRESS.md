@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-j·k Web SQL 및 FileSystem API 정책 반영 (2026-12-15) ===
+현재 작업 번호: P63-13-j 완료, P63-13-k 계획 갱신.
+완료한 내용: 사용자가 지원 기능 단락에 추가한 대로 Web SQL을 명시적 예외(EXC-18)로 기록했다. 기본 비활성 FileSystem API의 컴포넌트별 Java 설정과 저장, 스크립트 연결, 기본·활성 구성 시험을 P63-13-k1~k4에 적었다.
+변경 파일: AGENTS.md 개발 계획, docs/API_CONTRACT.md, docs/FEATURE_MATRIX.md, docs/progress/html5test.md, 이 문서.
+검증 결과: tools/webfetch(JRE 25)로 W3C 초안과 HTML5test 엔진 9 확인. tools/html5test 데스크톱 기본 실행(JRE 6u45, build/p63-filesystem-default/)에서 storage.sqlDatabase·files.fileSystem·files.getFileSystem은 No이며 확인식 6개의 API가 모두 undefined였다.
+미해결 사항: FileSystem API와 활성 상태 시험(P63-13-k). JPEG XR 캔버스 실측 결과의 기록이 남아 있다.
+다음 작업 번호: P63-05-c3-c.
+
 === P63-05-c3-b4 JPEG XR 색 품질과 무손실 알파 (2026-12-15) ===
 현재 작업 번호: P63-05-c3-b4 및 P63-05-c3-b 완료.
 완료한 내용: 캔버스 품질 인수를 JPEG XR 색 양자화에 적용한다. 품질 1과 미지정·범위 밖 인수는 무손실이며 알파는 품질과 관계없이 무손실이다.
@@ -8462,6 +8470,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-15 · P63-13-j·k 변경된 사용자 요구 반영
+
+Web SQL 미지원과 FileSystem API의 Java 활성화 계약을 개발 계획과 기능 표에 반영했다. JRE 6u45 데스크톱 기본 환경에서 두 API의 노출 상태를 확인했다.
 
 ### 2026-12-14 · P63-04 사용자 결정 반영
 

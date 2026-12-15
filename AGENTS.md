@@ -2744,7 +2744,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [x] P63-04-b. URL 스킴 정책(사용자 결정 2026-12-14). 사이트는 `svg.image`, `canvas.webpLoad`·`avif`·`jxl`·`heic`를 `data:` URL로 감지한다. 결정: URL 지원 정책을 바꿔 `data:`와 `javascript:`를 지원 스킴에 추가한다. 구현은 P63-13-b·c.
   - [x] P63-04-c. 장치·외부 서비스 API(사용자 결정 2026-12-14: 제외). Geolocation, DeviceOrientation·DeviceMotion, Generic Sensor, Gamepad, Web Bluetooth·USB·NFC, WebAuthn 인증 장치, Payment Request, Push는 Java 한계로 제외하고 기능 표 EXC-17에 기록했다.
   - [x] P63-04-d. 기존 예외의 재판정(사용자 결정 2026-12-14: Java 한계가 아닌 것은 작업 대상). 음성 합성·인식(EXC-09)과 국제화 API `Intl`(EXC-16)은 순수 Java로 구현할 수 있으므로 P63-13-e·f·g로 추가했다.
-  - [x] P63-04-e. 폐기·비규격 감지 항목(사용자 결정 2026-12-14: 작업 대상). 캔버스 히트 영역(EXC-08), OffscreenCanvas 2D의 `instanceof CanvasRenderingContext2D` 호환, Web SQL, FileSystem API를 P63-13-h·i·j·k로 추가했다.
+  - [x] P63-04-e. 폐기·비규격 감지 항목을 분류한다. 캔버스 히트 영역(EXC-08)과 OffscreenCanvas 2D의 `instanceof CanvasRenderingContext2D` 호환은 P63-13-h·i에서 다룬다. 2026-12-15 상단 요구에 따라 Web SQL은 명시적 미지원(P63-13-j, EXC-18), FileSystem API는 Java 호스트 메서드로 켤 수 있는 기본 비활성 구현(P63-13-k, STO-05)으로 정한다.
 - [ ] P63-05. 이미지 형식과 캔버스 출력(JPEG XL·HEIC·JPEG XR은 2026-12-14 사용자 결정). 각 형식은 `<img>`, CSS 이미지, 캔버스 `drawImage`, `createImageBitmap`에 연결하고 기능 표 8.1절에 행을 추가한다.
   - [ ] P63-05-a. JPEG XL 디코더(`image/jxl`). 입력: 모듈러·VarDCT, 무손실, 애니메이션, 알파, 16비트, 손상 입력. 기대: 독립 디코더 출력과 화소 일치. 먼저 ISO/IEC 18181의 입수 가능한 판본과 이용 조건을 확인해 기록한다.
     - [x] P63-05-a1. 위원회의 18181 각 판본과 공개 개요·참조 소프트웨어의 이용 조건을 조회한다. 판본, 조회 결과, 공개·제한 자료를 docs/progress/html5test.md에 기록했다.
@@ -2848,7 +2848,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 - [ ] P63-11. 저장소와 오프라인.
   - [ ] P63-11-a. IndexedDB(트랜잭션, 객체 저장소, 인덱스, 커서, 키 범위, Blob·ArrayBuffer 값, 오리진별 영속 저장, `clean()` 연동). 저장 위치와 손상 처리는 localStorage 정책(P16)과 맞춘다.
   - [ ] P63-11-b. Service Worker와 Cache API(등록·범위·수명 주기, fetch 가로채기, 보안 컨텍스트, 정리).
-  - 메모: Push API는 EXC-17로 제외했고, FileSystem API와 Web SQL은 P63-13-j·k에서 다룬다.
+  - 메모: Push API와 Web SQL의 미지원 동작은 EXC-17·18에 기록한다. 기본 비활성 FileSystem API는 P63-13-k에서 구현한다.
 - [ ] P63-12. WebAssembly. 순수 Java 해석기(WebAssembly 2.0 core)와 JS API(`compile`, `instantiate`, `Module`, `Instance`, `Memory`, `Table`, `Global`, 스트리밍)를 엔진 경계 규칙에 맞춰 구현한다. 완료 조건: 공식 시험 자료(`tools/`로 내려받고 판본 기록)와 실제 페이지 시험.
 - [ ] P63-13. P63-04 결정에 따른 구현. 각 하위 항목은 규격의 조회 판본, `docs/API_CONTRACT.md`와 기능 표의 갱신, JRE 6 시험을 갖춘다.
   - [x] P63-13-a. User-Agent 정책 변경. 입력: 기본 상태, `setUserAgent("Foo/1.0")`, 빈 문자열과 공백, `null`, CR·LF, 32·64비트 JVM, Windows·Linux·macOS의 `os.name`·`os.version`·`os.arch`, Java 6·7·8 이상. 기대: User-Agent 헤더, `navigator.userAgent`·`appVersion`·`platform`, Worker와 팝업이 모두 `swingwebpanel/<메이저>.<마이너> (<운영체제 정보>) <추가사항>` 형식을 쓴다. 버전은 기존과 같이 `pom.xml` 버전의 메이저·마이너다. `setUserAgent`의 인수는 `<추가사항>` 자리의 값이며 앞부분은 바꿀 수 없다. `getUserAgent()`는 `<추가사항>`만 반환하고 기본값은 빈 문자열이다. `<추가사항>`이 비어 있으면 앞부분만 보내고 뒤에 공백을 붙이지 않는다. 인수의 앞뒤 공백은 제거하고 `null`·CR·LF는 거부한다. 폐기 뒤 조회와 `clean()` 뒤 유지 규칙은 기존 계약을 따른다. 운영체제 정보는 Chromium 형식(`Windows NT 10.0; Win64; x64`, `X11; Linux x86_64`, `Macintosh; Intel Mac OS X 10_15_7` 등)으로 만든다. JRE 6·7은 Windows 10·11에서 각각 `Windows 8`·`6.2`, `Windows 8.1`·`6.3`을 보고하므로(2026-12-14 이 PC에서 확인), 네이티브 코드와 외부 프로그램 없이 실제 버전을 구하는 방법(예: 시스템 DLL의 버전 자원을 순수 Java로 읽음)을 정한다. 구현: `SwingWebPanel`, `core.BrowserSession`, 요청 계층, `js.host` 탐색기 객체, 데스크톱 앱 설정의 User-Agent 항목(추가 값으로 의미 변경). 완료 조건: 계약 5.1절 갱신, 단위·실제 HTTP 시험, `tools/html5test`에서 드래그 앤 드롭·편집 행 통과.
@@ -2863,9 +2863,13 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [ ] P63-13-g. 국제화 API `Intl`(ECMA-402 제13판 이상: `Collator`, `NumberFormat`, `DateTimeFormat`, `PluralRules`, `RelativeTimeFormat`, `ListFormat`, `Segmenter`, `DisplayNames`, `Locale`, `supportedValuesOf`)와 `toLocaleString` 계열의 연결. JRE 6 `java.text`·`java.util` 지역 자료로 가능한 범위와 번들해야 할 CLDR 자료의 크기·이용 조건을 정한다. 엔진 모듈의 무의존 경계를 지킨다. EXC-16을 해제한다.
   - [ ] P63-13-h. 캔버스 히트 영역(W3C HTML Canvas 2D Context REC 2015의 `addHitRegion`, `removeHitRegion`, `clearHitRegions`, `MouseEvent.region`)과 포인터 입력 연결. EXC-08을 해제한다.
   - [x] P63-13-i. OffscreenCanvas 2D 컨텍스트의 `instanceof CanvasRenderingContext2D` 호환. 현행 규격의 두 인터페이스는 상속 관계가 없으므로 방식(프로토타입 체인 또는 그 밖의 방법)과 규격 차이를 기능 표에 기록하고, 두 컨텍스트의 메서드·브랜드 검사 회귀를 확인한다.
-  - [ ] P63-13-j. Web SQL Database(`openDatabase`, 트랜잭션, `executeSql`, 결과 집합). 순수 Java SQL 엔진(SQLite 방언의 필요 범위)과 오리진별 저장, `clean()` 연동, 저장 한도를 정한다.
-  - [ ] P63-13-k. FileSystem API(`requestFileSystem`·`webkitRequestFileSystem`, `navigator.getFileSystem` 계열, `FileSystemEntry`·디렉터리 판독기). 기준은 W3C File API: Directories and System 노트와 사이트가 가리키는 FileSystem API 초안이며 오리진별 격리 저장소와 한도를 정한다.
-- [ ] P63-14. 최종 재검사. JRE 6에서 `tools/html5test`로 컴포넌트 기본 구성, 비디오 모듈 활성 구성, 데스크톱 앱 기본 설정을 다시 실행한다. 남은 No 행이 모두 사용자 명시 미지원이나 기록된 Java 한계·사용자 결정 예외인지 대조한다. 기능 표, 계약, README와 Maven 전체 회귀를 갱신·확인한 뒤 P63을 완료 처리한다.
+  - [x] P63-13-j. Web SQL Database는 명시적 미지원으로 기록한다(2026-12-15 사용자 결정, EXC-18). `openDatabase`·`openDatabaseSync`와 Web SQL 인터페이스를 정의하지 않는다. JRE 6u45 데스크톱 페이지에서 두 함수가 없고 `storage.sqlDatabase`가 No임을 확인했다.
+  - [ ] P63-13-k. 별도 Java 활성화 메서드를 제공하는 FileSystem API. 동작 기준은 [W3C File API: Directories and System 2012-04-17 작업 초안](https://www.w3.org/TR/2012/WD-file-system-api-20120417/)과 HTML5test 엔진 9의 노출 검사다. 작업은 2014-04-24에 [중단](https://www.w3.org/TR/2014/NOTE-file-system-api-20140424/)되어 이 판본을 레거시 호환성 기준으로 사용한다. 브라우저는 오리진별 격리 저장소를 제공한다. 기본 실행에서 관련 스크립트 API는 숨겨지며 사용자가 Java 메서드로 활성화한 실행에서 실제 작업을 검증한다.
+    - [ ] P63-13-k1. `SwingWebPanel.setFileSystemApiEnabled(boolean)`·`isFileSystemApiEnabled()`을 만들고 `core.BrowserSession`과 스크립트 환경에 전달한다. 기본값 false, 페이지와 관계된 하위 프레임·Worker는 컴포넌트의 정책을 따른다. 설정 변경 이후 생성되는 스크립트 환경에서 API 노출을 갱신하며 비활성화하면 기존에 얻은 함수·객체의 추가 저장소 작업도 차단한다. 두 독립 컴포넌트, 이동·새로고침, 비활성 재설정, `clean()`·`dispose()`를 JRE 6에서 검증한다.
+    - [ ] P63-13-k2. `storage` 아래에 오리진과 임시·영속 저장 유형별 가상 파일 트리와 한도를 구현한다. 독립 오리진, 불투명 오리진, 루트 경계와 잘못된 경로, 중간 실패·용량 초과, 정리 뒤 기존 파일 참조를 검증한다.
+    - [ ] P63-13-k3. `js.host`에 `requestFileSystem`·`webkitRequestFileSystem`, `navigator.getFileSystem` 호환 진입점과 URL 해석, `FileSystemEntry` 계열, 디렉터리 순회, 파일 읽기·쓰기와 Worker용 동기 API를 연결한다. 유효·잘못된 인수, 콜백과 파일·디렉터리 동작을 JRE 6 Swing 페이지와 Worker에서 검증한다.
+    - [ ] P63-13-k4. 실제 HTML5test를 컴포넌트 기본·호스트 활성화·데스크톱 기본 구성에서 실행한다. 기본 구성의 `files.fileSystem`·`files.getFileSystem`은 No, 활성 구성은 Yes이며 같은 페이지에서 실제 파일 생성·읽기가 성공해야 한다. 테스트 도구에 활성화 옵션이 필요하면 `tools/html5test`의 안내를 함께 갱신한다.
+- [ ] P63-14. 최종 재검사. JRE 6에서 `tools/html5test`로 컴포넌트 기본 구성, 비디오 모듈 활성 구성, FileSystem API 호스트 활성 구성, 데스크톱 앱 기본 설정을 다시 실행한다. Web SQL의 No와 FileSystem API 기본 구성의 No를 사용자 정책으로 기록하고 활성 구성의 FileSystem 두 행과 실제 읽기·쓰기를 확인한다. 나머지 No는 사용자 명시 미지원이나 기록된 Java 한계·사용자 결정 예외인지 대조한다. 기능 표, 계약, README와 Maven 전체 회귀를 갱신·확인한 뒤 P63을 완료 처리한다.
 
 ## 중간 실행 목표와 다음 작업 선택
 

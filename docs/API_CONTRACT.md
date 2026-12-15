@@ -804,6 +804,12 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 
 같은 영역의 실제 오프스크린 2D 컨텍스트는 `instanceof CanvasRenderingContext2D`를 통과한다. 두 프로토타입과 멤버·수신자 검사는 각 HTML 인터페이스를 따른다.
 
+### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
+
+`SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.
+
+활성 상태의 문서와 Worker는 자신의 오리진에 배정된 가상 파일 트리를 사용한다. 불투명 오리진의 저장 요청은 거부한다. `clean()`은 파일 데이터를 지우고 활성화 설정을 유지한다. Web SQL의 `openDatabase`·`openDatabaseSync`는 항상 제공하지 않는다(P63-13-j).
+
 ## 6. 허용 스킴 정책 (P01-12)
 
 | 스킴 | 정책 |
