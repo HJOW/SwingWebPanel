@@ -57,7 +57,7 @@ public final class JpegXrDecoder implements ImageDecoder {
         boolean opaqueGray = format == GRAY8 && stream.primary.color == 0 && header.outputColor == 0;
         boolean alphaFormat = format == BGRA || format == PBGRA;
         int internal = stream.primary.color;
-        boolean subsampled = (internal == 1 || internal == 2) && header.overlapMode < 2;
+        boolean subsampled = (internal == 1 || internal == 2) && supportsChromaOverlap(header);
         boolean rgb = (format >= 0x0C && format <= 0x10) && header.outputColor == 7
                 && (internal == 0 || internal == 3 || subsampled);
         if ((!opaqueGray && !rgb) || header.outputDepth != 1) {
@@ -86,6 +86,22 @@ public final class JpegXrDecoder implements ImageDecoder {
         int[] pixels = formatPixels(planes, stream, alphaSamples, alpha, format == PBGRA);
         DecodedImage decoded = new DecodedImage(header.width, header.height, pixels);
         return ExifOrientation.apply(decoded, TIFF_ORIENTATION[container.orientation]);
+    }
+
+    /** Checks whether the first-level chroma overlap geometry is supported. / 첫 단계 색차 겹침 배치를 지원하는지 확인한다.
+     * @param header coded tile geometry / 부호화 타일 배치
+     * @return true for supported chroma filter geometry / 지원하는 색차 필터 배치이면 true */
+    private static boolean supportsChromaOverlap(JpegXrImageHeader header) {
+        if (header.overlapMode != 2 || !header.hardTiles) {
+            return true;
+        }
+        // 한 매크로블록 폭의 하드 타일은 두 모서리가 겹치고 참조 출력과의 차이가 남아 있다.
+        for (int i = 1; i < header.tileColumns.length; i++) {
+            if (header.tileColumns[i] - header.tileColumns[i - 1] == 1) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Returns the selector of a pixel format from the supported UUID family. / 지원 UUID 계열에서 픽셀 형식 번호를 얻는다.
@@ -138,7 +154,11 @@ public final class JpegXrDecoder implements ImageDecoder {
             int planeWidth = codedWidth / dx;
             // 모드 2에서는 첫 단계의 DC 블록 격자에도 타일 경계 필터를 적용한다.
             if (header.overlapMode == 2) {
-                JpegXrOverlap.apply(blockDc[i], header, 4 / dx, 4 / dy);
+                if (dx == 2) {
+                    JpegXrOverlap.applyChromaFirst(blockDc[i], header, 4 / dy);
+                } else {
+                    JpegXrOverlap.apply(blockDc[i], header, 4, 4);
+                }
             }
             reconstructPixels(blockDc[i], planeWidth / 4, samples[i], planeWidth);
             // 두 번째 역변환의 겹침 필터는 모드 1과 모드 2에 공통으로 적용한다.

@@ -4,6 +4,7 @@ import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameTestSupport;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -176,6 +177,44 @@ public final class JpegXrDecoderTest {
     public void testSubsampledAllBandsMatchReference() throws Exception {
         compareCosited("420", 1238, 1);
         compareCosited("422", 1482, 2);
+    }
+
+    /** Compares two-level chroma overlap across soft tiles and within hard tiles.
+     * 소프트 타일 경계를 가로지르는 경우와 하드 타일 내부에서 두 단계 색차 겹침을 각각 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testSubsampledTiledModeTwoMatchesReference() throws Exception {
+        compareSubsampledModeTwo("yuv420-mode2-hard", 4086, true);
+        compareSubsampledModeTwo("yuv422-mode2-soft", 5539, false);
+    }
+
+    /** Checks the unsupported-format fallback for a one-macroblock-wide hard chroma tile.
+     * 폭이 한 매크로블록인 하드 색차 타일의 미지원 형식 처리를 확인한다.
+     * @throws Exception on reading or unexpected decoding failure / 읽기 또는 예상하지 않은 복호 실패 시 발생 */
+    public void testNarrowHardChromaModeTwoReportsUnsupported() throws Exception {
+        byte[] contents = JpegXrContainerTest.fixture("wic-yuv420-mode2-narrow.wdp", 1426);
+        try {
+            new JpegXrDecoder().decode(contents, DecodeLimits.DEFAULT);
+            Check.fail("the corner overlap of a one-macroblock hard tile is not verified");
+        } catch (MediaException unavailable) {
+            Check.equal(MediaException.Kind.UNSUPPORTED_FORMAT, unavailable.getKind(), "narrow hard chroma filter status");
+        }
+    }
+
+    /** Checks tile policy before comparing each pixel with the JPEG XR reference output. / 타일 정책을 검증한 뒤 각 화소를 JPEG XR 기준 출력과 비교한다.
+     * @param name fixture name without origin and extension / 출처와 확장자를 제외한 시험 자료 이름
+     * @param length encoded file length / 부호화 파일 길이
+     * @param hard whether overlap is confined to each tile / 겹침을 개별 타일로 제한하는지 여부
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    private static void compareSubsampledModeTwo(String name, int length, boolean hard) throws Exception {
+        byte[] contents = JpegXrContainerTest.fixture("wic-" + name + ".wdp", length);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
+        Check.equal(hard ? 1 : 2, stream.primary.color, "subsampled color ratio of the fixture");
+        Check.equal(2, stream.image.overlapMode, "first and second overlap filters");
+        Check.equal(3, stream.image.tileColumns.length, "two tile columns");
+        Check.equal(3, stream.image.tileRows.length, "two tile rows");
+        Check.isTrue(hard == stream.image.hardTiles, "expected tile filtering rule");
+        compareColorPixels(contents, "jxrlib-" + name + ".raw", 63, 61);
     }
 
     /** Verifies the chroma format and compares every pixel with the co-sited reference output.
