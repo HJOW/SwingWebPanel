@@ -609,25 +609,32 @@ final class MemberInstaller {
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
                 Element e = (Element) target(info, self);
                 JsValue v = Js.arg(args, 0);
-                if ("bool".equals(type)) {
-                    if (Ops.toBoolean(v)) {
-                        e.setAttribute(attr, "");
-                    } else {
+                Runnable reactions = bridge.beginReactions();
+                try {
+                    if ("bool".equals(type)) {
+                        if (Ops.toBoolean(v)) {
+                            e.setAttribute(attr, "");
+                        } else {
+                            e.removeAttribute(attr);
+                        }
+                    } else if ("nstring".equals(type)) {
+                        // null 을 쓰면 속성을 지운다.
+                        if (v.isNull()) {
+                            e.removeAttribute(attr);
+                        } else {
+                            e.setAttribute(attr, Ops.toString(v));
+                        }
+                    } else if ("cors".equals(type) && (v.isNull() || v.isUndefined())) {
                         e.removeAttribute(attr);
-                    }
-                } else if ("nstring".equals(type)) {
-                    // null 을 쓰면 속성을 지운다.
-                    if (v.isNull()) {
-                        e.removeAttribute(attr);
+                    } else if (type.startsWith("int") || "uint".equals(type) || "uint1".equals(type) || "uintd1".equals(type)) {
+                        e.setAttribute(attr, Integer.toString(Ops.toInt32(v)));
                     } else {
                         e.setAttribute(attr, Ops.toString(v));
                     }
-                } else if ("cors".equals(type) && (v.isNull() || v.isUndefined())) {
-                    e.removeAttribute(attr);
-                } else if (type.startsWith("int") || "uint".equals(type) || "uint1".equals(type) || "uintd1".equals(type)) {
-                    e.setAttribute(attr, Integer.toString(Ops.toInt32(v)));
-                } else {
-                    e.setAttribute(attr, Ops.toString(v));
+                } finally {
+                    if (reactions != null) {
+                        reactions.run();
+                    }
                 }
                 return Js.UNDEFINED;
             }

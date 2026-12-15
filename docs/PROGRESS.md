@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-06-b 내장 확장과 DOM 반응 중간 검증 (2026-12-15) ===
+현재 작업 번호: P63-06-b 진행 중.
+완료한 내용: 내장 확장의 등록 및 HTML 상위 생성자, 파서와 createElement의 is 식별자, DOM 공개 연산의 반응 큐와 adoptedCallback을 연결했다.
+변경 파일: CustomElements와 CustomElementsIntegrationTest, Element, TreeBuilderBase, DomBridge, DomInterfaces, MemberInstaller.
+검증 결과: JDK 6u45 컴파일, JRE 6u45 Swing·문서 스크립트·DOM 52건 통과(build/p63-06-b-focus-final.log). 이전 P63-07-b~e와 JPEG XL 임시 표시 시점의 전체 Maven verify도 6,327건 통과, 57건 건너뜀, 실패 0이다(build/p63-pause-verify-final.log).
+미해결 사항: 정의를 읽은 뒤 파서가 만드는 새 요소의 생성·연결 반응 시점 및 생성 실패 문서 반환을 추가로 검증한다.
+다음 작업 번호: 사용자 결정에 따른 P63-09-a AAC 이관 후 P63-06-b의 파서 확인.
+
 === P63-06-a 자율 Custom Elements (2026-12-15) ===
 현재 작업 번호: P63-06-a 완료.
 완료한 내용: 문서별 등록부와 이름·생성자 검사, whenDefined 프라미스, HTML 상위 생성자, 새 요소와 기존 요소의 업그레이드 및 연결·제거·관찰 속성 반응을 구현했다.

@@ -117,18 +117,41 @@ public class Element extends Node {
     private final List<Attr> attributes = new ArrayList<Attr>(4);
 
     /** State of an upgraded custom element, owned by its script host. / 스크립트 호스트가 관리하는 업그레이드된 맞춤 요소의 상태. */
-    private Object customElementState;
+    private CustomElementState customElementState;
+
+    /** Custom element identity established at creation. / 생성 시 지정한 맞춤 요소 식별자. */
+    private String customElementIs;
+
+    /** Lifecycle link retained by a customized element. / 맞춤 요소가 보관하는 생명 주기 연결. */
+    public interface CustomElementState {
+        /** Reports adoption by another document. / 다른 문서로 입양되었음을 알린다.
+         * @param oldDocument previous document / 이전 문서
+         * @param newDocument adopting document / 입양한 문서 */
+        void adopted(Document oldDocument, Document newDocument);
+    }
 
     /** Returns the custom element state retained with this element. / 이 요소와 함께 보관한 맞춤 요소의 상태를 반환한다.
      * @return script host state or null / 스크립트 호스트 상태 또는 null */
-    public Object getCustomElementState() {
+    public CustomElementState getCustomElementState() {
         return customElementState;
     }
 
     /** Associates script host state with this element. / 스크립트 호스트 상태를 이 요소와 연결한다.
      * @param state state or null / 상태 또는 null */
-    public void setCustomElementState(Object state) {
+    public void setCustomElementState(CustomElementState state) {
         customElementState = state;
+    }
+
+    /** Returns the identity used when looking up a customized built-in. / 내장 확장 정의를 찾을 때 쓰는 식별자를 반환한다.
+     * @return creation-time is value or null / 생성 시 is 값 또는 null */
+    public String getCustomElementIs() {
+        return customElementIs;
+    }
+
+    /** Stores the parser or Document creation identity. / 파서 또는 Document가 지정한 생성 식별자를 보관한다.
+     * @param value creation-time is value / 생성 시 is 값 */
+    public void setCustomElementIs(String value) {
+        customElementIs = value;
     }
 
     /**
@@ -742,6 +765,9 @@ public class Element extends Node {
         if (templateContents != null) {
             doc.adoptInternal(templateContents);
         }
+        if (customElementState != null) {
+            customElementState.adopted(oldDocument, doc);
+        }
     }
     /**
      * Hook called after an attribute was added (old value null), changed or removed (new value null). The default does nothing; the
@@ -1124,6 +1150,7 @@ public class Element extends Node {
      */
     Node shallowCopy(Document target) {
         Element copy = target.createElementInternal(namespaceURI, prefix, localName);
+        copy.customElementIs = customElementIs;
         // 속성을 보고 없이 복사본에 옮긴다(복사본은 아직 아무도 볼 수 없다).
         for (int i = 0; i < attributes.size(); i++) {
             Attr a = attributes.get(i);

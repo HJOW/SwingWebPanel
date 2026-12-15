@@ -1323,6 +1323,7 @@ abstract class TreeBuilderBase {
             }
         }
         if (ns == NS_HTML) {
+            el.setCustomElementIs(el.getAttribute("is"));
             if ("template".equals(localName)) {
                 ParserNodeData.ensureTemplateContents(el);
             } else if ("script".equals(localName)) {

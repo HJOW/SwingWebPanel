@@ -26,6 +26,7 @@ import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseCapability;
 import org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseInterop;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
+import org.duckdns.hjow.swingwebpanel.js.dom.DomInterfaces;
 import org.duckdns.hjow.swingwebpanel.js.dom.HostObject;
 
 /** Custom element registration, construction and upgrade for one page. / 페이지의 맞춤 요소 등록, 생성 및 업그레이드. */
@@ -45,6 +46,8 @@ final class CustomElements {
     private boolean defining;
     /** Registry instance used by the owning Window. / 소유 Window의 레지스트리 객체. */
     private JsObject registry;
+    /** Reactions collected by the current DOM operation. / 현재 DOM 연산이 모으는 반응. */
+    private List<Runnable> currentReactions;
 
     /** Creates a registry for the page. / 페이지의 레지스트리를 만든다.
      * @param page owning page / 소유 페이지 */
@@ -57,6 +60,12 @@ final class CustomElements {
         final DomBridge bridge = page.getBridge();
         final JsRealm realm = page.getRealm();
         final JsObject global = realm.getGlobalObject();
+        bridge.setReactionBoundary(new DomBridge.ReactionBoundary() {
+            /** Starts a reaction queue for a script DOM operation. / 스크립트 DOM 연산에 쓸 반응 큐를 시작한다. */
+            public Runnable begin() {
+                return constructors.isEmpty() ? null : beginReactions();
+            }
+        });
         JsObject proto = bridge.defineInterface("CustomElementRegistry", null, CustomElements.class, new String[0]).getPrototype();
         registry = new JsObject(proto);
         global.defineData("customElements", registry, false, true, true);
@@ -120,20 +129,44 @@ final class CustomElements {
                 return Js.UNDEFINED;
             }
         }));
-        bridge.setConstructor("HTMLElement", new NativeFunction(realm, realm.getFunctionPrototype(), "HTMLElement", 0,
+        Set<String> installed = new HashSet<String>();
+        installHtmlConstructor("HTMLElement", installed);
+        // HTML 인터페이스를 상위 인터페이스부터 대체해 정적 프로토타입 체인을 보존한다.
+        for (String name : DomInterfaces.htmlElementInterfaces()) {
+            installHtmlConstructor(name, installed);
+        }
+        installCreate(bridge.getInterface("Document").getPrototype(), realm, false);
+        installCreate(bridge.getInterface("Document").getPrototype(), realm, true);
+    }
+
+    /** Installs a native superclass constructor for the given HTML interface. / HTML 인터페이스의 네이티브 상위 생성자를 설치한다.
+     * @param name interface name / 인터페이스 이름
+     * @param installed constructors already replaced / 대체한 생성자 이름 */
+    private void installHtmlConstructor(final String name, Set<String> installed) {
+        if (!installed.add(name)) {
+            return;
+        }
+        DomBridge bridge = page.getBridge();
+        JsRealm realm = page.getRealm();
+        JsObject parent = realm.getFunctionPrototype();
+        if (!"HTMLElement".equals(name)) {
+            JsObject parentProto = bridge.getInterface(name).getPrototype().getPrototypeOf();
+            String parentName = Ops.toString(((JsObject) parentProto.get("constructor")).get("name"));
+            installHtmlConstructor(parentName, installed);
+            parent = (JsObject) parentProto.get("constructor");
+        }
+        bridge.setConstructor(name, new NativeFunction(realm, parent, name, 0,
                 new NativeFunction.Call() {
                     /** Rejects a call without construction. / 생성 없이 부르는 호출을 거부한다. */
                     public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                        throw JsException.typeError("HTMLElement requires construction");
+                        throw JsException.typeError(name + " requires construction");
                     }
                 }, new NativeFunction.Construct() {
                     /** Supplies the element to a registered subclass's super call. / 등록한 하위 클래스의 super 호출에 요소를 준다. */
                     public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
-                        return constructElement(newTarget);
+                        return constructElement(newTarget, name);
                     }
                 }));
-        installCreate(bridge.getInterface("Document").getPrototype(), realm, false);
-        installCreate(bridge.getInterface("Document").getPrototype(), realm, true);
     }
 
     /** Validates the registry receiver. / 레지스트리 수신자를 검사한다.
@@ -168,9 +201,14 @@ final class CustomElements {
                 } catch (DomException e) {
                     throw page.getBridge().domError(e);
                 }
+                JsValue options = Js.arg(args, namespaced ? 2 : 1);
+                JsValue is = options instanceof JsObject ? ((JsObject) options).get("is") : options;
+                if (!is.isNullOrUndefined() && Namespaces.HTML.equals(element.getNamespaceURI())) {
+                    element.setCustomElementIs(Ops.toString(is));
+                }
                 Definition def = definitionFor(element);
                 if (def != null && document == page.getDocument()) {
-                    upgrade(element, def, true);
+                    upgrade(element, def, def.name.equals(def.local));
                 }
                 return page.getBridge().wrap(element);
             }
@@ -192,8 +230,11 @@ final class CustomElements {
         if (defining || names.containsKey(name) || constructors.containsKey(candidate)) {
             throw bridge.domError(DomException.notSupported("The custom element is already defined or being defined"));
         }
-        if (options instanceof JsObject && !((JsObject) options).get("extends").isUndefined()) {
-            throw bridge.domError(DomException.notSupported("Customized built-in element definitions are unavailable"));
+        JsValue parent = options instanceof JsObject ? ((JsObject) options).get("extends") : Js.UNDEFINED;
+        String local = parent.isUndefined() ? name : Ops.toString(parent);
+        String iface = parent.isUndefined() ? "HTMLElement" : DomInterfaces.knownHtmlInterface(local);
+        if (iface == null || !parent.isUndefined() && validName(local)) {
+            throw bridge.domError(DomException.notSupported("Unknown or invalid HTML element to extend: " + local));
         }
         JsObject ctor = (JsObject) candidate;
         Definition def;
@@ -203,7 +244,7 @@ final class CustomElements {
             if (!(prototype instanceof JsObject)) {
                 throw JsException.typeError("Custom element constructor has no prototype object");
             }
-            def = new Definition(name, ctor, (JsObject) prototype);
+            def = new Definition(name, local, iface, ctor, (JsObject) prototype);
         } finally {
             defining = false;
         }
@@ -241,15 +282,19 @@ final class CustomElements {
 
     /** Handles HTMLElement construction for a defined subclass. / 정의된 하위 클래스의 HTMLElement 생성을 처리한다.
      * @param newTarget actual constructor / 실제 생성자
+     * @param iface HTML superclass interface / HTML 상위 인터페이스
      * @return element wrapper / 요소 래퍼 */
-    private HostObject constructElement(JsObject newTarget) {
+    private HostObject constructElement(JsObject newTarget, String iface) {
         Definition def = constructors.get(newTarget);
-        if (def == null) {
-            throw JsException.typeError("Illegal HTMLElement constructor");
+        if (def == null || !iface.equals(def.iface)) {
+            throw JsException.typeError("Illegal " + iface + " constructor");
         }
         State state = def.constructing;
         if (state == null) {
-            Element element = page.getDocument().createElement(def.name);
+            Element element = page.getDocument().createElement(def.local);
+            if (!def.name.equals(def.local)) {
+                element.setCustomElementIs(def.name);
+            }
             HostObject wrapper = page.getBridge().wrap(element);
             state = new State(def, wrapper);
             state.ready = true;
@@ -259,7 +304,7 @@ final class CustomElements {
         }
         state.superCalled = true;
         state.wrapper.setPrototypeOf(Ops.getPrototypeFromConstructor(page.getRealm(), newTarget,
-                page.getBridge().getInterface("HTMLElement").getPrototype()));
+                page.getBridge().getInterface(iface).getPrototype()));
         return state.wrapper;
     }
 
@@ -267,8 +312,12 @@ final class CustomElements {
      * @param element candidate / 후보 요소
      * @return applicable definition or null / 적용할 정의 또는 null */
     private Definition definitionFor(Element element) {
-        return Namespaces.HTML.equals(element.getNamespaceURI()) && element.getCustomElementState() == null
-                ? names.get(element.getLocalName()) : null;
+        if (!Namespaces.HTML.equals(element.getNamespaceURI()) || element.getCustomElementState() != null) {
+            return null;
+        }
+        String local = element.getLocalName();
+        Definition def = names.get(validName(local) ? local : element.getCustomElementIs());
+        return def != null && def.local.equals(local) ? def : null;
     }
 
     /** Upgrades a stable tree-order list, allowing constructors to edit the tree. / 생성자가 트리를 바꿀 수 있도록 고정한 트리 순서 목록을 업그레이드한다.
@@ -319,14 +368,19 @@ final class CustomElements {
         if (!state.ready) {
             return;
         }
-        NamedAttributeMap attrs = element.getAttributes();
-        // 업그레이드 시 이미 있던 관찰 속성을 연결 완료보다 앞서 통지한다.
-        for (int i = 0; i < attrs.getLength(); i++) {
-            Attr a = attrs.item(i);
-            attribute(state, a.getLocalName(), null, a.getValue(), a.getNamespaceURI());
-        }
-        if (element.isConnected()) {
-            enqueue(state, def.connected, Js.NO_ARGS);
+        Runnable finish = beginReactions();
+        try {
+            NamedAttributeMap attrs = element.getAttributes();
+            // 업그레이드 시 이미 있던 관찰 속성을 연결 완료보다 앞서 통지한다.
+            for (int i = 0; i < attrs.getLength(); i++) {
+                Attr a = attrs.item(i);
+                attribute(state, a.getLocalName(), null, a.getValue(), a.getNamespaceURI());
+            }
+            if (element.isConnected()) {
+                enqueue(state, def.connected, Js.NO_ARGS);
+            }
+        } finally {
+            finish.run();
         }
     }
 
@@ -366,7 +420,7 @@ final class CustomElements {
                 if (state != null && state.ready) {
                     enqueue(state, added ? state.def.connected : state.def.disconnected, Js.NO_ARGS);
                 } else if (added && definitionFor(element) != null) {
-                    page.getRealm().enqueueJob(new Runnable() {
+                    submitReaction(new Runnable() {
                         /** Applies the definition when the DOM operation finishes. / DOM 연산이 끝나면 정의를 적용한다. */
                         public void run() {
                             Definition def = definitionFor(element);
@@ -401,7 +455,7 @@ final class CustomElements {
         if (callback.isUndefined()) {
             return;
         }
-        page.getRealm().enqueueJob(new Runnable() {
+        submitReaction(new Runnable() {
             /** Invokes the lifecycle callback and reports script errors. / 생명 주기 콜백을 실행하고 스크립트 오류를 보고한다. */
             public void run() {
                 try {
@@ -411,6 +465,34 @@ final class CustomElements {
                 }
             }
         });
+    }
+
+    /** Dispatches a reaction with the current DOM operation or on the backup queue. / 현재 DOM 연산 또는 보조 큐에 반응을 등록한다.
+     * @param reaction the queued reaction / 예약할 반응 */
+    private void submitReaction(Runnable reaction) {
+        if (currentReactions != null) {
+            currentReactions.add(reaction);
+        } else {
+            page.getRealm().enqueueJob(reaction);
+        }
+    }
+
+    /** Opens a nested DOM reaction scope. / 중첩 가능한 DOM 반응 범위를 연다.
+     * @return operation that closes and processes the scope / 범위를 닫고 처리하는 동작 */
+    private Runnable beginReactions() {
+        final List<Runnable> previous = currentReactions;
+        final List<Runnable> queue = new ArrayList<Runnable>();
+        currentReactions = queue;
+        return new Runnable() {
+            /** Processes reactions after restoring the caller's scope. / 호출자의 범위를 복구하고 반응을 처리한다. */
+            public void run() {
+                currentReactions = previous;
+                // DOM 연산이 끝나면 호출자에게 반환하기 전에 반응을 순서대로 수행한다.
+                for (Runnable reaction : queue) {
+                    reaction.run();
+                }
+            }
+        };
     }
 
     /** Gets a callable lifecycle callback or the absent value. / 호출 가능한 생명 주기 콜백 또는 생략 값을 얻는다.
@@ -429,12 +511,18 @@ final class CustomElements {
     private final class Definition {
         /** Registration name. / 등록 이름. */
         final String name;
+        /** Underlying local name, which differs for customized built-ins. / 기저 로컬 이름. 내장 확장이면 등록 이름과 다르다. */
+        final String local;
+        /** HTML superclass interface selected by the local name. / 로컬 이름이 선택한 HTML 상위 인터페이스. */
+        final String iface;
         /** Author constructor. / 작성자 생성자. */
         final JsObject constructor;
         /** Callback after connection. / 연결 뒤 콜백. */
         final JsValue connected;
         /** Callback after removal. / 제거 뒤 콜백. */
         final JsValue disconnected;
+        /** Callback after document adoption. / 문서 입양 뒤 콜백. */
+        final JsValue adopted;
         /** Callback for an observed attribute. / 관찰 속성 콜백. */
         final JsValue attribute;
         /** Attribute local names captured at definition time. / 정의 때 저장한 로컬 속성 이름. */
@@ -443,12 +531,14 @@ final class CustomElements {
         State constructing;
 
         /** Captures the definition and its observable properties. / 정의와 정의의 관찰 가능한 속성을 보관한다. */
-        Definition(String name, JsObject ctor, JsObject proto) {
+        Definition(String name, String local, String iface, JsObject ctor, JsObject proto) {
             this.name = name;
+            this.local = local;
+            this.iface = iface;
             constructor = ctor;
             connected = callback(proto, "connectedCallback");
             disconnected = callback(proto, "disconnectedCallback");
-            callback(proto, "adoptedCallback");
+            adopted = callback(proto, "adoptedCallback");
             attribute = callback(proto, "attributeChangedCallback");
             if (!attribute.isUndefined()) {
                 JsValue list = ctor.get("observedAttributes");
@@ -464,7 +554,7 @@ final class CustomElements {
     }
 
     /** Lifetime state retained by an element, including script-defined own properties. / 요소가 유지하는 상태와 스크립트가 정의한 자체 속성. */
-    private static final class State {
+    private final class State implements Element.CustomElementState {
         /** Registered definition. / 등록한 정의. */
         final Definition def;
         /** Stable wrapper of this element. / 이 요소의 안정적인 래퍼. */
@@ -478,6 +568,14 @@ final class CustomElements {
         State(Definition def, HostObject wrapper) {
             this.def = def;
             this.wrapper = wrapper;
+        }
+
+        /** Queues the adopted callback in the owning realm. / 소유 렐름에 입양 콜백을 올린다. */
+        public void adopted(Document oldDocument, Document newDocument) {
+            if (ready && !def.adopted.isUndefined()) {
+                DomBridge bridge = page.getBridge();
+                enqueue(this, def.adopted, new JsValue[] { bridge.toJs(oldDocument), bridge.toJs(newDocument) });
+            }
         }
     }
 }

@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
+import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -641,6 +642,7 @@ public final class DomBridge {
      * @return the result / 결과
      */
     public Object invoke(Method m, Object target, Object[] args) {
+        Runnable reactions = target instanceof Node ? beginReactions() : null;
         try {
             return m.invoke(target, args);
         } catch (InvocationTargetException e) {
@@ -660,7 +662,33 @@ public final class DomBridge {
             throw new IllegalStateException(c);
         } catch (IllegalAccessException e) {
             throw new IllegalStateException(e);
+        } finally {
+            if (reactions != null) {
+                reactions.run();
+            }
         }
+    }
+
+    /** Opens a reaction queue for a DOM binding operation. / DOM 바인딩 연산의 반응 큐를 연다. */
+    public interface ReactionBoundary {
+        /** Starts the scope and returns its closer. / 범위를 시작하고 닫는 동작을 반환한다.
+         * @return scope closer or null / 범위를 닫는 동작 또는 null */
+        Runnable begin();
+    }
+
+    /** Custom element reaction hook, installed by a page. / 페이지가 설치한 맞춤 요소 반응 훅. */
+    private ReactionBoundary reactions;
+
+    /** Sets the optional reaction hook. / 선택적 반응 훅을 지정한다.
+     * @param boundary boundary supplier / 반응 범위 공급자 */
+    public void setReactionBoundary(ReactionBoundary boundary) {
+        reactions = boundary;
+    }
+
+    /** Opens a reaction scope if a page manages custom elements. / 페이지가 맞춤 요소를 관리하면 반응 범위를 연다.
+     * @return closer or null / 닫기 동작 또는 null */
+    Runnable beginReactions() {
+        return reactions == null ? null : reactions.begin();
     }
 
     /**

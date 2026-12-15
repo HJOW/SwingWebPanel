@@ -25,7 +25,7 @@ public final class CustomElementsIntegrationTest {
                 + "var fresh=document.createElement('x-note');log.push(fresh instanceof Note,new Note().localName);"
                 + "fresh.id='new';document.body.appendChild(fresh);"
                 + "pending.then(c=>{log.push(c===Note);document.title=log.join('|');});</script>",
-                "true|8|true|true|x-note|note:null:one:null|connected:old|note:one:two:null|removed:old|connected:new|true");
+                "note:null:one:null|connected:old|true|8|true|note:one:two:null|removed:old|true|x-note|connected:new|true");
     }
 
     /** Tests name and constructor errors and upgrades an explicitly supplied detached tree. / 이름·생성자 오류와 명시적으로 넘긴 분리 트리의 업그레이드를 확인한다.
@@ -41,6 +41,24 @@ public final class CustomElementsIntegrationTest {
                 "SyntaxError|TypeError|NotSupportedError|NotSupportedError|false|x-late|true|5|SyntaxError");
     }
 
+    /** Tests parser is, explicit is, inheritance and adoption. / 파서의 is, 명시적인 is, 상속과 입양을 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testCustomizedBuiltInAndAdoption() throws Exception {
+        verify("<button is='x-button' id=old></button><button id=normal></button><script>"
+                + "var log=[],old=document.getElementById('old'),normal=document.getElementById('normal');"
+                + "class Button extends HTMLButtonElement {constructor(){super();this.marker=9;}"
+                + "connectedCallback(){log.push('connected:'+this.id);}"
+                + "disconnectedCallback(){log.push('disconnected');}"
+                + "adoptedCallback(a,b){log.push('adopted:'+(a===document)+':'+(b===target));}}"
+                + "normal.setAttribute('is','x-button');customElements.define('x-button',Button,{extends:'button'});"
+                + "var explicit=document.createElement('button',{is:'x-button'});"
+                + "log.push(old instanceof Button,old.marker,normal instanceof Button,explicit instanceof Button,"
+                + "explicit instanceof HTMLButtonElement,new Button().localName);"
+                + "var target=document.implementation.createHTMLDocument('target');target.adoptNode(old);"
+                + "log.push(old.ownerDocument===target);document.title=log.join('|');</script>",
+                "connected:old|true|9|false|true|true|button|disconnected|adopted:true:true|true");
+    }
+
     /** Runs a test page and waits for its result. / 시험 페이지를 실행하고 결과를 기다린다.
      * @param html page source / 페이지 원문
      * @param expected expected title / 기대 제목
@@ -48,7 +66,9 @@ public final class CustomElementsIntegrationTest {
     private static void verify(String html, String expected) throws Exception {
         SwingWebPanel panel = new SwingWebPanel();
         try {
-            panel.setContent("<!doctype html><title>waiting</title><body>" + html, "text/html");
+            panel.setContent("<!doctype html><title>waiting</title><body>"
+                    + "<script>window.onerror=function(message){document.title='Script error: '+message};</script>"
+                    + html, "text/html");
             long deadline = System.currentTimeMillis() + 5000;
             // 문서의 스크립트와 프라미스가 검증 결과를 제목으로 게시할 때까지 기다린다.
             while ("waiting".equals(panel.getTitle()) || panel.getTitle().length() == 0) {

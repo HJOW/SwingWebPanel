@@ -377,19 +377,27 @@ public final class DomInterfaces {
         String ns = e.getNamespaceURI();
         if (HTML_NS.equals(ns)) {
             String name = e.getLocalName();
-            String specific = TAG_INTERFACES.get(name);
-            if (specific != null) {
-                return specific;
-            }
-            if (PLAIN_HTML.indexOf(" " + name + " ") >= 0 || name.indexOf('-') >= 0) {
-                return "HTMLElement";
-            }
-            return "HTMLUnknownElement";
+            String known = knownHtmlInterface(name);
+            return known != null ? known : name.indexOf('-') >= 0 ? "HTMLElement" : "HTMLUnknownElement";
         }
         if (Namespaces.MATHML.equals(ns)) {
             return "MathMLElement";
         }
         return SVG_NS.equals(ns) ? SvgDomBindings.elementInterface(e) : "Element";
+    }
+
+    /** Finds the interface of a recognized HTML local name. / 알려진 HTML 로컬 이름의 인터페이스를 찾는다.
+     * @param name HTML local name / HTML 로컬 이름
+     * @return interface or null for an unknown name / 인터페이스 또는 알 수 없는 이름이면 null */
+    public static String knownHtmlInterface(String name) {
+        String specific = TAG_INTERFACES.get(name);
+        return specific != null ? specific : PLAIN_HTML.indexOf(" " + name + " ") >= 0 ? "HTMLElement" : null;
+    }
+
+    /** Returns the known element-specific HTML interfaces. / 알려진 요소별 HTML 인터페이스를 반환한다.
+     * @return copy of the interface names / 인터페이스 이름의 사본 */
+    public static java.util.Set<String> htmlElementInterfaces() {
+        return new java.util.LinkedHashSet<String>(TAG_INTERFACES.values());
     }
 
     /**
@@ -1349,7 +1357,7 @@ public final class DomInterfaces {
         bridge.defineInterface("Comment", "CharacterData", Comment.class, new String[0]);
         bridge.defineInterface("ProcessingInstruction", "CharacterData", ProcessingInstruction.class, new String[] { "a:target" });
         bridge.defineInterface("DOMImplementation", null, DomImplementation.class, new String[] {
-            "m:createDocumentType(String,String,String)", "m:hasFeature(String*,String*)" });
+            "m:createDocumentType(String,String,String)", "m:createHTMLDocument(String?*)@createHtmlDocument", "m:hasFeature(String*,String*)" });
     }
 
     /**
