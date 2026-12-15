@@ -1439,6 +1439,13 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         }
     }
 
+    /** Rebuilds layout after a change to the flat tree. / 합성 트리 변경 후 배치를 다시 만든다. */
+    public void shadowTreeChanged() {
+        if (!closed.get()) {
+            presentation.shadowTreeChanged();
+        }
+    }
+
     /**
      * Passes a change of what an audio control bar shows (a new position, play or pause, the volume) to the view: the display list is rebuilt
      * from the retained layout and painted again, without a new layout.

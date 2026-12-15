@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.FlatTree;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutResult;
@@ -145,9 +146,9 @@ public final class HitTester {
         if (b != null) {
             node = b.getNode();
         }
-        Element element = node instanceof Element ? (Element) node : (node == null ? null : node.getParentElement());
+        Element element = node instanceof Element ? (Element) node : (node == null ? null : FlatTree.parentElement(node));
         // 배경막의 pointer-events가 꺼져도 모달 뒤쪽의 링크와 컨트롤에는 포인터가 닿지 않는다.
-        if (modal != null && !modal.contains(element)) {
+        if (modal != null && !FlatTree.contains(modal, element)) {
             return new HitResult(null, modal, null, null, null, -1);
         }
         Node textNode = null;
@@ -170,7 +171,7 @@ public final class HitTester {
             link = area.hasAttribute("href") ? area : null;
         } else {
             // 요소에서 문서 쪽으로 올라가며 href 가 있는 a/area 를 찾는다.
-            for (Element e = element; e != null; e = e.getParentElement()) {
+            for (Element e = element; e != null; e = FlatTree.parentElement(e)) {
                 String name = e.getLocalName();
                 if (("a".equals(name) || "area".equals(name)) && e.hasAttribute("href")) {
                     link = e;

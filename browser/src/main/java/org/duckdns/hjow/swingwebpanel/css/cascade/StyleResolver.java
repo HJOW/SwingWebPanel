@@ -27,6 +27,7 @@ import org.duckdns.hjow.swingwebpanel.css.values.LengthContext;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomMutationListener;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.FlatTree;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
@@ -560,7 +561,7 @@ public final class StyleResolver implements DomMutationListener {
         // 캐시된 조상을 만날 때까지 올라가며 계산할 요소를 모은다(재귀를 피한다).
         while (cur != null && (cache.get(cur) == null || cache.get(cur).self == null)) {
             chain.add(cur);
-            cur = cur.getParentElement();
+            cur = FlatTree.parentElement(cur);
         }
         ComputedStyle parent = cur == null ? null : cache.get(cur).self;
         // 위에서 아래로 내려오며 계산해 캐시한다.
@@ -590,7 +591,7 @@ public final class StyleResolver implements DomMutationListener {
      * @param el child element / 자식 요소
      * @return style of the inheritance parent, or null at the root / 상속 부모 스타일. 루트에서는 null */
     private ComputedStyle inheritedParent(Element el) {
-        Element parent = el.getParentElement();
+        Element parent = FlatTree.parentElement(el);
         return parent == null ? null : slottedParent(el, getComputedStyle(parent));
     }
 
@@ -1388,7 +1389,7 @@ public final class StyleResolver implements DomMutationListener {
                 }
             }
         }
-        Element boxOwner = pseudo == null ? el.getParentElement() : el;
+        Element boxOwner = pseudo == null ? FlatTree.parentElement(el) : el;
         ComputedStyle boxParent = parent;
         CssValue display = cascaded[Prop.DISPLAY];
         // 표시 변환이 가능한 선언만 실제 상자 부모를 찾는다. 선언이 없으면 기본 inline을 사용한다.
@@ -1400,7 +1401,7 @@ public final class StyleResolver implements DomMutationListener {
             }
             // 상자가 없는 부모는 실제 배치 부모를 찾을 때 건너뛴다.
             while (boxOwner != null && boxParent != null && "contents".equals(boxParent.display())) {
-                boxOwner = boxOwner.getParentElement();
+                boxOwner = FlatTree.parentElement(boxOwner);
                 boxParent = boxOwner == null ? null : getComputedStyle(boxOwner);
             }
         }

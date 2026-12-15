@@ -1,8 +1,11 @@
 package org.duckdns.hjow.swingwebpanel.dom;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Deque;
+import java.util.Iterator;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 import org.duckdns.hjow.swingwebpanel.dom.html.DialogState;
@@ -69,8 +72,8 @@ public final class FocusManager {
             return false;
         }
         // hidden 속성을 가진 조상이 있거나 비활성 컨트롤이면 포커스를 가질 수 없다.
-        for (Node n = e; n instanceof Element; n = n.getParentNode()) {
-            if (((Element) n).hasAttribute("hidden")) {
+        for (Element n = e; n != null; n = FlatTree.parentElement(n)) {
+            if (n.hasAttribute("hidden") || n.getParentNode() instanceof Element && FlatTree.parentElement(n) == null) {
                 return false;
             }
         }
@@ -178,6 +181,11 @@ public final class FocusManager {
         return f;
     }
 
+    /** Returns the focused element as seen from a document or shadow root. / 문서 또는 섀도 루트에서 관찰되는 포커스 요소를 반환한다. */
+    public static Element getFocusedIn(Node scope) {
+        return FlatTree.inScope(getFocused(scope.document()), scope);
+    }
+
     /**
      * Gives the focus to an element if it can have it (the <code>focus()</code> method and the focus of a click). Events are sent in the
      * order <code>blur</code>, <code>focusout</code> to the old element and <code>focus</code>, <code>focusin</code> to the new one. The
@@ -191,6 +199,20 @@ public final class FocusManager {
      * @return true if the focus moved / 포커스가 옮겨졌으면 true
      */
     public static boolean focus(Element target, boolean windowHasFocus) {
+        ShadowRoot root = target == null ? null : target.getInternalShadowRoot();
+        if (root != null && root.getDelegatesFocus()) {
+            List<Element> delegates = focusableDescendants(target, null, false);
+            if (!delegates.isEmpty()) {
+                target = delegates.get(0);
+                // autofocus를 지정한 위임 대상에 우선권을 준다.
+                for (Element candidate : delegates) {
+                    if (candidate.hasAttribute("autofocus")) {
+                        target = candidate;
+                        break;
+                    }
+                }
+            }
+        }
         if (target == null || !isFocusable(target)) {
             return false;
         }
@@ -222,13 +244,15 @@ public final class FocusManager {
      */
     public static boolean blur(Element e, boolean windowHasFocus) {
         Document doc = e.getOwnerDocument();
-        if (getFocused(doc) != e) {
+        Element focused = getFocused(doc);
+        ShadowRoot shadow = e.getInternalShadowRoot();
+        if (focused != e && (shadow == null || !shadow.getDelegatesFocus() || getFocusedIn(e.getRootNode()) != e)) {
             return false;
         }
         doc.updateFocus(null);
         if (windowHasFocus) {
-            send(e, "blur", false, null);
-            send(e, "focusout", true, null);
+            send(focused, "blur", false, null);
+            send(focused, "focusout", true, null);
         }
         return true;
     }
@@ -330,14 +354,7 @@ public final class FocusManager {
      * @return the list / 목록
      */
     private static List<Element> tabOrder(Document doc, Visibility visible) {
-        final List<Element> all = new ArrayList<Element>();
-        Element root = doc.getDocumentElement();
-        // 문서 순서로 모든 요소를 돌며 Tab 으로 닿는 요소를 모은다.
-        for (Node n = root; n != null; n = n.nextInTree(n, root)) {
-            if (n instanceof Element && tabIndex((Element) n) >= 0 && (visible == null || visible.isDisplayed((Element) n))) {
-                all.add((Element) n);
-            }
-        }
+        final List<Element> all = focusableDescendants(doc, visible, true);
         final List<Element> positive = new ArrayList<Element>();
         final List<Element> natural = new ArrayList<Element>();
         // tabindex 가 양수인 요소와 그렇지 않은 요소를 나눈다.
@@ -361,6 +378,30 @@ public final class FocusManager {
         });
         positive.addAll(natural);
         return positive;
+    }
+
+    /** Collects focusable elements in flat tree order. / 합성 트리 순서로 포커스 가능한 요소를 모은다. */
+    private static List<Element> focusableDescendants(Node root, Visibility visible, boolean sequential) {
+        List<Element> all = new ArrayList<Element>();
+        Deque<Iterator<Node>> pending = new ArrayDeque<Iterator<Node>>();
+        pending.push(FlatTree.children(root).iterator());
+        // 내부 섀도 요소와 배정된 자식의 순서를 유지하면서 트리를 앞에서부터 순회한다.
+        while (!pending.isEmpty()) {
+            Iterator<Node> children = pending.peek();
+            if (!children.hasNext()) {
+                pending.pop();
+                continue;
+            }
+            Node child = children.next();
+            if (child instanceof Element) {
+                Element element = (Element) child;
+                if ((sequential ? tabIndex(element) >= 0 : isFocusable(element)) && (visible == null || visible.isDisplayed(element))) {
+                    all.add(element);
+                }
+                pending.push(FlatTree.children(element).iterator());
+            }
+        }
+        return all;
     }
 
     /**

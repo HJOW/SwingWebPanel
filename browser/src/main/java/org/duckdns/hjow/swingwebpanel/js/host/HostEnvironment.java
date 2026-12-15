@@ -687,6 +687,11 @@ public abstract class HostEnvironment {
     public void documentChanged() {
     }
 
+    /** Requests layout after shadow attachment or a slot assignment change. / 섀도 루트 생성 또는 슬롯 배정 변경 뒤 배치를 요청한다. */
+    public void shadowTreeChanged() {
+        documentChanged();
+    }
+
     /** Requests layout when a responsive image's active resource or intrinsic size changes.
      * 반응형 이미지의 현재 리소스나 고유 크기가 바뀌면 배치를 요청한다. */
     public void imageChoiceChanged() {

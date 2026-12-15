@@ -1358,6 +1358,14 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         }
     }
 
+    /** Invalidates both inherited styles and layout after the flat tree changes. / 합성 트리의 변경 뒤 상속 스타일과 배치를 무효화한다. */
+    void shadowTreeChanged() {
+        if (css != null) {
+            css.getResolver().invalidate();
+        }
+        invalidate();
+    }
+
     /**
      * Loads an image for the script side of the page (the <code>load</code> and <code>error</code> events of <code>img</code> elements)
      * through the same cached resource that the renderer paints from. Callable from any thread.

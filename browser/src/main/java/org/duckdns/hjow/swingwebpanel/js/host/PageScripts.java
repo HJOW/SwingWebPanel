@@ -680,7 +680,7 @@ public final class PageScripts {
         this.globals = new WindowGlobals(this);
         globals.install();
         customElements.install();
-        ShadowDomApi.install(this, customElements, observers);
+        ShadowDomApi.install(this, customElements);
         this.mutationListener = new DomMutationListener() {
             /**
              * Feeds the mutation observers, activates handler attributes and tells the component that the document changed.
@@ -692,7 +692,7 @@ public final class PageScripts {
              */
             public void mutated(MutationRecord record, boolean connected) {
                 observers.record(record);
-                observers.signalSlots(ShadowSlots.mutated(record));
+                shadowSlotsChanged(ShadowSlots.mutated(record));
                 rendering.mutated(record, connected);
                 xpath.mutated(record);
                 handlerAttributes(record);
@@ -720,6 +720,18 @@ public final class PageScripts {
             }
         };
         document.addMutationListener(mutationListener);
+    }
+
+    /** Schedules slot changes and updates the rendered tree if a connected slot changed. / 슬롯 변경을 예약하고 연결된 슬롯의 변경 시 표시 트리를 갱신한다. */
+    void shadowSlotsChanged(List<Element> slots) {
+        observers.signalSlots(slots);
+        // 화면에 연결된 슬롯 하나라도 바뀌면 스타일 상속과 레이아웃을 다시 계산한다.
+        for (Element slot : slots) {
+            if (slot.isConnected()) {
+                env.shadowTreeChanged();
+                break;
+            }
+        }
     }
 
     /**

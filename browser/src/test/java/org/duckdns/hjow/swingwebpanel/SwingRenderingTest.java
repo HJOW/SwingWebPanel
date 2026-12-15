@@ -30,6 +30,34 @@ public class SwingRenderingTest {
     public SwingRenderingTest() {
     }
 
+    /** Tests displayed shadow and slot boxes, pointer retargeting, and manual reassignment. / 섀도·슬롯 상자, 포인터 대상 재지정, 수동 재할당을 검증한다. */
+    public void testShadowFlatTreePaintAndInput() throws Exception {
+        Panel panel = createPanel();
+        try {
+            panel.setContent("<!doctype html><title>waiting</title><style>html,body{margin:0}</style>"
+                    + "<div id=host><div id=kept style='width:60px;height:32px;background:#3456ab'></div>"
+                    + "<div id=hidden style='width:80px;height:100px;background:#ff00ff'></div></div>"
+                    + "<script>var host=document.getElementById('host'),kept=document.getElementById('kept');"
+                    + "var root=host.attachShadow({mode:'closed',slotAssignment:'manual'});"
+                    + "root.innerHTML='<button id=hit style=\"display:block;box-sizing:border-box;border:0;padding:0;"
+                    + "width:40px;height:40px;background:#17683b\"></button><slot>"
+                    + "<div style=\"width:60px;height:32px;background:#ae401b\"></div></slot>';"
+                    + "var log=[];root.firstChild.addEventListener('click',e=>log.push(e.target.id,e.isTrusted));"
+                    + "host.addEventListener('click',e=>{log.push(e.target===host,document.elementFromPoint(20,20)===host,"
+                    + "document.getElementById('hidden').getBoundingClientRect().height);root.lastChild.assign(kept);"
+                    + "document.title=log.join('|');});</script>", "text/html");
+            awaitPixelAt(panel, 20, 20, 0x17683b);
+            awaitPixelAt(panel, 20, 55, 0xae401b);
+            Check.equal(0xffffff, pixel(panel, 20, 85), "unslotted light content has no box");
+            click(panel);
+            awaitPixelAt(panel, 20, 55, 0x3456ab);
+            Check.equal("hit|true|true|true|0", panel.getTitle(), "hit is retargeted while document geometry hides light content");
+        } finally {
+            panel.dispose();
+            TestSupport.flushEdt();
+        }
+    }
+
     /**
      * Legacy font hints reach actual Swing painting with scripting disabled and preserve the original content.
      * <p>JavaScript를 끈 실제 Swing 그리기에서 과거 font 힌트와 원문 보존을 확인한다.

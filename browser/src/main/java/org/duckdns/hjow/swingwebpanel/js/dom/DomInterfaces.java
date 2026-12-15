@@ -1322,7 +1322,7 @@ public final class DomInterfaces {
         bridge.defineInterface("DocumentFragment", "Node", DocumentFragment.class, join(PARENT_NODE,
                 new String[] { "m:getElementById(String)", "m:querySelector(String)", "m:querySelectorAll(String)" }));
         bridge.defineInterface("ShadowRoot", "DocumentFragment", ShadowRoot.class, new String[] { "a:host", "a:mode",
-            "a:delegatesFocus", "a:slotAssignment", "a:clonable", "a:serializable", "a:innerHTML=?@InnerHtml" });
+            "a:delegatesFocus", "a:slotAssignment", "a:activeElement", "a:clonable", "a:serializable", "a:innerHTML=?@InnerHtml" });
         bridge.defineInterface("DocumentType", "Node", DocumentType.class, join(CHILD_NODE,
                 new String[] { "a:name", "a:publicId", "a:systemId" }));
         bridge.defineInterface("Element", "Node", Element.class, join(PARENT_NODE, CHILD_NODE, new String[] { "a:namespaceURI",

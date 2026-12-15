@@ -7,6 +7,7 @@ import java.net.URISyntaxException;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.FlatTree;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.js.ConsoleRecord;
 import org.duckdns.hjow.swingwebpanel.js.Js;
@@ -1638,8 +1639,8 @@ final class WindowGlobals {
                 if (Double.isNaN(x) || Double.isInfinite(x) || Double.isNaN(y) || Double.isInfinite(y)) {
                     throw JsException.typeError("Failed to execute 'elementFromPoint' on 'Document': The provided double value is non-finite.");
                 }
-                Element hit = env.getElementAt(x, y);
-                return hit == null ? Js.NULL : bridge.toJs(hit);
+                Document scope = (Document) DomBridge.targetOf(self, Document.class);
+                return bridge.toJs(FlatTree.inScope(env.getElementAt(x, y), scope));
             }
         });
         accessor(d, "cookie", new NativeFunction.Call() {

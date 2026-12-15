@@ -53,6 +53,9 @@ public final class ShadowRoot extends DocumentFragment {
     /** Returns named or manual. / named 또는 manual을 반환한다. */
     public String getSlotAssignment() { return slotAssignment; }
 
+    /** Returns the focused element visible from inside this root. / 이 루트 안에서 관찰할 수 있는 포커스 요소를 반환한다. */
+    public Element getActiveElement() { return FocusManager.getFocusedIn(this); }
+
     /** Returns whether cloning the host can copy this root. / 호스트 복제 시 루트를 복제할 수 있는지 반환한다. */
     public boolean getClonable() { return clonable; }
 

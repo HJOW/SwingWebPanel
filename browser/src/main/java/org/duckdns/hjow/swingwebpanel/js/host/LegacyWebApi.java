@@ -6,6 +6,7 @@ import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.FlatTree;
 import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.dom.NamespaceLookup;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
@@ -715,7 +716,8 @@ final class LegacyWebApi {
                 }
                 java.util.List<JsValue> out = new java.util.ArrayList<JsValue>();
                 // 최상위 요소에서 루트 쪽으로 올라가며 모은다.
-                for (Element e = env.getElementAt(x, y); e != null; e = e.getParentElement()) {
+                Document scope = (Document) DomBridge.targetOf(self, Document.class);
+                for (Element e = FlatTree.inScope(env.getElementAt(x, y), scope); e != null; e = e.getParentElement()) {
                     out.add(bridge.toJs(e));
                 }
                 return page.getRealm().newArray(out);

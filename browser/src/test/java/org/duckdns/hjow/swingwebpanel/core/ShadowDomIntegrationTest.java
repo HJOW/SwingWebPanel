@@ -144,4 +144,16 @@ public final class ShadowDomIntegrationTest {
                 + "child.dispatchEvent(new Event('probe',{bubbles:true}));document.title=log.join('|');</script>",
                 "true|true|3|true|false|true|true");
     }
+
+    /** Tests focus delegation and the active element in each tree scope. / 포커스 위임과 트리 범위별 활성 요소를 검증한다. */
+    public void testShadowFocusDelegation() throws Exception {
+        CustomElementsIntegrationTest.verify("<script>var host=document.body.appendChild(document.createElement('div'));"
+                + "var root=host.attachShadow({mode:'closed',delegatesFocus:true});root.innerHTML='<button id=first></button><input id=auto autofocus>';"
+                + "var outside=host.appendChild(document.createElement('button'));outside.focus();"
+                + "var log=[document.activeElement===document.body,root.activeElement===null];host.focus();"
+                + "log.push(document.activeElement===host,root.activeElement.id);root.firstChild.focus();"
+                + "log.push(document.activeElement===host,root.activeElement.id);host.blur();"
+                + "log.push(document.activeElement===document.body,root.activeElement===null);document.title=log.join('|');</script>",
+                "true|true|true|auto|true|first|true|true");
+    }
 }

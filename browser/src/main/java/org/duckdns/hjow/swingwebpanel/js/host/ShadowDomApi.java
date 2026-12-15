@@ -5,6 +5,7 @@ import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.ShadowRoot;
 import org.duckdns.hjow.swingwebpanel.dom.ShadowSlots;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
@@ -22,7 +23,7 @@ final class ShadowDomApi {
     }
 
     /** Installs shadow attachment and composed root lookup. / 섀도 루트 생성과 합성 루트 조회를 설치한다. */
-    static void install(final PageScripts page, final CustomElements customElements, MutationObservers observers) {
+    static void install(final PageScripts page, final CustomElements customElements) {
         final DomBridge bridge = page.getBridge();
         JsRealm realm = page.getRealm();
         JsObject elementProto = bridge.getInterface("Element").getPrototype();
@@ -54,7 +55,11 @@ final class ShadowDomApi {
                     throw bridge.domError(DomException.notSupported("The custom element definition disables shadow roots"));
                 }
                 try {
-                    return bridge.wrap(element.attachShadow(mode, delegatesFocus, slotAssignment, clonable, serializable, false));
+                    ShadowRoot root = element.attachShadow(mode, delegatesFocus, slotAssignment, clonable, serializable, false);
+                    if (root.isConnected()) {
+                        page.getEnvironment().shadowTreeChanged();
+                    }
+                    return bridge.wrap(root);
                 } catch (DomException e) {
                     throw bridge.domError(e);
                 }
@@ -73,11 +78,11 @@ final class ShadowDomApi {
                 return bridge.wrap(node.getRootNode(composed));
             }
         }));
-        installSlots(bridge, realm, observers);
+        installSlots(bridge, realm, page);
     }
 
     /** Installs assignment queries and the manual assignment operation. / 배정 조회와 수동 배정 연산을 설치한다. */
-    private static void installSlots(final DomBridge bridge, JsRealm realm, final MutationObservers observers) {
+    private static void installSlots(final DomBridge bridge, JsRealm realm, final PageScripts page) {
         JsObject prototype = bridge.getInterface("HTMLSlotElement").getPrototype();
         prototype.defineBuiltin("assignedNodes", assignedNodesFunction(bridge, realm, "assignedNodes", false));
         prototype.defineBuiltin("assignedElements", assignedNodesFunction(bridge, realm, "assignedElements", true));
@@ -94,7 +99,7 @@ final class ShadowDomApi {
                     }
                     nodes.add(node);
                 }
-                observers.signalSlots(ShadowSlots.assign(slot, nodes));
+                page.shadowSlotsChanged(ShadowSlots.assign(slot, nodes));
                 return Js.UNDEFINED;
             }
         }));

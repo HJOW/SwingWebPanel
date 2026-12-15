@@ -295,7 +295,7 @@ public final class DocumentExtras {
              * @return the element or null / 요소 또는 null
              */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                Element focused = FocusManager.getFocused(doc(self));
+                Element focused = FocusManager.getFocusedIn(doc(self));
                 return bridge.toJs(focused != null ? focused : child(doc(self), "body", "frameset"));
             }
         }, null);

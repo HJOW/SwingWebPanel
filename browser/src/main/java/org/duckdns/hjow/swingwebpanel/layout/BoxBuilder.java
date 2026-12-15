@@ -18,6 +18,7 @@ import org.duckdns.hjow.swingwebpanel.css.values.CssString;
 import org.duckdns.hjow.swingwebpanel.css.values.CssValue;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.FlatTree;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.Text;
@@ -893,7 +894,7 @@ final class BoxBuilder {
      * @param depth nesting depth / 중첩 깊이 */
     private void addChildren(Ctx c, Element parent, Element skip, int depth) {
         // 첫 작성자 요약은 별도로 배치한다.
-        for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
+        for (Node n : FlatTree.children(parent)) {
             if (n != skip) {
                 add(c, n, depth);
             }
@@ -1792,7 +1793,7 @@ final class BoxBuilder {
      * @param run receives adjacent text nodes / 연속 텍스트 노드 */
     private void flexNodes(LayoutBox b, Node parent, Element skip, int depth, List<LayoutBox> items, List<LayoutBox> oof, List<Node> run) {
         // 첫 요약은 앞선 슬롯에 배치했으므로 나머지 자식만 방문한다.
-        for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
+        for (Node n : FlatTree.children(parent)) {
             if (n != skip) {
                 flexChild(b, n, depth, items, oof, run);
             }
@@ -2152,7 +2153,7 @@ final class BoxBuilder {
      * @param skip reserved summary or null / 따로 배치할 요약 또는 null */
     private void flatten(Node parent, List<Node> out, int depth, Element skip) {
         // 자식을 차례로 보며 보이지 않는 요소는 버리고 display:contents 요소는 자식으로 펼친다.
-        for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
+        for (Node n : FlatTree.children(parent)) {
             if (n == skip) {
                 continue;
             }

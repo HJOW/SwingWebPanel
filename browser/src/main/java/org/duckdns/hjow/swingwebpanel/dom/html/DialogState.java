@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.dom.html;
 
 import java.util.Locale;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.FlatTree;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 
 /** The closing policy of HTML dialogs, shared by the script API and user interaction. / 스크립트 API와 사용자 조작에 공통인 HTML 대화상자의 닫기 정책. */
@@ -36,7 +37,7 @@ public final class DialogState {
      * @return true when outside the active modal / 활성 모달 밖에 있으면 true */
     public static boolean blocks(Element element) {
         Element modal = element.getOwnerDocument().getBlockingDialog();
-        return modal != null && !modal.contains(element);
+        return modal != null && !FlatTree.contains(modal, element);
     }
 
     /** Gets the computed close policy, including the modal default. / 모달 기본값을 포함한 닫기 정책을 구한다.
