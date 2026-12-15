@@ -51,6 +51,7 @@ public class BrokenImageFallbackTest {
      */
     private static RenderedPage page(String doctype, String body) {
         RenderTestSupport.FixedImages images = new RenderTestSupport.FixedImages().put("http://t.test/dir/bad.png", ImageResource.failed("404"))
+                .put("http://t.test/dir/photo.jxl", ImageResource.failedWithNotice("decoder unavailable", "JPEG XL 미지원"))
                 .put("http://t.test/dir/wait.png", ImageResource.PENDING)
                 .put("http://t.test/dir/ok.png", ImageResource.loaded(RenderTestSupport.solid(20, 10, 0xFFFF0000)));
         Document doc = HtmlParser.parseDocument(doctype + "<style>html,body{margin:0;padding:0} body{font:10px monospace;line-height:normal}</style><body>" + body, BASE, null,
@@ -156,6 +157,22 @@ public class BrokenImageFallbackTest {
             BufferedImage img = RenderTestSupport.paint(p, W, 100);
             Check.isTrue(RenderTestSupport.ink(img, 0, 0, W, 30) > 50, mode + ": the text is painted");
         }
+    }
+
+    /** Includes a format notice and alt text in a sized image box. / 치수가 있는 이미지 상자에 형식 안내와 대체 텍스트를 넣는다. */
+    public void testUnsupportedJpegXlWithDimensions() {
+        RenderedPage rendered = page("<!doctype html>", "<img src='photo.jxl' width=290 height=80 alt='대체 그림'>");
+        // 지정된 치수의 이미지 자리에 있는 그리기 명령의 안내와 대체 텍스트를 확인한다.
+        for (DisplayCommand command : rendered.getDisplayList().getCommands()) {
+            if (command instanceof DisplayCommands.Placeholder) {
+                String[] lines = ((DisplayCommands.Placeholder) command).getLines();
+                Check.equal("JPEG XL 미지원", lines[0], "format notice");
+                Check.equal("대체 그림", lines[1], "alternative text");
+                Check.isTrue(lines[2].contains("http://t.test/dir/photo.jxl"), "unsupported URL");
+                return;
+            }
+        }
+        throw new AssertionError("missing JPEG XL placeholder");
     }
 
     /**

@@ -26,6 +26,7 @@ import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
+import org.duckdns.hjow.swingwebpanel.media.image.jpegxl.JpegXlFormat;
 import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
@@ -889,6 +890,10 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
                     target.image = image;
                 }
             }
+        } catch (JpegXlFormat.Unsupported e) {
+            // 일반 이미지 실패와 같은 수명으로 처리하고 JPEG XL임을 안내한다.
+            target.error = e.getMessage();
+            target.image = ImageResource.failedWithNotice(e.getMessage(), "JPEG XL 미지원 (JPEG XL is not supported)");
         } catch (Exception e) {
             target.fail(String.valueOf(e));
         } finally {

@@ -845,6 +845,10 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 
 `WritableStream`과 `TransformStream`, `ReadableStream.pipeTo()`·`pipeThrough()`, `TextEncoderStream`과 `TextDecoderStream`을 제공한다. Fetch의 `ReadableStream` 업로드에는 `duplex: "half"`가 필요하며 요청 모드는 `cors` 또는 `same-origin`이어야 한다. Java 요청 계층이 읽기 스트림의 바이트를 최대 16 MiB까지 모은 뒤 HTTP 전송을 시작한다. `keepalive`와 읽기 스트림을 함께 쓰면 `TypeError`가 발생한다. HTTP/1.1 청크 업로드, BYOB 리더 및 다른 렐름으로의 스트림 전송은 지원하지 않는다.
 
+### 5.51 JPEG XL 임시 표시 (P63-05-a4)
+
+JPEG XL 화소 복호를 보류한 동안 `img`나 인라인 이미지 문서의 이미지 자리에 `JPEG XL 미지원` 안내를 표시한다. URL과 작성자가 제공한 `alt`도 표시하며 DOM에는 로드 실패로 알린다. 명시적인 다운로드 첨부는 기존 계약을 따른다. `image/jxl`은 이미지 선택과 Accept에 지원 타입으로 광고하지 않는다. `picture`에 지원 형식의 대체 소스가 있으면 그 소스를 선택할 수 있다.
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

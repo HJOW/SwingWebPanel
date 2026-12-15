@@ -61,6 +61,9 @@ public final class ImageResource {
      */
     private final String message;
 
+    /** Optional user-facing failure notice. / 사용자에게 보여 줄 선택적 실패 안내. */
+    private final String notice;
+
     /**
      * Creates a resource state.
      * <p>
@@ -71,7 +74,7 @@ public final class ImageResource {
      * @param message failure message / 실패 메시지
      */
     private ImageResource(State state, DecodedImage image, String message) {
-        this(state, image, message, null, null, null);
+        this(state, image, message, null, null, null, "");
     }
 
     /**
@@ -107,14 +110,17 @@ public final class ImageResource {
      * @param sourceUrl        the final URL or null / 최종 URL 또는 null
      * @param allowOrigin      the CORS allow-origin header or null / CORS allow-origin 헤더 또는 null
      * @param allowCredentials the CORS allow-credentials header or null / CORS allow-credentials 헤더 또는 null
+     * @param notice           user-facing notice or empty / 사용자에게 보여 줄 안내 또는 빈 문자열
      */
-    private ImageResource(State state, DecodedImage image, String message, String sourceUrl, String allowOrigin, String allowCredentials) {
+    private ImageResource(State state, DecodedImage image, String message, String sourceUrl, String allowOrigin, String allowCredentials,
+            String notice) {
         this.state = state;
         this.image = image;
         this.message = message == null ? "" : message;
         this.sourceUrl = sourceUrl;
         this.allowOrigin = allowOrigin;
         this.allowCredentials = allowCredentials;
+        this.notice = notice;
     }
 
     /**
@@ -132,7 +138,7 @@ public final class ImageResource {
         if (image == null) {
             throw new IllegalArgumentException("image must not be null");
         }
-        return new ImageResource(State.LOADED, image, "", sourceUrl, allowOrigin, allowCredentials);
+        return new ImageResource(State.LOADED, image, "", sourceUrl, allowOrigin, allowCredentials, "");
     }
 
     /**
@@ -193,6 +199,20 @@ public final class ImageResource {
      */
     public static ImageResource failed(String message) {
         return new ImageResource(State.FAILED, null, message);
+    }
+
+    /** Creates a failure that also displays a short format notice. / 짧은 형식 안내도 표시하는 실패 상태를 만든다.
+     * @param message decoding failure for diagnostics / 진단용 복호 실패 메시지
+     * @param notice user-facing notice / 사용자에게 보여 줄 안내
+     * @return the failed resource / 실패한 리소스 */
+    public static ImageResource failedWithNotice(String message, String notice) {
+        return new ImageResource(State.FAILED, null, message, null, null, null, notice);
+    }
+
+    /** Returns the format notice for the image area. / 이미지 자리에 표시할 형식 안내를 반환한다.
+     * @return user-facing notice or empty / 사용자에게 보여 줄 안내 또는 빈 문자열 */
+    String getNotice() {
+        return notice;
     }
 
     /**

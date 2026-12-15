@@ -12,6 +12,16 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
  */
 public class ContentClassifierTest {
 
+    /** Identifies both JPEG XL signatures without advertising decoding. / 복호를 광고하지 않고 두 JPEG XL 서명을 식별한다. */
+    public void testJpegXlSignatures() {
+        byte[] raw = { (byte) 0xff, 0x0a, 8 };
+        byte[] wrapped = { 0, 0, 0, 12, 'J', 'X', 'L', ' ', 13, 10, (byte) 0x87, 10 };
+        Check.equal("image/jxl", ContentClassifier.sniff(raw), "bare codestream");
+        Check.equal("image/jxl", ContentClassifier.sniff(wrapped), "container signature");
+        Check.equal(ContentKind.IMAGE, ContentClassifier.classifyResponse((String) null, false, wrapped).getKind(), "inline image document");
+        Check.equal(ContentKind.DOWNLOAD, ContentClassifier.classifyResponse("image/jxl", true, raw).getKind(), "explicit attachment");
+    }
+
     /**
      * Creates the suite (required by the runner).
      * <p>

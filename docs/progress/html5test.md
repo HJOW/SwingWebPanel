@@ -2,9 +2,9 @@
 
 [HTML5test](https://html5test.co/)는 브라우저가 HTML5와 관련 규격의 기능을 얼마나 지원하는지 점수로 보여 주는 사이트다. 2026-12-14 사용자 요구: 브라우저 컴포넌트와 데스크톱 앱으로 이 사이트를 열었을 때, 사용자가 명시적으로 지원하지 않는다고 적은 기능과 Java의 한계로 구현할 수 없는 기능을 제외한 모든 항목이 지원으로 표시되어야 한다. 이 문서는 사이트가 지원하지 않는다고 표시한 항목의 진위를 확인한 결과다. 후속 작업은 `AGENTS.md`의 P63에 있다.
 
-## P63-07-b~e 중간 작업 중지 (2026-12-15)
+## P63-07-b~e 재개 검증 (2026-12-15)
 
-사용자 요청으로 `P63-07-b`~`P63-07-e`를 중간 중지했다. 변경은 작업 트리에 그대로 두었으며, 완료 판정과 체크는 하지 않았다.
+재개 후 JRE 6u45에서 전용 시험 33건이 모두 통과했다. 실제 Swing 창에서 Pointer Lock의 뷰포트 중앙 복귀와 Esc, 기본 Notifications 창의 Open과 스크립트 닫기를 확인했다. HTML5test의 `input.pointerLock`, `output.notifications`, `communication.beacon`, `streams.writeable`은 컴포넌트와 데스크톱이 모두 Yes(432/588)다. 최초 중지 시점의 확인 내용은 아래에 남긴다.
 
 | 항목 | 현재 구현 | 검증 | 미해결 |
 | --- | --- | --- | --- |
@@ -13,7 +13,11 @@
 | P63-07-d sendBeacon | Window 전용 `navigator.sendBeacon`, 64 KiB BodyInit 제한, HTTP/HTTPS만 허용, POST/no-cors/include/no-store/keepalive, 공통 UA·헤더·쿠키·SSL·CSP/CORS·리디렉션 경로, 페이지 리소스 취소와 Web API 취소에서 keepalive 제외 | 제품 코드가 Pointer Lock 집중 Maven에서 Java 6으로 컴파일됨 | 새 `BeaconIntegrationTest` 미실행. 페이지 이탈 뒤 서버 수신, CSP, CORS, 64 KiB 경계, 브라우저 사이트 재확인 없음 |
 | P63-07-e Streams | `WritableStream`, `TransformStream`, `pipeTo/pipeThrough`, `TextEncoderStream/TextDecoderStream`, Fetch의 `duplex: "half"` 업로드 스트림 | JRE 6 Streams 7/7, Fetch 15/15, Encoding 13/13, 관련 웹 API 256 통과/선택 12 건너뜀, sourcecheck 0 위반 | 전체 Maven·HTML5test 재실행을 하지 않음. 업로드 `ReadableStream`은 16 MiB 이하에서 먼저 반복 본문으로 버퍼링하며 HTTP/1.1 chunked upload는 미지원 |
 
-중지 직전 실행 중이던 Notifications 진단 명령(`mvn -B -o -pl browser -am -Dtest.filter=NotificationIntegrationTest verify`)은 완료 전에 종료했다. 전체 작업 트리는 컴파일 가능한 상태이나 P63-07-c의 실패 사례가 남는다. 다음 재개는 `NotificationApi.deliver()`와 이벤트 처리기/문서 작업 큐 연결부터 확인하고, 그 뒤 Beacon 집중 시험 → Pointer·Streams 재검증 → 전체 Maven → HTML5test 순으로 진행한다.
+최초 중지 때 종료했던 Notifications 시험의 실패는 스크립트에서 알림 래퍼의 속성과 `close()`를 읽을 때 대상을 꺼내지 못한 점과 시험 로그가 페이지 제목을 갱신하지 않은 점을 수정해 해소했다.
+
+## JPEG XL 미지원 임시 표시 (P63-05-a4, 2026-12-15)
+
+`image/jxl`과 독립 코드스트림·컨테이너 서명을 식별한다. 디코더가 없어서 이미지 로딩이 실패하면 `JPEG XL 미지원`, 이미지 URL 및 지정한 `alt`를 표시한다. 직접 이미지 URL을 열어 생성된 이미지 문서에도 같은 동작이 적용된다. 등록부의 지원 목록과 요청의 Accept에는 JPEG XL을 넣지 않는다. JRE 6u45의 전용 및 인접 시험 28건으로 실제 HTTP의 `img`와 직접 탐색, 크기가 있는 자리의 대체 그리기, MIME 판정·첨부 다운로드 분류, 컨테이너·헤더를 검증했다. `canvas.jxl`의 No는 실제 화소 복호가 남아 있음을 반영한다.
 
 ## JPEG XL 판본 확인 (2026-12-15)
 

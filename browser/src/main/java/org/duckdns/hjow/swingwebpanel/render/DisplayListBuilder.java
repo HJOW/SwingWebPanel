@@ -1750,7 +1750,11 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
             emit(new DisplayCommands.Image(x, y, w, h, stored ? r.getImage().unoriented() : r.getImage(), e));
             return;
         }
-        emit(new DisplayCommands.Placeholder(x, y, w, h, failureLines(url, alt), DisplayCommands.KIND_BROKEN, e));
+        String notice = r.getNotice();
+        String[] lines = notice.length() == 0 ? failureLines(url, alt)
+                : alt.length() == 0 ? new String[] { notice, UNSUPPORTED_URL + url }
+                : new String[] { notice, alt, UNSUPPORTED_URL + url };
+        emit(new DisplayCommands.Placeholder(x, y, w, h, lines, DisplayCommands.KIND_BROKEN, e));
     }
 
     /**

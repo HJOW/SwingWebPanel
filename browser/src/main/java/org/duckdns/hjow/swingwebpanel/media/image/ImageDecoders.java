@@ -10,6 +10,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.MediaTypes;
+import org.duckdns.hjow.swingwebpanel.media.image.jpegxl.JpegXlFormat;
 
 /**
  * The registry and entry point of all image decoders (plan items P18-01, P18-02, P18-03). {@link #decode} looks at the first bytes of the
@@ -169,8 +170,13 @@ public final class ImageDecoders {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "the image data is larger than " + lim.getMaxBytes() + " bytes");
         }
         PixelOps.checkCancelled();
-        ImageDecoder decoder = pick(data, MediaTypes.normalize(mimeHint));
+        String mime = MediaTypes.normalize(mimeHint);
+        ImageDecoder decoder = pick(data, mime);
         if (decoder == null) {
+            // 형식은 식별하되 디코더 등록과 지원 광고는 화소 복호 구현이 끝날 때까지 보류한다.
+            if (JpegXlFormat.matches(data) || JpegXlFormat.MIME.equals(mime)) {
+                throw new JpegXlFormat.Unsupported();
+            }
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "unknown image format");
         }
         DecodedImage img;

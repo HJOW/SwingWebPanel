@@ -2763,6 +2763,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [ ] P63-05-a3-c. `media.image.jpegxl`에서 모듈러의 예측, 메타 적응 트리, 색·팔레트·스퀴즈 변환을 복원한다. 독립 무손실 회색·RGB·알파 사례와 8·16비트 표본을 비교한다.
       - [ ] P63-05-a3-d. `media.image.jpegxl`에서 VarDCT, XYB와 ICC, 프레임 합성·애니메이션을 구현한다. 참조 적합성 오차에서 색·알파와 프레임 수·지속 시간이 일치해야 한다.
       - [ ] P63-05-a3-e. `media.image.ImageDecoders`로 등록하고 HTML 이미지, CSS 이미지, 캔버스 `drawImage`, `createImageBitmap`을 모두 JRE 6에서 검증한다. 실제 HTML5test `canvas.jxl`을 확인한다.
+    - [x] P63-05-a4. (2026-12-15 사용자 요청) 화소 복호를 보류하는 동안 JPEG XL이 로드된 이미지 자리에 `JPEG XL 미지원`과 URL·대체 텍스트를 표시한다. 독립 코드스트림·컨테이너 서명과 `image/jxl`을 식별하고 디코더 등록·형식 광고는 완료 후 적용한다. JRE 6u45에서 실제 HTTP의 `img`와 이미지 URL 탐색, 치수가 있는 이미지 대체 그림, 응답 분류와 기존 컨테이너를 검증했다. P63-05-a의 화소 복호와 HTML5test `canvas.jxl`은 미완료로 유지한다.
   - [ ] P63-05-b. HEIC·HEIF 디코더(`image/heic`, `image/heif`). AVIF의 HEIF 컨테이너 해석을 재사용하고 HEVC(ITU-T H.265) Main·Main Still Picture 인트라 복호를 이미지 모듈에 구현한다(선택 비디오 모듈과 별개). 입력: 그리드, 알파 보조 이미지, 방향·색 정보, 손상 입력. 기대: 독립 디코더 출력과 화소 일치.
     - 2026-12-15 사용자 요청으로 H.265 특허 조건을 조사했다. 무료 다운로드 소프트웨어에 일반적으로 라이선스가 필요하다는 특허 풀 설명이 있으며, 배포용 JAR·데스크톱 앱에 포함하는 HEIC 정지영상 전용 디코더에 적용되는 예외는 공개 자료에서 확인하지 못했다. 이 배포 방식의 권리 범위 확인 또는 지원 대상 제외 결정까지 보류한다. [조사 기록](docs/progress/html5test.md#9-hevc-배포-권리-확인2026-12-15)
   - [ ] P63-05-c. JPEG XR(ITU-T T.832, `image/vnd.ms-photo`, `image/jxr`) 디코더와 캔버스 `toDataURL`·`toBlob` 인코더. 기대: 독립 구현과 왕복·화소 비교, html5test `canvas.jpegxr` 통과.

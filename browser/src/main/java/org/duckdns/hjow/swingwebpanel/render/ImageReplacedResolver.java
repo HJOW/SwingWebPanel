@@ -254,6 +254,9 @@ public final class ImageReplacedResolver implements ReplacedResolver, ReplacedFa
             return null;
         }
         String notice = "[" + DisplayListBuilder.UNSUPPORTED_URL + url + "]";
+        if (r.getNotice().length() > 0) {
+            notice = r.getNotice() + " " + notice;
+        }
         return alt.length() == 0 ? notice : alt + " " + notice;
     }
 

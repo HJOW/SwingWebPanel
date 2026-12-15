@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.content.xhtml.XmlDecoder;
 import org.duckdns.hjow.swingwebpanel.content.xhtml.XmlProlog;
+import org.duckdns.hjow.swingwebpanel.media.image.jpegxl.JpegXlFormat;
 
 /**
  * Decides which processor shows a body (plan items P17-01, P01-17, P01-18). One decision table serves the network (a response with
@@ -479,6 +480,9 @@ public final class ContentClassifier {
         }
         if (n >= 4 && b[0] == 'I' && b[1] == 'I' && u(b[2]) == 0xBC && b[3] == 1) {
             return "image/vnd.ms-photo";
+        }
+        if (JpegXlFormat.matches(b)) {
+            return JpegXlFormat.MIME;
         }
         if (matches(b, 0, n, "RIFF") && n >= 12) {
             if (matches(b, 8, n, "WEBPVP")) {

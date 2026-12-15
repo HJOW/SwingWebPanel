@@ -2,11 +2,16 @@ package org.duckdns.hjow.swingwebpanel.core;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.lang.reflect.Field;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
+import javax.xml.bind.DatatypeConverter;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
+import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
+import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
+import org.duckdns.hjow.swingwebpanel.render.RenderedPage;
 import org.duckdns.hjow.swingwebpanel.storage.StorageEntry;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -256,6 +261,73 @@ public class ImageLoadIntegrationTest {
         } finally {
             panel.dispose();
             server.stop();
+        }
+    }
+
+    /** Loads a valid JPEG XL as an HTML image and a standalone document. / 유효한 JPEG XL을 HTML 이미지 및 독립 문서에서 읽는다.
+     * @throws Exception on failure / 실패 시 */
+    public void testJpegXlDisplaysUnsupportedNotice() throws Exception {
+        // 직접 만든 3×2 색상 그림을 JPEG XL 무손실 코드스트림으로 인코딩한 자료다.
+        byte[] jxl = DatatypeConverter.parseBase64Binary(""
+                + "/woIQBAJCAABAKQASxLFgoUkltCdJCUAKVTu2wXCAGhImd40wsx3cT1AbogmnuXrvzL1EAM=");
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            server.routeFixed("/picture.jxl", new TestHttpServer.Response(200).bytes("image/jxl", jxl));
+            server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><img id=pic src=picture.jxl alt='대체 그림'>"
+                    + "<script>window.onload=function(){var i=document.getElementById('pic');"
+                    + "sessionStorage.order=i.complete+':'+i.naturalWidth+':'+i.naturalHeight;}</script>"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitOrder(panel, "true:0:0", "unsupported image completes with no bitmap");
+            awaitPictureNotice(panel, "대체 그림");
+            Check.isFalse(ImageDecoders.isSupportedMime("image/jxl"), "JPEG XL remains unsupported for source selection");
+            Check.isFalse(ImageDecoders.getAcceptHeader().contains("image/jxl"), "JPEG XL is not advertised in image Accept");
+
+            panel.setPage(server.url("/picture.jxl"));
+            awaitPage(panel, server.url("/picture.jxl"));
+            Check.isTrue(panel.getContent().contains("<img"), "direct image navigation opens an image document");
+            awaitPictureNotice(panel, server.url("/picture.jxl"));
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Waits for the rendered unsupported notice and accompanying text. / 렌더링한 미지원 안내와 동반 텍스트를 기다린다.
+     * @param panel browser under test / 시험할 브라우저
+     * @param accompanying expected accompanying text / 함께 표시될 글
+     * @throws Exception on failure / 실패 시 */
+    private static void awaitPictureNotice(SwingWebPanel panel, String accompanying) throws Exception {
+        Field field = SwingWebPanel.class.getDeclaredField("view");
+        field.setAccessible(true);
+        PageView view = (PageView) field.get(panel);
+        long end = System.currentTimeMillis() + 5000;
+        // 새 레이아웃의 인라인 글에 안내와 URL 또는 대체 텍스트가 함께 나타나는지 확인한다.
+        while (System.currentTimeMillis() < end) {
+            RenderedPage page = view.getRenderedPage();
+            if (page != null) {
+                StringBuilder text = new StringBuilder();
+                appendLayoutText(page.getLayout().getRoot(), text);
+                if (text.indexOf("JPEG XL 미지원") >= 0 && text.indexOf(accompanying) >= 0) {
+                    return;
+                }
+            }
+            Thread.sleep(10);
+        }
+        throw new AssertionError("JPEG XL notice missing from layout for " + accompanying);
+    }
+
+    /** Appends the text from each layout box in tree order. / 트리 순서대로 배치 상자의 텍스트를 모은다.
+     * @param box rendered box / 렌더링한 상자
+     * @param output destination / 결과를 모을 곳 */
+    private static void appendLayoutText(LayoutBox box, StringBuilder output) {
+        if (box.getText() != null) {
+            output.append(box.getText());
+        }
+        // 줄바꿈으로 나뉜 하위 상자의 글도 원래 순서대로 연결한다.
+        for (LayoutBox child : box.getChildren()) {
+            appendLayoutText(child, output);
         }
     }
 }

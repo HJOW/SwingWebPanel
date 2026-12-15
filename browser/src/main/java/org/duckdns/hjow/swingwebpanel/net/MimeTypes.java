@@ -36,6 +36,7 @@ public final class MimeTypes {
             { "xml", "application/xml" }, { "svg", "image/svg+xml" }, { "csv", "text/csv" },
             { "png", "image/png" }, { "apng", "image/apng" }, { "gif", "image/gif" }, { "jpg", "image/jpeg" }, { "jpeg", "image/jpeg" },
             { "bmp", "image/bmp" }, { "ico", "image/x-icon" }, { "webp", "image/webp" }, { "avif", "image/avif" },
+            { "jxl", "image/jxl" },
             { "wav", "audio/wav" }, { "mp3", "audio/mpeg" }, { "ogg", "audio/ogg" }, { "oga", "audio/ogg" }, { "opus", "audio/ogg" },
             { "flac", "audio/flac" }, { "aac", "audio/aac" }, { "m4a", "audio/mp4" }, { "au", "audio/basic" }, { "snd", "audio/basic" },
             { "aif", "audio/aiff" }, { "aiff", "audio/aiff" }, { "weba", "audio/webm" },

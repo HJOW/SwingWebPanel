@@ -12,9 +12,6 @@ import org.duckdns.hjow.swingwebpanel.media.MediaException;
  */
 final class JpegXlContainer {
 
-    /** Required 12-byte signature box. / 필수 12바이트 서명 상자. */
-    private static final byte[] SIGNATURE = { 0, 0, 0, 12, 'J', 'X', 'L', ' ', 13, 10, (byte) 0x87, 10 };
-
     /** The file type box. / 파일 유형 상자. */
     private static final int FILE_TYPE = 0x66747970;
 
@@ -70,17 +67,14 @@ final class JpegXlContainer {
         if (hasCodestreamMarker(data)) {
             return new JpegXlContainer(data, JpegXlLevel.LEVEL_5);
         }
-        if (data.length < SIGNATURE.length) {
+        if (data.length < JpegXlFormat.SIGNATURE_LENGTH) {
             throw corrupt("signature is truncated");
         }
-        // 컨테이너 시작의 서명 상자는 고정 길이와 고정 페이로드를 가진다.
-        for (int i = 0; i < SIGNATURE.length; i++) {
-            if (data[i] != SIGNATURE[i]) {
-                throw corrupt("invalid signature");
-            }
+        if (!JpegXlFormat.hasContainerSignature(data)) {
+            throw corrupt("invalid signature");
         }
 
-        Box fileType = boxAt(data, SIGNATURE.length);
+        Box fileType = boxAt(data, JpegXlFormat.SIGNATURE_LENGTH);
         int version = fileVersion(data, fileType);
         JpegXlLevel level = JpegXlLevel.LEVEL_5;
         Box complete = null;
@@ -256,7 +250,7 @@ final class JpegXlContainer {
      * @return whether the marker and payload are present / 표식과 본문의 존재 여부
      */
     private static boolean hasCodestreamMarker(byte[] data) {
-        return data.length > 2 && data[0] == (byte) 0xff && data[1] == 10;
+        return data.length > 2 && JpegXlFormat.hasCodestreamMarker(data);
     }
 
     /**

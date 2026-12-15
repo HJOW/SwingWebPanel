@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a4 JPEG XL 미지원 임시 표시 (2026-12-15) ===
+현재 작업 번호: P63-05-a4 완료. P63-05-a의 JPEG XL 화소 복호는 보류.
+완료한 내용: image/jxl과 두 바이트 서명을 식별하며 브라우저가 JPEG XL 화소를 읽지 못할 때 JPEG XL 미지원·URL·대체 텍스트를 표시한다. 인라인 이미지 문서도 같은 표시를 쓴다. 디코더 지원 목록과 Accept에는 등록하지 않는다.
+변경 파일: JpegXlFormat, JpegXlContainer, ImageDecoders, ContentClassifier, MimeTypes, PageResources, ImageResource, DisplayListBuilder, ImageReplacedResolver, 분류·로드·렌더링 시험, 계획·계약·기능 표.
+검증 결과: JDK 6u45 컴파일, JRE 6u45의 분류·실제 HTTP·대체 렌더링·컨테이너 및 헤더 28건 통과(build/p63-jxl-fallback-test.log).
+미해결 사항: JPEG XL 화소 복호 및 적합성은 P63-05-a2-b3·a3에 남아 있으며 P63은 미완료다.
+다음 작업 번호: 전체 회귀 확인.
+
 === P63-07-e Streams 및 Fetch 업로드 회귀 (2026-12-15) ===
 현재 작업 번호: P63-07-e 완료.
 완료한 내용: 작성기·변환·파이프·문자 인코딩 스트림을 다시 검증했다. ReadableStream 업로드는 Fetch의 duplex: "half"에서 지원하며 no-cors 및 keepalive 조합을 TypeError로 거부한다. 반복 가능한 Fetch 본문의 keepalive는 공통 요청 계층까지 전달한다.
