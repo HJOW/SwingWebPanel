@@ -47,3 +47,9 @@ java -cp 'engine/target/classes:engine/target/test-classes' \
 
 Windows는 클래스패스 구분자로 세미콜론을 쓰고, 실행한 `java`가 JRE 6u45인지 확인한다.
 
+## ECMA-402 로케일 자료
+
+`tools/unicodegen/run.bat --cldr <core.zip> <locale.tsv>` 또는 같은 인수의 `run.sh`는 CLDR 48.0의 `supplementalMetadata.xml`, `likelySubtags.xml`, `common/bcp47/*.xml`에서 별칭, likelySubtags 및 확장 키·값 별칭을 탭 구분 UTF-8 텍스트로 만든다. 첫 행은 출처 주석이고 이후 행은 표 이름, 소문자 입력, 대체 값 순서다. ZIP 항목을 직접 읽고 XML 외부 리소스를 요청하지 않는다. 심볼 이름과 출력을 검증하고 표와 키로 정렬한다. 종료 코드는 기본 모드와 같다. 제품과 테스트 코드는 변환기 클래스에 의존하지 않는다.
+
+2026-12-16에 `tools/webfetch`와 JRE 25로 받은 [CLDR 48.0 core.zip](https://unicode.org/Public/cldr/48/core.zip)의 SHA-256은 `06C7C698D6FD8D67CEFAC15A0206B0109B00E0EF1636F86F84449FA959561F74`이다. 변환기 실행은 JRE 6u45를 사용했다.
+

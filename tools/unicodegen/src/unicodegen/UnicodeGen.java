@@ -87,17 +87,18 @@ public final class UnicodeGen {
      * <p>
      * UTF-8 Java 소스를 생성한다. 사용법 오류면 1, 잘못된 입력이나 입출력 실패면 2로 종료한다.
      *
-     * @param args optional TURN or SASLprep mode, input path and output Java file / 선택 TURN 또는 SASLprep 모드, 입력 경로와 출력 Java 파일
+     * @param args optional TURN, SASLprep or CLDR mode, input and output paths / 선택 TURN·SASLprep·CLDR 모드, 입력과 출력 경로
      */
     public static void main(String[] args) {
         boolean turn = args.length == 3 && "--turn".equals(args[0]);
         boolean saslprep = args.length == 3 && "--saslprep".equals(args[0]);
-        if (!turn && !saslprep && args.length != 2) {
-            System.err.println("usage: UnicodeGen [--turn] ucd-directory output-java | --saslprep rfc3454.txt output-java");
+        boolean cldr = args.length == 3 && "--cldr".equals(args[0]);
+        if (!turn && !saslprep && !cldr && args.length != 2) {
+            System.err.println("usage: UnicodeGen [--turn] ucd-directory output-java | --saslprep rfc3454.txt output-java | --cldr core.zip output-tsv");
             System.exit(1);
             return;
         }
-        int inputIndex = turn || saslprep ? 1 : 0;
+        int inputIndex = turn || saslprep || cldr ? 1 : 0;
         File output = new File(args[inputIndex + 1]);
         try {
             File input = new File(args[inputIndex]);
@@ -105,6 +106,8 @@ public final class UnicodeGen {
                 writeTurnRanges(input, output);
             } else if (saslprep) {
                 writeSaslprepRanges(input, output);
+            } else if (cldr) {
+                CldrGen.write(input, output);
             } else {
                 new UnicodeGen().generate(input, output);
             }

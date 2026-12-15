@@ -1,0 +1,81 @@
+package org.duckdns.hjow.swingwebpanel.js.builtins.intl;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Loads pinned CLDR locale aliases and likely-subtag data on first use. / 고정한 CLDR 로케일 별칭과 likelySubtags 자료를 처음 사용할 때 불러온다. */
+final class CldrLocaleData {
+    /** Thread-safe publication of the package resource. / 패키지 자료를 스레드 안전하게 게시한다. */
+    private static final class Holder {
+        /** Parsed table groups, retained for the engine class loader. / 엔진 클래스 로더에서 유지하는 표별 파싱 결과. */
+        static final Map<String, Map<String, String>> TABLES = load();
+
+        /** Prevents holder instances. / 자료 보관 클래스의 인스턴스 생성을 막는다. */
+        private Holder() {
+        }
+    }
+
+    /** Prevents instances of the shared table access class. / 공용 표 접근 클래스의 인스턴스 생성을 막는다. */
+    private CldrLocaleData() {
+    }
+
+    /** Returns the immutable named table, or an empty map if it has no rows. / 불변 상태의 지정 표를 반환하며 행이 없으면 빈 맵을 반환한다. */
+    static Map<String, String> table(String name) {
+        Map<String, String> values = Holder.TABLES.get(name);
+        return values == null ? Collections.<String, String>emptyMap() : values;
+    }
+
+    /** Reads the generated package resource without using host locale services. / 호스트 로케일 서비스에 의존하지 않고 생성하는 패키지 자료를 읽는다. */
+    private static Map<String, Map<String, String>> load() {
+        InputStream input = CldrLocaleData.class.getResourceAsStream("locale.tsv");
+        if (input == null) {
+            throw new IllegalStateException("Missing CLDR locale data");
+        }
+        try {
+            return read(new BufferedReader(new InputStreamReader(input, "UTF-8")));
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot load CLDR locale data", e);
+        } finally {
+            try {
+                input.close();
+            } catch (IOException ignored) {
+                // 메모리에 복사한 표는 패키지 입력 종료 오류의 영향을 받지 않는다.
+            }
+        }
+    }
+
+    /** Separates and freezes the tab-delimited groups. / 탭 구분 표를 분리한 뒤 불변 상태로 만든다. */
+    private static Map<String, Map<String, String>> read(BufferedReader reader) throws IOException {
+        Map<String, Map<String, String>> groups = new LinkedHashMap<String, Map<String, String>>();
+        String line;
+        while ((line = reader.readLine()) != null) { // 주석을 제외한 행에서 표 이름과 조회 키, 결과를 읽는다.
+            if (line.startsWith("#")) {
+                continue;
+            }
+            int groupEnd = line.indexOf('\t');
+            int keyEnd = line.indexOf('\t', groupEnd + 1);
+            if (groupEnd < 1 || keyEnd <= groupEnd + 1 || keyEnd == line.length() - 1) {
+                throw new IOException("Malformed CLDR row");
+            }
+            String group = line.substring(0, groupEnd);
+            Map<String, String> rows = groups.get(group);
+            if (rows == null) {
+                rows = new LinkedHashMap<String, String>();
+                groups.put(group, rows);
+            }
+            String key = line.substring(groupEnd + 1, keyEnd);
+            if (rows.put(key, line.substring(keyEnd + 1)) != null) {
+                throw new IOException("Duplicate CLDR row: " + key);
+            }
+        }
+        for (Map.Entry<String, Map<String, String>> table : groups.entrySet()) { // 호출자가 공용 자료를 바꿀 수 없게 한다.
+            table.setValue(Collections.unmodifiableMap(table.getValue()));
+        }
+        return Collections.unmodifiableMap(groups);
+    }
+}

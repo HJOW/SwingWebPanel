@@ -9,5 +9,5 @@ if not exist "%JAVA6_HOME%\bin\javac.exe" (
 )
 if exist "%DIR%build\classes" rmdir /s /q "%DIR%build\classes"
 mkdir "%DIR%build\classes"
-"%JAVA6_HOME%\bin\javac.exe" -encoding UTF-8 -source 1.6 -target 1.6 -d "%DIR%build\classes" "%DIR%src\unicodegen\UnicodeGen.java"
+"%JAVA6_HOME%\bin\javac.exe" -encoding UTF-8 -source 1.6 -target 1.6 -sourcepath "%DIR%src" -d "%DIR%build\classes" "%DIR%src\unicodegen\UnicodeGen.java"
 exit /b %ERRORLEVEL%

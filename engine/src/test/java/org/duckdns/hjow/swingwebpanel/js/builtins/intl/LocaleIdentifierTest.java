@@ -30,4 +30,16 @@ public final class LocaleIdentifierTest {
             Check.equal(Boolean.FALSE, Boolean.valueOf(LocaleIdentifier.isWellFormed(tag)), tag);
         }
     }
+
+    /** Checks that the pinned alias and likely-subtag groups are packaged and readable. / 고정 별칭과 likelySubtags 표가 패키지로 제공되고 읽히는지 확인한다. */
+    public void testCldrResource() {
+        Check.equal("sr-Latn", CldrLocaleData.table("languageAlias").get("sh"), "language alias");
+        Check.equal("Zinh", CldrLocaleData.table("scriptAlias").get("qaai"), "script alias");
+        Check.equal("RU AM AZ BY EE GE KZ KG LV LT MD TJ TM UA UZ", CldrLocaleData.table("territoryAlias").get("su"),
+                "territory candidates preserve source order");
+        Check.equal("polyton", CldrLocaleData.table("variantAlias").get("polytoni"), "variant alias");
+        Check.equal("AX", CldrLocaleData.table("subdivisionAlias").get("fi01"), "subdivision alias");
+        Check.equal("uksystem", CldrLocaleData.table("extensionType").get("ms:imperial"), "extension type alias");
+        Check.equal("zh-Hant-TW", CldrLocaleData.table("likelySubtag").get("und-hant"), "likely subtags");
+    }
 }

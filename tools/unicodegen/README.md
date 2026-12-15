@@ -33,3 +33,9 @@ PDF 암호의 SASLprep 자료를 다시 만들려면 [RFC 3454 텍스트](https:
 tools\unicodegen\run.bat --saslprep build\rfc3454.txt pdf\src\main\java\org\duckdns\hjow\swingwebpanel\pdf\PdfStringprepData.java
 ```
 
+ECMA-402의 로케일 별칭과 likelySubtags 표는 [CLDR 48.0 core.zip](https://unicode.org/Public/cldr/48/core.zip)을 받은 뒤 저장소 루트에서 생성합니다. 재배포 시 압축 파일의 `LICENSE`를 `engine/src/main/resources/META-INF/LICENSE-cldr.txt`에 둡니다.
+
+```bat
+tools\unicodegen\run.bat --cldr build\core.zip engine\src\main\resources\org\duckdns\hjow\swingwebpanel\js\builtins\intl\locale.tsv
+```
+

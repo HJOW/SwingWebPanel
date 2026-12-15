@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g2-a CLDR 48 로케일 자료 (2026-12-16) ===
+현재 작업 번호: P63-13-g2-a 완료.
+완료한 내용: Unicode CLDR 48.0 core.zip에서 별칭, likelySubtags 및 BCP 47 확장 자료를 읽는 unicodegen 모드를 추가했다. 엔진은 생성된 표를 처음 사용할 때 메모리로 읽으며 배포 시 원본 Unicode License V3를 포함한다.
+변경 파일: unicodegen CLDR 모드와 스크립트 및 설명서, CldrLocaleData, LocaleIdentifierTest, locale.tsv, CLDR 고지, 계획 및 구조 문서.
+검증 결과: JRE 6u45 도구가 9,146개 자료 행을 생성했다. 엔진 JAR에서 자료 259,466바이트(압축 45,652바이트)와 고지를 확인했다. JRE 6u45 Maven LocaleIdentifier 집중 시험 3건 통과(build/p63-13-g2-a-focus.log).
+미해결 사항: 별칭 적용 순서 및 최대화·최소화, 공개 Intl 객체.
+다음 작업 번호: P63-13-g2-b.
+
 === P63-13-g1 ECMA-402 로케일 문법 (2026-12-16) ===
 현재 작업 번호: P63-13-g1 완료.
 완료한 내용: ECMA-402 §6.2.1의 언어·문자 체계·지역·변형, U·T 확장과 사설 사용 구문을 검증하는 엔진 클래스를 추가했다. 중복 키는 문법 단계에서 허용하고 중복 변형과 싱글턴은 거부한다.
