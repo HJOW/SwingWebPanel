@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-c2-a JPEG XL Modular 표본 예측 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-c2-a 완료.
+완료한 내용: 채널의 경계에 따른 이웃과 참조 채널 속성, 일반 예측값을 계산한다. 가중 예측의 고정 소수점과 두 행 오차 기록을 구현했다.
+변경 파일: JpegXlModularPrediction, JpegXlWeightedPrediction, JpegXlModularPredictionTest, 작업 계획과 자료 기록.
+검증 결과: JDK 6u45 및 JRE 6u45 JPEG XL 시험 41건 통과(build/p63-jxl-modular-prediction-focus.log). 첫 행·열과 극단 정수의 경사 제한, 가중 오차 및 참조 채널 속성을 대조했다.
+미해결 사항: 그룹 읽기에 예측 및 잔차를 연결해 독립 Modular 평면을 비교한다.
+다음 작업 번호: P63-05-a3-c2-b.
+
 === P63-05-a3-c1 JPEG XL Modular 메타 적응 트리 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-c1 완료.
 완료한 내용: 메타 적응 트리의 너비 우선 분기와 잎, 예측 방식·잔차 배율과 부호를 읽고 경로 범위를 검사한다. 공유 엔트로피 표에서 각 그룹의 ANS·LZ77 상태를 따로 열 수 있다.

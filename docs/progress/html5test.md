@@ -75,6 +75,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 2026-12-16에 tools/webfetch·JRE 25로 Modular 메타 적응 트리의 문맥을 조회했다. JRE 6u45에서 참조 파일 여섯 개의 첫 Modular 트리 및 잔차 표를 읽었다. 별도 시험은 분기 조건과 부호 있는 잔차, 도달 불가능한 분기, 노드 한도를 검증한다. [libjxl Modular tree](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/modular/encoding/dec_ma.cc)
 
+같은 조회 경로로 Modular 예측 및 직전 오차의 계산식을 확인했다. JRE 6u45에서 경계 표본의 자동 확장, 참조 채널의 경사 잔차, 고정 소수점 가중 오차를 대조했다. [libjxl Modular predictors](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/modular/encoding/context_predict.h)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)
