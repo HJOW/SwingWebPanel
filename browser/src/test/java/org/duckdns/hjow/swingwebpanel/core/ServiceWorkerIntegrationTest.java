@@ -251,6 +251,63 @@ public final class ServiceWorkerIntegrationTest {
         }
     }
 
+    /** Verifies update comparison of static dependencies and restart with the installed module graph. / 정적 의존성으로 갱신을 비교하고 설치한 모듈 그래프로 재시작하는 동작을 검증한다. */
+    public void testModuleDependencyUpdateAndRestart() throws Exception {
+        final AtomicInteger revision = new AtomicInteger(1);
+        final AtomicInteger dependencyRequests = new AtomicInteger();
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            server.routeFixed("/outside", TestHttpServer.Response.html(REPORT + "<body><script>(async function(){"
+                    + "var c=navigator.serviceWorker,r=await c.register('/mod/sw.js',{type:'module',updateViaCache:'none'});"
+                    + "async function active(){while(!r.active||r.active.state!=='activated'||r.installing||r.waiting)"
+                    + "await new Promise(resolve=>setTimeout(resolve,15));return r.active;}"
+                    + "var a=await active();await r.update();var unchanged=a===await active();"
+                    + "await fetch('/revision');await r.update();var b=await active();"
+                    + "var x=await caches.match('/installed-value');report([unchanged,a!==b,await x.text()].join('|'));"
+                    + "})().catch(bad);</script>"));
+            server.routeFixed("/mod/sw.js", TestHttpServer.Response.ok("text/javascript",
+                    "import {value} from './value.js';"
+                    + "self.oninstall=e=>e.waitUntil(caches.open('module-install').then(c=>c.put('/installed-value',new Response(value))));"
+                    + "self.onfetch=e=>{if(new URL(e.request.url).pathname==='/value')e.respondWith(new Response(value));};"));
+            server.route("/mod/value.js", new TestHttpServer.Handler() {
+                /** Replaces only the imported module between updates. / 갱신 사이에 가져오는 모듈만 교체한다. */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) {
+                    dependencyRequests.incrementAndGet();
+                    if (revision.get() == 0) {
+                        return new TestHttpServer.Response(500);
+                    }
+                    return TestHttpServer.Response.ok("text/javascript", "export const value='v" + revision.get() + "';")
+                            .header("Cache-Control", "max-age=900");
+                }
+            });
+            server.route("/revision", new TestHttpServer.Handler() {
+                /** Changes the dependency without changing the cacheable entry. / 캐시 가능한 진입 파일을 바꾸지 않고 의존 파일만 변경한다. */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) {
+                    revision.set(2);
+                    return TestHttpServer.Response.ok("text/plain", "changed");
+                }
+            });
+            server.routeFixed("/mod/restart", TestHttpServer.Response.html(REPORT + "<body><script>(async function(){"
+                    + "await navigator.serviceWorker.ready;var result=await fetch('/value');report(await result.text());"
+                    + "})().catch(bad);</script>"));
+            server.start();
+            panel.setPage(server.url("/outside"));
+            Check.equal("true|true|v2", await(panel), "unchanged updates keep the old worker and a dependency-only change installs a new version");
+            int requests = dependencyRequests.get();
+            Check.equal(Integer.valueOf(3), Integer.valueOf(requests), "none checks the dependency even while cached");
+            revision.set(0);
+            panel.setJavascriptEnabled(false);
+            panel.setJavascriptEnabled(true);
+            panel.setPage(server.url("/mod/restart"));
+            Check.equal("v2", await(panel, "true|true|v2"), "restart uses the installed static graph despite an unreachable dependency");
+            Check.equal(Integer.valueOf(requests), Integer.valueOf(dependencyRequests.get()), "restart does not fetch an installed dependency");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Quotes the page HTML as a JavaScript string without allowing a line break inside it. / 줄바꿈 없이 페이지 HTML을 자바스크립트 문자열로 인용한다. */
     private static String quote(String text) {
         return '"' + text.replace("\\", "\\\\").replace("\"", "\\\"") + '"';

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-b2-b2-c 서비스 워커 모듈 그래프 갱신 (2026-12-16) ===
+현재 작업 번호: P63-11-b2 완료.
+완료한 내용: 모듈 그래프의 의존 파일을 현재 워커의 가로채기와 분리해 가져온다. 진입점과 정적 모듈 파일의 응답 바이트 해시를 평가 전에 비교하며, 재시작에 설치한 그래프를 재사용한다.
+변경 파일: ScriptSource, ScriptText, PageRuntime, WorkerScope, ServiceWorkerApi, ServiceWorkerRegistry, ServiceWorkerRuntime, ServiceWorkerIntegrationTest 및 작업 문서.
+검증 결과: JRE 6u45 Maven ServiceWorker 집중 시험 11건 통과(build/p63-11-b2-b2-c-final.log). 바뀌지 않은 그래프를 건너뛰고 의존 파일만 바뀐 버전을 설치했다. 의존 서버가 오류를 반환하는 동안 설치 버전을 재시작해 보관한 모듈 응답으로 요청을 처리했다.
+미해결 사항: 교차 오리진 응답 및 스트리밍 요청·응답 가로채기(P63-11-b3-b2)와 구형 importScripts 의존성의 전체 업데이트 규칙.
+다음 작업 번호: P63-11-b3-b2.
+
 === P63-11-b2-b2-b2 등록 해제와 독립 네트워크 수명 (2026-12-16) ===
 현재 작업 번호: P63-11-b2-b2-b 완료.
 완료한 내용: Service Worker 고유 요청 스코프를 만들어 생성자가 닫힌 후에도 직접 Fetch를 처리한다. 해제 중인 등록은 조회와 새 탐색에 사용하지 않으며 기존 제어 문서가 모두 닫힐 때 워커를 종료한다.

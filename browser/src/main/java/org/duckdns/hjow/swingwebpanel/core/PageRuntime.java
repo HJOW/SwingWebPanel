@@ -2023,9 +2023,10 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         }
         String text = serviceWorker ? decode(response.getBody(), "UTF-8", "UTF-8")
                 : decode(response.getBody(), response.getCharset(), scripts.getDocument().getCharacterSet());
-        return new ScriptText(text, finalUrl, CrossOriginPolicy.from(response), ReferrerPolicy.fromHeaders(response.getHeaders("Referrer-Policy")),
+        ScriptText script = new ScriptText(text, finalUrl, CrossOriginPolicy.from(response), ReferrerPolicy.fromHeaders(response.getHeaders("Referrer-Policy")),
                 documentRequest ? null : workerResponsePolicy(response, finalUrl), scriptHttpStatus(response, finalUrl),
                 serviceWorker ? response.getHeader("Service-Worker-Allowed") : null);
+        return serviceWorker ? script.withFingerprint(response.getBody()) : script;
     }
 
     /** Builds the common request for scripts, modules and workers. / 스크립트·모듈·워커의 공통 요청을 구성한다.
@@ -2114,6 +2115,12 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         return fetchModule(module, options, "", referrer, entry, entry);
     }
 
+    /** Loads a static Service Worker dependency with the registration's cache setting. / 등록의 HTTP 캐시 설정에 따라 Service Worker 정적 의존 파일을 가져온다. */
+    public ScriptText fetchServiceWorkerModule(ModuleRequest module, ModuleFetchOptions options, String referrer, boolean forceReload)
+            throws IOException {
+        return fetchModule(module, options, "", referrer, false, false, true, forceReload);
+    }
+
     /** Fetches a module and checks the document entry's integrity when present. / 모듈을 가져오고 문서 진입 무결성이 지정되면 확인한다.
      * @param module resolved module request / 해석한 모듈 요청
      * @param credentials credential mode / 자격 증명 모드
@@ -2141,6 +2148,12 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @throws IOException if fetching or validation fails / 가져오기나 검증에 실패하면 */
     private ScriptText fetchModule(ModuleRequest module, ModuleFetchOptions options, String integrity, String referrer,
             boolean workerEntry, boolean reportToDocument) throws IOException {
+        return fetchModule(module, options, integrity, referrer, workerEntry, reportToDocument, false, false);
+    }
+
+    /** Fetches a module with optional Service Worker network and fingerprint settings. / 선택 Service Worker 네트워크 및 원본 해시 설정으로 모듈을 가져온다. */
+    private ScriptText fetchModule(ModuleRequest module, ModuleFetchOptions options, String integrity, String referrer,
+            boolean workerEntry, boolean reportToDocument, boolean serviceWorker, boolean forceReload) throws IOException {
         resources.throwIfCancelled();
         String url = module.getSpecifier();
         Credentials credentials = options.getCredentials();
@@ -2150,7 +2163,10 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 .setPurpose(workerEntry ? RequestPurpose.WORKER_MODULE : RequestPurpose.MODULE)
                 .setRequestSource(workerEntry || reportToDocument ? null : "WORKER_IMPORT")
                 .setSendCredentials(credentials != Credentials.OMIT).setSameOriginCredentialsOnly(credentials == Credentials.SAME_ORIGIN)
-                .setIntegrity(integrity).setCspMetadata(options.getNonce(), options.isParserInserted());
+                .setIntegrity(integrity).setCspMetadata(options.getNonce(), options.isParserInserted()).setSkipServiceWorker(serviceWorker);
+        if (forceReload) {
+            request.setCacheMode(ResourceRequest.CacheMode.FORCE_RELOAD);
+        }
         Origin initiator = request.getInitiator();
         ResourceResponse response = workerEntry || !reportToDocument ? null : presentation.consumePreload(request);
         if (response == null) {
@@ -2185,8 +2201,9 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         }
         String responsePolicy = ReferrerPolicy.fromHeaders(response.getHeaders("Referrer-Policy"));
         String effectivePolicy = responsePolicy.length() == 0 ? options.getReferrerPolicy() : responsePolicy;
-        return new ScriptText(text, finalUrl, CrossOriginPolicy.from(response), effectivePolicy,
+        ScriptText script = new ScriptText(text, finalUrl, CrossOriginPolicy.from(response), effectivePolicy,
                 workerEntry ? workerResponsePolicy(response, finalUrl) : null, scriptHttpStatus(response, finalUrl));
+        return serviceWorker ? script.withFingerprint(response.getBody()) : script;
     }
 
     /** Gets the status code only for an HTTP response. / HTTP 응답의 상태 코드만 가져온다.

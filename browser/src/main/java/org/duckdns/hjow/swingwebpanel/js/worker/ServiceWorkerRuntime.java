@@ -3,6 +3,8 @@ package org.duckdns.hjow.swingwebpanel.js.worker;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -13,6 +15,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.ModuleRequest;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseCapability;
 import org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseInterop;
@@ -36,6 +39,8 @@ final class ServiceWorkerRuntime {
     interface Listener {
         /** Indicates that an entry script was successfully loaded and checked. / 진입 스크립트의 가져오기와 검사 성공을 알린다. */
         boolean loaded(ScriptText entry);
+        /** Checks the fetched static graph before any candidate module is evaluated. / 후보 모듈 평가 전에 가져온 정적 그래프를 확인한다. */
+        boolean graphLoaded(Map<ModuleRequest, ScriptText> modules);
         /** Indicates that the script was evaluated, before install dispatch. / 설치 전달 전에 스크립트 평가 완료를 알린다. */
         void installing();
         /** Indicates that installation succeeded and requests permission to activate. / 설치 성공을 알리고 활성화 허가를 요청한다. */
@@ -56,6 +61,8 @@ final class ServiceWorkerRuntime {
     private final ServiceWorkerScopePolicy policy;
     /** Whether to bypass the HTTP cache for the entry update. / 진입 스크립트 업데이트가 HTTP 캐시를 우회하는지 여부. */
     private final boolean forceReload;
+    /** Whether imported dependencies also bypass the HTTP cache. / 가져오는 의존성도 HTTP 캐시를 우회하는지 여부. */
+    private final boolean forceImports;
     /** Results sink used by the owning registration/controller. / 소유 등록·컨트롤러가 사용하는 결과 수신자. */
     private final Listener listener;
     /** True after skipWaiting was requested by the script. / 스크립트가 skipWaiting을 요청한 뒤 true. */
@@ -68,6 +75,8 @@ final class ServiceWorkerRuntime {
     private final ServiceWorkerRegistry.Registration registration;
     /** Version represented by this runtime. / 이 런타임을 나타내는 버전. */
     private final ServiceWorkerRegistry.Version version;
+    /** Static responses recorded while the candidate module graph loads. / 후보 모듈 그래프를 불러오는 동안 기록한 정적 응답. */
+    private final Map<ModuleRequest, ScriptText> graph = new LinkedHashMap<ModuleRequest, ScriptText>();
     /** Lifetime of network requests owned by the running worker. / 실행 중인 워커가 소유한 네트워크 요청의 수명. */
     private final CancelToken networkLifetime = new CancelToken();
     /** Worker that owns the JavaScript realm and event loop. / 자바스크립트 렐름과 이벤트 루프를 소유한 워커. */
@@ -76,6 +85,8 @@ final class ServiceWorkerRuntime {
     private WebApis web;
     /** Outstanding resource requests waiting for this worker to reply. / 이 워커의 응답을 기다리는 리소스 요청. */
     private final Set<Reply> replies = new LinkedHashSet<Reply>();
+    /** Releases request threads after activation, restart or termination. / 활성화, 재시작 또는 종료 뒤 요청 스레드를 깨운다. */
+    private final CountDownLatch activated = new CountDownLatch(1);
     /** Whether the worker loop has terminated. / 워커 루프가 종료됐는지 여부. */
     private boolean stopped;
 
@@ -84,6 +95,7 @@ final class ServiceWorkerRuntime {
             ServiceWorkerRegistry registry, ServiceWorkerRegistry.Registration registration, ServiceWorkerRegistry.Version version) {
         this.policy = policy;
         this.forceReload = forceReload;
+        this.forceImports = "none".equals(registration.updateViaCache);
         this.listener = listener;
         this.restartEntry = restartEntry;
         this.registry = registry;
@@ -107,6 +119,28 @@ final class ServiceWorkerRuntime {
         ScriptText entry = ((ScriptSource.WithServiceWorkerEntry) source).fetchServiceWorkerEntry(policy.script, options, forceReload);
         policy.checkResponse(entry.getUrl(), entry.getServiceWorkerAllowed(), false);
         return listener.loaded(entry) ? entry : null;
+    }
+
+    /** Retrieves and records a dependency, or reuses the stored response when restarting. / 의존 파일을 가져와 기록하거나 재시작 시 보관한 응답을 재사용한다. */
+    ScriptText fetchModule(ScriptSource source, ModuleRequest request, ModuleFetchOptions options, String referrer) throws IOException {
+        if (restartEntry != null) {
+            ScriptText previous = version.modules.get(request);
+            if (previous == null) {
+                throw new IOException("Missing installed Service Worker module " + request);
+            }
+            return previous;
+        }
+        if (!(source instanceof ScriptSource.WithServiceWorkerEntry)) {
+            throw new IOException("The environment cannot fetch a Service Worker dependency");
+        }
+        ScriptText response = ((ScriptSource.WithServiceWorkerEntry) source).fetchServiceWorkerModule(request, options, referrer, forceImports);
+        graph.put(request, response);
+        return response;
+    }
+
+    /** Publishes the completed dependency set or stops an unchanged candidate before evaluation. / 완성한 의존성 집합을 게시하거나 변경 없는 후보를 평가 전에 종료한다. */
+    boolean graphLoaded() {
+        return restartEntry != null || listener.graphLoaded(graph);
     }
 
     /** Installs the service-specific interfaces on the Worker global. / Worker 전역에 Service Worker 전용 인터페이스를 설치한다. */
@@ -211,6 +245,17 @@ final class ServiceWorkerRuntime {
 
     /** Dispatches a request on the worker thread and waits only on the calling network thread. / 워커 스레드에서 요청을 전달하고 호출 네트워크 스레드에서만 기다린다. */
     ResourceResponse intercept(final ResourceRequest request) throws InterruptedException {
+        CancelToken cancel = request.getCancelToken();
+        long limit = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(LIFETIME_MS);
+        while (activated.getCount() != 0 && (cancel == null || !cancel.isCancelled())) { // 재시작 평가를 기다리되 취소 요청도 처리한다.
+            if (System.nanoTime() >= limit) {
+                return null;
+            }
+            activated.await(20, TimeUnit.MILLISECONDS);
+        }
+        if (cancel != null && cancel.isCancelled()) {
+            return null;
+        }
         final Reply reply = new Reply(request.getUrl());
         synchronized (replies) {
             if (stopped) {
@@ -218,7 +263,6 @@ final class ServiceWorkerRuntime {
             }
             replies.add(reply);
         }
-        CancelToken cancel = request.getCancelToken();
         if (cancel != null) {
             cancel.addHook(reply);
         }
@@ -259,6 +303,7 @@ final class ServiceWorkerRuntime {
     void evaluated(WorkerScope scope) {
         if (restartEntry != null) {
             listener.activated();
+            activated.countDown();
             return;
         }
         listener.installing();
@@ -290,6 +335,7 @@ final class ServiceWorkerRuntime {
                         /** Publishes the activated worker after the dispatched event completes. / 전달 이벤트 종료 후 활성 워커를 게시한다. */
                         public void complete(boolean success) {
                             listener.activated();
+                            activated.countDown();
                         }
                     });
                 }
@@ -339,6 +385,7 @@ final class ServiceWorkerRuntime {
             closing = new ArrayList<Reply>(replies);
             replies.clear();
         }
+        activated.countDown();
         for (Reply reply : closing) { // 종료된 워커의 응답을 기다리는 네트워크 스레드를 즉시 깨운다.
             reply.onCancel();
         }

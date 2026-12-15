@@ -102,6 +102,10 @@ public interface ScriptSource {
     interface WithServiceWorkerEntry extends WithWorkerPolicy {
         /** Reads a worker entry using the Service-Worker request header and the creator's policy. / Service-Worker 요청 헤더와 생성자 정책으로 워커 진입 스크립트를 읽는다. */
         ScriptText fetchServiceWorkerEntry(String url, ModuleFetchOptions options, boolean forceReload) throws IOException;
+
+        /** Fetches a Service Worker module dependency outside the current document's controller. / 현재 문서의 컨트롤러를 거치지 않고 Service Worker 모듈 의존성을 가져온다. */
+        ScriptText fetchServiceWorkerModule(org.duckdns.hjow.swingwebpanel.js.ModuleRequest request, ModuleFetchOptions options,
+                String referrer, boolean forceReload) throws IOException;
     }
 
     /**

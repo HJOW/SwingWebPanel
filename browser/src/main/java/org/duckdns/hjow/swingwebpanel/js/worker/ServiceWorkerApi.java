@@ -15,6 +15,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.ModuleRequest;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseCapability;
@@ -626,13 +627,29 @@ public final class ServiceWorkerApi {
         /** Skips byte-identical classic entries and retains changed entry text for later reuse. / 바이트가 같은 일반 진입 원문은 건너뛰고 변경한 원문을 재사용하도록 보관한다. */
         public boolean loaded(ScriptText entry) {
             version.entry = entry;
+            if (version.module) {
+                synchronized (record) {
+                    return record.installing == version && !record.removed;
+                }
+            }
+            return changed();
+        }
+
+        /** Stores each verified module response before comparing with the active graph. / 검증한 모듈 응답을 각각 보관한 뒤 활성 그래프와 대조한다. */
+        public boolean graphLoaded(Map<ModuleRequest, ScriptText> modules) {
+            version.modules = java.util.Collections.unmodifiableMap(new LinkedHashMap<ModuleRequest, ScriptText>(modules));
+            return changed();
+        }
+
+        /** Checks source equality before evaluating a version and resolves an unchanged update. / 버전 평가 전에 원문 일치 여부를 확인하고 갱신 변화가 없으면 완료한다. */
+        private boolean changed() {
             synchronized (record) {
                 Version active = record.active;
                 if (record.installing != version || record.removed) {
                     return false;
                 }
-                if (active == null || active.entry == null || active.module || version.module || !active.policy.script.equals(version.policy.script)
-                        || !active.entry.getText().equals(entry.getText())) {
+                if (active == null || active.entry == null || active.module != version.module || !active.policy.script.equals(version.policy.script)
+                        || !active.entry.sameSource(version.entry) || !sameModules(active.modules, version.modules)) {
                     return true;
                 }
                 record.installing = null;
@@ -645,6 +662,19 @@ public final class ServiceWorkerApi {
                 }
             });
             return false;
+        }
+
+        /** Compares URL, type and byte identity of every static dependency. / 모든 정적 의존 모듈의 URL, 타입 및 바이트 동일성을 비교한다. */
+        private boolean sameModules(Map<ModuleRequest, ScriptText> left, Map<ModuleRequest, ScriptText> right) {
+            if (left.size() != right.size()) {
+                return false;
+            }
+            for (Map.Entry<ModuleRequest, ScriptText> dependency : left.entrySet()) { // 각 요청 키에 대응하는 최종 리소스 원문이 같은지 확인한다.
+                if (!dependency.getValue().sameSource(right.get(dependency.getKey()))) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         /** Resolves register and reports updatefound before the terminal state events. / 종료 상태 이벤트에 앞서 register를 완료하고 updatefound를 알린다. */

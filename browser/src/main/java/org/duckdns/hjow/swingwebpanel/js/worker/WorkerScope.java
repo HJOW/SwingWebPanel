@@ -531,7 +531,12 @@ final class WorkerScope implements ScriptContext {
      */
     private void runModule(String text) {
         try {
-            JsObject evaluation = realm.loadModule(scriptUrl, text).evaluateAsync();
+            org.duckdns.hjow.swingwebpanel.js.ModuleGraph graph = realm.loadModule(scriptUrl, text);
+            if (serviceWorker != null && !serviceWorker.graphLoaded()) {
+                terminate();
+                return;
+            }
+            JsObject evaluation = graph.evaluateAsync();
             NativeFunction rejected = new NativeFunction(realm, "", 1, new NativeFunction.Call() {
                 public JsValue call(JsRealm r, JsValue receiver, JsValue[] args) {
                     if (serviceWorker != null) {
@@ -709,6 +714,9 @@ final class WorkerScope implements ScriptContext {
      */
     private void installModuleLoader(JsRealm r) {
         r.setModuleLoader(new WorkerModuleLoader(null));
+        if (serviceWorker != null) {
+            r.setDynamicImportEnabled(false);
+        }
     }
 
     /** Loads worker modules and preserves the reporting context of dynamic imports.
@@ -757,7 +765,9 @@ final class WorkerScope implements ScriptContext {
                 ScriptText parent = moduleResponses.get(referrer);
                 ModuleFetchOptions options = parent == null ? moduleOptions : moduleOptions.withReferrerPolicy(parent.getReferrerPolicy());
                 options = options.withWorkerViolations(violations == null ? capturePolicyViolations() : violations);
-                ScriptText text = fetchModule(request, options, false, parent == null ? scriptUrl : parent.getUrl());
+                String address = parent == null ? scriptUrl : parent.getUrl();
+                ScriptText text = serviceWorker == null ? fetchModule(request, options, false, address)
+                        : serviceWorker.fetchModule(env.getScriptSource(), request, options, address);
                 // JavaScript 의존 모듈은 이후 상대 import의 주소와 참조 설정을 제공한다.
                 if (!request.isJson()) {
                     moduleResponses.put(request.getSpecifier(), text);

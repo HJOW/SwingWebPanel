@@ -37,6 +37,8 @@ public final class ScriptText {
     private final int httpStatus;
     /** Optional maximum scope from a Service Worker entry response. / Service Worker 진입 응답의 선택 최대 스코프. */
     private final String serviceWorkerAllowed;
+    /** Optional digest of the received bytes, retained for Service Worker updates. / Service Worker 갱신에 보관하는 수신 바이트의 선택 해시. */
+    private final byte[] fingerprint;
 
     /**
      * Creates the value.
@@ -97,6 +99,12 @@ public final class ScriptText {
     /** Stores the response policies, status and optional Service Worker maximum scope. / 응답 정책과 상태 및 선택 Service Worker 최대 스코프를 저장한다. */
     public ScriptText(String text, String url, CrossOriginPolicy policy, String referrerPolicy, ContentSecurityPolicy workerPolicy,
             int httpStatus, String serviceWorkerAllowed) {
+        this(text, url, policy, referrerPolicy, workerPolicy, httpStatus, serviceWorkerAllowed, null);
+    }
+
+    /** Stores all response details including an optional exact-source fingerprint. / 원본 바이트의 선택 해시와 응답 정보를 저장한다. */
+    private ScriptText(String text, String url, CrossOriginPolicy policy, String referrerPolicy, ContentSecurityPolicy workerPolicy,
+            int httpStatus, String serviceWorkerAllowed, byte[] fingerprint) {
         if (text == null || url == null) {
             throw new IllegalArgumentException("text and url must not be null");
         }
@@ -107,6 +115,23 @@ public final class ScriptText {
         this.workerPolicy = workerPolicy;
         this.httpStatus = httpStatus;
         this.serviceWorkerAllowed = serviceWorkerAllowed;
+        this.fingerprint = fingerprint;
+    }
+
+    /** Tracks source byte changes without holding an extra copy of the response body. / 응답 본문을 추가로 복사하지 않고 원본 바이트 변경을 추적한다. */
+    public ScriptText withFingerprint(byte[] body) {
+        try {
+            byte[] hash = java.security.MessageDigest.getInstance("SHA-256").digest(body);
+            return new ScriptText(text, url, crossOriginPolicy, referrerPolicy, workerPolicy, httpStatus, serviceWorkerAllowed, hash);
+        } catch (java.security.NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException("Cannot identify script source bytes", unavailable);
+        }
+    }
+
+    /** Compares verifiable response bytes and final URLs, falling back to decoded text if required by a test host. / 응답 바이트와 최종 URL을 비교하며 시험 호스트에서 필요하면 디코딩한 원문을 비교한다. */
+    public boolean sameSource(ScriptText other) {
+        return other != null && url.equals(other.url) && (fingerprint != null && other.fingerprint != null
+                ? java.util.Arrays.equals(fingerprint, other.fingerprint) : text.equals(other.text));
     }
 
     /**

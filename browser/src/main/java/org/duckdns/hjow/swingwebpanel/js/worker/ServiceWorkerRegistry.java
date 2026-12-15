@@ -1,11 +1,13 @@
 package org.duckdns.hjow.swingwebpanel.js.worker;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import org.duckdns.hjow.swingwebpanel.js.ModuleRequest;
 import org.duckdns.hjow.swingwebpanel.js.host.ScriptText;
 import org.duckdns.hjow.swingwebpanel.net.FailureKind;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
@@ -355,6 +357,8 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
         volatile String state = "parsed";
         /** Validated script text retained for restarts. / 재시작을 위해 보관한 검증된 스크립트 원문. */
         volatile ScriptText entry;
+        /** Validated static dependencies used to compare updates and restart a stopped version. / 갱신 대조와 중단 워커 재시작에 쓰는 검증된 정적 의존성. */
+        volatile Map<ModuleRequest, ScriptText> modules = Collections.emptyMap();
         /** Running worker loop, if this version currently has one. / 이 버전이 현재 보유하고 있는 실행 워커 루프. */
         volatile WorkerScope scope;
         /** Lifecycle operations for the current loop. / 현재 루프의 수명 주기 연산. */
