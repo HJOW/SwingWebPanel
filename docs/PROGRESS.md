@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-c3-a JPEG XL 가역 색 변환과 팔레트 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-c3-a 완료.
+완료한 내용: Modular 평면의 가역 색 변환과 채널 치환, 명시 팔레트·암시 색 및 차분 팔레트, 메타데이터 평면 크기를 처리한다.
+변경 파일: JpegXlModularTransform, JpegXlPaletteTransform, JpegXlModularGroup, JpegXlModularGroupTest 및 작업 문서.
+검증 결과: JDK 6u45와 JRE 6u45 JPEG XL 시험 45건 통과(build/p63-jxl-modular-palette-focus.log). 독립 RGB8, RGB16, RGBA16의 모든 원시 화소가 FFmpeg의 libjxl 출력과 SHA-256으로 일치했다(build/p63-jxl-palette-rct-hashes.log). alpha_triangles 4,194,304개 성분을 참조의 9비트 범위로 대조했다. 9비트 차이는 없었고 16비트 재배율의 최대 차이는 RGB 1, 알파 0이었다(build/p63-jxl-alpha-sample-compare.log).
+미해결 사항: 스퀴즈, 다중 그룹·패스와 별도 화면 출력. 좀 더 넓은 차분 팔레트 자료는 스퀴즈·그룹 연결 이후 검증한다.
+다음 작업 번호: P63-05-a3-c3-b.
+
 === P63-05-a3-c2-b JPEG XL 단일 Modular 그룹 표본 복호 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-c2-b 완료.
 완료한 내용: 그룹을 바이트 경계로 제한한 뒤 전역 또는 지역 트리로 잔차를 읽고 채널별 예측에 연결했다. 색 변환 없는 단일 그룹의 원시 표본을 복원한다.

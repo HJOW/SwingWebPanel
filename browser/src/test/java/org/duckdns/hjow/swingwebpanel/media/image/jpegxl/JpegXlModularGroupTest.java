@@ -16,13 +16,8 @@ public final class JpegXlModularGroupTest {
 
     /** Checks all 18 binary32 sample words encoded independently with libjxl. / libjxl로 독립 부호화한 binary32 표본 워드 18개를 확인한다. */
     public void testIndependentFloatGroup() throws MediaException {
-        JpegXlBits bits = bits("ff0a08407200458b0800010020014b188b15427a705e0000827ac746000000ee0700a00e00c0"
+        int[][] planes = decode("ff0a08407200458b0800010020014b188b15427a705e0000827ac746000000ee0700a00e00c0"
                 + "c3170000b000200f000000f40100e02c0000f001e007090000e80f48000000ec030020520000e0009037070000340876");
-        JpegXlCodestreamHeader file = JpegXlCodestreamHeader.read(bits, JpegXlLevel.LEVEL_10, DecodeLimits.DEFAULT);
-        file.readProfile(bits, DecodeLimits.DEFAULT);
-        JpegXlFrameHeader frame = JpegXlFrameHeader.read(bits, file.image, false, DecodeLimits.DEFAULT);
-        JpegXlFrameGroups groups = JpegXlFrameGroups.read(bits, frame);
-        int[][] planes = JpegXlModularGroup.readSingle(bits, file.image, frame, groups, DecodeLimits.DEFAULT);
         Check.equal(3, planes.length, "three independently encoded channels");
         for (int channel = 0; channel < planes.length; channel++) {
             for (int pixel = 0; pixel < 6; pixel++) { // 원본은 표본마다 1/32만큼 증가하는 교차 RGB다.
@@ -44,6 +39,49 @@ public final class JpegXlModularGroupTest {
                 Check.equal(1, value, "local constant residual");
             }
         }
+    }
+
+    /** Checks explicit palette colors from all six pixels of an independent 8-bit RGB stream. / 독립 8비트 RGB 스트림의 여섯 화소에서 명시 팔레트 색을 검증한다. */
+    public void testIndependentPaletteColors() throws MediaException {
+        int[][] planes = decode("ff0a0840100908000100a4004b12c582852496d09d2425002954eedb05c200684899de34"
+                + "c2cc77713d406e88269ee5ebbf32f51003");
+        int[][] expected = {{255, 14, 25, 24, 48, 200}, {16, 220, 25, 10, 74, 110}, {33, 59, 255, 60, 8, 70}};
+        for (int channel = 0; channel < expected.length; channel++) {
+            for (int pixel = 0; pixel < expected[channel].length; pixel++) {
+                Check.equal(expected[channel][pixel], planes[channel][pixel], "palette pixel");
+            }
+        }
+    }
+
+    /** Checks reversible color conversion and alpha against the conformance image's display samples. / 적합성 이미지의 표시 표본과 가역 색 변환 및 알파를 대조한다. */
+    public void testIndependentReversibleColorAndAlpha() throws MediaException {
+        int[][] planes = decode("ff0afa1fc1c860044808181000b8000b80836d3bc618595e78a72426c51bf520ffc88390fe"
+                + "e5937d35f4ef6fd3d856fba10c0cf51fb20620da4b120e00");
+        int[] indices = {0, 512, 524800, 1048575};
+        int[][] expected = {{256, 0, 0}, {0, 256, 511}, {256, 256, 0}, {255, 511, 0}};
+        for (int index = 0; index < indices.length; index++) {
+            int pixel = indices[index];
+            Check.equal(expected[index][0], clamp9(planes[0][pixel]), "red sample");
+            Check.equal(expected[index][1], clamp9(planes[1][pixel]), "green sample");
+            Check.equal(expected[index][2], planes[3][pixel], "alpha sample");
+        }
+        Check.equal(511, clamp9(planes[2][0]), "blue exceeds the display range");
+        Check.equal(0, clamp9(planes[2][1048575]), "negative blue is clipped for display");
+    }
+
+    /** Clamps a reconstructed component to the 9-bit display range. / 복원한 성분을 표시용 9비트 범위에 제한한다. */
+    private static int clamp9(int value) {
+        return Math.max(0, Math.min(511, value));
+    }
+
+    /** Decodes the first combined Modular group of a fixture. / 검증 자료의 첫 결합 Modular 그룹을 복호한다. */
+    private static int[][] decode(String hex) throws MediaException {
+        JpegXlBits bits = bits(hex);
+        JpegXlCodestreamHeader file = JpegXlCodestreamHeader.read(bits, JpegXlLevel.LEVEL_10, DecodeLimits.DEFAULT);
+        file.readProfile(bits, DecodeLimits.DEFAULT);
+        JpegXlFrameHeader frame = JpegXlFrameHeader.read(bits, file.image, false, DecodeLimits.DEFAULT);
+        JpegXlFrameGroups groups = JpegXlFrameGroups.read(bits, frame);
+        return JpegXlModularGroup.readSingle(bits, file.image, frame, groups, DecodeLimits.DEFAULT);
     }
 
     /** Converts hex test data into a JPEG XL bit reader. / 16진 시험 데이터를 JPEG XL 비트 판독기로 바꾼다. */

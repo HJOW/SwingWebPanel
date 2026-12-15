@@ -4,6 +4,8 @@ import java.util.Arrays;
 
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.image.jpegxl.JpegXlModularTransform.Plane;
+import org.duckdns.hjow.swingwebpanel.media.image.jpegxl.JpegXlModularTransform.Planes;
 
 /**
  * Restores Modular plane samples within bounded JPEG XL group data.
@@ -52,29 +54,53 @@ final class JpegXlModularGroup {
         }
         boolean useGlobal = bits.read(1) != 0;
         int[] parameters = JpegXlWeightedPrediction.readParameters(bits);
-        int transforms = (int) bits.readU32(TRANSFORM_COUNTS, TRANSFORM_BITS);
-        if (transforms != 0) {
-            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL Modular group uses a channel transform");
+        int transformCount = (int) bits.readU32(TRANSFORM_COUNTS, TRANSFORM_BITS);
+        JpegXlModularTransform[] transforms = new JpegXlModularTransform[transformCount];
+        Planes planes = new Planes();
+        for (int channel = 0; channel < channels; channel++) {
+            planes.items.add(new Plane(width, height, 0, 0));
+        }
+        for (int index = 0; index < transforms.length; index++) {
+            transforms[index] = JpegXlModularTransform.read(bits, image.samples.main.bits);
+            transforms[index].prepare(planes);
+            planes.checkSize(limits.getMaxTotalPixels());
         }
         JpegXlModularTree tree = global;
         JpegXlEntropy.Tables tables = globalTables;
         if (!useGlobal) {
-            tree = JpegXlModularTree.read(bits, (int) Math.min(1 << 20, 1024 + count * channels));
+            long capacity = 1024;
+            for (Plane plane : planes.items) {
+                capacity += (long) plane.width * plane.height;
+            }
+            tree = JpegXlModularTree.read(bits, (int) Math.min(1 << 20, capacity));
             tables = JpegXlEntropy.readTables(bits, tree.contexts);
         } else if (global == null) {
             throw JpegXlFrameHeader.invalid("missing global Modular tree");
         }
-        JpegXlEntropy entropy = tables.open(bits, width);
-        int[][] planes = new int[channels][(int) count];
-        for (int channel = 0; channel < channels; channel++) {
-            readPlane(planes, width, height, channel, 0, tree, entropy, parameters);
+        int distanceWidth = 0;
+        for (Plane plane : planes.items) { // 가장 넓은 활성 평면을 LZ77의 행 거리 기준으로 사용한다.
+            if (plane.height > 0) {
+                distanceWidth = Math.max(distanceWidth, plane.width);
+            }
+        }
+        JpegXlEntropy entropy = tables.open(bits, distanceWidth);
+        for (int channel = 0; channel < planes.items.size(); channel++) {
+            planes.items.get(channel).allocate();
+            readPlane(planes, channel, 0, tree, entropy, parameters);
         }
         entropy.finish();
         bits.alignZero();
         if (bits.remaining() != 0) {
             throw JpegXlFrameHeader.invalid("unconsumed Modular group data");
         }
-        return planes;
+        for (int index = transforms.length - 1; index >= 0; index--) { // 마지막 변환부터 되돌려 원본 순서를 얻는다.
+            transforms[index].reverse(planes, parameters);
+        }
+        int[][] result = new int[channels][];
+        for (int index = 0; index < channels; index++) {
+            result[index] = planes.items.get(index).samples;
+        }
+        return result;
     }
 
     /** Reads the DC quantization prefix shared by Modular and VarDCT groups. / Modular와 VarDCT 그룹의 공통 DC 양자화 접두부를 읽는다. */
@@ -90,9 +116,15 @@ final class JpegXlModularGroup {
     }
 
     /** Reconstructs a channel using its group-wide tree and entropy context state. / 그룹 전체의 트리와 엔트로피 문맥으로 채널을 복원한다. */
-    private static void readPlane(int[][] planes, int width, int height, int channel, int group, JpegXlModularTree tree,
+    private static void readPlane(Planes planes, int channel, int group, JpegXlModularTree tree,
             JpegXlEntropy entropy, int[] parameters) throws MediaException {
-        int[] samples = planes[channel];
+        Plane plane = planes.items.get(channel);
+        int width = plane.width;
+        int height = plane.height;
+        int[] samples = plane.samples;
+        if (samples.length == 0) {
+            return;
+        }
         int[] properties = new int[(tree.properties + 3) & ~3];
         properties[0] = channel;
         properties[1] = group;
@@ -108,8 +140,11 @@ final class JpegXlModularGroup {
                 int property = JpegXlModularPrediction.BASE_PROPERTIES;
                 // 동일 크기·이동량인 참조는 직전 채널부터 거슬러 참조한다.
                 for (int reference = channel - 1; reference >= 0 && property < properties.length; reference--) {
-                    JpegXlModularPrediction.reference(properties, property, planes[reference], width, x, y);
-                    property += 4;
+                    Plane earlier = planes.items.get(reference);
+                    if (plane.sameShape(earlier)) {
+                        JpegXlModularPrediction.reference(properties, property, earlier.samples, width, x, y);
+                        property += 4;
+                    }
                 }
                 Arrays.fill(properties, property, properties.length, 0);
                 long guess = weighted == null ? 0 : weighted.predict(properties, x, y, local.top, local.left,
