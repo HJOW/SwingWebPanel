@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.render;
 
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Area;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.text.BreakIterator;
@@ -12,11 +13,15 @@ import org.duckdns.hjow.swingwebpanel.css.cascade.ComputedStyle;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.dom.CharacterData;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.Range;
 import org.duckdns.hjow.swingwebpanel.dom.Text;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutResult;
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.image.svg.SvgImage;
+import org.duckdns.hjow.swingwebpanel.media.image.svg.SvgTextMetric;
 
 /**
  * What a selection means on the screen of one rendered page (plan item P11-08): where the caret goes for a point of the page, which part of
@@ -1344,6 +1349,10 @@ public final class TextSelections {
         if (range == null || range.isCollapsed()) {
             return null;
         }
+        Element svgText = selectedSvgText(range);
+        if (svgText != null) { // 인라인 SVG 안의 선택에는 HTML 레이아웃의 텍스트 조각이 없다.
+            return highlightSvgText(svgText, range);
+        }
         final Path2D.Double path = new Path2D.Double(Path2D.WIND_NON_ZERO);
         final boolean[] any = new boolean[1];
         walk(range, new Visitor() {
@@ -1395,6 +1404,73 @@ public final class TextSelections {
         return any[0] ? new SelectionHighlight(page, path, SelectionHighlight.DEFAULT_COLOR) : null;
     }
 
+    /** Finds the common SVG text element of a range wholly inside a single text layout. / 범위 전체를 포함하는 SVG 텍스트 배치의 요소를 찾는다. */
+    private static Element selectedSvgText(Range range) {
+        Node common = range.getCommonAncestorContainer();
+        Element element = common instanceof Element ? (Element) common : common.getParentElement();
+        for (; element != null && Namespaces.SVG.equals(element.getNamespaceURI()); element = element.getParentElement()) { // tspan과 textPath는 같은 text 배치를 사용한다.
+            if ("text".equals(element.getLocalName())) {
+                return element;
+            }
+        }
+        return null;
+    }
+
+    /** Gets the layout box holding an SVG text element's outer viewport. / SVG 텍스트 요소의 바깥 뷰포트를 담는 레이아웃 상자를 구한다. */
+    private LayoutBox svgTextBox(Element text) {
+        Element root = text;
+        for (Element ancestor = text.getParentElement(); ancestor != null && Namespaces.SVG.equals(ancestor.getNamespaceURI());
+                ancestor = ancestor.getParentElement()) { // HTML 레이아웃에서 치환된 가장 바깥 svg를 찾는다.
+            root = ancestor;
+        }
+        for (LayoutBox box : layout.getBoxes(root)) { // 표시되며 선택 가능한 뷰포트만 사용한다.
+            if (box.getType() == LayoutBox.Type.REPLACED && isSelectable(box) && box.getContentWidth() > 0 && box.getContentHeight() > 0) {
+                return box;
+            }
+        }
+        return null;
+    }
+
+    /** Checks whether a rendered UTF-16 unit belongs to the DOM range. / 렌더링한 UTF-16 단위가 DOM 범위 안에 있는지 확인한다. */
+    private static boolean selectsSvgUnit(Range range, SvgTextMetric glyph) {
+        return glyph.source != null && range.comparePoint(glyph.source, glyph.sourceOffset) >= 0
+                && range.comparePoint(glyph.source, glyph.sourceOffset + 1) <= 0;
+    }
+
+    /** Highlights SVG glyph cells using the rendered SVG and host box transforms. / 실제 SVG와 호스트 상자 변환으로 선택한 글리프 셀을 강조한다. */
+    private SelectionHighlight highlightSvgText(Element svgText, Range range) {
+        LayoutBox box = svgTextBox(svgText);
+        if (box == null) {
+            return null;
+        }
+        try {
+            AffineTransform matrix = SvgImage.matrixOf(svgText, box.getContentWidth(), box.getContentHeight(), true);
+            if (matrix == null) {
+                return null;
+            }
+            Path2D.Double chosen = new Path2D.Double();
+            for (SvgTextMetric glyph : SvgImage.textMetricsOf(svgText)) { // 선택된 글리프 셀의 영역만 SVG 콘텐츠 좌표에 더한다.
+                if (selectsSvgUnit(range, glyph) && !glyph.bounds.isEmpty()) {
+                    chosen.append(matrix.createTransformedShape(glyph.bounds), false);
+                }
+            }
+            Area visible = new Area(chosen);
+            visible.intersect(new Area(new Rectangle2D.Double(0, 0, box.getContentWidth(), box.getContentHeight())));
+            visible.transform(AffineTransform.getTranslateInstance(box.getContentX(), box.getContentY()));
+            Rectangle2D clip = clipOf(box);
+            if (clip != null) {
+                visible.intersect(new Area(clip));
+            }
+            AffineTransform css = box.getFullTransform();
+            if (css != null) {
+                visible.transform(css);
+            }
+            return visible.isEmpty() ? null : new SelectionHighlight(page, visible, SelectionHighlight.DEFAULT_COLOR);
+        } catch (MediaException notRenderable) {
+            return null;
+        }
+    }
+
     // ---------------------------------------------------------------------------------------------------------------------------
     // 복사 문자열
     // ---------------------------------------------------------------------------------------------------------------------------
@@ -1410,6 +1486,10 @@ public final class TextSelections {
     public String text(Range range) {
         if (range == null || range.isCollapsed()) {
             return "";
+        }
+        Element svgText = selectedSvgText(range);
+        if (svgText != null && svgTextBox(svgText) != null) {
+            return copySvgText(svgText, range);
         }
         final Extractor out = new Extractor();
         walk(range, new Visitor() {
@@ -1457,6 +1537,22 @@ public final class TextSelections {
             }
         });
         return out.toString();
+    }
+
+    /** Copies the selected addressable SVG units in document order. / 선택한 주소 가능 SVG 단위를 문서 순서로 복사한다. */
+    private static String copySvgText(Element svgText, Range range) {
+        StringBuilder result = new StringBuilder();
+        try {
+            for (SvgTextMetric glyph : SvgImage.textMetricsOf(svgText)) { // 공백 처리 뒤에도 남은 원본 문자만 복사한다.
+                if (selectsSvgUnit(range, glyph)) {
+                    char unit = glyph.source.getNodeValue().charAt(glyph.sourceOffset);
+                    result.append(unit == '\t' || unit == '\n' || unit == '\r' ? ' ' : unit);
+                }
+            }
+        } catch (MediaException notRenderable) {
+            return "";
+        }
+        return result.toString();
     }
 
     /**

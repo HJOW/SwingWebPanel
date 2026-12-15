@@ -118,6 +118,29 @@ public class TextSelectionIntegrationTest {
         }
     }
 
+    /** Checks that script-selected SVG glyphs are highlighted and copied by Swing. / 스크립트로 고른 SVG 글리프가 Swing에서 강조되고 복사되는지 확인한다. */
+    public void testSvgSelectionRepaintsAndCopies() throws Exception {
+        Panel panel = create(400, 300);
+        try {
+            panel.show("<!doctype html><body style='margin:0;background:white'><div style='transform:translateX(20px)'><svg width='200' height='60'>"
+                    + "<text id='t' x='10' y='30' font-size='20' font-family='monospace'>A  <tspan>B C</tspan></text></svg></div>"
+                    + "<script>setTimeout(function(){document.addEventListener('selectionchange',function(){"
+                    + "sessionStorage.setItem('report','sel:'+getSelection().toString()+'|');});"
+                    + "document.getElementById('t').selectSubString(0,3);},0);</script>");
+            awaitSelection(panel, "A B");
+            key(panel, KeyEvent.VK_C, InputEvent.CTRL_DOWN_MASK);
+            awaitCopies(panel, 1);
+            Check.equal("A B", panel.texts.get(0), "the clipboard text only includes the painted whitespace");
+            TestSupport.flushEdt();
+            BufferedImage image = paint(panel);
+            int selected = count(image, 33, 62, 21)[0];
+            Check.isTrue(selected >= 22, "highlight covers the selected glyph cells after the CSS transform: " + selected);
+            Check.equal(0, count(image, 71, 87, 21)[0], "glyphs beyond the selection stay unhighlighted");
+        } finally {
+            close(panel);
+        }
+    }
+
     /**
      * A double click selects a word, a triple click the paragraph, a drag after the double click goes on by words, and Shift+click extends
      * the selection from its anchor.
