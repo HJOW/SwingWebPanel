@@ -2982,6 +2982,7 @@ public final class PageScripts {
         reached(PageTimeline.LOAD_START);
         fire(window, new Event("load", false, false));
         reached(PageTimeline.LOAD_END);
+        performance.navigationCompleted();
         // load 뒤에 pageshow 를 보낸다(뒤로/앞으로 이동 캐시가 없으므로 persisted 는 항상 false).
         pageShown = true;
         fire(window, new PageTransitionEvent("pageshow", false, false));
@@ -3449,6 +3450,7 @@ public final class PageScripts {
         lock.lock();
         try {
             timers.dispose();
+            performance.dispose();
             observers.dispose();
             rendering.dispose();
             globals.dispose();

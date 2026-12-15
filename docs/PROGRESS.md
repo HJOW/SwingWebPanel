@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-g1 성능 관찰자와 사용자·탐색 시간 항목 (2026-12-15) ===
+현재 작업 번호: P63-07-g1 완료. P63-07-g는 리소스 시간 항목을 남겨 뒀다.
+완료한 내용: PerformanceObserver와 PerformanceObserverEntryList를 추가하고 마크·측정 및 load 완료 탐색을 관찰한다. 단일·복수 형식, buffered, takeRecords, disconnect, 지원 종류의 동결 배열, 문서 작업 안의 콜백 전달을 적용했다.
+변경 파일: PagePerformance, PagePerformanceObservers, PageScripts, PagePerformanceTest, PerformanceIntegrationTest.
+검증 결과: JDK 6u45 컴파일, JRE 6u45 수동 시계·실제 Swing 탐색 및 문서 스크립트 회귀 42건 통과(build/p63-07-g-observer-focus.log). P63-06까지 포함한 전체 Maven verify는 6,333건 통과, 57건 건너뜀, 실패 0과 데스크톱 실행 성공(build/p63-web-components-verify.log).
+미해결 사항: Resource Timing 항목 수집과 교차 오리진 노출, 수집 한도, 실제 HTML5test 대조는 P63-07-g2에서 처리한다.
+다음 작업 번호: P63-07-g2.
+
 === P63-07-f DNS 조회와 연결 힌트 (2026-12-15) ===
 현재 작업 번호: P63-07-f 완료.
 완료한 내용: 문서·최종 Link·103 Early Hints의 dns-prefetch와 preconnect를 처리한다. DNS 조회와 조건이 일치하는 이후 HTTP 요청에 재사용되는 TCP 연결을 백그라운드에서 수행한다. CSP 차단, 프록시, 연결 수와 수명 한도, 페이지 취소를 적용했다.

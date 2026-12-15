@@ -71,6 +71,37 @@ public class PagePerformanceTest {
                 + "PerformanceNavigation.TYPE_RELOAD, PerformanceNavigation.TYPE_BACK_FORWARD].join('|')"), "the legacy objects");
     }
 
+    /** Tests buffered delivery, stable timelines and reporting after the current task. / 버퍼 전달, 타임라인 정렬과 현재 작업 이후 통지를 검증한다. */
+    public void testObserverBufferedDelivery() {
+        PageFixture f = load();
+        Check.equal("mark,measure,navigation|true|0", js(f, "var log=[];performance.mark('old',{startTime:8});"
+                + "var watch=new PerformanceObserver(function(list,observer,options){"
+                + "log.push(list instanceof PerformanceObserverEntryList,observer===watch,options.droppedEntriesCount,"
+                + "list.getEntries().map(x=>x.name).join(','),list.getEntriesByName('old','mark')[0].name,list.getEntriesByType('measure').length);});"
+                + "watch.observe({type:'mark',buffered:true});performance.mark('new',{startTime:2});performance.clearMarks();"
+                + "[PerformanceObserver.supportedEntryTypes,Object.isFrozen(PerformanceObserver.supportedEntryTypes),log.length].join('|')"),
+                "supported entry types and deferred callback");
+        f.env.scheduler.advance(0);
+        Check.equal("true|true|0|new,old|old|0", js(f, "log.join('|')"), "observer interval sorts its own copy");
+        f.scripts.dispose();
+    }
+
+    /** Tests takeRecords, disconnection, and observation option errors. / 기록 꺼내기, 관찰 해제와 잘못된 옵션의 오류를 검증한다. */
+    public void testObserverRecordsAndErrors() {
+        PageFixture f = load();
+        Check.equal("mark,measure|0|TypeError|InvalidModificationError|0", js(f, "var calls=0;"
+                + "var watch=new PerformanceObserver(()=>calls++);watch.observe({entryTypes:['mark','measure','unknown']});"
+                + "performance.mark('a');performance.measure('b');var records=watch.takeRecords();var errors=[];"
+                + "try{watch.observe({entryTypes:['mark'],buffered:false})}catch(e){errors.push(e.name)}"
+                + "try{watch.observe({type:'mark'})}catch(e){errors.push(e.name)}"
+                + "performance.mark('discarded');watch.disconnect();"
+                + "[records.map(e=>e.entryType),watch.takeRecords().length,errors.join('|'),calls].join('|')"),
+                "observer handles each mode and drains records");
+        f.env.scheduler.advance(0);
+        Check.equal("0", js(f, "String(calls)"), "disconnect cancels the delivery of pending records");
+        f.scripts.dispose();
+    }
+
     /**
      * <code>performance.now()</code> counts milliseconds from the time origin, which is the start of the page in milliseconds since the epoch.
      * <p>

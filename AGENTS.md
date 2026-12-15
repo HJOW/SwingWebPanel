@@ -2856,6 +2856,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [x] P63-07-e. `WritableStream`, `TransformStream`, `pipeTo`·`pipeThrough`, `TextEncoderStream`·`TextDecoderStream`과 Fetch 업로드 스트림. JRE 6u45 Streams 7건·Fetch 15건 및 실제 HTML5test `streams.writeable` 두 구성 Yes를 확인했다(2026-12-15). 업로드 `ReadableStream`은 `duplex: "half"`에서 16 MiB까지 소비한 뒤 전송한다. `keepalive`·`no-cors`와의 조합 및 HTTP/1.1 chunked upload는 지원하지 않는다.
   - [x] P63-07-f. `link rel=dns-prefetch`·`preconnect`, 최종·103 Link 헤더와 `relList.supports`를 구현했다. Java DNS 조회와 재사용 가능한 HTTP(S) TCP 연결, CSP, 페이지 종료 취소를 검증했다. JRE 6u45 집중 회귀 56건 및 HTML5test `resource.dns-prefetch`·`resource.preconnect` 컴포넌트·데스크톱 Yes(442/588, 2026-12-15). HTTPS의 TLS 협상은 실제 요청 때 수행한다.
   - [ ] P63-07-g. `PerformanceObserver`와 리소스·탐색·mark·measure 항목, `supportedEntryTypes`.
+    - [x] P63-07-g1. `PerformanceObserver`의 항목 목록, 버퍼 관찰, 콜백 작업, record 꺼내기·구독 해제와 `supportedEntryTypes`에 mark·measure·navigation을 연결했다. 수동 시계 및 실제 탐색을 포함한 JRE 6u45 집중 회귀 42건 통과(2026-12-15).
+    - [ ] P63-07-g2. 리소스 시간 항목을 실제 요청에 연결하고 동일·교차 오리진 노출과 제한 버퍼를 검증한다. 컴포넌트와 데스크톱 HTML5test를 다시 실행한다.
   - [ ] P63-07-h. Web Cryptography(`crypto.subtle`: 다이제스트, HMAC, AES-GCM·CBC·CTR·KW, ECDSA·ECDH P-256/384/521, RSA-OAEP·PSS·PKCS1, HKDF, PBKDF2, 키 가져오기·내보내기). 브라우저는 TLS 모듈에 컴파일 의존하지 않으므로 암호 구현의 위치(공유 모듈 분리 여부)를 먼저 정한다.
   - [ ] P63-07-i. `getDisplayMedia`(권한 확인 뒤 `java.awt.Robot` 화면 캡처, 트랙 수명).
   - [ ] P63-07-j. `enumerateDevices`(Java Sound 장치와 호스트 영상 공급자, 권한 전 레이블 숨김, `devicechange`).

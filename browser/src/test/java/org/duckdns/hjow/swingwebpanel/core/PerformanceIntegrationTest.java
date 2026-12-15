@@ -27,6 +27,17 @@ public class PerformanceIntegrationTest {
     public PerformanceIntegrationTest() {
     }
 
+    /** Tests delivery of a completed navigation and a user mark in an actual page. / 실제 페이지의 완료 탐색과 사용자 마크 통지를 검증한다. */
+    public void testNavigationAndMarkObserver() throws Exception {
+        CustomElementsIntegrationTest.verify("<script>var seen=[],watch=new PerformanceObserver(list=>{"
+                + "list.getEntries().forEach(entry=>seen.push(entry.entryType));"
+                + "if(seen.includes('navigation')&&seen.includes('mark')){"
+                + "var entry=performance.getEntriesByType('navigation')[0];"
+                + "document.title=[seen.sort().join(','),entry.loadEventEnd>=entry.loadEventStart].join('|');}});"
+                + "watch.observe({entryTypes:['mark','navigation']});performance.mark('before-load');</script>",
+                "mark,navigation|true");
+    }
+
     /**
      * Reads what the pages reported.
      * <p>

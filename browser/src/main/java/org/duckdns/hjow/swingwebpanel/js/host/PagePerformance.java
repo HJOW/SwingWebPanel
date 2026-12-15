@@ -73,6 +73,12 @@ final class PagePerformance {
      */
     private final PageScripts page;
 
+    /** Observation and task delivery for the timeline. / 타임라인의 관찰 및 작업 전달. */
+    private final PagePerformanceObservers observers;
+
+    /** Whether the completed navigation is available to observers. / 완료된 탐색을 관찰자가 볼 수 있는지 여부. */
+    private boolean navigationAvailable;
+
     /**
      * The marks and measures in the order in which they were created.
      * <p>
@@ -205,6 +211,7 @@ final class PagePerformance {
      */
     PagePerformance(PageScripts page) {
         this.page = page;
+        this.observers = new PagePerformanceObservers(page, this);
     }
 
     /**
@@ -480,6 +487,20 @@ final class PagePerformance {
         getter(navigationProto, "redirectCount", constant(Js.num(0)));
         legacyNavigation = new LiveObject(navigationProto);
         installPerformance(g);
+        observers.install(g);
+    }
+
+    /** Queues the navigation entry when the load event completes. / load 이벤트가 끝나면 탐색 항목을 관찰자에게 예약한다. */
+    void navigationCompleted() {
+        if (!navigationAvailable && navigationEntry != null) {
+            navigationAvailable = true;
+            observers.record("navigation", navigationEntry);
+        }
+    }
+
+    /** Releases observers and their scheduled notification. / 관찰자 및 예약한 통지를 해제한다. */
+    void dispose() {
+        observers.dispose();
     }
 
     /**
@@ -592,7 +613,7 @@ final class PagePerformance {
      * @param constructible true if the page may construct it (<code>PerformanceMark</code>) / 페이지가 만들 수 있으면(<code>PerformanceMark</code>) true
      * @return the prototype / 프로토타입
      */
-    private JsObject interfaceObject(JsObject g, final String name, JsObject parent, final boolean constructible) {
+    JsObject interfaceObject(JsObject g, final String name, JsObject parent, final boolean constructible) {
         JsRealm realm = page.getRealm();
         final JsObject proto = parent == null ? realm.newObject() : new JsObject(parent);
         NativeFunction ctor = new NativeFunction(realm, name, constructible ? 1 : 0, new NativeFunction.Call() {
@@ -693,7 +714,7 @@ final class PagePerformance {
                     throw JsException.typeError("Failed to execute 'mark' on 'Performance': 1 argument required, but only 0 present.");
                 }
                 Entry mark = createMark(args[0], Js.arg(args, 1), markProto);
-                buffer.add(mark);
+                record(mark);
                 return mark;
             }
         });
@@ -713,7 +734,7 @@ final class PagePerformance {
                     throw JsException.typeError("Failed to execute 'measure' on 'Performance': 1 argument required, but only 0 present.");
                 }
                 Entry measure = createMeasure(Ops.toString(args[0]), Js.arg(args, 1), Js.arg(args, 2));
-                buffer.add(measure);
+                record(measure);
                 return measure;
             }
         });
@@ -862,15 +883,45 @@ final class PagePerformance {
      * @return the array / 배열
      */
     private JsValue entries(String name, String type) {
+        return selectEntries(snapshot(true), name, type);
+    }
+
+    /** Appends a completed mark or measure and informs its observers. / 완료된 마크나 측정을 추가하고 관찰자에게 알린다. */
+    private void record(Entry entry) {
+        buffer.add(entry);
+        observers.record(entry.type, entry);
+    }
+
+    /** Returns existing entries of a type that are ready for observation. / 관찰 결과에 넣을 수 있는 지정 종류의 기존 항목을 반환한다. */
+    List<JsObject> bufferedEntries(String type) {
+        List<JsObject> selected = new ArrayList<JsObject>();
+        // 버퍼 관찰의 대상 종류만 고르고 완료된 탐색만 포함한다.
+        for (JsObject entry : snapshot(navigationAvailable)) {
+            if (type.equals(entryType(entry))) {
+                selected.add(entry);
+            }
+        }
+        return selected;
+    }
+
+    /** Takes the current timeline in entry creation order. / 현재 타임라인을 항목 생성 순서대로 복사한다. */
+    private List<JsObject> snapshot(boolean includeNavigation) {
         List<JsObject> all = new ArrayList<JsObject>();
         // 탐색 항목은 시작 시각이 0 이므로 맨 앞에 둔다.
-        if ((type == null || type.equals("navigation")) && (name == null || name.equals(nameOf(navigationEntry)))) {
+        if (includeNavigation) {
             all.add(navigationEntry);
         }
-        // 버퍼의 마크와 측정 중 조건에 맞는 것을 더한다.
-        for (Entry e : buffer) {
-            if ((type == null || e.type.equals(type)) && (name == null || e.name.equals(name))) {
-                all.add(e);
+        all.addAll(buffer);
+        return all;
+    }
+
+    /** Returns scoped entry snapshots in chronological order. / 조건에 맞는 항목 스냅샷을 시작 시각 순서로 반환한다. */
+    JsValue selectEntries(List<JsObject> source, String name, String type) {
+        List<JsObject> all = new ArrayList<JsObject>();
+        // 스크립트가 덮어쓸 수 있는 프로퍼티 대신 항목 내부 이름과 종류를 비교한다.
+        for (JsObject entry : source) {
+            if ((type == null || type.equals(entryType(entry))) && (name == null || name.equals(nameOf(entry)))) {
+                all.add(entry);
             }
         }
         Collections.sort(all, new Comparator<JsObject>() {
@@ -890,6 +941,11 @@ final class PagePerformance {
             }
         });
         return page.getRealm().newArray(new ArrayList<JsValue>(all));
+    }
+
+    /** Returns the internal type of a buffered timeline entry. / 타임라인 항목 내부의 종류를 반환한다. */
+    private static String entryType(JsObject entry) {
+        return entry instanceof Entry ? ((Entry) entry).type : "navigation";
     }
 
     /**
