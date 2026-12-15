@@ -873,7 +873,9 @@ JPEG XL 화소 복호를 보류한 동안 `img`나 인라인 이미지 문서의
 
 창과 워커에서 `crypto.getRandomValues`는 정수 형식 배열을 받아 한 번에 최대 65,536바이트를 채운다. 보안 문맥에서 `crypto.randomUUID`와 `crypto.subtle`을 노출한다. 문서와 조상 문서는 기존 `isSecureContext`의 신뢰 가능한 오리진 정책을 따른다. 워커는 스크립트 URL과 생성자 문서의 계층을 확인한다.
 
-`crypto.subtle.digest`는 SHA-1·256·384·512 이름을 ASCII 대소문자와 무관하게 받는다. 호출 시점의 `BufferSource` 바이트를 복사하고 결과를 호출 렐름의 `ArrayBuffer`로 돌려주는 프라미스를 반환한다. 키 연산과 암호 형식은 P63-07-h의 나머지 하위 작업에서 다룬다.
+`crypto.subtle.digest`는 SHA-1·256·384·512 이름을 ASCII 대소문자와 무관하게 받는다. 호출 시점의 `BufferSource` 바이트를 복사하고 결과를 호출 렐름의 `ArrayBuffer`로 돌려주는 프라미스를 반환한다.
+
+HMAC은 같은 SHA 함수로 서명과 검증을 수행하며 키 생성 및 `raw`·`jwk` 형식을 지원한다. 비추출 키의 내보내기와 지정되지 않은 용도를 거부한다. 스크립트가 쓰는 `algorithm`·`usages`는 키 내부의 권한과 해시를 바꾸지 않는다. JWK `use`는 Web Crypto의 `sign`과 RFC 7517·Chromium의 `sig`를 서명 용도로 허용한다. [W3C Web Crypto §29](https://www.w3.org/TR/webcrypto-1/#hmac) [RFC 7517 §4.2](https://www.rfc-editor.org/rfc/rfc7517#section-4.2) [Chromium JWK 처리, 2026-12-15 조회](https://github.com/chromium/chromium/blob/main/components/webcrypto/jwk.cc)
 
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
