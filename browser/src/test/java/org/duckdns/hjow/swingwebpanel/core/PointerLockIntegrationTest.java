@@ -1,8 +1,15 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import java.awt.GraphicsEnvironment;
+import java.awt.MouseInfo;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.Robot;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
+import javax.swing.JFrame;
+import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameTestSupport;
@@ -20,9 +27,9 @@ public final class PointerLockIntegrationTest {
     }
 
     /**
-     * Constructed MouseEvent movement values keep their Web IDL defaults and integer conversion.
+     * Constructed MouseEvent movement values keep their Web IDL defaults and fractional values.
      * <p>
-     * 생성한 MouseEvent 의 상대 이동량은 Web IDL 기본값과 정수 변환을 유지한다.
+     * 생성한 MouseEvent 의 상대 이동량은 Web IDL 기본값과 소수 값을 유지한다.
      *
      * @throws Exception on failure / 실패 시
      */
@@ -61,14 +68,107 @@ public final class PointerLockIntegrationTest {
             Check.isTrue(panel.isPointerLocked(), "the host sees the lock");
             move(panel, 20, 20);
             move(panel, 31, 17);
-            String title = awaitContains(panel, "move:");
-            Check.isTrue(title.contains("move:11,-3") || title.contains("move:"), "the movement members are populated: " + title);
+            awaitContains(panel, "move:11,-3");
             key(panel, KeyEvent.VK_ESCAPE, KeyEvent.CHAR_UNDEFINED);
             awaitContains(panel, "change:false");
             Check.isFalse(panel.isPointerLocked(), "the host sees the release");
         } finally {
             panel.dispose();
         }
+    }
+
+    /** Drives the visible window with Robot and verifies its viewport center. / 보이는 창을 Robot으로 조작하고 뷰포트 중심 위치를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testRobotRecentersVisibleViewport() throws Exception {
+        if (GraphicsEnvironment.isHeadless() || !Boolean.getBoolean("swp.test.realPointer")) {
+            Check.skip("Run with -Dswp.test.realPointer=true on an interactive desktop");
+        }
+        final SwingWebPanel panel = panel();
+        final JFrame[] frame = new JFrame[1];
+        Robot robot = new Robot();
+        Point initial = MouseInfo.getPointerInfo().getLocation();
+        try {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Opens a viewport shorter than its document. / 문서보다 작은 뷰포트가 있는 창을 연다. */
+                public void run() {
+                    frame[0] = new JFrame("Pointer lock test");
+                    frame[0].add(new JScrollPane(panel));
+                    frame[0].setSize(380, 240);
+                    frame[0].setLocationRelativeTo(null);
+                    frame[0].setAlwaysOnTop(true);
+                    frame[0].setVisible(true);
+                }
+            });
+            panel.setContent("<!doctype html><style>html,body{margin:0}#lock{height:80px;background:red}"
+                    + "#space{height:1400px}</style><div id=lock></div><div id=space></div>"
+                    + "<script>var el=document.getElementById('lock');"
+                    + "el.onclick=function(){el.requestPointerLock().then(function(){document.title='locked'})};"
+                    + "el.onmousemove=function(e){if(document.pointerLockElement)document.title=e.movementX+','+e.movementY};"
+                    + "document.title='ready';</script>", "text/html");
+            awaitTitle(panel, "ready");
+            final Point[] center = new Point[1];
+            final Point[] click = new Point[1];
+            final int[] dx = new int[1];
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Finds the relevant screen coordinates. / 해당 화면 좌표를 계산한다. */
+                public void run() {
+                    Rectangle visible = panel.getVisibleRect();
+                    Check.isTrue(panel.getHeight() > visible.height, "the document exceeds the viewport");
+                    Point origin = panel.getLocationOnScreen();
+                    center[0] = new Point(origin.x + visible.x + visible.width / 2, origin.y + visible.y + visible.height / 2);
+                    click[0] = new Point(origin.x + 20, origin.y + 24);
+                    dx[0] = visible.width / 2 - 4;
+                }
+            });
+            robot.mouseMove(click[0].x, click[0].y);
+            robot.waitForIdle();
+            // 잠금 활성화는 소유 패널에 직접 보낸다. 실제 Robot 이동은 이 시험의 창 좌표 안에서만 수행한다.
+            FrameTestSupport.click(panel, 20, 24);
+            awaitTitle(panel, "locked");
+            awaitPointer(center[0]);
+            final java.awt.Cursor[] cursor = new java.awt.Cursor[1];
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Records the hidden cursor. / 투명 커서를 확인한다. */
+                public void run() { cursor[0] = panel.getCursor(); }
+            });
+            Check.equal(java.awt.Cursor.CUSTOM_CURSOR, cursor[0].getType(), "transparent cursor");
+            robot.mouseMove(center[0].x + dx[0], center[0].y - 5);
+            awaitTitle(panel, dx[0] + ",-5");
+            awaitPointer(center[0]);
+            key(panel, KeyEvent.VK_ESCAPE, KeyEvent.CHAR_UNDEFINED);
+            long deadline = System.currentTimeMillis() + 5000;
+            // 문서 큐가 Esc를 처리할 때까지 대기한다.
+            while (panel.isPointerLocked() && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10);
+            }
+            Check.isFalse(panel.isPointerLocked(), "Escape released the lock");
+        } finally {
+            panel.dispose();
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Closes the test window. / 시험 창을 닫는다. */
+                public void run() {
+                    if (frame[0] != null) {
+                        frame[0].dispose();
+                    }
+                }
+            });
+            robot.mouseMove(initial.x, initial.y);
+        }
+    }
+
+    /** Waits for the OS pointer position. / 운영체제 포인터 위치를 기다린다.
+     * @param expected expected position / 기대 위치
+     * @throws Exception on failure / 실패 시 */
+    private static void awaitPointer(Point expected) throws Exception {
+        long end = System.currentTimeMillis() + 5000;
+        // Robot 재배치가 운영체제에 반영될 때까지 반복한다.
+        while (System.currentTimeMillis() < end) {
+            if (expected.equals(MouseInfo.getPointerInfo().getLocation())) {
+                return;
+            }
+            Thread.sleep(10);
+        }
+        throw new AssertionError("expected pointer at " + expected + " but was " + MouseInfo.getPointerInfo().getLocation());
     }
 
     /**
@@ -118,7 +218,7 @@ public final class PointerLockIntegrationTest {
         SwingUtilities.invokeAndWait(new Runnable() {
             /** Dispatches the movement. / 이동을 보낸다. */
             public void run() {
-                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_MOVED, System.currentTimeMillis(), 0, x, y, 0, false, 0));
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_MOVED, System.currentTimeMillis(), 0, x, y, x, y, 0, false, 0));
             }
         });
     }
@@ -143,6 +243,7 @@ public final class PointerLockIntegrationTest {
     /** Waits for an exact title. / 정확한 제목을 기다린다. */
     private static void awaitTitle(SwingWebPanel panel, String expected) throws Exception {
         long end = System.currentTimeMillis() + 15000;
+        // 문서 큐가 기대한 제목을 설정할 때까지 반복한다.
         while (System.currentTimeMillis() < end) {
             if (expected.equals(panel.getTitle())) {
                 return;
@@ -155,6 +256,7 @@ public final class PointerLockIntegrationTest {
     /** Waits for a title containing text. / 일부 텍스트가 있는 제목을 기다린다. */
     private static String awaitContains(SwingWebPanel panel, String part) throws Exception {
         long end = System.currentTimeMillis() + 15000;
+        // 제목에 기대한 이벤트 기록이 나타날 때까지 반복한다.
         while (System.currentTimeMillis() < end) {
             String title = panel.getTitle();
             if (title.indexOf(part) >= 0) {

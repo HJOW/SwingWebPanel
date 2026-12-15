@@ -825,7 +825,7 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 
 페이지에서 `Element.requestPointerLock()`, `document.exitPointerLock()`, `document.pointerLockElement`, `pointerlockchange`·`pointerlockerror`, `MouseEvent.movementX`·`movementY`를 쓸 수 있다. 성공한 요청에는 연결된 요소와 일시적 사용자 활성화가 필요하며 프라미스로 완료한다. 요청이 이미 잠근 요소와 같으면 이벤트 없이 성공한다. 요소 제거·페이지 이동·JavaScript 끄기·`clean()`·`dispose()`는 잠금을 끝낸다. Esc는 페이지에 키 이벤트를 보내지 않고 잠금을 풀며, 전체 화면과 동시에 켜져 있으면 먼저 전체 화면을 끝낸다.
 
-`PointerLockOptions.unadjustedMovement`는 형식만 검사하며 Java 6에는 운영체제의 원시 장치 이동량을 제공하는 API가 없으므로 옵션을 무시한다. JRE 6의 Swing/AWT는 운영체제 전체에서 마우스 단추를 독점하는 공개 API도 없다. 보이는 컴포넌트에서는 가능한 경우 `java.awt.Robot`으로 실제 커서를 컴포넌트 중앙에 되돌리고 투명 커서를 사용한다. Robot을 만들 수 없거나 컴포넌트가 창에 보이지 않는 경우에는 차이를 AWT 이벤트의 화면 좌표에서 계산하는 **논리적 잠금**으로 계속 동작한다. 이 경우 포인터가 컴포넌트 밖으로 나가는 입력은 운영체제가 전달하지 않으므로 절대적인 OS 커서 고정과 화면 가장자리의 무제한 이동은 보장하지 않는다. 해당 한계는 실제 Swing 창에서 사람 확인이 필요한 항목으로 기록한다.
+`PointerLockOptions.unadjustedMovement: true`는 `NotSupportedError`로 거부한다. JRE 6 공개 API는 운영체제의 원시 이동량과 마우스 입력 독점을 제공하지 않는다. 보이는 컴포넌트에서는 `java.awt.Robot`으로 커서를 뷰포트 중앙에 되돌리고 투명 커서를 사용한다. Robot을 만들 수 없거나 컴포넌트가 보이지 않으면 AWT 이벤트의 화면 좌표에서 상대 이동을 계산한다. OS에서 컴포넌트 밖 입력을 전달하지 않는 경우 이동은 중단되며 절대적인 OS 커서 고정과 화면 가장자리의 무제한 이동은 보장하지 않는다. 샌드박스 프레임에서 잠그려면 유효한 `allow-pointer-lock`이 필요하다.
 
 ### 5.48 Notifications (P63-07-c)
 

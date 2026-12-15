@@ -17,7 +17,7 @@ public final class SandboxFlags {
      * <p>
      * 샌드박스 없음: 아무것도 제한하지 않는다.
      */
-    public static final SandboxFlags NONE = new SandboxFlags(false, true, true, true, true, true, true, true);
+    public static final SandboxFlags NONE = new SandboxFlags(false, true, true, true, true, true, true, true, true);
 
     /**
      * True if a <code>sandbox</code> attribute applies (even an empty one).
@@ -64,6 +64,9 @@ public final class SandboxFlags {
     /** Whether object URL links may start downloads. / 객체 URL 링크가 다운로드를 시작할 수 있는지 여부. */
     private final boolean downloads;
 
+    /** Whether the document may lock the pointer. / 문서가 포인터를 잠글 수 있는지 여부. */
+    private final boolean pointerLock;
+
     /**
      * True if a window that the document opens is not sandboxed (<code>allow-popups-to-escape-sandbox</code>).
      * <p>
@@ -84,9 +87,10 @@ public final class SandboxFlags {
      * @param popups        true if popups are allowed / 팝업 허용이면 true
      * @param downloads     true if object URL downloads are allowed / 객체 URL 다운로드 허용이면 true
      * @param popupsEscape  true if opened windows leave the sandbox / 연 창이 샌드박스를 벗어나면 true
+     * @param pointerLock   true if pointer lock is allowed / 포인터 잠금을 허용하면 true
      */
     private SandboxFlags(boolean sandboxed, boolean scripts, boolean sameOrigin, boolean forms, boolean topNavigation, boolean popups,
-            boolean downloads, boolean popupsEscape) {
+            boolean downloads, boolean popupsEscape, boolean pointerLock) {
         this.sandboxed = sandboxed;
         this.scripts = scripts;
         this.sameOrigin = sameOrigin;
@@ -95,6 +99,7 @@ public final class SandboxFlags {
         this.popups = popups;
         this.downloads = downloads;
         this.popupsEscape = popupsEscape;
+        this.pointerLock = pointerLock;
     }
 
     /**
@@ -118,6 +123,7 @@ public final class SandboxFlags {
         boolean popups = false;
         boolean downloads = false;
         boolean escape = false;
+        boolean pointerLock = false;
         String[] tokens = attribute.trim().split("[ \\t\\n\\r\\f]+");
         // 토큰을 하나씩 보며 허용 키워드를 켠다.
         for (int i = 0; i < tokens.length; i++) {
@@ -136,9 +142,11 @@ public final class SandboxFlags {
                 downloads = true;
             } else if ("allow-popups-to-escape-sandbox".equals(t)) {
                 escape = true;
+            } else if ("allow-pointer-lock".equals(t)) {
+                pointerLock = true;
             }
         }
-        return new SandboxFlags(true, scripts, sameOrigin, forms, top, popups, downloads, escape);
+        return new SandboxFlags(true, scripts, sameOrigin, forms, top, popups, downloads, escape, pointerLock);
     }
 
     /**
@@ -156,7 +164,7 @@ public final class SandboxFlags {
         }
         return new SandboxFlags(true, scripts && parent.scripts, sameOrigin && parent.sameOrigin, forms && parent.forms,
                 topNavigation && parent.topNavigation, popups && parent.popups, downloads && parent.downloads,
-                popupsEscape && parent.popupsEscape);
+                popupsEscape && parent.popupsEscape, pointerLock && parent.pointerLock);
     }
 
     /**
@@ -180,6 +188,12 @@ public final class SandboxFlags {
      */
     public boolean allowsDownloads() {
         return downloads;
+    }
+
+    /** Tests the effective allow-pointer-lock flag. / 유효한 allow-pointer-lock 플래그를 확인한다.
+     * @return true if the document may request pointer lock / 문서가 포인터 잠금을 요청할 수 있으면 true */
+    public boolean allowsPointerLock() {
+        return pointerLock;
     }
 
     /**

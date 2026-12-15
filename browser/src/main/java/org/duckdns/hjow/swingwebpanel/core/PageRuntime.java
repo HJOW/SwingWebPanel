@@ -910,7 +910,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
     /** Requests component-local pointer lock. / 컴포넌트 영역의 포인터 잠금을 요청한다. */
     @Override
     public boolean requestPointerLock(Element target) {
-        return !closed.get() && session.requestPointerLock(this, target);
+        return !closed.get() && (frame == null || frame.flags().allowsPointerLock()) && session.requestPointerLock(this, target);
     }
 
     /** Releases pointer lock and reports the state to the component. / 포인터 잠금을 풀고 컴포넌트에 상태를 알린다. */

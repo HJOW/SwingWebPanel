@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
 import org.duckdns.hjow.swingwebpanel.dom.Document;
+import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
@@ -91,7 +92,9 @@ final class PointerLockApi {
                 if (!options.isObject()) {
                     throw JsException.typeError("PointerLockOptions must be an object");
                 }
-                Ops.toBoolean(((JsObject) options).get("unadjustedMovement"));
+                if (Ops.toBoolean(((JsObject) options).get("unadjustedMovement"))) {
+                    throw page.getBridge().domError(DomException.notSupported("Raw mouse movement is unavailable."));
+                }
             }
         } catch (JsException e) {
             promise.reject(e.getValue(realm));
@@ -99,7 +102,11 @@ final class PointerLockApi {
         }
         Document doc = element.getOwnerDocument();
         boolean allowed = doc == page.getDocument() && !page.isDisposed() && element.isConnected()
-                && page.getEnvironment().consumeUserActivation();
+                && (locked != null || page.getEnvironment().consumeUserActivation());
+        if (allowed && locked == element) {
+            promise.resolve(Js.UNDEFINED);
+            return promise.getPromise();
+        }
         if (!allowed || !page.getEnvironment().requestPointerLock(element)) {
             fire("pointerlockerror", page.getDocument());
             reject(realm, promise, "Pointer lock request denied.");
@@ -142,9 +149,8 @@ final class PointerLockApi {
      * @param target event target / 이벤트 대상 */
     private void fire(String type, org.duckdns.hjow.swingwebpanel.dom.EventTarget target) {
         Event event = new Event(type, "pointerlockerror".equals(type), false);
-        event.setTrusted(true);
         event.setComposed(true);
-        target.dispatchEvent(event);
+        target.dispatchTrustedEvent(event);
     }
 
     /** Validates a Document receiver. / Document 수신자를 검사한다.

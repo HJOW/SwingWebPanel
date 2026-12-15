@@ -276,7 +276,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         SwingUtilities.invokeLater(new Runnable() {
             /** Restores the cursor state under the pointer. / 포인터 아래의 커서 상태를 복원한다. */
             public void run() {
-                if (!disposed) {
+                if (!disposed && pointerLockElement == null) {
                     component.setCursor(CssCursors.cursorFor(hoveredCursor, hoveredHref != null, hoveredText));
                 }
             }
@@ -305,8 +305,12 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                         pointerLockRobot = robot;
                     }
                     Point origin = component.getLocationOnScreen();
-                    pointerLockCenterX = origin.x + component.getWidth() / 2;
-                    pointerLockCenterY = origin.y + component.getHeight() / 2;
+                    java.awt.Rectangle visible = component.getVisibleRect();
+                    if (visible.isEmpty()) {
+                        return;
+                    }
+                    pointerLockCenterX = origin.x + visible.x + visible.width / 2;
+                    pointerLockCenterY = origin.y + visible.y + visible.height / 2;
                     pointerLockCentered = true;
                     pointerLockLastX = pointerLockCenterX;
                     pointerLockLastY = pointerLockCenterY;
@@ -315,9 +319,13 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 } catch (AWTException e) {
                     // 보안 정책이나 창 시스템이 Robot 을 제공하지 않으면 논리적 잠금만 사용한다.
                     pointerLockRobot = null;
+                    pointerLockCentered = false;
+                    pointerLockWarp = false;
                 } catch (RuntimeException e) {
                     // 헤드리스 환경과 숨겨진 창도 요청 거부가 아니라 논리적 잠금으로 계속한다.
                     pointerLockRobot = null;
+                    pointerLockCentered = false;
+                    pointerLockWarp = false;
                 }
             }
         };
@@ -358,9 +366,12 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
      * @param event pointer event / 포인터 이벤트
      */
     public void mouseMoved(MouseEvent event) {
+        if (disposed) {
+            return;
+        }
         Pointer pointer = new Pointer(event, view.getZoom());
-        if (pointerLockWarp && Math.abs(pointerLockCenterX - event.getXOnScreen()) <= 2
-                && Math.abs(pointerLockCenterY - event.getYOnScreen()) <= 2) {
+        if (pointerLockWarp && pointerLockCenterX == event.getXOnScreen()
+                && pointerLockCenterY == event.getYOnScreen()) {
             pointerLockWarp = false;
             pointerLockLastX = pointerLockCenterX;
             pointerLockLastY = pointerLockCenterY;
@@ -382,10 +393,33 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         inside = true;
         pointers.setPresent(true);
         pointerVersion.incrementAndGet();
-        requestHover();
         if (locked != null) {
+            sendLockedMovement(locked, pointer);
             recenterLockedPointer();
+        } else {
+            requestHover();
         }
+    }
+
+    /** Dispatches each locked delta on the document queue. / 잠근 동안 각 상대 이동을 문서 큐에 전달한다.
+     * @param target locked element / 잠근 요소
+     * @param pointer movement event data / 이동 이벤트 자료 */
+    private void sendLockedMovement(final Element target, final Pointer pointer) {
+        final PageSnapshot snapshot = session.getSnapshot();
+        session.submitDocumentTask(new Runnable() {
+            /** Sends the delta to the lock target if it is still current. / 잠금 대상이 그대로면 상대 이동을 보낸다. */
+            public void run() {
+                RenderedPage page = view.getRenderedPage();
+                if (page == null || !current(snapshot) || target != pointerLockElement || !target.isConnected()) {
+                    return;
+                }
+                Located loc = locate(snapshot, page, pointer.x, pointer.y);
+                fire(snapshot, target, pointerEvent("pointermove", pointer, loc, null, -1));
+                if (!preventMouse) {
+                    fire(snapshot, target, mouseEvent("mousemove", pointer, loc, null, true, true, 0, 0));
+                }
+            }
+        });
     }
 
     /**
@@ -396,6 +430,10 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
      * @param event pointer event / 포인터 이벤트
      */
     public void mouseDragged(MouseEvent event) {
+        if (pointerLockElement != null) {
+            mouseMoved(event);
+            return;
+        }
         final int px = event.getX();
         final int py = event.getY();
         // 프레임의 스크롤바 썸을 끄는 중이면 포인터를 따라 프레임을 스크롤한다. 누르기와 같은 문서 큐에서 순서대로 처리하므로 끌기 상태는 그 시점에 확인한다.
@@ -464,7 +502,9 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
      */
     public void mouseExited(MouseEvent event) {
         pointers.setPresent(false);
-        reset();
+        if (pointerLockElement == null) {
+            reset();
+        }
     }
 
     /**
@@ -642,6 +682,14 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                     return;
                 }
                 Located loc = locate(snapshot, page, x, y);
+                Element locked = pointerLockElement;
+                if (locked != null && locked.isConnected()) {
+                    fire(snapshot, locked, pointerClick(primary ? "click" : "auxclick", pointer, loc, pointer.domButton(), pointer.clickCount));
+                    if (primary && pointer.clickCount == 2) {
+                        fire(snapshot, locked, mouseEvent("dblclick", pointer, loc, null, true, true, 0, 2));
+                    }
+                    return;
+                }
                 Element modal = dismissedBackdrop == null ? null : dismissedBackdrop.get();
                 dismissedBackdrop = null;
                 boolean useModal = modal != null && modal.isConnected() && loc.doc != null && loc.doc.getDocument() == modal.getOwnerDocument();
@@ -1553,7 +1601,9 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
             offsetY = py - (box.getY() + box.getBorderTop());
         }
         e.setCoordinates(p.screenX, p.screenY, px - scroll.x, py - scroll.y, px, py, offsetX, offsetY);
-        e.setMovement(p.movementX, p.movementY);
+        if ("mousemove".equals(e.getType()) || "pointermove".equals(e.getType())) {
+            e.setMovement(p.movementX, p.movementY);
+        }
         e.setButtons(button, p.buttons());
         e.setModifiers((p.modifiersEx & MouseEvent.CTRL_DOWN_MASK) != 0, (p.modifiersEx & MouseEvent.SHIFT_DOWN_MASK) != 0,
                 (p.modifiersEx & MouseEvent.ALT_DOWN_MASK) != 0, (p.modifiersEx & MouseEvent.META_DOWN_MASK) != 0);
@@ -1640,6 +1690,22 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 final int before = downButtons;
                 downButtons = pointer.buttons();
                 pointers.setButtons(downButtons);
+                Element locked = pointerLockElement;
+                if (locked != null && locked.isConnected()) {
+                    boolean press = "mousedown".equals(type);
+                    boolean first = press ? before == 0 : downButtons == 0;
+                    String pointerType = first ? (press ? "pointerdown" : "pointerup") : "pointermove";
+                    if (!fire(snapshot, locked, pointerEvent(pointerType, pointer, loc, null, pointer.domButton())) && first && press) {
+                        preventMouse = true;
+                    }
+                    if (!preventMouse) {
+                        fire(snapshot, locked, mouseEvent(type, pointer, loc, null, true, true, pointer.domButton(), pointer.clickCount));
+                    }
+                    if (downButtons == 0) {
+                        preventMouse = false;
+                    }
+                    return;
+                }
                 // 프레임의 스크롤바 위에서 누르면 스크롤바가 처리하고(썸 끌기, 트랙 클릭으로 한 쪽씩) 문서에는 전달하지 않는다.
                 if (loc.bar != FrameContext.BAR_NONE) {
                     scrollbarPress(type, pointer, loc);

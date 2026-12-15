@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-b Pointer Lock 실제 창 검증 (2026-12-15) ===
+현재 작업 번호: P63-07-b 완료.
+완료한 내용: 스크롤 가능한 실제 컴포넌트의 뷰포트 중앙 재배치, 이동량, 투명 커서와 Esc 해제를 확인했다. 잠금 동안 이동을 합치지 않고 대상에 전달하며 누름·뗌과 클릭도 대상에 전달한다. 샌드박스 제한과 원시 이동량 요청의 거부를 적용했다.
+변경 파일: PageInput, BrowserSession, PageRuntime, SandboxFlags, PointerLockApi, PointerLockIntegrationTest, 계획·기능 표·계약·HTML5test 기록.
+검증 결과: JDK 6u45 컴파일, JRE 6u45에서 -Dswp.test.realPointer=true를 포함한 전용 4건 통과. 실제 HTML5test의 input.pointerLock은 컴포넌트와 데스크톱 모두 Yes(432/588).
+미해결 사항: JRE 6에서 운영체제 전체 입력 독점과 원시 이동량을 제공하지 않는다. 계약 5.47 참조.
+다음 작업 번호: P63-07-c.
+
 === P63-07-b~e 중간 작업 중지 (2026-12-15) ===
 현재 작업 번호: P63-07-b~e 미완료. 사용자 요청으로 이 시점에서 작업을 중지한다.
 완료한 내용:

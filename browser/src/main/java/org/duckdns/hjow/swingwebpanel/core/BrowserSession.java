@@ -719,6 +719,9 @@ public final class BrowserSession implements FormSubmitSink {
     boolean requestPointerLock(PageRuntime page, Element target) {
         PointerLockHandler handler;
         synchronized (lock) {
+            if (pointerLockPage != null && pointerLockPage != page) {
+                return false;
+            }
             handler = pointerLockHandler;
         }
         if (handler == null || !handler.lock(target)) {
