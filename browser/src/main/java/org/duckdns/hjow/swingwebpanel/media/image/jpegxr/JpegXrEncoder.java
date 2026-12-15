@@ -4,8 +4,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
-/** Encodes lossless tagged JPEG XR with independent opacity for uniform macroblocks.
- * 매크로블록마다 색이 일정한 영상을 별도 알파가 있는 무손실 태그 기반 JPEG XR로 인코딩한다. */
+/** Encodes tagged JPEG XR with 8-bit RGB and optional separate opacity.
+ * 8비트 RGB와 선택한 별도 알파를 태그 기반 JPEG XR로 인코딩한다. */
 public final class JpegXrEncoder {
     /** Width and height of a luma macroblock. / 휘도 매크로블록의 너비와 높이. */
     private static final int MACROBLOCK = 16;
@@ -16,12 +16,11 @@ public final class JpegXrEncoder {
     private JpegXrEncoder() {
     }
 
-    /** Encodes pixels without reducing their quality when each macroblock is uniform.
-     * 매크로블록마다 색이 일정하면 화질을 낮추지 않고 인코딩한다.
+    /** Encodes straight ARGB pixels losslessly. / 사전 곱셈 없는 ARGB 화소를 무손실로 인코딩한다.
      * @param width image width in pixels / 화소 단위 영상 너비
      * @param height image height in pixels / 화소 단위 영상 높이
      * @param pixels straight ARGB pixels in row order / 사전 곱셈 없는 행 우선 ARGB 화소
-     * @return lossless JPEG XR file, or null if this coding mode cannot represent the image / 무손실 JPEG XR 파일. 이 부호화 모드에서 표현할 수 없으면 null.
+     * @return lossless JPEG XR file / 무손실 JPEG XR 파일
      * @throws IOException if encoding is interrupted / 인코딩이 중단되면 발생 */
     public static byte[] encode(int width, int height, int[] pixels) throws IOException {
         if (width <= 0 || height <= 0 || width > 65536 || height > 65536 || pixels == null || (long) width * height != pixels.length) {
@@ -30,7 +29,30 @@ public final class JpegXrEncoder {
         int columns = (width + MACROBLOCK - 1) / MACROBLOCK;
         int rows = (height + MACROBLOCK - 1) / MACROBLOCK;
         int[] blocks = new int[columns * rows];
+        boolean uniform = findUniformBlocks(width, height, columns, pixels, blocks);
         boolean alpha = false;
+        // 알파가 불투명으로 일정하면 색 스트림만 기록한다.
+        for (int value : uniform ? blocks : pixels) {
+            if ((value >>> 24) != 255) {
+                alpha = true;
+                break;
+            }
+        }
+        byte[] color = codestream(width, height, columns, rows, uniform ? blocks : pixels, false, uniform);
+        byte[] opacity = alpha ? codestream(width, height, columns, rows, uniform ? blocks : pixels, true, uniform) : null;
+        return taggedImage(width, height, color, opacity);
+    }
+
+    /** Detects whether every displayed macroblock can be losslessly written with DC alone.
+     * 모든 표시 매크로블록을 DC만으로 무손실 부호화할 수 있는지 확인한다.
+     * @param width image width / 영상 너비
+     * @param height image height / 영상 높이
+     * @param columns macroblock column count / 매크로블록 열 개수
+     * @param pixels source ARGB values / 원본 ARGB 화소
+     * @param blocks common ARGB values by macroblock / 매크로블록별 공통 ARGB 값
+     * @return true if every macroblock is uniform / 모든 매크로블록이 균일하면 true
+     * @throws IOException if encoding is interrupted / 인코딩이 중단되면 발생 */
+    private static boolean findUniformBlocks(int width, int height, int columns, int[] pixels, int[] blocks) throws IOException {
         // DC만 쓰면 매크로블록 내부가 평평해야 한다. 화면 가장자리의 나머지 영역은 같은 색으로 채운다.
         for (int y = 0; y < height; y += MACROBLOCK) {
             checkInterrupted();
@@ -45,29 +67,27 @@ public final class JpegXrEncoder {
                     // 영역의 각 화소가 대표 ARGB 값과 같아야 한다.
                     for (int column = x; column < lastColumn; column++) {
                         if (pixels[start + column] != value) {
-                            return null;
+                            return false;
                         }
                     }
                 }
                 blocks[(y / MACROBLOCK) * columns + x / MACROBLOCK] = value;
-                alpha |= (value >>> 24) != 255;
             }
         }
-        byte[] color = codestream(width, height, columns, rows, blocks, false);
-        byte[] opacity = alpha ? codestream(width, height, columns, rows, blocks, true) : null;
-        return taggedImage(width, height, color, opacity);
+        return true;
     }
 
-    /** Writes a one-tile spatial codestream using the DC band. / DC 밴드로 타일 하나의 공간 순서 스트림을 쓴다.
+    /** Writes a one-tile spatial codestream. / 타일 하나의 공간 순서 스트림을 쓴다.
      * @param width displayed width / 표시 너비
      * @param height displayed height / 표시 높이
      * @param columns number of macroblock columns / 매크로블록 열 개수
      * @param rows number of macroblock rows / 매크로블록 행 개수
-     * @param blocks representative color of each macroblock / 매크로블록별 대표 색
+     * @param data full pixels or one representative value per uniform macroblock / 전체 화소 또는 균일한 매크로블록의 대표 값
      * @param alpha whether the stream encodes only opacity / 별도 알파의 스트림인지 여부
+     * @param dcOnly whether the data contains only macroblock values / 자료가 매크로블록별 대표값만 포함하는지 여부
      * @return padded coded image / 여백이 있는 부호화 영상
      * @throws IOException if encoding is interrupted / 인코딩이 중단되면 발생 */
-    private static byte[] codestream(int width, int height, int columns, int rows, int[] blocks, boolean alpha) throws IOException {
+    private static byte[] codestream(int width, int height, int columns, int rows, int[] data, boolean alpha, boolean dcOnly) throws IOException {
         int components = alpha ? 1 : 3;
         int color = alpha ? 0 : 3;
         JpegXrBitWriter bits = new JpegXrBitWriter();
@@ -77,25 +97,42 @@ public final class JpegXrEncoder {
         bits.write(0x1100C001 | (alpha ? 0 : 0x70), 32);
         bits.write(width - 1, 16);
         bits.write(height - 1, 16);
-        // 모든 매크로블록은 영상 공용 QP 0과 DC 전용 밴드를 쓴다.
-        bits.write(color << 5 | 3, 8);
+        // 영상 공용 QP 0을 적용한다. 균일 블록만 있으면 DC, 나머지는 모든 대역을 쓴다.
+        bits.write(color << 5 | (dcOnly ? 3 : 0), 8);
         if (!alpha) {
             bits.write(0, 8);
         }
+        writeUniformQuantizer(bits, alpha);
+        if (!dcOnly) {
+            bits.write(0, 1);
+            writeUniformQuantizer(bits, alpha);
+            bits.write(0, 1);
+            writeUniformQuantizer(bits, alpha);
+        }
+        bits.align();
+        bits.write(0, 16);
+        bits.write(0x00000100, 32);
+        try {
+            if (dcOnly) {
+                writeDc(bits, data, columns, rows, components, color);
+            } else {
+                writeAll(bits, width, height, data, columns, rows, components, color);
+            }
+        } catch (MediaException invalid) {
+            throw new IOException(invalid);
+        }
+        return bits.toByteArray();
+    }
+
+    /** Writes an image-wide lossless quantizer shared by every component. / 모든 성분이 공유하는 무손실 영상 양자화 지수를 쓴다.
+     * @param bits plane header output / 평면 헤더 출력
+     * @param alpha true for a plane with just one component / 성분이 하나인 알파 평면이면 true */
+    private static void writeUniformQuantizer(JpegXrBitWriter bits, boolean alpha) {
         bits.write(1, 1);
         if (!alpha) {
             bits.write(0, 2);
         }
         bits.write(0, 8);
-        bits.align();
-        bits.write(0, 16);
-        bits.write(0x00000100, 32);
-        try {
-            writeDc(bits, blocks, columns, rows, components, color);
-        } catch (MediaException invalid) {
-            throw new IOException(invalid);
-        }
-        return bits.toByteArray();
     }
 
     /** Writes predicted DC residuals in raster macroblock order. / 행 우선 매크로블록 순서로 DC 예측 잔차를 쓴다.
@@ -109,28 +146,179 @@ public final class JpegXrEncoder {
      * @throws IOException if encoding is interrupted / 인코딩이 중단되면 발생 */
     private static void writeDc(JpegXrBitWriter bits, int[] blocks, int columns, int rows, int components, int color)
             throws MediaException, IOException {
-        JpegXrDcCoding coding = new JpegXrDcCoding(components, color);
-        int[][] previous = new int[columns][components];
-        int[] diagonal = new int[components];
+        DcState dc = new DcState(columns, components, color);
         int[] current = new int[components];
-        int[] residual = new int[components];
         // 앞 행의 예측 상태를 재사용하며 매크로블록을 쓴다.
         for (int y = 0; y < rows; y++) {
             checkInterrupted();
             // 같은 행의 왼쪽 블록과 앞 행의 현재 열에서 DC를 예측한다.
             for (int x = 0; x < columns; x++) {
                 dcCoefficients(blocks[y * columns + x], current);
-                int[] above = previous[x];
-                int[] top = y == 0 ? null : above;
-                int[] left = x == 0 ? null : previous[x - 1];
-                int direction = JpegXrDcPrediction.choose(left, top, diagonal, color);
-                // 다음 블록에 필요한 원래 DC는 잔차와 별도로 보관한다.
+                dc.write(bits, current, x, y);
+            }
+        }
+    }
+
+    /** Holds the DC entropy and prediction state for a single tile plane. / 타일 평면 하나의 DC 엔트로피와 예측 상태를 보관한다. */
+    private static final class DcState {
+        /** Internal color type used by the prediction mode. / 예측 모드가 사용하는 내부 색 종류. */
+        private final int color;
+        /** DC coefficients of the preceding macroblock row. / 이전 매크로블록 행의 DC 계수. */
+        private final int[][] previous;
+        /** DC coefficients of the upper-left neighbor. / 위쪽 왼편 이웃의 DC 계수. */
+        private final int[] diagonal;
+        /** Residuals passed to the entropy coder. / 엔트로피 부호화기에 전달하는 잔차. */
+        private final int[] residual;
+        /** DC entropy state. / DC 엔트로피 상태. */
+        private final JpegXrDcCoding coding;
+
+        /** Starts prediction at the tile origin. / 타일 원점에서 예측을 시작한다.
+         * @param columns macroblock columns / 매크로블록 열 개수
+         * @param components coded components / 부호화 성분 수
+         * @param color internal color type / 내부 색 종류
+         * @throws MediaException on unsupported component count / 미지원 성분 개수이면 발생 */
+        DcState(int columns, int components, int color) throws MediaException {
+            this.color = color;
+            previous = new int[columns][components];
+            diagonal = new int[components];
+            residual = new int[components];
+            coding = new JpegXrDcCoding(components, color);
+        }
+
+        /** Writes a DC residual and records the original block values. / DC 잔차를 쓰고 원래 블록 값을 기억한다.
+         * @param out packet output / 패킷 출력
+         * @param current current DC coefficients / 현재 DC 계수
+         * @param x macroblock column / 매크로블록 열
+         * @param y macroblock row / 매크로블록 행
+         * @return selected prediction direction / 선택한 예측 방향 */
+        int write(JpegXrBitWriter out, int[] current, int x, int y) {
+            int[] above = previous[x];
+            int[] top = y == 0 ? null : above;
+            int[] left = x == 0 ? null : previous[x - 1];
+            int direction = JpegXrDcPrediction.choose(left, top, diagonal, color);
+            // 다음 블록에 필요한 원래 DC를 잔차와 별도로 보관한다.
+            for (int c = 0; c < current.length; c++) {
+                residual[c] = current[c] - (int) JpegXrDcPrediction.prediction(direction, left, top, c, color);
+                diagonal[c] = above[c];
+                above[c] = current[c];
+            }
+            coding.writeMacroblock(out, residual, x, previous.length);
+            return direction;
+        }
+    }
+
+    /** Writes every frequency band in spatial order. / 모든 주파수 대역을 공간 순서로 쓴다.
+     * @param bits packet output / 패킷 출력
+     * @param width image width / 영상 너비
+     * @param height image height / 영상 높이
+     * @param pixels input pixels / 입력 화소
+     * @param columns macroblock column count / 매크로블록 열 개수
+     * @param rows macroblock row count / 매크로블록 행 개수
+     * @param components coded components / 부호화 성분 수
+     * @param color internal color type / 내부 색 종류
+     * @throws MediaException on coefficient overflow / 계수 범위를 넘으면 발생
+     * @throws IOException if encoding is interrupted / 인코딩이 중단되면 발생 */
+    private static void writeAll(JpegXrBitWriter bits, int width, int height, int[] pixels, int columns, int rows, int components, int color)
+            throws MediaException, IOException {
+        DcState dc = new DcState(columns, components, color);
+        JpegXrLowpassCoding lowpass = new JpegXrLowpassCoding(columns, components, color);
+        JpegXrHighpassCoding highpass = new JpegXrHighpassCoding(columns, components, color);
+        int[] dcValues = new int[components];
+        int[][] lp = new int[components][16];
+        int[][] hp = new int[components][256];
+        int[] patternResidual = new int[components];
+        long[][] work = new long[components][16];
+        long[] scratch = new long[16];
+        // 공간 순서 매크로블록마다 DC·저역·고역·보정 비트를 차례로 쓴다.
+        for (int y = 0; y < rows; y++) {
+            checkInterrupted();
+            // 같은 상태와 작업 배열을 재사용하여 다음 매크로블록을 처리한다.
+            for (int x = 0; x < columns; x++) {
+                transformMacroblock(pixels, width, height, x * MACROBLOCK, y * MACROBLOCK, lp, hp, work, scratch);
+                // 둘째 변환의 첫 계수는 DC 밴드에서 처리한다.
                 for (int c = 0; c < components; c++) {
-                    residual[c] = current[c] - (int) JpegXrDcPrediction.prediction(direction, left, top, c, color);
-                    diagonal[c] = above[c];
-                    above[c] = current[c];
+                    dcValues[c] = lp[c][0];
                 }
-                coding.writeMacroblock(bits, residual, x, columns);
+                int dcDirection = dc.write(bits, dcValues, x, y);
+                int hpDirection = JpegXrHighpassCoding.direction(lp, color);
+                lowpass.writeMacroblock(bits, lp, x, dcDirection);
+                highpass.write(bits, x, y, hpDirection, hp, patternResidual);
+            }
+        }
+    }
+
+    /** Performs both transform stages of one macroblock including any edge padding.
+     * 가장자리 여백을 포함한 한 매크로블록에서 두 변환 단계를 수행한다.
+     * @param pixels input pixels / 입력 화소
+     * @param width image width / 영상 너비
+     * @param height image height / 영상 높이
+     * @param startX leftmost source coordinate / 시작 가로 좌표
+     * @param startY topmost source coordinate / 시작 세로 좌표
+     * @param lp output DC and low-pass coefficients / DC와 저역의 출력 계수
+     * @param hp output high-pass coefficients / 고역의 출력 계수
+     * @param work transform blocks by component / 성분별 변환 블록
+     * @param scratch transform workspace / 변환 작업 공간 */
+    private static void transformMacroblock(int[] pixels, int width, int height, int startX, int startY, int[][] lp, int[][] hp,
+            long[][] work, long[] scratch) {
+        // 첫 변환은 매크로블록의 4×4 하위 블록 16개에 적용한다.
+        for (int block = 0; block < 16; block++) {
+            int x = startX + (block & 3) * 4;
+            int y = startY + (block >>> 2) * 4;
+            loadBlock(pixels, width, height, x, y, work);
+            // 색 공간의 각 성분은 서로 독립적인 정수 변환을 거친다.
+            for (int c = 0; c < work.length; c++) {
+                long[] coeff = work[c];
+                JpegXrTransform.forward4x4(coeff, scratch);
+                lp[c][block] = (int) coeff[0];
+                // 하위 블록마다 첫번째 이외의 계수를 고역 대역에 모은다.
+                for (int i = 1; i < 16; i++) {
+                    hp[c][block * 16 + i] = (int) coeff[i];
+                }
+            }
+        }
+        // 둘째 변환은 각 성분의 하위 블록 DC 16개를 묶는다.
+        for (int c = 0; c < work.length; c++) {
+            long[] coeff = work[c];
+            // 4×4 DC 배열을 순방향 변환의 입력으로 채운다.
+            for (int i = 0; i < 16; i++) {
+                coeff[i] = lp[c][i];
+            }
+            JpegXrTransform.forward4x4(coeff, scratch);
+            // 첫 계수와 저역 계수의 행 우선 순서를 보존한다.
+            for (int i = 0; i < 16; i++) {
+                lp[c][i] = (int) coeff[i];
+            }
+        }
+    }
+
+    /** Converts a four-by-four ARGB block to the centered transform input.
+     * 4×4 ARGB 블록을 중심값을 뺀 변환 입력으로 바꾼다.
+     * @param pixels image in ARGB order / ARGB 영상
+     * @param width image width / 영상 너비
+     * @param height image height / 영상 높이
+     * @param startX leftmost block coordinate / 블록 가로 시작 좌표
+     * @param startY topmost block coordinate / 블록 세로 시작 좌표
+     * @param work output raster samples by component / 성분별 행 우선 출력 표본 */
+    private static void loadBlock(int[] pixels, int width, int height, int startX, int startY, long[][] work) {
+        // 표시 영역 밖에는 가장 가까운 가장자리 화소를 복제한다.
+        for (int dy = 0; dy < 4; dy++) {
+            int row = Math.min(height - 1, startY + dy) * width;
+            // 색 블록에는 정수 색변환을 적용하고 알파는 한 평면에서 중심값만 뺀다.
+            for (int dx = 0; dx < 4; dx++) {
+                int pixel = pixels[row + Math.min(width - 1, startX + dx)];
+                int i = dy * 4 + dx;
+                if (work.length == 1) {
+                    work[0][i] = (pixel >>> 24) - 128;
+                } else {
+                    int red = pixel >>> 16 & 255;
+                    int green = pixel >>> 8 & 255;
+                    int blue = pixel & 255;
+                    int v = blue - red;
+                    int t = red - green + ((v + 1) >> 1);
+                    work[0][i] = green + (t >> 1) - 128;
+                    work[1][i] = -t;
+                    work[2][i] = v;
+                }
             }
         }
     }

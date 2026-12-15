@@ -20,10 +20,10 @@ public final class JpegXrHighpassReaderTest {
         for (int i = 0; i < 16; i++) {
             codes.append(" 00010 0");
         }
-        new JpegXrHighpassReader(1, 1).read(JpegXrRunLevelTest.bits(codes.toString()), null, 0, 0, 0, JpegXrHighpassReader.TOP, coefficients);
+        new JpegXrHighpassCoding(1, 1).read(JpegXrRunLevelTest.bits(codes.toString()), null, 0, 0, 0, JpegXrHighpassCoding.TOP, coefficients);
         Check.equal(1, coefficients[0][1], "first vertical position");
         Check.equal(0, coefficients[0][4], "no horizontal coefficient in a vertical scan");
-        new JpegXrHighpassReader(1, 1).read(JpegXrRunLevelTest.bits(codes.toString()), null, 0, 0, 0, JpegXrHighpassReader.NONE, coefficients);
+        new JpegXrHighpassCoding(1, 1).read(JpegXrRunLevelTest.bits(codes.toString()), null, 0, 0, 0, JpegXrHighpassCoding.NONE, coefficients);
         Check.equal(1, coefficients[0][4], "first horizontal position");
         Check.equal(0, coefficients[0][1], "no vertical coefficient in a horizontal scan");
     }
@@ -39,19 +39,19 @@ public final class JpegXrHighpassReaderTest {
         for (int i = 1; i < 16 * 15; i++) {
             flexBits.append('0');
         }
-        JpegXrHighpassReader frequency = primedReader(values);
+        JpegXrHighpassCoding frequency = primedReader(values);
         JpegXrBits refinement = JpegXrRunLevelTest.bits(flexBits.toString());
-        frequency.read(JpegXrRunLevelTest.bits(mask), refinement, 0, 0, 1, JpegXrHighpassReader.NONE, values);
+        frequency.read(JpegXrRunLevelTest.bits(mask), refinement, 0, 0, 1, JpegXrHighpassCoding.NONE, values);
         Check.equal(-1, values[0][4], "a previously zero VLC coefficient takes its own sign");
         Check.equal(241L, refinement.bitPosition(), "separate flexbits are read for all subblocks");
-        JpegXrHighpassReader spatial = primedReader(values);
+        JpegXrHighpassCoding spatial = primedReader(values);
         JpegXrBits interleaved = JpegXrRunLevelTest.bits(mask + " " + flexBits);
-        spatial.read(interleaved, interleaved, 0, 0, 1, JpegXrHighpassReader.NONE, values);
+        spatial.read(interleaved, interleaved, 0, 0, 1, JpegXrHighpassCoding.NONE, values);
         Check.equal(-1, values[0][4], "shared packet supplies the same coefficient");
         Check.equal(248L, interleaved.bitPosition(), "all fields were consumed in block order");
         try {
             primedReader(values).read(JpegXrRunLevelTest.bits(mask), JpegXrRunLevelTest.bits("1"),
-                    0, 0, 1, JpegXrHighpassReader.NONE, values);
+                    0, 0, 1, JpegXrHighpassCoding.NONE, values);
             Check.fail("truncated flexbits accepted");
         } catch (MediaException damaged) {
             Check.equal(MediaException.Kind.CORRUPT, damaged.getKind(), "truncated refinement status");
@@ -78,7 +78,7 @@ public final class JpegXrHighpassReaderTest {
      * @param values scratch coefficient array / 임시 계수 배열
      * @return reader positioned after the first macroblock / 첫 매크로블록을 읽은 복호 객체
      * @throws Exception on unexpected read failure / 예상하지 않은 읽기 오류 시 발생 */
-    private static JpegXrHighpassReader primedReader(int[][] values) throws Exception {
+    private static JpegXrHighpassCoding primedReader(int[][] values) throws Exception {
         StringBuilder codes = new StringBuilder("1");
         // 각 하위 블록의 AC 계수 열다섯 개를 모두 1로 채운다.
         for (int i = 0; i < 16; i++) {
@@ -89,8 +89,8 @@ public final class JpegXrHighpassReaderTest {
             }
             codes.append(" 0 0");
         }
-        JpegXrHighpassReader reader = new JpegXrHighpassReader(1, 1);
-        reader.read(JpegXrRunLevelTest.bits(codes.toString()), null, 0, 0, 0, JpegXrHighpassReader.NONE, values);
+        JpegXrHighpassCoding reader = new JpegXrHighpassCoding(1, 1);
+        reader.read(JpegXrRunLevelTest.bits(codes.toString()), null, 0, 0, 0, JpegXrHighpassCoding.NONE, values);
         Check.equal(1, values[0][255], "last coefficient of the dense macroblock");
         return reader;
     }

@@ -3,9 +3,9 @@ package org.duckdns.hjow.swingwebpanel.media.image.jpegxr;
 import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
-/** Reads and predicts the low-pass coefficients of one tile (T.832 §§8.7.16 and 9.6.2).
- * T.832 8.7.16·9.6.2절에 따라 타일 하나의 저역 계수를 읽고 예측한다. */
-final class JpegXrLowpassReader {
+/** Codes and predicts the low-pass coefficients of one tile (T.832 §§8.7.16 and 9.6.2).
+ * T.832 8.7.16·9.6.2절에 따라 타일 하나의 저역 계수를 부호화·복호하고 예측한다. */
+final class JpegXrLowpassCoding {
     /** Compact component-presence mask for YUV444 (Table 55). / YUV444 성분 존재 마스크의 가변 길이 표(표 55). */
     private static final JpegXrVlc YUV_PRESENCE = new JpegXrVlc("0", "100", "1010", "1011", "1100", "1101", "1110", "1111");
     /** Compact presence mask for the two planes coded in subsampled color modes (Table 56). / 서브샘플 색 모드에서 두 평면을 나타내는 존재 마스크(표 56). */
@@ -46,14 +46,15 @@ final class JpegXrLowpassReader {
 
     /** Starts entropy and prediction state for one tile. / 타일 하나의 엔트로피와 예측 상태를 시작한다.
      * @param width tile width in macroblocks / 매크로블록 단위 타일 너비
-     * @param plane coefficient plane layout / 계수 평면 배치 */
-    JpegXrLowpassReader(int width, JpegXrPlaneHeader plane) {
-        above = new int[plane.components][width * 3];
-        left = new int[plane.components][3];
+     * @param components number of plane components / 평면 성분 개수
+     * @param color internal color format / 내부 색 형식 */
+    JpegXrLowpassCoding(int width, int components, int color) {
+        above = new int[components][width * 3];
+        left = new int[components][3];
         aboveQuantizers = new int[width];
-        chromaTranspose = plane.color == 1 ? TRANSPOSE_420 : plane.color == 2 ? TRANSPOSE_422 : null;
-        chromaModel = JpegXrCoefficientModel.secondary(1, plane.color, plane.components);
-        jointPresence = plane.color >= 1 && plane.color <= 3;
+        chromaTranspose = color == 1 ? TRANSPOSE_420 : color == 2 ? TRANSPOSE_422 : null;
+        chromaModel = JpegXrCoefficientModel.secondary(1, color, components);
+        jointPresence = color >= 1 && color <= 3;
     }
 
     /** Reads and predicts one macroblock's low-pass coefficients. / 매크로블록 하나의 저역 계수를 읽고 예측한다.
@@ -93,12 +94,61 @@ final class JpegXrLowpassReader {
         if (chromaTranspose != null) {
             chromaCount = readPackedChroma(bits, mask, values);
         }
+        adapt(column, lumaCount, chromaCount);
+        predict(values, column, direction, quantizer, false);
+    }
+
+    /** Writes one macroblock's full-resolution low-pass coefficients with prediction.
+     * 전체 해상도 매크로블록 하나의 저역 계수를 예측과 함께 쓴다.
+     * @param bits low-pass or spatial packet output / 저역 또는 공간 패킷 출력
+     * @param values quantized raster coefficients replaced by residuals / 잔차로 바뀌는 양자화 행 우선 계수
+     * @param column macroblock column within the tile / 타일 내 매크로블록 열
+     * @param direction DC prediction direction / DC 예측 방향
+     * @throws MediaException on coefficient overflow / 계수 범위를 넘으면 발생 */
+    void writeMacroblock(JpegXrBitWriter bits, int[][] values, int column, int direction) throws MediaException {
+        if (column % 16 == 0) {
+            scan.resetTotals();
+        }
+        predict(values, column, direction, 0, true);
+        int mask = 0;
+        // 저역 보정 비트를 제외한 상위 부분이 있는 성분만 존재 마스크에 표시한다.
+        for (int i = 0; i < values.length; i++) {
+            int lowBits = i == 0 ? lumaModel.bits : chromaModel.bits;
+            if (JpegXrCoefficientModel.hasHigh(values[i], 0, lowBits)) {
+                mask |= 1 << i;
+            }
+        }
+        writePresence(bits, mask);
+        int lumaCount = 0;
+        int chromaCount = 0;
+        // 각 성분의 접두 부호와 하위 보정 비트는 같은 성분에서 이어 쓴다.
+        for (int i = 0; i < values.length; i++) {
+            int group = i == 0 ? 0 : 1;
+            int lowBits = group == 0 ? lumaModel.bits : chromaModel.bits;
+            if ((mask & (1 << i)) != 0) {
+                int count = scan.collect(values[i], 0, lowBits, coded);
+                runLevel.writeBlock(bits, group, 1, coded);
+                if (group == 0) {
+                    lumaCount = count;
+                } else {
+                    chromaCount += count;
+                }
+            }
+            JpegXrCoefficientModel.writeRefinement(bits, values[i], 0, lowBits);
+        }
+        adapt(column, lumaCount, chromaCount);
+    }
+
+    /** Updates refinement widths and adapts tables at designated columns. / 보정 너비를 갱신하고 정해진 열에서 부호 표를 적응시킨다.
+     * @param column macroblock column within the tile / 타일 내 매크로블록 열
+     * @param lumaCount luma prefix count / 휘도 접두 기호 수
+     * @param chromaCount remaining components' prefix count / 나머지 성분의 접두 기호 수 */
+    private void adapt(int column, int lumaCount, int chromaCount) {
         lumaModel.update(lumaCount);
         chromaModel.update(chromaCount);
         if (column % 16 == 0 || column == aboveQuantizers.length - 1) {
             runLevel.adapt();
         }
-        predict(values, column, direction, quantizer);
     }
 
     /** Reads the shared subsampled chroma coefficient stream and separate refinement values.
@@ -159,9 +209,35 @@ final class JpegXrLowpassReader {
         } else {
             mask = bits.read(chromaTranspose == null ? 3 : 2);
         }
+        updatePresence(mask, max);
+        return mask;
+    }
+
+    /** Writes full-resolution presence flags. / 전체 해상도 성분의 존재 플래그를 쓴다.
+     * @param bits low-pass packet output / 저역 패킷 출력
+     * @param mask coded presence mask / 부호화 존재 마스크 */
+    private void writePresence(JpegXrBitWriter bits, int mask) {
+        if (!jointPresence) {
+            // 개별 플래그는 낮은 성분 번호부터 쓴다.
+            for (int i = 0; i < above.length; i++) {
+                bits.write(mask >>> i, 1);
+            }
+            return;
+        }
+        if (emptyCount <= 0 || fullCount < 0) {
+            YUV_PRESENCE.write(bits, fullCount < emptyCount ? 7 - mask : mask);
+        } else {
+            bits.write(mask, 3);
+        }
+        updatePresence(mask, 7);
+    }
+
+    /** Updates the statistics of joint YUV presence flags. / 공동 YUV 존재 플래그 통계를 갱신한다.
+     * @param mask actual presence flags / 실제 존재 플래그
+     * @param max all-present mask / 모든 성분이 있는 마스크 */
+    private void updatePresence(int mask, int max) {
         emptyCount = Math.min(7, Math.max(-8, emptyCount + (mask == 0 ? -3 : 1)));
         fullCount = Math.min(7, Math.max(-8, fullCount + (mask == max ? -3 : 1)));
-        return mask;
     }
 
     /** Restores LP predictions from matching neighbours and updates the row state.
@@ -170,8 +246,9 @@ final class JpegXrLowpassReader {
      * @param column macroblock column within the tile / 타일 내 매크로블록 열
      * @param direction DC prediction direction / DC 예측 방향
      * @param quantizer selected quantizer set index / 선택한 양자화 지수 집합 번호
+     * @param encode true when deriving residuals from original coefficients / 원래 계수에서 잔차를 구하면 true
      * @throws MediaException on coefficient overflow / 계수 범위를 넘으면 발생 */
-    private void predict(int[][] values, int column, int direction, int quantizer) throws MediaException {
+    private void predict(int[][] values, int column, int direction, int quantizer, boolean encode) throws MediaException {
         int offset = column * 3;
         boolean fromLeft = direction == JpegXrDcPrediction.LEFT && quantizer == leftQuantizer;
         boolean fromTop = direction == JpegXrDcPrediction.TOP && quantizer == aboveQuantizers[column];
@@ -186,13 +263,16 @@ final class JpegXrLowpassReader {
             for (int i = 0; i < 3; i++) {
                 int horizontal = i + 1;
                 int vertical = horizontal * 4;
+                int h = dclp[horizontal];
+                int v = dclp[vertical];
+                int sign = encode ? -1 : 1;
                 if (fromLeft) {
-                    dclp[vertical] = JpegXrCoefficientModel.checked((long) dclp[vertical] + left[component][i]);
+                    dclp[vertical] = JpegXrCoefficientModel.checked(v + (long) sign * left[component][i]);
                 } else if (fromTop) {
-                    dclp[horizontal] = JpegXrCoefficientModel.checked((long) dclp[horizontal] + above[component][offset + i]);
+                    dclp[horizontal] = JpegXrCoefficientModel.checked(h + (long) sign * above[component][offset + i]);
                 }
-                above[component][offset + i] = dclp[horizontal];
-                left[component][i] = dclp[vertical];
+                above[component][offset + i] = encode ? h : dclp[horizontal];
+                left[component][i] = encode ? v : dclp[vertical];
             }
         }
         aboveQuantizers[column] = quantizer;

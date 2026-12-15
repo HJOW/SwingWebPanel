@@ -97,12 +97,10 @@ public final class CanvasEncoder {
                 double effort = quality >= 0 && quality <= 1 ? quality : 0.8;
                 return new Encoded("image/webp", WebpLosslessEncoder.encode(image.getWidth(), image.getHeight(), image.getPixels(), effort));
             }
-            // 현재 JPEG XR의 DC 모드에서 원래 화소를 표현할 수 있으면 요청 MIME으로 돌려준다.
+            // JPEG XR은 원래 색과 알파를 유지하며 요청한 MIME 이름을 사용한다.
             if ("image/vnd.ms-photo".equals(t) || "image/jxr".equals(t)) {
                 byte[] encoded = JpegXrEncoder.encode(image.getWidth(), image.getHeight(), image.getPixels());
-                if (encoded != null) {
-                    return new Encoded(t, encoded);
-                }
+                return new Encoded(t, encoded);
             }
             BufferedImage bi = image.toBufferedImage();
             if (jpeg) {

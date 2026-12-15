@@ -15,9 +15,9 @@ final class JpegXrTileDecoder {
     /** Adaptive DC context for this plane. / 현재 평면의 적응 DC 문맥. */
     private final JpegXrDcCoding dcReader;
     /** Adaptive low-pass context, absent for DC-only planes. / 적응 저역 문맥. DC 전용 평면이면 없음. */
-    private final JpegXrLowpassReader lowpass;
+    private final JpegXrLowpassCoding lowpass;
     /** Adaptive high-pass context, absent if the plane omits high-pass. / 적응 고역 문맥. 평면이 고역을 생략하면 없음. */
-    private final JpegXrHighpassReader highpass;
+    private final JpegXrHighpassCoding highpass;
     /** First output component index for this plane. / 현재 평면의 첫 출력 성분 번호. */
     private final int componentOffset;
     /** Output sample stride at full resolution. / 전체 해상도의 출력 표본 행 간격. */
@@ -67,8 +67,8 @@ final class JpegXrTileDecoder {
         int width = stream.image.tileColumns[column + 1] - tileX;
         int components = plane.components;
         dcReader = new JpegXrDcCoding(plane.components, plane.color);
-        lowpass = quantizers.lowpass == null ? null : new JpegXrLowpassReader(width, plane);
-        highpass = quantizers.highpass == null ? null : new JpegXrHighpassReader(width, components, plane.color);
+        lowpass = quantizers.lowpass == null ? null : new JpegXrLowpassCoding(width, components, plane.color);
+        highpass = quantizers.highpass == null ? null : new JpegXrHighpassCoding(width, components, plane.color);
         lp = lowpass == null ? null : new int[components][];
         hp = highpass == null ? null : new int[components][];
         previous = new int[width][components];
@@ -155,7 +155,7 @@ final class JpegXrTileDecoder {
      * @param samples padded plane holding the dequantized high-pass coefficients / 역양자화한 고역 계수를 보관하는 여백 포함 평면
      * @throws MediaException if decoding or prediction fails / 복호 또는 예측이 실패하면 발생 */
     private void readHighpass(int x, int y, int hpIndex, int[] lpIndices, int[][] samples) throws MediaException {
-        int direction = JpegXrHighpassReader.direction(lp, plane.color);
+        int direction = JpegXrHighpassCoding.direction(lp, plane.color);
         JpegXrBits flex = plane.bands > 3 ? packets.flex : null;
         highpass.read(packets.highpass, flex, packets.trim, x, y, direction, hp);
         int[] indices = quantizers.highpass.sets == null ? lpIndices : quantizers.highpass.sets[hpIndex];
@@ -166,7 +166,7 @@ final class JpegXrTileDecoder {
             int planeStride = stride / dx;
             int blockWidth = 4 / dx;
             int start = (tileY + y) * planeStride * (16 / dy) + (tileX + x) * (16 / dx);
-            JpegXrHighpassReader.predict(hp[i], blockWidth, direction);
+            JpegXrHighpassCoding.predict(hp[i], blockWidth, direction);
             int multiplier = JpegXrTransform.quantizer(indices[i], plane.scaled, 1);
             storeHighpass(hp[i], samples[componentOffset + i], start, planeStride, blockWidth, multiplier);
         }

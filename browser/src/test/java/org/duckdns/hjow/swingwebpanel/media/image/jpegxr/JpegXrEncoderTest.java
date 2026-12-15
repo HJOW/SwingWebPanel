@@ -9,8 +9,8 @@ import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
-/** Verifies the lossless JPEG XR encoder and its guarded DC-only input range.
- * 무손실 JPEG XR 인코더와 DC 전용 입력 범위를 검증한다. */
+/** Verifies the spatial lossless JPEG XR encoder and its canvas integration.
+ * 공간 순서 무손실 JPEG XR 인코더와 캔버스 연결을 검증한다. */
 public final class JpegXrEncoderTest {
     /** Creates the regression suite. / 회귀 시험 모음을 만든다. */
     public JpegXrEncoderTest() {
@@ -22,6 +22,7 @@ public final class JpegXrEncoderTest {
     public void testLosslessDcOnlyRoundTrip() throws Exception {
         int width = 273;
         int height = 35;
+        // 불투명 파일과 별도 알파가 필요한 파일을 같은 크기에서 확인한다.
         for (int i = 0; i < 2; i++) {
             boolean alpha = i != 0;
             int[] pixels = new int[width * height];
@@ -127,10 +128,34 @@ public final class JpegXrEncoderTest {
         }
     }
 
-    /** Checks the fallback signal for nonuniform input. / 균일하지 않은 입력의 대체 인코딩 신호를 확인한다.
+    /** Checks lossless color and alpha with varying samples in every subblock.
+     * 모든 하위 블록에서 값이 바뀌는 무손실 색과 알파를 확인한다.
      * @throws Exception for encoding failure / 인코딩에 실패하면 발생 */
-    public void testNonuniformMacroblockNeedsOtherBands() throws Exception {
-        Check.isNull(JpegXrEncoder.encode(2, 1, new int[] { 0xFF020405, 0xFF030405 }), "nonuniform block requires other frequency bands");
+    public void testLosslessFullBandRoundTrip() throws Exception {
+        int width = 277;
+        int height = 35;
+        Random random = new Random(6151);
+        int[] pixels = new int[width * height];
+        // 각 축의 좁은 띠와 무작위 영역을 함께 넣어 고역 예측 방향을 다양하게 만든다.
+        for (int y = 0; y < height; y++) {
+            // 행마다 내부 매크로블록과 잘린 오른쪽 가장자리의 화소를 채운다.
+            for (int x = 0; x < width; x++) {
+                pixels[y * width + x] = x < 32 ? (x * 13) * 0x01010101 : y < 16 && x < 64 ? (y * 5) * 0x01010101 : random.nextInt();
+            }
+        }
+        byte[] encoded = JpegXrEncoder.encode(width, height, pixels);
+        JpegXrContainer container = JpegXrContainer.parse(encoded, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(encoded, container.image, DecodeLimits.DEFAULT);
+        Check.equal(4, stream.primary.bands, "all color bands are present");
+        Check.equal(4, new JpegXrCodestream(encoded, container.alpha, DecodeLimits.DEFAULT).primary.bands, "all alpha bands are present");
+        DecodedImage image = new JpegXrDecoder().decode(encoded, DecodeLimits.DEFAULT);
+        Check.equal(width, image.getWidth(), "partially filled columns remain cropped");
+        Check.equal(height, image.getHeight(), "partially filled rows remain cropped");
+        int[] decoded = image.getFrames().get(0).getArgb();
+        // 색과 알파가 달라지면 실패한 좌표를 기준 색과 함께 표시한다.
+        for (int i = 0; i < pixels.length; i++) {
+            Check.equal(pixels[i], decoded[i], "lossless full-band pixel " + i);
+        }
     }
 
     /** Checks both MIME names and all three canvas encoding entry points in a Swing page.
@@ -142,15 +167,16 @@ public final class JpegXrEncoderTest {
         try {
             server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><canvas id=c width=16 height=16></canvas>"
                     + "<script>var c=document.getElementById('c'),ctx=c.getContext('2d');ctx.fillStyle='#194a78';ctx.fillRect(0,0,16,16);"
+                    + "ctx.fillStyle='#987654';ctx.fillRect(5,5,4,4);"
                     + "var url=c.toDataURL('image/vnd.ms-photo');"
                     + "c.toBlob(async function(blob){var ob=new OffscreenCanvas(16,16),oc=ob.getContext('2d');"
                     + "oc.drawImage(await createImageBitmap(blob),0,0);var saved=await ob.convertToBlob({type:'image/vnd.ms-photo'});"
                     + "var bitmap=await createImageBitmap(saved);oc.drawImage(bitmap,0,0);"
-                    + "sessionStorage.setItem('jpegXrSaved',[url.split(';')[0],blob.type,saved.type,Array.from(oc.getImageData(0,0,1,1).data)]"
+                    + "sessionStorage.setItem('jpegXrSaved',[url.split(';')[0],blob.type,saved.type,Array.from(oc.getImageData(6,6,1,1).data)]"
                     + ".join('|'));},'image/jxr');</script>"));
             server.start();
             panel.setPage(server.url("/page"));
-            FrameTestSupport.awaitStored(panel, "jpegXrSaved", "data:image/vnd.ms-photo|image/jxr|image/vnd.ms-photo|25,74,120,255");
+            FrameTestSupport.awaitStored(panel, "jpegXrSaved", "data:image/vnd.ms-photo|image/jxr|image/vnd.ms-photo|152,118,84,255");
         } finally {
             panel.dispose();
             server.stop();

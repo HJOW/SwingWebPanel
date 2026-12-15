@@ -131,6 +131,21 @@ final class JpegXrCoefficientModel {
         }
     }
 
+    /** Determines whether a block contains any prefix-coded coefficient. / 블록에 접두 부호로 쓰는 계수가 있는지 확인한다.
+     * @param values full signed coefficients / 전체 부호 있는 계수
+     * @param offset block start index / 블록 첫 인덱스
+     * @param width lower-bit refinement width / 하위 보정 비트 너비
+     * @return true if any non-DC coefficient has nonzero high bits / DC 이외 계수의 상위 비트가 0이 아니면 true */
+    static boolean hasHigh(int[] values, int offset, int width) {
+        // 첫 위치의 DC는 별도 대역에서 처리한다.
+        for (int i = 1; i < 16; i++) {
+            if (Math.abs(values[offset + i]) >>> width != 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Checks the signed range of a decoded or predicted coefficient. / 복호하거나 예측한 계수의 부호 있는 정수 범위를 확인한다.
      * @param value reconstructed coefficient / 복원한 계수
      * @return signed coefficient / 부호 있는 계수
