@@ -13,12 +13,10 @@ final class JpegXrTilePackets {
     final JpegXrBits highpass;
     /** Refinement input or null if the packet is omitted. / 보정 입력. 패킷을 생략했으면 null. */
     final JpegXrBits flex;
-    /** Primary DC indices per component. / 기본 평면의 성분별 DC 지수. */
-    final int[] dcIndices;
-    /** Primary low-pass quantizers when available. / 존재하는 경우 기본 평면의 저역 양자화 지수. */
-    final JpegXrTileHeader.BandQuantizers lpQuantizers;
-    /** Primary high-pass quantizers when available. / 존재하는 경우 기본 평면의 고역 양자화 지수. */
-    final JpegXrTileHeader.BandQuantizers hpQuantizers;
+    /** Main plane quantizers for all present bands. / 있는 각 밴드에서 기본 평면의 양자화 지수. */
+    final JpegXrTileHeader.PlaneQuantizers primary;
+    /** Interleaved alpha quantizers, or null when absent. / 교차 저장 알파의 양자화 지수. 없으면 null. */
+    final JpegXrTileHeader.PlaneQuantizers alpha;
     /** Number of refinement bits discarded by the encoder. / 인코더가 버린 보정 비트 수. */
     final int trim;
 
@@ -32,23 +30,36 @@ final class JpegXrTilePackets {
         if (!stream.image.frequencyMode) {
             dc = requiredPacket(stream, tile);
             JpegXrTileHeader header = JpegXrTileHeader.read(dc, stream, JpegXrTileHeader.SPATIAL);
-            dcIndices = header.primary.dc;
+            primary = header.primary;
+            alpha = header.alpha;
             lowpass = bands > 1 ? dc : null;
             highpass = bands > 2 ? dc : null;
             flex = bands > 3 ? dc : null;
-            lpQuantizers = header.primary.lowpass;
-            hpQuantizers = header.primary.highpass;
             trim = header.trimFlexbits;
             return;
         }
         int base = tile * bands;
         dc = requiredPacket(stream, base);
-        dcIndices = JpegXrTileHeader.read(dc, stream, JpegXrTileHeader.DC).primary.dc;
+        JpegXrTileHeader dcHeader = JpegXrTileHeader.read(dc, stream, JpegXrTileHeader.DC);
+        primary = dcHeader.primary;
+        alpha = dcHeader.alpha;
         // 주파수 모드에서는 각 대역의 패킷과 양자화 머리를 독립적으로 읽는다.
         lowpass = bands > 1 ? requiredPacket(stream, base + JpegXrTileHeader.LOWPASS) : null;
-        lpQuantizers = lowpass == null ? null : JpegXrTileHeader.read(lowpass, stream, JpegXrTileHeader.LOWPASS).primary.lowpass;
+        if (lowpass != null) {
+            JpegXrTileHeader lpHeader = JpegXrTileHeader.read(lowpass, stream, JpegXrTileHeader.LOWPASS);
+            primary.lowpass = lpHeader.primary.lowpass;
+            if (alpha != null) {
+                alpha.lowpass = lpHeader.alpha.lowpass;
+            }
+        }
         highpass = bands > 2 ? requiredPacket(stream, base + JpegXrTileHeader.HIGHPASS) : null;
-        hpQuantizers = highpass == null ? null : JpegXrTileHeader.read(highpass, stream, JpegXrTileHeader.HIGHPASS).primary.highpass;
+        if (highpass != null) {
+            JpegXrTileHeader hpHeader = JpegXrTileHeader.read(highpass, stream, JpegXrTileHeader.HIGHPASS);
+            primary.highpass = hpHeader.primary.highpass;
+            if (alpha != null) {
+                alpha.highpass = hpHeader.alpha.highpass;
+            }
+        }
         flex = bands > 3 ? stream.packet(base + JpegXrTileHeader.FLEXBITS) : null;
         trim = flex == null ? 0 : JpegXrTileHeader.read(flex, stream, JpegXrTileHeader.FLEXBITS).trimFlexbits;
     }

@@ -152,6 +152,39 @@ public final class JpegXrDecoderTest {
         compareColorPixels(contents, "wic-bgr-lossy-full.raw", 49, 37);
     }
 
+    /** Compares straight interleaved alpha in both packet layouts. / 두 패킷 배치의 교차 알파 화소를 각각 확인한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testInterleavedAlphaMatchesWindows() throws Exception {
+        compareInterleaved("wic-inline-bgra-freq.wdp", 2461, "wic-inline-bgra.raw", true, false);
+        compareInterleaved("wic-inline-bgra-spatial.wdp", 2438, "wic-inline-bgra.raw", false, false);
+    }
+
+    /** Checks that premultiplied JPEG XR alpha is converted to the browser's straight ARGB.
+     * 알파를 미리 곱한 JPEG XR이 브라우저의 미리 곱하지 않은 ARGB로 변환되는지 확인한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testInterleavedPremultipliedAlphaMatchesWindows() throws Exception {
+        compareInterleaved("wic-inline-pbgra-freq.wdp", 1855, "wic-inline-pbgra.raw", true, true);
+        compareInterleaved("wic-inline-pbgra-spatial.wdp", 1832, "wic-inline-pbgra.raw", false, true);
+    }
+
+    /** Verifies the coded alpha mode and compares both color and alpha with WIC. / 부호화 알파 모드를 검증하고 색과 알파를 WIC와 비교한다.
+     * @param name fixture file name / 시험 자료 파일 이름
+     * @param length encoded file length / 부호화 파일 길이
+     * @param raw BGRA oracle / BGRA 기준 자료
+     * @param frequency expected packet ordering mode / 기대 패킷 정렬 모드
+     * @param premultiplied expected alpha multiplication flag / 기대 사전 곱셈 알파 플래그
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    private static void compareInterleaved(String name, int length, String raw, boolean frequency, boolean premultiplied) throws Exception {
+        byte[] contents = JpegXrContainerTest.fixture(name, length);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
+        Check.isNull(container.alpha, "alpha is inside the main codestream");
+        Check.equal(4, stream.alpha.bands, "interleaved alpha band count");
+        Check.isTrue(stream.image.frequencyMode == frequency, "expected packet ordering with interleaved alpha");
+        Check.isTrue(stream.image.premultipliedAlpha == premultiplied, "expected alpha multiplication flag");
+        compareColorPixels(contents, raw, 25, 32);
+    }
+
     /** Checks the ordering and bands of a color fixture and compares the independent pixels. / 색 시험 자료의 순서와 대역을 확인하고 독립 화소를 비교한다.
      * @param file fixture file name / 시험 자료 파일 이름
      * @param length encoded file length / 부호화 파일 길이
