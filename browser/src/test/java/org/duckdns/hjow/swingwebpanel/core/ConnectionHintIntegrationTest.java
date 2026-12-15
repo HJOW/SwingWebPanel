@@ -55,6 +55,12 @@ public final class ConnectionHintIntegrationTest {
                 panel.clean();
                 accepted.setSoTimeout(4000);
                 Check.equal(-1, accepted.getInputStream().read(), "navigation closes the unused connection without sending HTTP data");
+                long by = System.currentTimeMillis() + 4000;
+                // 작업 목록이 비면 예약 만료 스레드가 끝날 때까지 기다린다.
+                while (preconnectTimerAlive() && System.currentTimeMillis() < by) {
+                    Thread.sleep(10);
+                }
+                Check.isFalse(preconnectTimerAlive(), "the last reservation releases the timer thread");
             } finally {
                 accepted.close();
             }
@@ -64,6 +70,17 @@ public final class ConnectionHintIntegrationTest {
             target.close();
             origin.stop();
         }
+    }
+
+    /** Tests whether a preconnect timer thread remains alive. / 사전 연결 타이머 스레드가 남아 있는지 확인한다. */
+    private static boolean preconnectTimerAlive() {
+        // 실제 자바 타이머의 수명을 확인한다.
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            if (thread.isAlive() && "swingwebpanel-preconnect-expiry".equals(thread.getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Accepts a silent connection, then lets the page send its first request through it. / 데이터 없는 연결을 받고 페이지가 첫 요청을 그 연결로 보내도록 한다. */

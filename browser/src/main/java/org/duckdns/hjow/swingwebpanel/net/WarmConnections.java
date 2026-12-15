@@ -17,18 +17,11 @@ final class WarmConnections {
     /** Time from reservation until idle socket expiry. / 예약 이후 유휴 소켓의 만료 시간. */
     private static final int TTL_MS = 8000;
 
-    /** Timer initialized when the first HTTP connection hint needs expiry. / 첫 HTTP 연결 힌트에 만료 동작이 필요할 때 초기화하는 타이머. */
-    private static final class Expiry {
-        /** Releases idle sockets without keeping the Java process alive. / Java 프로세스 종료를 막지 않고 유휴 소켓을 해제한다. */
-        static final Timer TIMER = new Timer("swingwebpanel-preconnect-expiry", true);
-
-        /** Utility holder. / 타이머 보관 전용 클래스. */
-        private Expiry() {
-        }
-    }
-
     /** Idle and connecting reservations; guarded by this object. / 유휴 및 연결 중인 예약이며 이 객체가 보호한다. */
     private final Map<String, Reservation> waiting = new HashMap<String, Reservation>();
+
+    /** Expiry timer, present only while this pool owns a reservation. / 풀이 예약을 소유한 동안에만 유지하는 만료 타이머. */
+    private Timer expiry;
 
     /** Runs a DNS-only hint or opens a TCP connection without writing HTTP data. / DNS 힌트를 처리하거나 HTTP 데이터를 쓰지 않고 TCP 연결을 연다. */
     void prepare(String address, Origin initiator, boolean credentials, boolean connect, CancelToken token, int connectTimeout) {
@@ -69,7 +62,15 @@ final class WarmConnections {
             }
             entry = new Reservation(key, token);
             waiting.put(key, entry);
-            Expiry.TIMER.schedule(entry, TTL_MS);
+            try {
+                if (expiry == null) {
+                    expiry = new Timer("swingwebpanel-preconnect-expiry", true);
+                }
+                expiry.schedule(entry, TTL_MS);
+            } catch (RuntimeException failed) {
+                discard(entry);
+                return null;
+            }
         }
         token.addHook(entry);
         return entry;
@@ -93,8 +94,8 @@ final class WarmConnections {
                 return null;
             }
             waiting.remove(key);
+            endExpiry(entry);
         }
-        entry.cancel();
         entry.token.removeHook(entry);
         return entry.socket;
     }
@@ -109,13 +110,28 @@ final class WarmConnections {
                 return;
             }
             waiting.remove(entry.key);
+            endExpiry(entry);
         }
-        entry.cancel();
         entry.token.removeHook(entry);
         try {
             entry.socket.close();
         } catch (IOException ignored) {
             // 유휴 소켓을 닫는 중 오류가 나도 풀에서 제거한 상태를 유지한다.
+        }
+    }
+
+    /** Drops a timer registration and shuts down the timer of an empty pool under the lock. / 잠금을 유지하며 예약을 지우고 풀이 비면 타이머를 종료한다. */
+    private void endExpiry(Reservation entry) {
+        entry.cancel();
+        if (expiry == null) {
+            return;
+        }
+        // 예약이 하나도 없으면 타이머의 데몬 스레드도 종료한다.
+        if (waiting.isEmpty()) {
+            expiry.cancel();
+            expiry = null;
+        } else {
+            expiry.purge();
         }
     }
 
