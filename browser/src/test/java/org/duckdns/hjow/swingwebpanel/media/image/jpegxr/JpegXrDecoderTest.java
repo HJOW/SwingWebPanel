@@ -9,8 +9,8 @@ import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
-/** Checks DC-only grayscale output in the image registry and the real Swing browser.
- * 이미지 등록부와 실제 Swing 브라우저에서 회색 DC 전용 출력을 검증한다. */
+/** Checks grayscale JPEG XR output in the image registry and the real Swing browser.
+ * 이미지 등록부와 실제 Swing 브라우저에서 JPEG XR 회색 출력을 검증한다. */
 public final class JpegXrDecoderTest {
     /** Creates the suite. / 시험 모음을 만든다. */
     public JpegXrDecoderTest() {
@@ -57,6 +57,58 @@ public final class JpegXrDecoderTest {
      * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
     public void testSpatialLowpassMatchesWindows() throws Exception {
         compareLowpass("wic-gray-lp-spatial", 300, false);
+    }
+
+    /** Compares full-band grayscale frequency packets against the independent raster. / 전체 대역 회색 주파수 패킷을 독립 화소와 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testFrequencyAllBandsMatchWindows() throws Exception {
+        compareAllBands("wic-gray-full-freq", 976, true);
+    }
+
+    /** Compares full-band grayscale spatial packets against the independent raster. / 전체 대역 회색 공간 패킷을 독립 화소와 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testSpatialAllBandsMatchWindows() throws Exception {
+        compareAllBands("wic-gray-full-spatial", 953, false);
+    }
+
+    /** Compares a lossy full-band WIC image with an active refinement packet and two filters.
+     * 활성 보정 패킷과 두 단계 겹침 필터를 쓰는 손실 전체 대역 WIC 영상을 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testLossyAllBandsWithFlexbitsMatchWindows() throws Exception {
+        String name = "wic-gray-noise-full";
+        byte[] contents = JpegXrContainerTest.fixture(name + ".wdp", 2257);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
+        Check.equal(2, stream.image.overlapMode, "two overlap levels");
+        Check.isTrue(stream.primary.scaled, "uses lossy sample scaling");
+        Check.isTrue(stream.packet(JpegXrTileHeader.FLEXBITS).remainingBytes() > 4, "flexbits packet has coded data");
+        compareFilteredImage(name, 2257, 48, 37);
+    }
+
+    /** Compares a grayscale stream with an omitted refinement band against WIC. / 보정 밴드를 생략한 회색 영상을 WIC와 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testNoFlexbitsMatchesWindows() throws Exception {
+        String name = "wic-gray-noise-noflex";
+        byte[] contents = JpegXrContainerTest.fixture(name + ".wdp", 1627);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
+        Check.equal(3, stream.primary.bands, "high-pass without a refinement band");
+        compareFilteredImage(name, 1627, 48, 37);
+    }
+
+    /** Verifies all-band input and compares its decoded pixels with WIC. / 전체 대역 입력을 확인하고 복호한 화소를 WIC와 비교한다.
+     * @param name fixture name without extension / 확장자 없는 검증 자료 이름
+     * @param length encoded file length / 부호화 파일 길이
+     * @param frequency expected packet ordering mode / 기대 패킷 배열 모드
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    private static void compareAllBands(String name, int length, boolean frequency) throws Exception {
+        byte[] contents = JpegXrContainerTest.fixture(name + ".wdp", length);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
+        Check.equal(4, stream.primary.bands, "all frequency bands");
+        Check.isTrue(frequency == stream.image.frequencyMode, "expected ordering for all bands");
+        DecodedImage image = new JpegXrDecoder().decode(contents, DecodeLimits.DEFAULT);
+        comparePixels(image, JpegXrContainerTest.fixture("wic-gray-full.raw", 1190), 35, 34);
     }
 
     /** Checks the coded band and packet mode before comparing independent pixels. / 독립 화소를 비교하기 전에 밴드와 패킷 모드를 확인한다.
@@ -140,11 +192,12 @@ public final class JpegXrDecoderTest {
 
     /** Loads one JPEG XR image through HTML, CSS, Canvas 2D and createImageBitmap. / HTML, CSS, Canvas 2D 및 createImageBitmap에서 JPEG XR 영상 하나를 읽는다.
      * @throws Exception on loading or verification failure / 로드 또는 검증 실패 시 발생 */
-    public void testDcOnlyImageInSwing() throws Exception {
+    public void testFullBandImageInSwing() throws Exception {
+        byte[] contents = JpegXrContainerTest.fixture("wic-gray-full-freq.wdp", 976);
         SwingWebPanel panel = FrameTestSupport.newPanel(160, 160);
         TestHttpServer server = new TestHttpServer();
         try {
-            server.routeFixed("/test.jxr", new TestHttpServer.Response(200).bytes("image/jxr", fixture()));
+            server.routeFixed("/test.jxr", new TestHttpServer.Response(200).bytes("image/jxr", contents));
             server.routeFixed("/page", TestHttpServer.Response.html("<!doctype html><style>body{margin:0}"
                     + "#back{position:absolute;top:40px;left:0;width:32px;height:32px;background-image:url(/test.jxr)}"
                     + "canvas{display:none}</style><img id=i src=/test.jxr><div id=back></div><canvas width=32 height=32 id=c></canvas>"
@@ -154,10 +207,10 @@ public final class JpegXrDecoderTest {
                     + "sessionStorage.setItem('jpegXr',a+':'+ctx.getImageData(25,25,1,1).data[0]);};</script>"));
             server.start();
             panel.setPage(server.url("/page"));
-            FrameTestSupport.awaitPixel(panel, 8, 8, 0x383838, "HTML image uses the JPEG XR decoder");
-            FrameTestSupport.awaitPixel(panel, 8, 48, 0x383838, "CSS background uses the same decoded image");
-            FrameTestSupport.awaitStored(panel, "jpegXr", "56:209");
-            Check.isTrue(ImageDecoders.find(fixture()) instanceof JpegXrDecoder, "the signature selects the decoder");
+            FrameTestSupport.awaitPixel(panel, 8, 8, 0x444444, "HTML image uses the JPEG XR decoder");
+            FrameTestSupport.awaitPixel(panel, 8, 48, 0x444444, "CSS background uses the same decoded image");
+            FrameTestSupport.awaitStored(panel, "jpegXr", "46:112");
+            Check.isTrue(ImageDecoders.find(contents) instanceof JpegXrDecoder, "the signature selects the decoder");
         } finally {
             panel.dispose();
             server.stop();

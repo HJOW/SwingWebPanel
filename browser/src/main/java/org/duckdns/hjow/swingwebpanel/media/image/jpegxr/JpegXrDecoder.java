@@ -7,8 +7,8 @@ import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ExifOrientation;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoder;
 
-/** Decodes tag-based JPEG XR files containing 8-bit grayscale DC or low-pass images.
- * 태그 기반 JPEG XR 파일의 8비트 회색 DC 또는 저역 영상을 복호한다. */
+/** Decodes tag-based JPEG XR files containing 8-bit grayscale images.
+ * 태그 기반 JPEG XR 파일의 8비트 회색 영상을 복호한다. */
 public final class JpegXrDecoder implements ImageDecoder {
     /** Byte representation of the 8bppGray pixel format UUID. / 8bppGray 픽셀 형식 UUID의 바이트 표현. */
     private static final byte[] GRAY8 = { 0x24, (byte) 0xC3, (byte) 0xDD, 0x6F, 0x03, 0x4E, (byte) 0xFE, 0x4B,
@@ -49,8 +49,8 @@ public final class JpegXrDecoder implements ImageDecoder {
         JpegXrCodestream stream = new JpegXrCodestream(data, container.image, limits);
         JpegXrImageHeader header = stream.image;
         if (!Arrays.equals(container.pixelFormat, GRAY8) || container.alpha != null || stream.alpha != null
-                || stream.primary.color != 0 || stream.primary.bands > 2 || header.outputColor != 0 || header.outputDepth != 1) {
-            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: only 8-bit grayscale DC and low-pass images are supported");
+                || stream.primary.color != 0 || header.outputColor != 0 || header.outputDepth != 1) {
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: only 8-bit grayscale images are supported");
         }
         boolean rotates = container.orientation >= 4;
         if (container.width != (rotates ? header.height : header.width) || container.height != (rotates ? header.width : header.height)) {
@@ -64,20 +64,20 @@ public final class JpegXrDecoder implements ImageDecoder {
         }
         int blockStride = codedWidth / 4;
         int[] blockDc = new int[blockStride * (codedHeight / 4)];
+        int[] samples = new int[(int) count];
         int columns = header.tileColumns.length - 1;
         int rows = header.tileRows.length - 1;
-        // 타일마다 DC와 저역 부호화 문맥을 따로 시작한다.
+        // 타일마다 각 밴드의 부호화 문맥을 따로 시작한다.
         for (int y = 0; y < rows; y++) {
             // 같은 행의 타일은 왼쪽부터 처리한다.
             for (int x = 0; x < columns; x++) {
-                decodeTile(stream, x, y, columns, blockDc, blockStride);
+                decodeTile(stream, x, y, blockDc, samples, codedWidth);
             }
         }
         // 모드 2에서는 첫 단계의 DC 블록 격자에도 타일 경계 필터를 적용한다.
         if (header.overlapMode == 2) {
             JpegXrOverlap.apply(blockDc, header, 4);
         }
-        int[] samples = new int[(int) count];
         reconstructPixels(blockDc, blockStride, samples, codedWidth);
         // 두 번째 역변환의 겹침 필터는 모드 1과 모드 2에 공통으로 적용한다.
         if (header.overlapMode != 0) {
@@ -88,35 +88,30 @@ public final class JpegXrDecoder implements ImageDecoder {
         return ExifOrientation.apply(decoded, TIFF_ORIENTATION[container.orientation]);
     }
 
-    /** Restores the first inverse transform's blocks in one tile. / 한 타일에서 첫 역변환의 블록을 복원한다.
+    /** Restores the first inverse transform's blocks and high-pass coefficients in one tile.
+     * 한 타일에서 첫 역변환의 블록과 고역 계수를 복원한다.
      * @param stream parsed stream / 해석한 스트림
      * @param column tile column / 타일 열
      * @param row tile row / 타일 행
-     * @param columns total tile columns / 총 타일 열 수
      * @param blockDc intermediate DC plane with one entry per 4×4 pixel block / 화소 4×4 블록마다 항목 하나를 가진 중간 DC 평면
-     * @param stride width in blocks / 블록 단위 너비
+     * @param samples padded plane holding the dequantized high-pass coefficients / 역양자화한 고역 계수를 보관하는 여백을 포함한 평면
+     * @param stride width of the padded plane / 여백을 포함한 평면 폭
      * @throws MediaException for invalid packets or cancellation / 패킷 오류 또는 취소 시 발생 */
-    private static void decodeTile(JpegXrCodestream stream, int column, int row, int columns, int[] blockDc, int stride)
+    private static void decodeTile(JpegXrCodestream stream, int column, int row, int[] blockDc, int[] samples, int stride)
             throws MediaException {
         JpegXrImageHeader header = stream.image;
-        int tileIndex = row * columns + column;
-        int packetIndex = header.frequencyMode ? tileIndex * stream.primary.bands : tileIndex;
-        JpegXrBits packet = requiredPacket(stream, packetIndex);
-        JpegXrTileHeader tile = JpegXrTileHeader.read(packet, stream, header.frequencyMode ? JpegXrTileHeader.DC : JpegXrTileHeader.SPATIAL);
-        JpegXrBits lpPacket = packet;
-        JpegXrTileHeader.BandQuantizers lpQuantizers = tile.primary.lowpass;
-        // 주파수 모드에선 저역 계수를 독립 패킷으로 읽는다.
-        if (stream.primary.bands > 1 && header.frequencyMode) {
-            lpPacket = requiredPacket(stream, packetIndex + JpegXrTileHeader.LOWPASS);
-            lpQuantizers = JpegXrTileHeader.read(lpPacket, stream, JpegXrTileHeader.LOWPASS).primary.lowpass;
-        }
+        int tileIndex = row * (header.tileColumns.length - 1) + column;
+        JpegXrTilePackets packets = new JpegXrTilePackets(stream, tileIndex);
         JpegXrDcReader reader = new JpegXrDcReader(stream.primary);
         int tileX = header.tileColumns[column];
         int tileY = header.tileRows[row];
         int tileWidth = header.tileColumns[column + 1] - tileX;
         int tileHeight = header.tileRows[row + 1] - tileY;
-        JpegXrLowpassReader lowpass = lpQuantizers == null ? null : new JpegXrLowpassReader(tileWidth);
+        int blockStride = stride / 4;
+        JpegXrLowpassReader lowpass = packets.lowpass == null ? null : new JpegXrLowpassReader(tileWidth);
+        JpegXrHighpassReader highpass = packets.highpass == null ? null : new JpegXrHighpassReader(tileWidth);
         int[] lp = lowpass == null ? null : new int[16];
+        int[] hp = highpass == null ? null : new int[256];
         int[] previous = new int[tileWidth];
         int[] left = { 0 };
         int[] top = { 0 };
@@ -124,7 +119,8 @@ public final class JpegXrDecoder implements ImageDecoder {
         int[] dc = { 0 };
         long[] first = new long[16];
         long[] scratch = new long[16];
-        int multiplier = JpegXrInverse.quantizer(tile.primary.dc[0], stream.primary.scaled, 1);
+        int dcIndex = packets.dcIndices[0];
+        int multiplier = JpegXrInverse.quantizer(dcIndex, stream.primary.scaled, 1);
         // 이전 매크로블록 행의 복원 값만 유지하며 위쪽에서 아래쪽으로 읽는다.
         for (int y = 0; y < tileHeight; y++) {
             if (Thread.currentThread().isInterrupted()) {
@@ -132,52 +128,71 @@ public final class JpegXrDecoder implements ImageDecoder {
             }
             // 같은 행에서 복원한 왼쪽 값과 이전 행의 위쪽 값을 함께 사용한다.
             for (int x = 0; x < tileWidth; x++) {
-                int lpIndex = lpQuantizers == null ? 0 : lpQuantizers.readIndex(lpPacket);
+                int lpIndex = lowpass == null ? 0 : packets.lpQuantizers.readIndex(packets.lowpass);
+                int hpIndex = highpass == null ? 0 : packets.hpQuantizers.readIndex(packets.highpass);
                 top[0] = previous[x];
-                reader.readMacroblock(packet, dc, x, tileWidth);
+                reader.readMacroblock(packets.dc, dc, x, tileWidth);
                 int direction = JpegXrDcPrediction.restore(dc, x == 0 ? null : left, y == 0 ? null : top, diagonal, 0);
                 diagonal[0] = top[0];
                 previous[x] = dc[0];
                 left[0] = dc[0];
                 Arrays.fill(first, 0);
                 first[0] = (long) dc[0] * multiplier;
+                int lpQuantizer = dcIndex;
                 // DC 예측 방향과 양자화 집합을 확인한 뒤 저역 계수를 복원한다.
                 if (lowpass != null) {
-                    lowpass.readMacroblock(lpPacket, lp, x, direction, lpIndex);
-                    int q = lpQuantizers.sets == null ? tile.primary.dc[0] : lpQuantizers.sets[lpIndex][0];
-                    int lpMultiplier = JpegXrInverse.quantizer(q, stream.primary.scaled, 1);
+                    lowpass.readMacroblock(packets.lowpass, lp, x, direction, lpIndex);
+                    lpQuantizer = packets.lpQuantizers.sets == null ? dcIndex : packets.lpQuantizers.sets[lpIndex][0];
+                    int lpMultiplier = JpegXrInverse.quantizer(lpQuantizer, stream.primary.scaled, 1);
                     // DC를 제외한 위치만 저역 역양자화 값으로 채운다.
                     for (int i = 1; i < lp.length; i++) {
                         first[i] = (long) lp[i] * lpMultiplier;
                     }
                 }
+                // 복원한 저역 계수에 따라 고역 탐색 방향과 예측 위치를 결정한다.
+                if (highpass != null) {
+                    int hpDirection = JpegXrHighpassReader.direction(lp);
+                    highpass.read(packets.highpass, packets.flex, packets.trim, x, y, hpDirection, hp);
+                    JpegXrHighpassReader.predict(hp, hpDirection);
+                    int q = packets.hpQuantizers.sets == null ? lpQuantizer : packets.hpQuantizers.sets[hpIndex][0];
+                    int hpMultiplier = JpegXrInverse.quantizer(q, stream.primary.scaled, 1);
+                    int start = ((tileY + y) * stride + tileX + x) * 16;
+                    storeHighpass(hp, samples, start, stride, hpMultiplier);
+                }
                 JpegXrInverse.inverse4x4(first, scratch);
-                int offset = ((tileY + y) * stride + tileX + x) * 4;
+                int offset = ((tileY + y) * blockStride + tileX + x) * 4;
                 // 첫 단계 표본은 각 4×4 화소 블록의 두 번째 단계 DC 계수다.
                 for (int block = 0; block < first.length; block++) {
-                    blockDc[offset + (block >>> 2) * stride + (block & 3)] = JpegXrOverlap.sample(first[block]);
+                    blockDc[offset + (block >>> 2) * blockStride + (block & 3)] = JpegXrOverlap.sample(first[block]);
                 }
             }
         }
     }
 
-    /** Opens a required spatial, DC or low-pass packet. / 필수 공간·DC·저역 패킷을 연다.
-     * @param stream parsed coded image / 해석한 부호화 영상
-     * @param index packet number in the tile index / 타일 인덱스의 패킷 번호
-     * @return bits bounded by the packet's boundaries / 패킷 경계로 제한한 비트
-     * @throws MediaException if the packet is missing or invalid / 패킷이 없거나 잘못되면 발생 */
-    private static JpegXrBits requiredPacket(JpegXrCodestream stream, int index) throws MediaException {
-        JpegXrBits packet = stream.packet(index);
-        if (packet == null) {
-            throw new MediaException(MediaException.Kind.CORRUPT, "JPEG XR: a required tile packet is missing");
+    /** Stores dequantized high-pass coefficients at their second-transform positions.
+     * 고역 계수를 역양자화해 두 번째 역변환에 쓰이는 위치에 저장한다.
+     * @param values raster-ordered high-pass blocks / 행 우선 순서의 고역 블록
+     * @param samples padded plane used for coefficients and later for pixels / 계수를 저장한 뒤 화소를 담는 여백 포함 평면
+     * @param start first coded sample position of the macroblock / 매크로블록의 처음 부호화 표본 위치
+     * @param stride width of the padded plane / 여백을 포함한 평면 폭
+     * @param multiplier selected high-pass quantizer multiplier / 선택한 고역 양자화 배율
+     * @throws MediaException if a dequantized coefficient overflows / 역양자화 계수의 범위를 넘으면 발생 */
+    private static void storeHighpass(int[] values, int[] samples, int start, int stride, int multiplier) throws MediaException {
+        // 고역 블록의 위치를 두 번째 역변환이 적용될 화소 좌표로 옮긴다.
+        for (int block = 0; block < 16; block++) {
+            int offset = start + (((block >>> 2) * stride + (block & 3)) * 4);
+            // 블록의 첫 자리에 들어가는 DC는 중간 평면에서 별도로 읽는다.
+            for (int i = 1; i < 16; i++) {
+                samples[offset + (i >>> 2) * stride + (i & 3)] =
+                        JpegXrCoefficientModel.checked((long) values[block * 16 + i] * multiplier);
+            }
         }
-        return packet;
     }
 
-    /** Expands the intermediate DC plane to visible and padded pixel samples. / 중간 DC 평면을 표시 영역과 여백의 화소 표본으로 펼친다.
+    /** Combines both coefficient planes in the second inverse transform. / 두 계수 평면을 두 번째 역변환으로 결합한다.
      * @param blockDc one DC coefficient per block / 블록마다 DC 계수 하나
      * @param blockStride width in blocks / 블록 단위 너비
-     * @param samples fully reconstructed image plane / 전체 복원 영상 평면
+     * @param samples high-pass plane overwritten with reconstructed samples / 복원 표본으로 바꿔 쓸 고역 평면
      * @param stride width in pixels / 화소 단위 너비
      * @throws MediaException if interrupted or if reconstructed samples overflow / 취소되었거나 복원 표본 범위를 넘으면 발생 */
     private static void reconstructPixels(int[] blockDc, int blockStride, int[] samples, int stride) throws MediaException {
@@ -191,10 +206,13 @@ public final class JpegXrDecoder implements ImageDecoder {
             }
             // 각 블록의 역변환 뒤 여백을 포함해 결과의 네 행을 복사한다.
             for (int x = 0; x < blockStride; x++) {
-                Arrays.fill(coefficients, 0);
-                coefficients[0] = blockDc[y * blockStride + x];
-                JpegXrInverse.inverse4x4(coefficients, scratch);
                 int offset = (y * stride + x) * 4;
+                coefficients[0] = blockDc[y * blockStride + x];
+                // 계수 위치에서 고역을 모은 뒤 역변환한 표본으로 같은 자리를 바꾼다.
+                for (int i = 1; i < coefficients.length; i++) {
+                    coefficients[i] = samples[offset + (i >>> 2) * stride + (i & 3)];
+                }
+                JpegXrInverse.inverse4x4(coefficients, scratch);
                 // 겹침 처리에 쓸 부호 있는 값을 보관한다.
                 for (int i = 0; i < coefficients.length; i++) {
                     samples[offset + (i >>> 2) * stride + (i & 3)] = JpegXrOverlap.sample(coefficients[i]);

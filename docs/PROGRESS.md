@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-c2-c2-c3 JPEG XR 회색 전체 대역 화소 복원 (2026-12-15) ===
+현재 작업 번호: P63-05-c2-c2-c3 및 회색 고역 P63-05-c2-c2-c, 역변환 연결 P63-05-c2-c3-b2-b 완료.
+완료한 내용: 8비트 회색 JPEG XR의 고역 블록 예측 및 역양자화를 두 번째 역변환에 연결했다. 공간 공용·주파수별 패킷, 분리 보정과 생략, 손실·무손실, 두 단계 겹침 필터를 검증했다.
+변경 파일: JpegXrDecoder·JpegXrTilePackets·JpegXrHighpassReader, WIC 전체 밴드·보정 생략 자료와 Swing·화소 시험, 계획·기능 표·형식 기록.
+검증 결과: Maven -Pdesktop-video,desktop-pdf -pl desktopapp -am -Dtest.filter=JpegXr verify에서 JRE 6u45 시험 40건과 데스크톱 실행 시험 통과(build/p63-05-c2-c2-c3-mvn.log). 독립 회색 화소 5,932개와 실제 Swing 이미지·CSS·drawImage·createImageBitmap을 확인했다.
+미해결 사항: 색·알파·깊이 변형과 JPEG XR 캔버스 인코더. HTML5test JPEG XR 행은 인코더에서 판정한다.
+다음 작업 번호: P63-05-c2-c2-d 및 P63-05-c2-c3-b3.
+
 === P63-05-c2-c2-c2 JPEG XR 회색 고역 스캔과 플렉스비트 (2026-12-15) ===
 현재 작업 번호: P63-05-c2-c2-c2 완료.
 완료한 내용: 회색 고역의 수평·수직 적응 스캔과 계층형 하위 블록 배치, 고역 모델과 개별·교차 플렉스비트 및 절삭을 구현했다. 저역도 같은 스캔과 보정 함수를 사용한다.

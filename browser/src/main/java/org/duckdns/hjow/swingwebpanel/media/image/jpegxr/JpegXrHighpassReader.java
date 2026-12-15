@@ -85,4 +85,29 @@ final class JpegXrHighpassReader {
         }
         return strengthVertical * 4 < strengthHorizontal ? TOP : NONE;
     }
+
+    /** Restores directional high-pass prediction between subblocks of a macroblock (T.832 §9.6.3).
+     * T.832 9.6.3절에 따라 매크로블록 내부 하위 블록 사이의 방향성 고역 예측을 복원한다.
+     * @param values raster subblock coefficients updated in place / 같은 배열에서 복원하는 행 우선 하위 블록 계수
+     * @param direction direction derived from low-pass coefficients / 저역 계수에서 구한 예측 방향
+     * @throws MediaException if a predicted coefficient overflows / 예측 계수의 범위를 넘으면 발생 */
+    static void predict(int[] values, int direction) throws MediaException {
+        if (direction == NONE) {
+            return;
+        }
+        int neighbour = direction == LEFT ? 1 : 4;
+        int step = direction == LEFT ? 4 : 1;
+        // 상단 또는 좌측 경계는 예측값이 없으므로 내부 블록만 순서대로 복원한다.
+        for (int block = neighbour; block < 16; block++) {
+            if (direction == LEFT && (block & 3) == 0) {
+                continue;
+            }
+            int base = block * 16;
+            // 방향마다 해당 축의 세 계수에만 이전 블록의 값을 더한다.
+            for (int k = 1; k <= 3; k++) {
+                int index = base + k * step;
+                values[index] = JpegXrCoefficientModel.checked((long) values[index] + values[index - neighbour * 16]);
+            }
+        }
+    }
 }
