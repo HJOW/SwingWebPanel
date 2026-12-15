@@ -53,4 +53,23 @@ public interface MediaCaptureProvider {
          * @throws IOException if reading fails / 읽기에 실패했을 때 */
         BufferedImage readFrame() throws IOException;
     }
+
+    /** Authorized display input with known output settings. / 출력 설정을 알 수 있는 허용된 화면 입력. */
+    interface Display extends Video {
+        /** Returns the output width in pixels. / 픽셀 단위의 출력 너비를 반환한다.
+         * @return fixed output width / 고정 출력 너비 */
+        int getWidth();
+
+        /** Returns the output height in pixels. / 픽셀 단위의 출력 높이를 반환한다.
+         * @return fixed output height / 고정 출력 높이 */
+        int getHeight();
+
+        /** Returns the target frame rate. / 목표 프레임 빈도를 반환한다.
+         * @return frames per second / 초당 프레임 수 */
+        double getFrameRate();
+
+        /** Returns the kind of selected display surface. / 선택한 공유 화면의 종류를 반환한다.
+         * @return monitor, window or browser / monitor, window 또는 browser */
+        String getDisplaySurface();
+    }
 }

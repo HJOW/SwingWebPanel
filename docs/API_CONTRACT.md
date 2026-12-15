@@ -885,6 +885,16 @@ RSA 키는 `spki` 공개 키, `pkcs8` 개인 키와 두 종류의 `jwk`를 지�
 
 ECDSA와 ECDH는 P-256·384·521을 지원한다. ECDSA 서명의 두 정수는 곡선 좌표와 같은 폭의 빅 엔디언 값으로 이어 붙인다. ECDH는 공개·개인 키의 곡선이 같을 때 공유 점의 x 좌표로부터 비트 또는 대칭 키를 파생한다. EC 키는 SPKI·PKCS#8·JWK와 공개 키의 원시 점을 가져올 수 있다. 원시 점 내보내기는 비압축 좌표를 사용하며 가져오기는 압축 좌표도 받는다. 개인 스칼라와 제공된 공개 점이 일치하는지 검사한다. 비밀 스칼라 연산에는 블라인딩을 적용하며 JRE `BigInteger` 산술 시간은 값에 따라 달라질 수 있다. [RFC 5480](https://www.rfc-editor.org/rfc/rfc5480) [RFC 5915](https://www.rfc-editor.org/rfc/rfc5915) [RFC 5903 §8](https://www.rfc-editor.org/rfc/rfc5903#section-8) [RFC 6979 A.2](https://www.rfc-editor.org/rfc/rfc6979#appendix-A.2)
 
+### 5.57 화면 공유 (P63-07-i)
+
+보안 Window의 `navigator.mediaDevices.getDisplayMedia()`는 활성 문서, 소유 Swing 창의 포커스, 최근 입력의 일시적 사용자 활성화와 `display-capture` 권한을 요구한다. 기본 권한은 같은 오리진으로 제한한다. 응답의 Permissions-Policy와 iframe의 `allow`가 권한을 추가로 제한하며, 교차 오리진에는 명시적 위임이 필요하다. `video: false`, `advanced`, `min`·`exact` 제약을 거부한다.
+
+기본 선택 창에서 사이트 오리진을 표시하며 호출할 때마다 사용자가 모니터를 골라 공유를 눌러야 한다. 선택을 닫거나 취소하면 프라미스를 `NotAllowedError`로 거절한다. 화면을 열 수 없으면 `NotFoundError` 또는 `NotReadableError`를 반환한다. 호스트는 EDT에서 `protected chooseDisplayCapture(DisplayCaptureRequest)`를 재정의해 다른 선택 환경을 제공할 수 있다. 화면 권한은 카메라·마이크 허용 설정과 독립적이다.
+
+공유가 시작되면 선택 모니터의 영상 트랙 하나를 제공한다. 기본 출력은 초당 15프레임이며 요청 범위에서 최대 30프레임으로 조정하고, 너비·높이 값에 따라 종횡비를 유지하며 축소할 수 있다. `getSettings()`에 `displaySurface`, 너비·높이·종횡비와 목표 프레임 빈도를 제공한다. 시스템 오디오를 요청해도 기본 선택 창의 결과는 화면 영상 트랙만 포함한다. 앱 창과 브라우저 탭 단위 선택은 기본 선택 창에서 제공하지 않는다.
+
+공유 표시의 중지 버튼, 마지막 트랙 정지, 모니터 분리 또는 화면 배치 변경, 문서 이동 및 컴포넌트 폐기가 입력을 닫는다. 공유 중지 버튼은 복제 트랙도 함께 종료한다. [W3C Screen Capture WD 2026-08-27](https://www.w3.org/TR/2026/WD-screen-capture-20260827/)
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

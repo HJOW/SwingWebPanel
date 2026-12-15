@@ -7,6 +7,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sound.sampled.AudioFormat;
 import org.duckdns.hjow.swingwebpanel.js.host.WebRequestSource;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider.Audio;
+import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider.Display;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider.Input;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider.Video;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcAudioPacketizer;
@@ -31,6 +32,8 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call, RtcAudioPack
     final String label;
     /** Audio format or null for a video device. / 오디오 형식. 영상 장치면 null. */
     final AudioFormat audioFormat;
+    /** Optional display metadata. / 선택적인 디스플레이 메타데이터. */
+    final Display display;
     /** Set once by the thread that ends the capture. / 캡처를 종료하는 스레드가 한 번 설정한다. */
     private final AtomicBoolean closed = new AtomicBoolean();
     /** Most recent picture while video capture is live. / 활성 영상 캡처의 최신 화면. */
@@ -53,6 +56,7 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call, RtcAudioPack
         this.update = update;
         String name = input.getLabel();
         label = name == null ? "" : name;
+        display = input instanceof Display ? (Display) input : null;
         if (input instanceof Audio) {
             AudioFormat format = ((Audio) input).getFormat();
             if (format == null || format.getSampleRate() <= 0 || format.getChannels() < 1 || format.getFrameSize() < 1
@@ -108,11 +112,11 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call, RtcAudioPack
         audioConsumers.remove(consumer);
     }
 
-    /** Subscribes a peer to uncompressed camera frames. / 압축되지 않은 카메라 화면을 피어에 연결한다.
+    /** Subscribes a peer to uncompressed capture frames. / 압축되지 않은 캡처 화면을 피어에 연결한다.
      * @param consumer peer video consumer / 피어의 화면 소비자 */
     synchronized void subscribeVideo(VideoConsumer consumer) {
         if (closed.get() || !(input instanceof Video)) {
-            throw new IllegalStateException("The local camera is not available for RTP");
+            throw new IllegalStateException("The local video source is not available for RTP");
         }
         videoConsumers.addIfAbsent(consumer);
     }
@@ -176,12 +180,12 @@ final class CaptureFeed implements Runnable, WebRequestSource.Call, RtcAudioPack
         }
     }
 
-    /** Reads current camera frames and overwrites the prior snapshot. / 현재 카메라 화면을 읽고 이전 스냅샷을 교체한다.
+    /** Reads current capture frames and overwrites the prior snapshot. / 현재 캡처 화면을 읽고 이전 스냅샷을 교체한다.
      * @param device opened video input / 열린 비디오 입력
      * @throws IOException if capturing fails / 캡처에 실패했을 때 */
     private void readVideo(Video device) throws IOException {
         long start = System.nanoTime();
-        // 화면 하나만 유지해 느린 문서나 화면 갱신이 카메라 버퍼를 늘리지 않게 한다.
+        // 화면 하나만 유지해 느린 문서나 화면 갱신이 캡처 버퍼를 늘리지 않게 한다.
         while (!closed.get()) {
             BufferedImage next = device.readFrame();
             if (next == null || closed.get()) {

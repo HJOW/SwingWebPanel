@@ -20,6 +20,7 @@ import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
 import org.duckdns.hjow.swingwebpanel.js.dom.HostObject;
+import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider.Display;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider.Input;
 import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcHostTransport;
@@ -400,7 +401,7 @@ public final class MediaStreamApi {
             return result;
         }
 
-        /** Returns known video dimensions or microphone format. / 알려진 영상 크기 또는 마이크 형식을 반환한다.
+        /** Returns known display, video or microphone settings. / 알려진 화면, 영상 또는 마이크 설정을 반환한다.
          * @return new settings dictionary / 새로운 설정 사전 */
         public JsObject getSettings() {
             JsObject result = source.api.realm().newObject();
@@ -414,13 +415,18 @@ public final class MediaStreamApi {
                 result.createDataProperty("sampleSize", Js.num(16));
                 result.createDataProperty("channelCount", Js.num(1));
             }
+            Display display = source.capture == null ? null : source.capture.display;
             RtcLiveVideo.Picture current = source.picture();
-            if (current != null) {
-                int width = current.getImage().getWidth();
-                int height = current.getImage().getHeight();
+            if (display != null || current != null) {
+                int width = display != null ? display.getWidth() : current.getImage().getWidth();
+                int height = display != null ? display.getHeight() : current.getImage().getHeight();
                 result.createDataProperty("width", Js.num(width));
                 result.createDataProperty("height", Js.num(height));
                 result.createDataProperty("aspectRatio", Js.num((double) width / height));
+            }
+            if (display != null) { // 첫 프레임이 도착하기 전에도 선택한 화면의 설정을 반환한다.
+                result.createDataProperty("frameRate", Js.num(display.getFrameRate()));
+                result.createDataProperty("displaySurface", Js.str(display.getDisplaySurface()));
             }
             return result;
         }

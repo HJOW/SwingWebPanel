@@ -583,6 +583,8 @@ P63-07-h에서는 `js.host.web.CryptoApi`가 `WebApis`를 통해 창과 워커�
 
 공용 `EcCurve`·`Ecdsa`는 TLS와 Web Crypto의 곡선 계산을 공유한다. TLS의 공개 클래스는 기존 NamedGroup과 비압축 점 정책을 위임한다. Web Crypto는 비밀 스칼라와 사영 좌표에 블라인딩을 적용한다. `js.host.web.CryptoDer`는 SPKI·PKCS#8의 키 컨테이너 경계를 검사하고 `CryptoEc`는 원시 점·곡선 OID와 개인 스칼라를 검증한다. [FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final) [RFC 5480](https://www.rfc-editor.org/rfc/rfc5480)
 
+P63-07-i의 `MediaDevicesApi`는 활성 문서에서 화면 선택을 시작하며 `PageRuntime`과 `CrossOriginPolicy`가 포커스·활성화와 프레임 권한을 적용한다. `DisplayCaptureRequest`가 EDT 선택과 문서 수명 사이의 취소·승인 경합을 처리한다. 기본 `SwingDisplayCapture`는 승인 후에만 모니터의 `DisplayVideoInput`을 열고 활성 공유를 표시한다. `CaptureFeed`가 장치에서 화면을 읽어 스트림으로 전달하며 마지막 복제 트랙까지 종료하면 장치를 닫는다.
+
 ## CSS-I, 캔버스 확장, 서버 전송 이벤트·포인터·페이지 수명의 구성 (P10-08, P20-05-b, P20-13, 2026-11-17)
 
 - **CSS(CSS-I, `docs/progress/cssg.md` 19~29절)**: `css.cascade.PageStyles` 가 `@page` 쪽 문맥의 계단식을 계산한다(쪽 상자는 배치하지 않는다). 그리기 컨텍스트(`PaintContext.surface`)가 그려지는 이미지를 알며,

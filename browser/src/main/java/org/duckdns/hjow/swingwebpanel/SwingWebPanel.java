@@ -86,6 +86,7 @@ import org.duckdns.hjow.swingwebpanel.core.ViewMetrics;
 import org.duckdns.hjow.swingwebpanel.core.ZoomControl;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider;
+import org.duckdns.hjow.swingwebpanel.media.capture.SwingDisplayCapture;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutput;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
@@ -1937,9 +1938,13 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         return session.isPointerLocked();
     }
 
-    /** Lets the host select a display on the EDT for this single request. / 이 요청에 한해 호스트가 EDT에서 화면을 선택하게 한다. */
+    /**
+     * Asks for per-request consent on the EDT. The default chooser offers monitors and provides a visible stop control.
+     * / EDT에서 요청별 동의를 구한다. 기본 선택 창은 모니터를 제공하며 공유 중지 버튼을 표시한다.
+     * @param request pending request for the current document / 현재 문서의 대기 중인 요청
+     */
     protected void chooseDisplayCapture(DisplayCaptureRequest request) {
-        request.unavailable();
+        SwingDisplayCapture.choose(SwingUtilities.getWindowAncestor(this), request);
     }
 
     /**

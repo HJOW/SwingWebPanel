@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-i2 Swing 모니터 선택과 실제 화면 공유 (2026-12-15) ===
+현재 작업 번호: P63-07-i2 및 P63-07-i 완료.
+완료한 내용: 요청별 모니터 선택·취소 대화 상자, 승인 화면의 Java 6 Robot 입력, 공유 중지 창과 화면 트랙 설정을 구현했다. 화면 입력은 트랙 복제·정지·이동 수명을 따르며 연결과 화면 배치 변경을 확인한다.
+변경 파일: SwingWebPanel, SwingDisplayCapture, DisplayVideoInput, MediaCaptureProvider, CaptureFeed, MediaStreamApi, DisplayCaptureIntegrationTest, 계획·계약·구조·기능 표·진행·HTML5test 기록.
+검증 결과: JRE 6u45 PDF·비디오 프로필 Maven 집중 회귀 22건 통과. 실제 Swing 동의 창 취소 및 시험 창의 Robot 색상 프레임·스케일·트랙 복제·이동을 검증했다(build/p63-07-i2-capture-maven.log). sourcecheck 및 새 브라우저 JAR의 정적 상태 검사 통과. 실제 컴포넌트·데스크톱 모두 media.getDisplayMedia Yes, 453/588이며 사용자 활성화 없는 호출은 InvalidStateError다.
+미해결 사항: 기본 공유는 모니터 영상에 적용한다. P63-07-h까지의 중간 Maven 전체 회귀는 6,358건 통과, 55건 건너뜀 및 JRE 6 데스크톱 실행 성공(build/p63-webcrypto-full-verify.log). 최종 회귀는 P63 나머지 작업 뒤에 수행한다.
+다음 작업 번호: P63-07-j.
+
 === P63-07-i1 화면 공유 요청과 문서의 권한 확인 (2026-12-15) ===
 현재 작업 번호: P63-07-i1 완료.
 완료한 내용: 보안 창의 getDisplayMedia가 요청마다 일시적 사용자 활성화, 창 포커스와 display-capture 권한을 확인한다. 문서 종료 시 선택을 취소하고 늦게 전달된 장치를 닫는다. Screen Capture 작업 초안(2026-08-27, https://www.w3.org/TR/2026/WD-screen-capture-20260827/, 2026-12-15 조회)을 참고했다.
