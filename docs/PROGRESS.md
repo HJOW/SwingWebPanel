@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-c2-b JPEG XL 단일 Modular 그룹 표본 복호 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-c2-b 완료.
+완료한 내용: 그룹을 바이트 경계로 제한한 뒤 전역 또는 지역 트리로 잔차를 읽고 채널별 예측에 연결했다. 색 변환 없는 단일 그룹의 원시 표본을 복원한다.
+변경 파일: JpegXlModularGroup, JpegXlModularTree, JpegXlBits, JpegXlModularGroupTest와 작업 문서.
+검증 결과: JDK 6u45와 JRE 6u45 JPEG XL 시험 43건 통과(build/p63-jxl-modular-group-focus.log). 3×2 RGB32의 독립 무손실 코어 표본 18개와 지역 트리 합성 그룹을 대조했다. 독립 RGB32 16×10의 원시 480개 표본 전체가 일치했다. 원본과 Java 출력의 SHA-256은 884a0b45cf274cacd3c047af0145bdbcb79f98123d7e166077dd5c36b938aa40이다(build/p63-jxl-modular-plane-probe.log).
+미해결 사항: 역색 변환·팔레트·스퀴즈, 다중 그룹, 화면 출력.
+다음 작업 번호: P63-05-a3-c3-a.
+
 === P63-05-a3-c2-a JPEG XL Modular 표본 예측 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-c2-a 완료.
 완료한 내용: 채널의 경계에 따른 이웃과 참조 채널 속성, 일반 예측값을 계산한다. 가중 예측의 고정 소수점과 두 행 오차 기록을 구현했다.

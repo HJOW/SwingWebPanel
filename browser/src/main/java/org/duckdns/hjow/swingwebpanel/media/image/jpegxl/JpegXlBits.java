@@ -12,6 +12,12 @@ final class JpegXlBits {
     /** Encoded bytes. / 인코딩된 바이트. */
     private final byte[] data;
 
+    /** First byte of this reader's region. / 이 판독기 범위의 첫 바이트. */
+    private final int start;
+
+    /** Exclusive end byte of this reader's region. / 이 판독기 범위의 끝 바이트. */
+    private final int end;
+
     /** Index of the next unread byte. / 아직 읽지 않은 다음 바이트의 위치. */
     private int offset;
 
@@ -29,7 +35,23 @@ final class JpegXlBits {
      * @param data codestream bytes / 코드스트림 바이트
      */
     JpegXlBits(byte[] data) {
+        this(data, 0, data.length);
+    }
+
+    /** Creates a bounded reader sharing the codestream bytes. / 코드스트림 바이트를 공유하는 범위 제한 판독기를 만든다. */
+    private JpegXlBits(byte[] data, int start, int end) {
         this.data = data;
+        this.start = start;
+        this.end = end;
+        this.offset = start;
+    }
+
+    /** Opens a byte-aligned region with positions still measured from the codestream start. / 코드스트림 시작 기준 위치를 유지하는 바이트 정렬 범위를 연다. */
+    JpegXlBits slice(long first, int length) throws MediaException {
+        if (first < start || first > end || length < 0 || length > end - first) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "invalid JPEG XL bit reader range");
+        }
+        return new JpegXlBits(data, (int) first, (int) first + length);
     }
 
     /**
@@ -47,7 +69,7 @@ final class JpegXlBits {
         }
         // 필요한 비트 수만큼 다음 바이트를 상위 위치에 채운다.
         while (buffered < size) {
-            if (offset == data.length) {
+            if (offset == end) {
                 throw new MediaException(MediaException.Kind.CORRUPT, "truncated JPEG XL bit field");
             }
             buffer |= (long) (data[offset++] & 255) << buffered;
@@ -100,7 +122,7 @@ final class JpegXlBits {
 
     /** Returns the unread bit count within the codestream. / 코드스트림에서 아직 읽지 않은 비트 수를 돌려준다. */
     long remaining() {
-        return (data.length - (long) offset) * 8 + buffered;
+        return (end - (long) offset) * 8 + buffered;
     }
 
     /** Advances to the next byte boundary and checks the required zero padding. / 다음 바이트 경계까지 나아가며 필수 0 패딩을 검사한다. */

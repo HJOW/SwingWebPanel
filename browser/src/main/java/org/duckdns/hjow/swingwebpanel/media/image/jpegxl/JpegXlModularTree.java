@@ -40,11 +40,24 @@ final class JpegXlModularTree {
     private final Node[] nodes;
     /** Number of residual contexts, one per leaf. / 잔차 문맥 수. 잎마다 하나씩. */
     final int contexts;
+    /** Number of properties used by the tree, at least the base property count. / 트리가 사용하는 속성 수. 최소 기본 속성 개수. */
+    final int properties;
+    /** Whether any node depends on weighted prediction. / 가중 예측에 의존하는 노드가 있는지 여부. */
+    final boolean weighted;
 
     /** Stores checked nodes and their leaf count. / 검증한 노드와 잎 개수를 보관한다. */
     private JpegXlModularTree(Node[] nodes, int contexts) {
         this.nodes = nodes;
         this.contexts = contexts;
+        int count = JpegXlModularPrediction.BASE_PROPERTIES;
+        boolean usesWeighted = false;
+        for (Node node : nodes) { // 실제 트리에 필요한 참조 채널 수와 가중 계산 여부를 기록한다.
+            count = Math.max(count, node.property + 1);
+            usesWeighted |= node.property == JpegXlModularPrediction.WEIGHTED_PROPERTY
+                    || node.property < 0 && node.predictor == JpegXlModularPrediction.WEIGHTED;
+        }
+        properties = count;
+        weighted = usesWeighted;
     }
 
     /** Reads one breadth-first tree and validates its property ranges. / 너비 우선 트리 하나를 읽고 속성 범위를 검증한다. */
