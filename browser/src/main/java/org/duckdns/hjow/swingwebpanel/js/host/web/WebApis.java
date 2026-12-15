@@ -365,7 +365,17 @@ public final class WebApis {
     public static WebApis install(PageScripts page) {
         BrowsingContext current = page.getEnvironment().getBrowsingContext();
         boolean secure = HostEnvironment.isSecureContext(page.getDocument().getOriginUrl(), current == null ? null : current.getParent());
-        return install(new PageHost(page), secure);
+        WebApis installed = install(new PageHost(page), secure);
+        installed.installFileSystem(page.getEnvironment(), org.duckdns.hjow.swingwebpanel.net.Origin.of(page.getDocument().getOriginUrl()));
+        return installed;
+    }
+
+    /** Installs the legacy virtual FileSystem API when the component grants it. / 컴포넌트가 허용하면 레거시 가상 FileSystem API를 설치한다. */
+    public void installFileSystem(HostEnvironment environment, org.duckdns.hjow.swingwebpanel.net.Origin origin) {
+        org.duckdns.hjow.swingwebpanel.storage.FileSystemStore store = environment.getFileSystemStore();
+        if (store != null && environment.isFileSystemApiEnabled()) { // 활성화 이후에 만들어진 문맥에만 진입점을 공개한다.
+            new FileSystemApi(this, environment, origin, store.access(origin)).install();
+        }
     }
 
     /**

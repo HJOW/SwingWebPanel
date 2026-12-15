@@ -977,7 +977,7 @@ SVG 시간 애니메이션 및 조명 필터의 화소 연산은 제공하지 �
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.
 
-Java 호스트 설정과 페이지 환경의 권한 조회를 검증했다(P63-13-k1-a). 스크립트 진입점의 노출과 가상 파일 동작은 P63-13-k1-b 및 P63-13-k2·k3에서 추적한다.
+Java 호스트 설정, 페이지·프레임·Worker의 비동기 진입점 노출 및 기존 함수·항목의 권한 재검사를 검증했다(P63-13-k1-a, P63-13-k3-a). `requestFileSystem`과 `webkitRequestFileSystem`으로 볼륨을 요청한다. `navigator.getFileSystem()`의 Promise는 임시 볼륨의 루트 DirectoryEntry로 해결한다. `resolveLocalFileSystemURL`은 현재 오리진의 가상 URL만 해석한다. 가상 URL을 탐색할 수 있는 네트워크 스킴으로 추가하지 않는다. 파일 쓰기와 Worker 동기 연산은 P63-13-k3에서 계속 추적한다.
 
 활성 상태의 문서와 Worker는 자신의 오리진에 배정된 가상 파일 트리를 사용한다. 불투명 오리진의 저장 요청은 거부한다. `clean()`은 파일 데이터를 지우고 활성화 설정을 유지한다. Web SQL의 `openDatabase`·`openDatabaseSync`는 항상 제공하지 않는다(P63-13-j).
 

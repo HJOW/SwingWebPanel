@@ -1,0 +1,147 @@
+package org.duckdns.hjow.swingwebpanel.core;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
+import org.duckdns.hjow.swingwebpanel.storage.StorageEntry;
+import org.duckdns.hjow.swingwebpanel.testing.Check;
+import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
+
+/** Exercises the opt-in legacy FileSystem API through real Swing pages and workers. / 실제 Swing 페이지와 Worker를 통해 선택 활성화하는 레거시 FileSystem API를 검증한다. */
+public final class FileSystemIntegrationTest {
+    /** Page helpers that expose asynchronous test results to the Java harness. / 비동기 검증 결과를 Java 하네스에 알리는 페이지 도우미. */
+    private static final String REPORT = "<script>function report(v){sessionStorage.setItem('fs-test',String(v));}"
+            + "function error(e){report('error:'+e.name+':'+e.message);}window.onerror=function(e){report('error:'+e);};</script>";
+
+    /** Creates the test suite. / 검증 스위트를 만든다. */
+    public FileSystemIntegrationTest() {
+    }
+
+    /** Checks async entry creation, File snapshots, reader batches and URL resolution. / 비동기 항목 생성, File 스냅샷, 디렉터리 읽기 묶음 및 URL 해석을 확인한다. */
+    public void testAsyncVirtualEntries() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            server.routeFixed("/entries", TestHttpServer.Response.html(REPORT + "<script>var later=false,items=[];"
+                    + "requestFileSystem(TEMPORARY,1024,function(fs){"
+                    + "items.push(later,fs instanceof FileSystem,requestFileSystem===webkitRequestFileSystem);"
+                    + "fs.root.getDirectory('work',{create:true},function(dir){"
+                    + "dir.getFile('한글.txt',{create:true,exclusive:true},function(f){"
+                    + "items.push(f instanceof FileSystemFileEntry,f.fullPath,f.filesystem===fs);"
+                    + "var url=f.toURL();items.push(url.indexOf('%ED%95%9C%EA%B8%80.txt')>0);"
+                    + "resolveLocalFileSystemURL(url,function(resolved){resolved.file(function(blob){"
+                    + "items.push(blob instanceof File,blob.name,blob.size,blob.type);"
+                    + "var reader=dir.createReader();reader.readEntries(function(entries){items.push(entries.length);"
+                    + "reader.readEntries(function(empty){items.push(empty.length);"
+                    + "navigator.getFileSystem().then(function(root){items.push(root===fs.root);"
+                    + "f.getMetadata(function(m){items.push(m instanceof Metadata,m.modificationTime instanceof Date);"
+                    + "resolveLocalFileSystemURL('filesystem:https://outside.example/temporary/work/',function(){report('unexpected');},"
+                    + "function(e){items.push(e instanceof FileError,e.code===FileError.SECURITY_ERR,e.name);report(items.join('|'));});"
+                    + "},error);},error);},error);},error);},error);},error);},error);},error);},error);later=true;</script>"));
+            server.start();
+            panel.setFileSystemApiEnabled(true);
+            panel.setPage(server.url("/entries"));
+            Check.equal("true|true|true|true|/work/한글.txt|true|true|true|한글.txt|0|text/plain|1|0|true|true|true|true|true|SecurityError",
+                    await(panel), "the origin-private handles, callbacks and File snapshots are functional");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Checks per-component exposure and the inherited frame and worker policy after reload. / 컴포넌트별 노출과 새로고침 후 프레임·Worker에 상속한 권한을 확인한다. */
+    public void testExposureAcrossRefreshFramesAndWorkers() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel selected = new SwingWebPanel();
+        SwingWebPanel other = new SwingWebPanel();
+        try {
+            server.routeFixed("/config", TestHttpServer.Response.html(REPORT + "<iframe id='frame' src='/frame'></iframe>"
+                    + "<script>window.onload=function(){var own=[typeof requestFileSystem,typeof navigator.getFileSystem,"
+                    + "typeof document.getElementById('frame').contentWindow.requestFileSystem];var w=new Worker('/worker.js');"
+                    + "var load=1+ +(sessionStorage.getItem('fs-load')||0);sessionStorage.setItem('fs-load',load);"
+                    + "w.onmessage=function(e){report(own.concat(e.data,load).join('|'));};};</script>"));
+            server.routeFixed("/frame", TestHttpServer.Response.html("<title>frame</title>"));
+            server.routeFixed("/worker.js", TestHttpServer.Response.ok("text/javascript", "if(typeof requestFileSystem==='function'){"
+                    + "requestFileSystem(TEMPORARY,0,function(fs){fs.root.getDirectory('from-worker',{create:true},function(dir){"
+                    + "postMessage(dir.fullPath);});});}else{postMessage(typeof requestFileSystem);}"));
+            server.start();
+            selected.setPage(server.url("/config"));
+            other.setPage(server.url("/config"));
+            Check.equal("undefined|undefined|undefined|undefined|1", await(selected), "the default API surface is hidden");
+            Check.equal("undefined|undefined|undefined|undefined|1", await(other), "the other component begins disabled");
+            selected.setFileSystemApiEnabled(true);
+            selected.refresh(true);
+            String enabled = "function|function|function|/from-worker|2";
+            Check.equal(enabled, await(selected, enabled), "the enabled component exposes APIs to its refreshed page, frame and worker");
+            selected.setFileSystemApiEnabled(false);
+            selected.refresh(true);
+            String disabled = "undefined|undefined|undefined|undefined|3";
+            Check.equal(disabled, await(selected, disabled), "new environments after revocation hide the API again");
+            Check.equal("undefined|undefined|undefined|undefined|1", await(other), "the other component retains its separate policy");
+        } finally {
+            selected.dispose();
+            other.dispose();
+            server.stop();
+        }
+    }
+
+    /** Checks that disabling the host revokes already acquired functions and directory objects. / 호스트가 비활성화할 때 이미 얻은 함수와 디렉터리 객체의 접근을 거부하는지 확인한다. */
+    public void testRevocationOfExistingObjects() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        final CountDownLatch release = new CountDownLatch(1);
+        try {
+            server.routeFixed("/wait", new TestHttpServer.Response(200).streamedBy(new TestHttpServer.Streamer() {
+                /** Holds the request until the Java host has revoked the permission. / Java 호스트가 권한을 해제할 때까지 요청을 잡아 둔다. */
+                public void produce(TestHttpServer.Sink sink) throws Exception {
+                    release.await(10, TimeUnit.SECONDS);
+                    sink.write("1");
+                }
+            }));
+            server.routeFixed("/revoke", TestHttpServer.Response.html(REPORT + "<script>var cached=requestFileSystem;"
+                    + "cached(TEMPORARY,0,function(fs){var root=fs.root;fetch('/wait').then(function(r){return r.arrayBuffer();}).then(function(){"
+                    + "cached(TEMPORARY,0,function(){report('unexpected volume');},function(a){"
+                    + "root.getFile('unexpected',{create:true},function(){report('unexpected file');},function(b){"
+                    + "navigator.getFileSystem().then(function(){report('unexpected promise');},function(c){report([a.name,b.name,c.name].join('|'));});"
+                    + "});});},error);},error);</script>"));
+            server.start();
+            panel.setFileSystemApiEnabled(true);
+            panel.setPage(server.url("/revoke"));
+            long deadline = System.currentTimeMillis() + 10000;
+            while (server.count("/wait") == 0 && System.currentTimeMillis() < deadline) { // 저장 핸들을 얻은 문서가 대기 요청에 도달할 때까지 확인한다.
+                Thread.sleep(10);
+            }
+            Check.equal(1, server.count("/wait"), "the page obtained its handles before revocation");
+            panel.setFileSystemApiEnabled(false);
+            release.countDown();
+            Check.equal("SecurityError|SecurityError|SecurityError", await(panel), "every cached access path rechecks the host setting");
+        } finally {
+            release.countDown();
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Waits for the document to report the result of an asynchronous test. / 문서가 비동기 검증 결과를 알릴 때까지 기다린다. */
+    private static String await(SwingWebPanel panel) throws InterruptedException {
+        return await(panel, null);
+    }
+
+    /** Waits for a specific report, skipping results from preceding page loads. / 직전 페이지의 결과를 건너뛰고 지정한 보고를 기다린다. */
+    private static String await(SwingWebPanel panel, String expected) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 15000;
+        String observed = "no report from " + panel.getPage();
+        while (System.currentTimeMillis() < deadline) { // 문서 스레드에서 기록한 결과를 찾아서 반환한다.
+            for (StorageEntry entry : panel.getSessionStorage()) { // 파일 시스템 시험의 보고 키만 읽는다.
+                if ("fs-test".equals(entry.getKey())) {
+                    observed = entry.getValue();
+                    if (expected == null || expected.equals(observed) || observed.startsWith("error:")) {
+                        return observed;
+                    }
+                }
+            }
+            Thread.sleep(10);
+        }
+        return observed;
+    }
+}

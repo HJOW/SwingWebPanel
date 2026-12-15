@@ -640,6 +640,8 @@ final class WorkerScope implements ScriptContext {
         timers = new WorkerTimers(this);
         WorkerGlobals.install(this);
         web = WebApis.install(new WorkerWebHost(this, env, loop), isSecureContext());
+        Origin workerOrigin = Origin.of(scriptUrl);
+        web.installFileSystem(env, workerOrigin.isSameOrigin(ownerOrigin) ? ownerOrigin : Origin.opaque());
         BroadcastApi.install(this, hub);
     }
 

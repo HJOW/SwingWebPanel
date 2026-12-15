@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-k3-a FileSystem 비동기 진입점 (2026-12-16) ===
+현재 작업 번호: P63-13-k3-a 완료, P63-13-k3의 작성기와 Worker 동기 API는 진행 중이다.
+완료한 내용: Window·Worker의 볼륨 요청과 URL 해석, FileSystem·Entry 계열, DirectoryReader·File 읽기 및 navigator.getFileSystem의 Promise 호환 진입점을 연결했다. 활성화 상태에서 생성된 문맥에만 노출하며 기존 참조도 작업마다 권한을 검사한다.
+변경 파일: FileSystemApi, WebApis, WorkerScope, FileSystemStore, FileSystemIntegrationTest, 계획·계약·기능 표.
+검증 결과: JRE 6u45 집중 검사 19건 통과(build/p63-13-k3-a-focus.log). 실제 Swing에서 두 컴포넌트의 초기 비노출, 새로고침, 프레임·Worker 상속, 기존 함수 및 객체의 권한 해제, 한글 URL 해석과 교차 오리진 거부를 검증했다. navigator 확장 근거는 W3C 편집자 초안(https://w3c.github.io/filesystem-api/, 2016-08-18 자료, 2026-12-16 도구 조회)이다.
+미해결 사항: 파일 쓰기·절단·중단과 Worker 동기 인터페이스, PERSISTENT 볼륨 종료 이후 유지 정책, 실제 HTML5test 활성 구성.
+다음 작업 번호: P63-13-k3-b FileWriter.
+
 === P63-13-k2-a FileSystem 가상 파일 트리 (2026-12-16) ===
 현재 작업 번호: P63-13-k2-a 완료. P63-13-k2의 영속 볼륨 수명 검증 및 스크립트 연결 진행 중.
 완료한 내용: 오리진과 저장 유형별 컴포넌트 메모리 파일 트리를 구현했다. 경로 해석, 용량·깊이 한도, 쓰기와 절단, 복사·이동·삭제 및 권한 변경을 같은 저장소 잠금으로 처리한다. clean은 파일 데이터와 지난 세대의 접근 참조를 무효화한다.

@@ -166,6 +166,26 @@ public final class FileSystemStore {
         }
     }
 
+    /** A single, detached view of an entry's name, modification time and size. / 항목 이름·수정 시각·크기의 한 번에 분리한 스냅샷. */
+    public static final class Snapshot {
+        /** Name at the time of the snapshot. / 스냅샷 시점의 이름. */
+        public final String name;
+        /** Modification time at the time of the snapshot. / 스냅샷 시점의 수정 시각. */
+        public final long modified;
+        /** File size, or zero for a directory. / 파일 크기. 디렉터리이면 0. */
+        public final int size;
+        /** Detached file contents if requested, or null for metadata alone. / 요청한 경우 분리한 파일 내용. 메타데이터만 요청하면 null. */
+        public final byte[] data;
+
+        /** Captures an entry's consistent state while its volume is locked. / 볼륨 잠금 중 항목 상태를 일관되게 기록한다. */
+        private Snapshot(Entry entry, boolean contents) {
+            name = entry.name;
+            modified = entry.modified;
+            size = entry.isDirectory() ? 0 : entry.data.length;
+            data = contents ? entry.data.clone() : null;
+        }
+    }
+
     /** One virtual file system for a single origin and storage type. / 한 오리진과 저장 유형에 대응하는 가상 파일 시스템. */
     public static final class Volume {
         /** Store serializing all operations. / 모든 동작을 직렬화하는 저장소. */
@@ -352,6 +372,17 @@ public final class FileSystemStore {
                 requireLinked();
                 requireDirectory(false);
                 return data.clone();
+            }
+        }
+
+        /** Takes a consistent snapshot, optionally copying the file bytes. / 일관된 스냅샷을 만들고 필요하면 파일 바이트도 복사한다. */
+        public Snapshot snapshot(boolean contents) {
+            synchronized (volume.store) {
+                requireLinked();
+                if (contents) {
+                    requireDirectory(false);
+                }
+                return new Snapshot(this, contents);
             }
         }
 
