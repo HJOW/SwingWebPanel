@@ -7,8 +7,8 @@ import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ExifOrientation;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoder;
 
-/** Decodes tag-based JPEG XR files containing unfiltered 8-bit grayscale DC-only images.
- * 태그 기반 JPEG XR 파일의 필터 없는 8비트 회색 DC 전용 영상을 복호한다. */
+/** Decodes tag-based JPEG XR files containing 8-bit grayscale DC-only images with up to one overlap level.
+ * 태그 기반 JPEG XR 파일의 8비트 회색 DC 전용 영상을 겹침 필터 한 단계까지 복호한다. */
 public final class JpegXrDecoder implements ImageDecoder {
     /** Byte representation of the 8bppGray pixel format UUID. / 8bppGray 픽셀 형식 UUID의 바이트 표현. */
     private static final byte[] GRAY8 = { 0x24, (byte) 0xC3, (byte) 0xDD, 0x6F, 0x03, 0x4E, (byte) 0xFE, 0x4B,
@@ -50,27 +50,35 @@ public final class JpegXrDecoder implements ImageDecoder {
         JpegXrImageHeader header = stream.image;
         if (!Arrays.equals(container.pixelFormat, GRAY8) || container.alpha != null || stream.alpha != null
                 || stream.primary.color != 0 || stream.primary.bands != 1 || header.outputColor != 0 || header.outputDepth != 1
-                || header.overlapMode != 0) {
-            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: only unfiltered 8-bit grayscale DC images are supported");
+                || header.overlapMode > 1) {
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT,
+                    "JPEG XR: only 8-bit grayscale DC images with up to one overlap level are supported");
         }
         boolean rotates = container.orientation >= 4;
         if (container.width != (rotates ? header.height : header.width) || container.height != (rotates ? header.width : header.height)) {
             throw new MediaException(MediaException.Kind.CORRUPT, "JPEG XR: file and coded image dimensions disagree");
         }
-        long count = (long) header.width * header.height;
+        int codedWidth = header.tileColumns[header.tileColumns.length - 1] * 16;
+        int codedHeight = header.tileRows[header.tileRows.length - 1] * 16;
+        long count = (long) codedWidth * codedHeight;
         if (count > Integer.MAX_VALUE) {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "JPEG XR: pixel buffer would exceed the array limit");
         }
-        int[] pixels = new int[(int) count];
+        int[] samples = new int[(int) count];
         int columns = header.tileColumns.length - 1;
         int rows = header.tileRows.length - 1;
         // 타일마다 DC 부호화 문맥을 따로 시작한다.
         for (int y = 0; y < rows; y++) {
             // 같은 행의 타일은 왼쪽부터 처리한다.
             for (int x = 0; x < columns; x++) {
-                decodeTile(stream, x, y, columns, pixels);
+                decodeTile(stream, x, y, columns, samples, codedWidth);
             }
         }
+        // 두 번째 역변환의 출력에 부호화된 타일 경계 정책을 적용한다.
+        if (header.overlapMode == 1) {
+            JpegXrOverlap.apply(samples, header, 16);
+        }
+        int[] pixels = formatPixels(samples, header, codedWidth, stream.primary.scaled);
         DecodedImage decoded = new DecodedImage(header.width, header.height, pixels);
         return ExifOrientation.apply(decoded, TIFF_ORIENTATION[container.orientation]);
     }
@@ -80,9 +88,11 @@ public final class JpegXrDecoder implements ImageDecoder {
      * @param column tile column / 타일 열
      * @param row tile row / 타일 행
      * @param columns total tile columns / 총 타일 열 수
-     * @param pixels final image pixels / 최종 영상 화소
+     * @param samples coded sample plane including padding / 여백을 포함한 부호화 표본 평면
+     * @param stride sample plane width / 표본 평면 폭
      * @throws MediaException for invalid packets or cancellation / 패킷 오류 또는 취소 시 발생 */
-    private static void decodeTile(JpegXrCodestream stream, int column, int row, int columns, int[] pixels) throws MediaException {
+    private static void decodeTile(JpegXrCodestream stream, int column, int row, int columns, int[] samples, int stride)
+            throws MediaException {
         JpegXrImageHeader header = stream.image;
         JpegXrBits packet = stream.packet(row * columns + column);
         if (packet == null) {
@@ -124,31 +134,41 @@ public final class JpegXrDecoder implements ImageDecoder {
                     Arrays.fill(second, 0);
                     second[0] = first[block];
                     JpegXrInverse.inverse4x4(second, scratch);
-                    int px = (tileX + x) * 16 + (block & 3) * 4 - header.leftMargin;
-                    int py = (tileY + y) * 16 + (block >>> 2) * 4 - header.topMargin;
-                    paintBlock(pixels, header, px, py, second, stream.primary.scaled);
+                    int px = (tileX + x) * 16 + (block & 3) * 4;
+                    int py = (tileY + y) * 16 + (block >>> 2) * 4;
+                    // 필터에 필요한 여백 표본도 최종 영상과 함께 보존한다.
+                    for (int i = 0; i < second.length; i++) {
+                        samples[(py + (i >>> 2)) * stride + px + (i & 3)] = JpegXrOverlap.sample(second[i]);
+                    }
                 }
             }
         }
     }
 
-    /** Converts one 4×4 sample block to grayscale ARGB and clips coded padding. / 4×4 표본 블록을 회색 ARGB로 바꾸고 부호화 여백을 잘라낸다.
-     * @param pixels final image pixels / 최종 영상 화소
+    /** Converts the reconstructed plane to grayscale ARGB and clips coded padding. / 복원 평면을 회색 ARGB로 바꾸고 부호화 여백을 잘라낸다.
+     * @param samples reconstructed signed plane / 부호 있는 복원 평면
      * @param header image dimensions / 영상 치수
-     * @param x block left coordinate / 블록 왼쪽 좌표
-     * @param y block top coordinate / 블록 위쪽 좌표
-     * @param samples reconstructed sample block / 복원 표본 블록
-     * @param scaled whether sample scaling was signalled / 표본 크기 조정을 표시했는지 여부 */
-    private static void paintBlock(int[] pixels, JpegXrImageHeader header, int x, int y, long[] samples, boolean scaled) {
-        // 잘라낼 여백은 화소 배열에 접근하기 전에 제외한다.
-        for (int py = Math.max(y, 0); py < Math.min(y + 4, header.height); py++) {
-            // 표시할 열의 표본만 회색 ARGB로 바꾼다.
-            for (int px = Math.max(x, 0); px < Math.min(x + 4, header.width); px++) {
-                long sample = samples[(py - y) * 4 + px - x];
+     * @param stride sample plane width / 표본 평면 폭
+     * @param scaled whether sample scaling was signalled / 표본 크기 조정을 표시했는지 여부
+     * @return visible ARGB pixels / 표시 영역의 ARGB 화소
+     * @throws MediaException if interrupted / 취소되면 발생 */
+    private static int[] formatPixels(int[] samples, JpegXrImageHeader header, int stride, boolean scaled) throws MediaException {
+        int count = header.width * header.height;
+        int[] pixels = count == samples.length ? samples : new int[count];
+        // 표시 영역의 시작은 상단·좌측 여백을 건너뛴 위치다.
+        for (int y = 0; y < header.height; y++) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new MediaException(MediaException.Kind.CANCELLED, "JPEG XR: output formatting interrupted");
+            }
+            int offset = (header.topMargin + y) * stride + header.leftMargin;
+            // 8비트 바이어스와 스케일을 적용하고 출력 범위 안으로 제한한다.
+            for (int x = 0; x < header.width; x++) {
+                long sample = samples[offset + x];
                 long value = (scaled ? (sample + 3) >> 3 : sample) + 128;
                 int gray = (int) Math.min(255, Math.max(0, value));
-                pixels[py * header.width + px] = 0xFF000000 | (gray * 0x010101);
+                pixels[y * header.width + x] = 0xFF000000 | (gray * 0x010101);
             }
         }
+        return pixels;
     }
 }

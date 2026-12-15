@@ -60,7 +60,7 @@ final class JpegXrInverse {
      * @param c third index / 세 번째 인덱스
      * @param d fourth index / 네 번째 인덱스
      * @param round rounding bit / 반올림 비트 */
-    private static void hadamard(long[] values, int a, int b, int c, int d, int round) {
+    static void hadamard(long[] values, int a, int b, int c, int d, int round) {
         long sum = values[a] + values[d];
         long difference = values[b] - values[c];
         long mid = (sum - difference + round) >> 1;
