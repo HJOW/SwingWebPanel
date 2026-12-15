@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.duckdns.hjow.swingwebpanel.js.host.StreamingWebRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.WebRequest;
@@ -86,6 +87,9 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
     /** The most requests that exist (running and waiting) before new ones fail. / 새 요청이 실패하기 전까지 존재할 수 있는(실행 중과 대기) 최대 요청 수. */
     static final int MAX_PENDING = 256;
 
+    /** Combined size of pending keepalive bodies. / 대기 중인 keepalive 본문 길이의 합계 한도. */
+    private static final int MAX_KEEPALIVE_BYTES = 64 * 1024;
+
     /** The most streams that stay open at the same time. / 동시에 열려 있을 수 있는 최대 스트림 수. */
     static final int MAX_STREAMS = 6;
 
@@ -125,6 +129,9 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
 
     /** Counts the requests that exist. / 존재하는 요청 수를 센다. */
     private final AtomicInteger pending = new AtomicInteger();
+
+    /** Number of bytes reserved by pending keepalive requests. / 대기 중인 keepalive 요청이 예약한 바이트 수. */
+    private final AtomicInteger keepaliveBytes = new AtomicInteger();
 
     /** Counts the streams that are open. / 열려 있는 스트림 수를 센다. */
     private final AtomicInteger streams = new AtomicInteger();
@@ -200,13 +207,49 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
         final Job job = new Job(request, callback, null);
         if (pending.incrementAndGet() > MAX_PENDING) {
             pending.decrementAndGet();
+            if (request.isKeepalive()) {
+                throw new RejectedExecutionException("too many pending requests");
+            }
             callback.onComplete(WebResponse.error("too many pending requests", false));
             return job;
         }
-        Thread t = new Thread(job, "swingwebpanel-web-request");
-        t.setDaemon(true);
-        t.start();
+        try {
+            reserveKeepalive(job.keepaliveLength);
+        } catch (RejectedExecutionException e) {
+            pending.decrementAndGet();
+            throw e;
+        }
+        boolean started = false;
+        try {
+            Thread t = new Thread(job, "swingwebpanel-web-request");
+            t.setDaemon(true);
+            t.start();
+            started = true;
+        } finally {
+            if (!started) {
+                keepaliveBytes.addAndGet((int) -job.keepaliveLength);
+                pending.decrementAndGet();
+            }
+        }
         return job;
+    }
+
+    /** Reserves space for an in-flight keepalive body. / 전송 중인 keepalive 본문 공간을 예약한다.
+     * @param length body length to reserve / 예약할 본문 길이 */
+    private void reserveKeepalive(long length) {
+        if (length == 0) {
+            return;
+        }
+        // 같은 페이지의 Beacon과 Fetch가 한도를 공유한다. 다른 요청이 먼저 예약했다면 다시 계산한다.
+        while (true) {
+            int used = keepaliveBytes.get();
+            if (length > MAX_KEEPALIVE_BYTES - used) {
+                throw new RejectedExecutionException("keepalive request body quota exceeded");
+            }
+            if (keepaliveBytes.compareAndSet(used, used + (int) length)) {
+                return;
+            }
+        }
     }
 
     /**
@@ -223,6 +266,9 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
 
         /** The receiver of a stream, null for an ordinary request. / 스트림의 받는 쪽. 보통 요청이면 null. */
         private final StreamingWebRequestSource.Listener stream;
+
+        /** Body budget held by an admitted job. / 접수된 작업이 예약한 본문 용량. */
+        private final long keepaliveLength;
 
         /** The cancellation token of this request. / 이 요청의 취소 토큰. */
         private final CancelToken token = new CancelToken();
@@ -258,6 +304,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             this.request = request;
             this.callback = callback;
             this.stream = stream;
+            keepaliveLength = stream == null && request.isKeepalive() ? request.getBodyLength() : 0;
             blob = "blob".equals(UrlUtil.getScheme(request.getUrl())) ? blobUrls.resolve(request.getUrl()) : null;
             // 응답에 CSP가 없는 워커 역시 생성 문서와 독립된 정책을 사용한다.
             if (request.usesClientPolicy()) {
@@ -317,6 +364,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
                 if (pageOwned) {
                     resources.removeHook(this);
                 }
+                keepaliveBytes.addAndGet((int) -keepaliveLength);
                 pending.decrementAndGet();
                 if (stream != null) {
                     streams.decrementAndGet();

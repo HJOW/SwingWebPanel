@@ -12,16 +12,13 @@ import org.duckdns.hjow.swingwebpanel.js.host.WebResponse;
 import org.duckdns.hjow.swingwebpanel.net.SchemePolicy;
 
 /**
- * <code>navigator.sendBeacon()</code> using the page's normal web-request path. A beacon is a CORS-safelisted POST with a
- * bounded body. The request is not cancelled by the page unload, so it can finish its keepalive upload after navigation.
+ * <code>navigator.sendBeacon()</code> using the page's normal web-request path. A beacon is a keepalive POST with a
+ * bounded body. Its content type may require a CORS preflight.
  * <p>
- * 페이지의 일반 웹 요청 경로를 쓰는 <code>navigator.sendBeacon()</code>. beacon 은 제한된 CORS 안전 목록 POST 본문이며 페이지
- * 이동 시 취소하지 않아 keepalive 업로드가 탐색 뒤에도 끝난다.
+ * 페이지의 일반 웹 요청 경로를 쓰는 <code>navigator.sendBeacon()</code>. 본문이 제한된 keepalive POST이며
+ * 콘텐츠 유형에 따라 CORS 사전 요청을 보낸다.
  */
 final class BeaconApi {
-    /** Maximum accepted beacon body in bytes. / 허용하는 beacon 본문의 최대 바이트 수. */
-    static final long MAX_BODY_BYTES = 64L * 1024L;
-
     /** Web APIs of the page. / 페이지의 웹 API. */
     private final WebApis api;
     /** Shared BodyInit extractor. / 공용 BodyInit 추출기. */
@@ -53,33 +50,35 @@ final class BeaconApi {
      * @return true if accepted / 받아들였으면 true */
     private boolean send(JsValue[] args) {
         Natives.requireArgs(args, 1, "sendBeacon", "Navigator");
+        String input = Natives.usv(args[0]);
         String url;
         try {
-            url = api.resolve(Natives.usv(args[0]));
-        } catch (RuntimeException e) {
+            url = api.resolve(input);
+        } catch (IllegalArgumentException e) {
             throw JsException.typeError("Failed to execute 'sendBeacon': The URL is invalid.");
         }
         SchemePolicy.Kind kind = SchemePolicy.classify(url);
         if (kind != SchemePolicy.Kind.HTTP && kind != SchemePolicy.Kind.HTTPS) {
-            return false;
+            throw JsException.typeError("Failed to execute 'sendBeacon': Only HTTP and HTTPS URLs are supported.");
         }
         JsValue initial = Js.arg(args, 1);
-        BodyApi.BodyData body = initial.isNullOrUndefined() ? new BodyApi.BodyData(new byte[0], null) : bodies.extractUpload(initial);
-        if (body.stream != null) {
-            return false;
-        }
-        long length = body.length();
-        if (length > MAX_BODY_BYTES) {
-            return false;
+        BodyApi.BodyData body = initial.isNullOrUndefined() ? null : bodies.extractUpload(initial);
+        if (body != null && body.stream != null) {
+            throw JsException.typeError("Failed to execute 'sendBeacon': A ReadableStream cannot be sent with keepalive.");
         }
         WebRequestSource source = api.source();
         if (source == null || !api.active()) {
             return false;
         }
-        WebRequest request = new WebRequest(url).setMethod("POST").setMode(WebRequest.MODE_NO_CORS)
+        String type = body == null ? null : body.type;
+        String mode = type == null || HeaderRules.isSafelistedRequestHeader("content-type", type)
+                ? WebRequest.MODE_NO_CORS : WebRequest.MODE_CORS;
+        WebRequest request = new WebRequest(url).setMethod("POST").setMode(mode)
                 .setCredentials(WebRequest.CREDENTIALS_INCLUDE).setCache("no-store").setKeepalive(true)
                 .setApi(WebRequest.Api.BEACON);
-        body.applyTo(request, body.type);
+        if (body != null) {
+            body.applyTo(request, type);
+        }
         try {
             source.start(request, new WebRequestSource.Callback() {
                 /** The beacon does not expose headers. / beacon 은 헤더를 노출하지 않는다.

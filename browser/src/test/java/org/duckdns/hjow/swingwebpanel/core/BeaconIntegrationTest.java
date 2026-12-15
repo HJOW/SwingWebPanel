@@ -32,12 +32,15 @@ public final class BeaconIntegrationTest {
             server.routeFixed("/beacon", TestHttpServer.Response.ok("text/plain", "ok"));
             server.routeFixed("/page", TestHttpServer.Response.html("<script>var n=navigator;"
                     + "var results=[n.sendBeacon('/beacon','abc'),n.sendBeacon('/beacon',new Blob(['de'],{type:'text/plain'})),"
-                    + "n.sendBeacon('/beacon',new Uint8Array(65537)),n.sendBeacon('ftp://example.com/a','x')];"
+                    + "n.sendBeacon('/beacon',new Uint8Array(65537))];"
+                    + "try{n.sendBeacon('ftp://example.com/a','x')}catch(e){results.push(e.name)}"
+                    + "try{n.sendBeacon('/beacon',new ReadableStream())}catch(e){results.push(e.name)}"
                     + "document.title=results.join(',');</script>"));
             server.start();
             panel.setPage(server.url("/page"));
-            awaitTitle(panel, "true,true,false,false");
+            awaitTitle(panel, "true,true,false,TypeError,TypeError");
             long end = System.currentTimeMillis() + 15000;
+            // 허용한 두 요청이 루프백 서버에 도착할 때까지 반복한다.
             while (server.count("/beacon") < 2 && System.currentTimeMillis() < end) {
                 Thread.sleep(10);
             }
@@ -55,6 +58,82 @@ public final class BeaconIntegrationTest {
         } finally {
             panel.dispose();
             server.stop();
+        }
+    }
+
+    /** Tests the shared in-flight quota at the exact 64 KiB boundary. / 정확히 64 KiB 경계에서 공유 전송 한도를 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testSharedKeepaliveQuota() throws Exception {
+        final CountDownLatch release = new CountDownLatch(1);
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            server.routeFixed("/held", new TestHttpServer.Response(200).streamedBy(new TestHttpServer.Streamer() {
+                /** Holds the first request in flight. / 첫 요청을 전송 중인 상태로 둔다. */
+                public void produce(TestHttpServer.Sink sink) throws Exception {
+                    release.await(10, TimeUnit.SECONDS);
+                }
+            }));
+            server.routeFixed("/overflow", TestHttpServer.Response.ok("text/plain", "unexpected"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<script>"
+                    + "var first=navigator.sendBeacon('/held',new Uint8Array(65536));"
+                    + "var second=navigator.sendBeacon('/overflow','x');"
+                    + "fetch('/overflow',{method:'POST',body:'x',keepalive:true}).then("
+                    + "function(){document.title='overflow'},function(e){document.title=[first,second,e.name].join(',')})"
+                    + "</script>"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            awaitTitle(panel, "true,false,TypeError");
+            Check.equal(0, server.count("/overflow"), "neither API can exceed the quota");
+        } finally {
+            release.countDown();
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Tests preflight for an unsafe cross-origin content type. / 교차 오리진의 안전 목록 밖 콘텐츠 유형에 대한 사전 요청을 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testCrossOriginPreflight() throws Exception {
+        TestHttpServer page = new TestHttpServer();
+        TestHttpServer sink = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            page.start();
+            sink.start();
+            sink.routeFixed("/allowed", TestHttpServer.Response.ok("text/plain", "ok")
+                    .header("Access-Control-Allow-Origin", page.url(""))
+                    .header("Access-Control-Allow-Credentials", "true")
+                    .header("Access-Control-Allow-Methods", "POST")
+                    .header("Access-Control-Allow-Headers", "content-type"));
+            sink.routeFixed("/denied", TestHttpServer.Response.ok("text/plain", "denied"));
+            page.routeFixed("/page", TestHttpServer.Response.html("<script>"
+                    + "var body=new Blob(['{}'],{type:'application/json'});"
+                    + "var a=navigator.sendBeacon('" + sink.url("/allowed") + "',body);"
+                    + "var b=navigator.sendBeacon('" + sink.url("/denied") + "',body);"
+                    + "document.title=a+':'+b;</script>"));
+            panel.setPage(page.url("/page"));
+            awaitTitle(panel, "true:true");
+            long end = System.currentTimeMillis() + 10000;
+            // 허용 경로의 사전 요청과 POST, 거부 경로의 사전 요청이 서버에 기록될 때까지 기다린다.
+            while ((sink.count("/allowed") < 2 || sink.count("/denied") < 1) && System.currentTimeMillis() < end) {
+                Thread.sleep(10);
+            }
+            Check.equal(2, sink.count("/allowed"), "preflight and POST");
+            Check.equal(1, sink.count("/denied"), "denied preflight only");
+            for (TestHttpServer.Request request : sink.requests()) {
+                // 허용된 POST의 본문도 원래 JSON과 일치해야 한다.
+                if ("POST".equals(request.method)) {
+                    Check.equal("/allowed", request.target, "only the granted URL receives a POST");
+                    Check.equal("{}", request.bodyText(), "beacon JSON body");
+                } else {
+                    Check.equal("OPTIONS", request.method, "preflight method");
+                }
+            }
+        } finally {
+            panel.dispose();
+            page.stop();
+            sink.stop();
         }
     }
 
@@ -121,6 +200,7 @@ public final class BeaconIntegrationTest {
     /** Waits for an exact title. / 정확한 제목을 기다린다. */
     private static void awaitTitle(SwingWebPanel panel, String expected) throws Exception {
         long end = System.currentTimeMillis() + 15000;
+        // 스크립트가 전송 결과를 제목으로 게시할 때까지 반복한다.
         while (System.currentTimeMillis() < end) {
             if (expected.equals(panel.getTitle())) {
                 return;

@@ -120,7 +120,7 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 | `output.notifications` | Yes | 검증 완료(2026-12-15) | JRE 6 집중 3건, 기본 Swing 표시·Open·스크립트 닫기, 실제 HTML5test 두 구성 확인 | P63-07-c |
 | `input.getGamepads` | No | Java 한계(제외) | getGamepads 없음. 게임패드는 JRE 6에서 접근 불가 | EXC-17 |
 | `input.pointerLock` | Yes | 검증 완료(2026-12-15) | JRE 6 집중 4건과 실제 Swing 창의 Robot 재배치·상대 이동·Esc, 실제 HTML5test 두 구성 확인 | P63-07-b |
-| `communication.beacon` | No | 구현 중(P63-07-d, 2026-12-15 중지) | 공통 요청·keepalive 연결 완료, Beacon 통합 시험 미실행 | P63-07-d |
+| `communication.beacon` | Yes | 검증 완료(2026-12-15) | 스킴·64 KiB 공유 한도·CSP·CORS 사전 요청·탐색 수명 통합 4건, 실제 HTML5test 두 구성 확인 | P63-07-d |
 | `streams.writeable` | No | 구현 검증됨, Maven 재확인 대기(P63-07-e) | 기본 작성기·큐 흐름 제어·잠금·닫기·중단, `TransformStream`, `pipeTo`·`pipeThrough`, `TextEncoderStream`·`TextDecoderStream`, Fetch의 `duplex: "half"` 업로드 스트림을 집중·관련 회귀로 확인. 다른 담당 작업의 문법 오류 해소 뒤 전체 검증과 사이트 재실행 필요 | P63-07-e |
 | `rtc.objectrtc` | No | 미구현 | RTCIceTransport·RTCDtlsTransport·RTCSctpTransport, pc.sctp 없음(WebRTC 1.0의 전송 인터페이스) | P63-07-k |
 | `media.getDisplayMedia` | No | 미구현 | getDisplayMedia 없음 | P63-07-i |

@@ -324,6 +324,12 @@ public final class WebRequest {
         return body != null || streamingBody != null;
     }
 
+    /** Returns the length without opening the body. / 본문을 열지 않고 길이를 반환한다.
+     * @return body length in bytes, or zero if absent / 본문 바이트 길이. 없으면 0 */
+    public long getBodyLength() {
+        return streamingBody != null ? streamingBody.getLength() : body == null ? 0 : body.length;
+    }
+
     /** Returns the repeatable body for streaming transport. / 스트리밍 전송에 사용할 반복 본문을 반환한다.
      * @return repeatable body or null / 반복 본문 또는 null */
     public RequestBody getStreamingBody() {

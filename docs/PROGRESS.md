@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-d Beacon 전송 한도와 CORS (2026-12-15) ===
+현재 작업 번호: P63-07-d 완료.
+완료한 내용: 진행 중인 Beacon·Fetch keepalive 본문의 공용 64 KiB 한도, MIME에 따른 CORS 사전 요청, 스킴·스트림의 TypeError를 적용했다.
+변경 파일: BeaconApi, WebRequest, PageWebRequests, BeaconIntegrationTest, 계획·기능 표·계약·HTML5test 기록.
+검증 결과: JDK 6u45 컴파일 및 JRE 6u45 집중 4건 통과. 루프백 HTTP에서 CSP 차단, CORS 허용·거부, 탐색 뒤 요청 유지, 정확히 64 KiB 경계를 확인했다. 실제 HTML5test의 communication.beacon은 컴포넌트와 데스크톱 모두 Yes(432/588).
+미해결 사항: 관련 Fetch 업로드 범위와 전체 Maven 회귀는 P63-07-e에서 기록한다.
+다음 작업 번호: P63-07-e.
+
 === P63-07-c Notifications 이벤트 및 실제 창 (2026-12-15) ===
 현재 작업 번호: P63-07-c 완료.
 완료한 내용: JavaScript 래퍼에서 알림 대상을 꺼내 속성과 close를 동작시킨다. 권한 콜백과 신뢰 이벤트는 문서 큐에 올린다. 알림 표시·종료를 한 번만 보고하며 기본 Swing 대화상자의 본문은 평문으로 표시한다.

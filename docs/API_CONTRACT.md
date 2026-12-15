@@ -837,7 +837,7 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 
 ### 5.49 Beacon (P63-07-d)
 
-`navigator.sendBeacon(url, data?)`는 POST·`no-cors`·`credentials: include`·`cache: no-store`·keepalive 요청을 공통 `WebRequest` 계층에 넣고 반환한다. URL은 문서 기준 주소로 해석하며 HTTP/HTTPS만 받는다. `data`는 문자열·Blob·ArrayBuffer·형식화 배열·DataView·FormData·URLSearchParams를 지원하고 본문은 최대 64 KiB다. 형식·한도·스킴에 실패하면 `false`를 반환한다. 업로드 스트림은 Beacon의 BodyInit이 아니다.
+`navigator.sendBeacon(url, data?)`는 POST·`credentials: include`·`cache: no-store`·keepalive 요청을 공통 `WebRequest` 계층에 넣고 반환한다. 본문 유형이 CORS 안전 목록 밖에 있으면 `cors`, 그 외에는 `no-cors`를 사용한다. URL은 문서 기준 주소로 해석하며 HTTP/HTTPS만 받는다. `data`는 문자열·Blob·ArrayBuffer·형식화 배열·DataView·FormData·URLSearchParams를 지원한다. 진행 중인 keepalive 본문은 문서별로 합계 64 KiB까지 허용하며 Fetch와 공유한다. 접수 한도를 초과하면 `false`를 반환한다. 사용할 수 없는 URL·스킴과 `ReadableStream` 본문은 `TypeError`로 거부한다.
 
 요청은 User-Agent·추가 헤더·쿠키·SSL 확장 지점·CORS 사전 요청/안전 모드·CSP `connect-src`·리디렉션·스킴 제한을 같은 계층에서 적용한다. 응답 머리·본문·진행률은 페이지에 노출하지 않는다. 대기열에 넣은 요청은 페이지 이동이나 현재 문서의 폐기로 취소하지 않아 서버가 완료 본문을 받을 수 있다. 명시적인 `AbortSignal`은 없고, 컴포넌트의 프로세스 종료는 보장하지 않는다.
 
