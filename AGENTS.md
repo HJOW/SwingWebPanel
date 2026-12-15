@@ -2754,6 +2754,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [ ] P63-05-c. JPEG XR(ITU-T T.832, `image/vnd.ms-photo`, `image/jxr`) 디코더와 캔버스 `toDataURL`·`toBlob` 인코더. 기대: 독립 구현과 왕복·화소 비교, html5test `canvas.jpegxr` 통과.
     - [x] P63-05-c1. T.832(06/2019) Annex A 파일 구조를 읽는다. 독립 인코더 출력에서 파일 디렉터리, 크기, 픽셀 형식 식별자, 방향, 기본·별도 알파 스트림 범위를 확인한다. 완료(2026-12-15): JRE 6u45에서 WIC 무손실 시험 자료와 잘린 범위·태그 순서·크기 한도·본문 길이 0 검증 3건 통과.
     - [ ] P63-05-c2. T.832의 이미지 헤더·평면·타일과 계수 구문을 순수 Java로 해석하고, 예측·역양자화·역변환·색 변환으로 화소를 복원한다. 독립 적합성 사례와 화소가 일치하면 이미지와 캔버스 네 경로에 연결한다.
+      - [x] P63-05-c2-a. 코드 스트림의 이미지 헤더를 해석한다. 독립 스트림에서 크기·색·알파 플래그를 확인하고, 합성 헤더로 긴 치수·타일 경계·여백·잘린 비트 입력을 검증한다. 완료(2026-12-15): JRE 6u45에서 이미지 헤더와 컨테이너 시험 6건 통과.
+      - [ ] P63-05-c2-b. 평면 헤더의 성분·색도 위치·밴드·양자화와 타일 인덱스 및 타일별 헤더를 검증한다.
+      - [ ] P63-05-c2-c. 계수 복호·예측·역변환·색 변환 이후 독립 화소를 비교하고 이미지와 캔버스 경로에 연결한다.
     - [ ] P63-05-c3. JPEG XR 인코더를 캔버스 출력에 연결한다. 독립 디코더로 출력 화소를 확인하고 HTML5test `canvas.jpegxr`를 통과한다.
   - [x] P63-05-d. WebP 인코더(`toDataURL`·`toBlob`·`OffscreenCanvas.convertToBlob`의 `image/webp`, 품질 인수). 현재는 PNG로 대체한다. 기대: 자체·독립 디코더로 왕복, html5test `canvas.webp` 통과.
   - [x] P63-05-e. `ImageBitmapRenderingContext`(`getContext('bitmaprenderer')`, `transferFromImageBitmap`)를 캔버스와 OffscreenCanvas에 구현하고, 2D 컨텍스트인데 3D 예외로 분류한 EXC-02를 정정한다. 기대: 화소·소유권 이전 시험, html5test `offscreen.context` 통과.

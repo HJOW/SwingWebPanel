@@ -66,7 +66,7 @@ public final class JpegXrContainerTest {
     /** Reads the fixed-size independent test fixture. / 고정 크기의 독립 시험 자료를 읽는다.
      * @return original encoded bytes / 원본 부호화 바이트
      * @throws Exception if the data is missing or truncated / 자료가 없거나 잘리면 발생 */
-    private static byte[] fixture() throws Exception {
+    static byte[] fixture() throws Exception {
         InputStream resource = JpegXrContainerTest.class.getResourceAsStream("/media/image/jpegxr/wic-bgra-lossless.wdp");
         Check.isTrue(resource != null, "JPEG XR fixture is available");
         DataInputStream input = new DataInputStream(resource);
