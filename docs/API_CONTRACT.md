@@ -1088,6 +1088,7 @@ Java 호스트 설정, 페이지·프레임·Worker의 비동기 진입점 노�
 - `Intl.PluralRules`는 CLDR 48의 기수·서수·구간 규칙을 사용한다. 숫자뿐 아니라 BigInt와 수를 나타내는 문자열의 정밀도를 유지하고, 유효 자리·소수 자리·반올림 방향·단위·끝 0과 축약 표기의 자릿수로 복수형 범주를 결정한다. [ECMA-402 제13판 §17](https://tc39.es/ecma402/2026/#pluralrules-objects), [UTS #35 Part 3의 복수형 피연산자](https://www.unicode.org/reports/tr35/tr35-numbers.html#Operands)
 - `Intl.RelativeTimeFormat`은 CLDR 48의 긴·짧은·좁은 상대 시간 표현을 사용한다. `numeric: "auto"`는 로케일에 있는 `어제`와 같은 표현을 쓴다. `formatToParts`는 분할한 숫자 부분에 시간 단위를 붙인다. `numberingSystem`이나 `nu`로 지정할 수 있는 자료는 열 개의 십진 숫자 매핑을 제공하는 체계다. [ECMA-402 제13판 §18](https://tc39.es/ecma402/2026/#relativetimeformat-objects)
 - `Intl.Collator`와 `String.prototype.localeCompare`는 같은 로케일 조회와 비교 옵션을 사용한다. Unicode 18 NFC 정규화 후 JRE의 지역별 정렬 자료를 적용하며 숫자 열, 민감도, 대소문자 우선 및 구두점 무시를 처리한다. 명시적 정렬 맞춤화는 독일어 전화번호부 `phonebk`를 제공한다. 다른 맞춤화의 기본 선택은 JRE의 해당 로케일에 따른다. [ECMA-402 제13판 §10](https://tc39.es/ecma402/2026/#collator-objects)
+- `Intl.Segmenter`는 Unicode 18 UAX #29의 기본 글자·단어·문장 경계를 사용한다. Segments의 `containing()`과 반복자가 원래 UTF-16 위치를 제공하며, 단어 단위에는 `isWordLike`가 붙는다. 언어별 사전 분할과 약어 맞춤화는 제공 범위에 포함되지 않는다. [ECMA-402 제13판 §19](https://tc39.es/ecma402/2026/#segmenter-objects), [UAX #29 개정 49](https://www.unicode.org/reports/tr29/tr29-49.html)
 - 로케일별 자료 조회와 숫자·날짜·정렬 등의 서비스는 P63-13-g에서 구현을 추적한다. 현재 `toLocaleString`과 `localeCompare`에는 기존 ECMA-262 기본 동작이 적용된다.
 
 ## 8.6 스크립트 음성 합성 (P63-13-e)

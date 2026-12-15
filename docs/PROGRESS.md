@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-e Intl.Segmenter와 Unicode 18 경계 (2026-12-16) ===
+현재 작업 번호: P63-13-g3-e 완료.
+완료한 내용: UAX #29 개정 49의 글자·단어·문장 기본 분할을 구현했다. Intl.Segmenter 생성·조회, Segments 포함 조회와 독립 반복자 및 단어형 여부를 UTF-16 위치에 연결한다.
+변경 파일: SegmentGen, boundaries.tsv, BoundaryData, TextBoundaries, UnicodeProperties, SegmenterBuiltins, IntlInstaller, TextBoundariesTest, IntlSegmenterTest, ConformanceTable, 도구 및 계약 문서.
+검증 결과: JRE 6u45에서 공식 GraphemeBreakTest.txt 853건, WordBreakTest.txt 1,944건, SentenceBreakTest.txt 512건 통과(build/p63-boundary-official.log). TextBoundaries와 Segmenter 각각 3건, MetaConformance 9건 통과. 실제 원본을 2026-12-16에 tools/webfetch와 JRE 25로 받았다.
+미해결 사항: 로케일별 사전 분할 및 약어 맞춤화. Intl 숫자·날짜·이름·supportedValuesOf 및 프로토타입 지역화 나머지.
+다음 작업 번호: P63-13-g3 잔여 작업.
+
 === P63-13-g3-d Intl.Collator 및 localeCompare (2026-12-16) ===
 현재 작업 번호: P63-13-g3-d 완료.
 완료한 내용: CLDR 로케일 선택, Unicode NFC 및 JRE 지역 정렬을 Intl.Collator와 String.prototype.localeCompare에 연결했다. 숫자 열의 비교, 민감도, 대소문자 우선, 구두점 무시 및 독일어 전화번호부 정렬을 적용한다.

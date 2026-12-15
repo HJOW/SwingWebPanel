@@ -42,6 +42,7 @@ public final class IntlInstaller implements BuiltinInstaller {
         PluralRulesBuiltins.install(realm, intl);
         RelativeTimeFormatBuiltins.install(realm, intl);
         CollatorBuiltins.install(realm, intl);
+        SegmenterBuiltins.install(realm, intl);
     }
 
     /** Compares strings using the locale and collation options of String.prototype.localeCompare. / String.prototype.localeCompare의 옵션으로 문자열을 비교한다. */

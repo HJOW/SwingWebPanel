@@ -92,13 +92,15 @@ public final class UnicodeGen {
     public static void main(String[] args) {
         boolean turn = args.length == 3 && "--turn".equals(args[0]);
         boolean saslprep = args.length == 3 && "--saslprep".equals(args[0]);
+        boolean segmentation = args.length == 3 && "--segment".equals(args[0]);
         boolean cldr = (args.length == 3 || args.length == 4) && "--cldr".equals(args[0]);
-        if (!turn && !saslprep && !cldr && args.length != 2) {
-            System.err.println("usage: UnicodeGen [--turn] ucd-directory output-java | --saslprep rfc3454.txt output-java | --cldr core.zip output-tsv [zone.tab]");
+        if (!turn && !saslprep && !cldr && !segmentation && args.length != 2) {
+            System.err.println("usage: UnicodeGen [--turn] ucd-directory output-java | --saslprep rfc3454.txt output-java"
+                    + " | --cldr core.zip output-tsv [zone.tab] | --segment ucd-directory output-tsv");
             System.exit(1);
             return;
         }
-        int inputIndex = turn || saslprep || cldr ? 1 : 0;
+        int inputIndex = turn || saslprep || cldr || segmentation ? 1 : 0;
         File output = new File(args[inputIndex + 1]);
         try {
             File input = new File(args[inputIndex]);
@@ -108,6 +110,8 @@ public final class UnicodeGen {
                 writeSaslprepRanges(input, output);
             } else if (cldr) {
                 CldrGen.write(input, output, args.length == 4 ? new File(args[3]) : null);
+            } else if (segmentation) {
+                SegmentGen.write(input, output);
             } else {
                 new UnicodeGen().generate(input, output);
             }

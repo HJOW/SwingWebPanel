@@ -21,6 +21,12 @@ tools\unicodegen\run.bat C:\path\to\ucd18 engine\src\main\java\org\duckdns\hjow\
 정규화의 원본 적합성 자료를 모두 검사하려면 같은 판본의 `NormalizationTest.txt`와 JDK 6으로 컴파일한 시험 클래스가 필요합니다. 전체 실행 명령은 [AGENTS.md](AGENTS.md#정규화-적합성-시험)에 있습니다.
 정규식 이모지 전용 속성에는 프로젝트의 예외 EXC-15가 적용됩니다.
 
+`Intl.Segmenter`의 텍스트 경계 표를 다시 만들려면 Unicode 18.0.0의 글자·단어·문장 속성 파일과 `DerivedCoreProperties.txt`, `emoji-data.txt`를 같은 입력 디렉터리에 둡니다. 원본 적합성 시험 실행법은 [AGENTS.md의 텍스트 경계 표](AGENTS.md#텍스트-경계-표)에 있습니다.
+
+```bat
+tools\unicodegen\run.bat --segment C:\path\to\ucd18 engine\src\main\resources\org\duckdns\hjow\swingwebpanel\js\text\boundaries.tsv
+```
+
 TURN 자격 증명용 자료를 다시 만들려면 Unicode 18.0.0의 `HangulSyllableType.txt`와 `extracted/DerivedJoiningType.txt`를 같은 입력 디렉터리에 둡니다.
 
 ```bat

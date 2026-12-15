@@ -26,6 +26,12 @@ ECMA-262 제17판 표에서 허용하는 속성과 정확한 별칭만 생성한
 
 제품과 시험은 이 도구 클래스를 사용하지 않는다. 생성 소스만 제품 JAR에 들어간다.
 
+## 텍스트 경계 표
+
+`tools/unicodegen/run.bat --segment <ucd-directory> <boundaries.tsv>` 또는 같은 인수의 `run.sh`는 Unicode 18.0.0의 `auxiliary/GraphemeBreakProperty.txt`, `WordBreakProperty.txt`, `SentenceBreakProperty.txt`, `DerivedCoreProperties.txt`, `emoji/emoji-data.txt`를 입력 디렉터리 바로 아래에서 읽는다. 출력은 속성 표, 16진수 시작, 끝, 속성 값의 탭 구분 UTF-8 자료다. 엔진의 `org/duckdns/hjow/swingwebpanel/js/text/boundaries.tsv`에 둔다. JDK 6u45에서 생성했다. [Unicode 18.0.0 UCD](https://www.unicode.org/Public/18.0.0/ucd/)
+
+적합성 검사에는 같은 판본의 `auxiliary/GraphemeBreakTest.txt`, `WordBreakTest.txt`, `SentenceBreakTest.txt`를 입력 디렉터리에 둔다. 엔진을 빌드한 뒤 JRE 6u45에서 `org.duckdns.hjow.swingwebpanel.js.text.TextBoundariesTest <ucd-directory>`를 실행한다. 클래스 경로는 `engine/target/classes`와 `engine/target/test-classes`다. 도구와 검사 자료는 2026-12-16에 조회했다.
+
 ## TURN 자격 증명용 유니코드 자료
 
 `tools/unicodegen/run.bat --turn <ucd-directory> <output-java>`는 같은 Unicode 18.0.0 판본의 `DerivedJoiningType.txt`와 `HangulSyllableType.txt`를 읽는다. 첫 파일은 공식 UCD의 `extracted/` 아래에 있다. 두 파일을 2026-12-13에 `tools/webfetch`로 내려받았고, Java 6u45에서 `browser/src/main/java/org/duckdns/hjow/swingwebpanel/net/rtc/turn/TurnUnicodeData.java`를 생성했다. 종료 코드는 기본 모드와 같다.

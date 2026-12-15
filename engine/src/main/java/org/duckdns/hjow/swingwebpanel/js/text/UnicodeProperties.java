@@ -28,6 +28,16 @@ public final class UnicodeProperties {
     /** Unicode Case_Ignorable ranges. / 유니코드 Case_Ignorable 범위. */
     private static final int[] CASE_IGNORABLE = PROPERTIES.get("Case_Ignorable");
 
+    /** Unicode letters and numbers, including characters assigned after Java 6. / Java 6 이후에 배정된 문자까지 포함한 유니코드 문자와 숫자. */
+    private static final int[] LETTER = PROPERTIES.get("gc=L");
+    /** General_Category Number ranges. / 유니코드 일반 범주 Number 범위. */
+    private static final int[] NUMBER = PROPERTIES.get("gc=N");
+
+    /** Checks for a Unicode letter or number used to identify word segments. / 단어 구간을 식별할 때 쓰는 유니코드 문자 또는 숫자를 확인한다. */
+    static boolean isLetterOrNumber(int cp) {
+        return contains(LETTER, cp) || contains(NUMBER, cp);
+    }
+
     /** Static helper class. / 정적 도우미 클래스. */
     private UnicodeProperties() {
     }
