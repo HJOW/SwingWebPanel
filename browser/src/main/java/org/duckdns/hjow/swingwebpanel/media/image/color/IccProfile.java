@@ -81,6 +81,46 @@ final class IccProfile {
         }
     }
 
+    /** Reads the perceptual 16-bit lookup table of a CMYK profile. / CMYK 프로파일의 지각 인텐트 16비트 조회 표를 읽는다.
+     * @param data ICC profile bytes / ICC 프로파일 바이트
+     * @return conversion or null for an unsupported or invalid profile / 변환. 미지원 또는 잘못된 프로파일이면 null. */
+    static CmykColorProfile parseCmyk(byte[] data) {
+        if (data == null || data.length < HEADER + 4 || !"acsp".equals(ascii(data, 36, 4)) || !"CMYK".equals(ascii(data, 16, 4))) {
+            return null;
+        }
+        String connectionSpace = ascii(data, 20, 4);
+        boolean lab = "Lab ".equals(connectionSpace);
+        String deviceClass = ascii(data, 12, 4);
+        long size = u32(data, 0);
+        long count = u32(data, HEADER);
+        // 연결 프로파일의 행선지나 범위를 벗어난 태그를 장치 입력으로 해석하지 않는다.
+        if ((!lab && !"XYZ ".equals(connectionSpace)) || "link".equals(deviceClass) || "abst".equals(deviceClass) || "nmcl".equals(deviceClass)
+                || size > data.length || count < 1 || count > 1000 || HEADER + 4 + 12 * count > size) {
+            return null;
+        }
+        IccProfile profile = new IccProfile(data, (int) count);
+        int[] tag = profile.find("A2B0");
+        if (tag == null || tag[1] < 52 || (long) tag[0] + tag[1] > size || !"mft2".equals(ascii(data, tag[0], 4))) {
+            return null;
+        }
+        int start = tag[0];
+        int grid = data[start + 10] & 255;
+        int inputEntries = u16(data, start + 48);
+        int outputEntries = u16(data, start + 50);
+        long cells = (long) grid * grid * grid * grid;
+        long total = 4L * inputEntries + 3 * cells + 3L * outputEntries;
+        if (data[start + 8] != 4 || data[start + 9] != 3 || grid < 2 || inputEntries < 2 || outputEntries < 2
+                || inputEntries > 4096 || outputEntries > 4096 || 52 + 2 * total > tag[1]) {
+            return null;
+        }
+        char[] tables = new char[(int) total];
+        // 곡선과 중심 표를 한 배열에 원래 16비트 정밀도로 보관한다.
+        for (int i = 0; i < tables.length; i++) {
+            tables[i] = (char) u16(data, start + 52 + i * 2);
+        }
+        return new CmykColorProfile(tables, grid, inputEntries, outputEntries, lab);
+    }
+
     /**
      * Does the work of {@link #parse(byte[])}; unexpected data may throw runtime exceptions.
      * <p>

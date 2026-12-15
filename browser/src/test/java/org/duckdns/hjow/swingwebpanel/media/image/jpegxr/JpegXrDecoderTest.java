@@ -354,6 +354,30 @@ public final class JpegXrDecoderTest {
         compareCmyk("jpegxr-cmyk-direct64", true, 2);
     }
 
+    /** Compares the standard print transform with Little CMS's independent CMYK display conversion.
+     * 표준 인쇄 변환을 Little CMS의 독립 CMYK 표시 변환과 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testCmykDefaultProfileDisplay() throws Exception {
+        compareLinear("wic-cmyk32", 2509, 23, 21, 1, "wic-cmyk32-display.raw", 5);
+        compareLinear("jpegxr-cmyk-direct32", 2509, 23, 21, 1, "jpegxr-cmyk-direct32-display.raw", 5);
+    }
+
+    /** Checks an embedded CMYK transform and the separately coded opacity of the ink image.
+     * 내장 CMYK 변환과 별도로 부호화한 잉크 영상의 알파를 확인한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testCmykEmbeddedProfileWithAlpha() throws Exception {
+        byte[] contents = JpegXrContainerTest.fixture("jpegxr-cmyk-profile-alpha.wdp", 3450);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        Check.equal(320, container.icc.length, "embedded CMYK perceptual profile size");
+        Check.isTrue(container.alpha != null, "opacity is coded in its own stream");
+        compareColorPixels(contents, "jpegxr-cmyk-profile-alpha.raw", 23, 21);
+        // 프로파일을 손상시키면 알파는 유지되고 잉크에는 기본 SWOP 변환이 쓰인다.
+        contents[container.icc.offset + 36] = 0;
+        DecodedImage image = new JpegXrDecoder().decode(contents, DecodeLimits.DEFAULT);
+        int[] pixels = image.getFrames().get(0).getArgb();
+        Check.equal(0x00FFFFFF, pixels[0], "unprinted SWOP paper with zero alpha");
+    }
+
     /** Compares the ink values of one CMYK test image. / CMYK 시험 영상 하나의 잉크 값을 비교한다.
      * @param name encoded and reference fixture basename / 부호화 및 기준 자료 이름
      * @param direct whether the stream uses CMYKDIRECT / 스트림이 CMYKDIRECT를 사용하는지 여부
@@ -400,6 +424,20 @@ public final class JpegXrDecoderTest {
      * @param depth expected codestream depth identifier / 기대 스트림 비트 깊이 번호
      * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
     private static void compareLinear(String fixture, int length, int width, int height, int depth) throws Exception {
+        compareLinear(fixture, length, width, height, depth, fixture + ".raw", 1);
+    }
+
+    /** Checks a display against an independent BGRA reference and its rounding tolerance.
+     * 독립 BGRA 기준 및 반올림 허용 범위와 표시 결과를 비교한다.
+     * @param fixture codestream fixture basename / 부호화 자료 이름
+     * @param length encoded length / 부호화 파일 길이
+     * @param width expected image width / 기대 영상 폭
+     * @param height expected image height / 기대 영상 높이
+     * @param depth expected output depth number / 기대 출력 깊이 번호
+     * @param raw name of the BGRA reference / 기준 BGRA 자료 이름
+     * @param tolerance maximum allowed color channel difference / 색 채널의 최대 허용 차이
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    private static void compareLinear(String fixture, int length, int width, int height, int depth, String raw, int tolerance) throws Exception {
         byte[] contents = JpegXrContainerTest.fixture(fixture + ".wdp", length);
         JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
         JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
@@ -408,15 +446,15 @@ public final class JpegXrDecoderTest {
         Check.equal(width, image.getWidth(), fixture + " width");
         Check.equal(height, image.getHeight(), fixture + " height");
         int[] pixels = image.getFrames().get(0).getArgb();
-        byte[] expected = JpegXrContainerTest.fixture(fixture + ".raw", width * height * 4);
-        // 8비트 알파는 정확히 같아야 하고 색 전달 함수의 표에서 생기는 1단계 반올림 차이는 허용한다.
+        byte[] expected = JpegXrContainerTest.fixture(raw, width * height * 4);
+        // 8비트 알파는 정확히 같아야 하고 색 채널은 기준 계산의 허용 편차를 적용한다.
         for (int i = 0; i < pixels.length; i++) {
             Check.equal(expected[i * 4 + 3] & 255, pixels[i] >>> 24, fixture + " opacity at " + i);
             // BGRA 기준 자료의 세 색 채널을 순서대로 비교한다.
             for (int c = 0; c < 3; c++) {
                 int actual = (pixels[i] >>> (c * 8)) & 255;
                 int reference = expected[i * 4 + c] & 255;
-                Check.isTrue(Math.abs(reference - actual) <= 1,
+                Check.isTrue(Math.abs(reference - actual) <= tolerance,
                         fixture + " pixel " + i + " channel " + c + ": expected " + reference + ", got " + actual);
             }
         }

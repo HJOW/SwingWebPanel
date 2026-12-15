@@ -4,6 +4,12 @@ See LICENSE-ccadb.txt for the CCADB CA data and LICENSE-unicode.txt for
 Unicode data. The Public Suffix List is included as public_suffix_list.dat
 under the Mozilla Public License, v. 2.0 (https://mozilla.org/MPL/2.0/).
 
+SWOP2006 Coated Grade 3 ICC profile
+----------------------------------
+Copyright X-Rite, Inc. The original profile is shared with X-Rite's permission
+through IDEAlliance. See META-INF/LICENSE-swop-icc.txt in the browser JAR.
+https://registry.color.org/profile-registry/SWOP2006_Coated3v2
+
 Adobe PDF mapping data
 ----------------------
 Adobe CMaps: Copyright 1990-2023 Adobe. All rights reserved.

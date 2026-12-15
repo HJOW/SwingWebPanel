@@ -2799,6 +2799,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
                   - [ ] P63-05-c2-c3-b3-b2-b. YUVK와 CMYK·CMYKDIRECT 출력에서 검정판과 알파를 복원한다. 독립 CMYK 표본과 비교한다.
                     - [x] P63-05-c2-c3-b3-b2-b1. YUVK의 DC·저역·고역과 두 CMYK 형식의 장치 표본을 T.832에 따라 복원한다. 기준 복호기의 잉크 채널과 비교한다.
                     - [ ] P63-05-c2-c3-b3-b2-b2. 장치 표본과 알파를 브라우저에 표시한다. 부속서 C의 기본 ICC 프로파일과 파일에 들어 있는 프로파일 적용을 검증한다.
+                      - [x] P63-05-c2-c3-b3-b2-b2-a. 기본 SWOP 프로파일과 내장 ICC의 `lut16Type` 변환, 별도 알파가 있는 표시 결과를 검증한다.
+                      - [ ] P63-05-c2-c3-b3-b2-b2-b. ICC `lut8Type`·`lutAToBType`의 CMYK 지각 변환과 대체 동작을 검증한다.
                   - [ ] P63-05-c2-c3-b3-b2-c. YUV 원시 출력과 다성분 색의 표준 색 해석 및 파일 형식을 확인한다.
     - [ ] P63-05-c3. JPEG XR 인코더를 캔버스 출력에 연결한다. 독립 디코더로 출력 화소를 확인하고 HTML5test `canvas.jpegxr`를 통과한다.
   - [x] P63-05-d. WebP 인코더(`toDataURL`·`toBlob`·`OffscreenCanvas.convertToBlob`의 `image/webp`, 품질 인수). 현재는 PNG로 대체한다. 기대: 자체·독립 디코더로 왕복, html5test `canvas.webp` 통과.

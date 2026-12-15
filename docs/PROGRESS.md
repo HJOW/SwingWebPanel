@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-c2-c3-b3-b2-b2-a JPEG XR CMYK 화면 변환과 별도 알파 (2026-12-15) ===
+현재 작업 번호: P63-05-c2-c3-b3-b2-b2-a 완료.
+완료한 내용: JPEG XR의 CMYK·CMYKDIRECT를 화면에 표시한다. ICC A2B0 lut16Type과 기본 SWOP TR 003 프로파일을 Java로 해석하고 색만 sRGB로 변환한다. 내장 변환이 유효하지 않으면 기본 프로파일을 적용한다.
+변경 파일: CmykColorProfile·IccProfile·JpegXrContainer·JpegXrDecoder, 기본 프로파일과 저작권 고지, CMYK 시험 자료 및 진행 문서.
+검증 결과: JDK 6u45 컴파일과 JRE 6u45 JPEG XR 62건 통과(build/p63-05-c2-c3-b3-b2-b2.log). Little CMS와 검정판을 포함한 색을 비교했고, 내장 프로파일·별도 알파 화소 483개를 기준과 정확히 대조했다. 이 변경 전의 고정·부동소수점 색까지는 전체 Maven -Pdesktop-video,desktop-pdf -pl desktopapp -am verify 6,276건 통과·57건 건너뜀과 데스크톱 실행 시험을 확인했다(build/p63-05-c2-c3-b3-b1-all.log).
+미해결 사항: CMYK의 lut8Type·lutAToBType 프로파일, 원시 YUV·다성분 출력, 좁은 하드 타일과 인코더.
+다음 작업 번호: P63-05-c2-c3-b3-b2-b2-b.
+
 === P63-05-c2-c3-b3-b2-b1 JPEG XR YUVK 잉크 채널 (2026-12-15) ===
 현재 작업 번호: P63-05-c2-c3-b3-b2-b1 완료.
 완료한 내용: YUVK의 네 성분과 적응 가중치를 DC·저역·고역에 반영했다. CMYK는 색 역변환과 서로 다른 색판 바이어스를 적용한다. CMYKDIRECT는 성분을 재배열한다. 8·16비트 원래 표본을 복원한다.

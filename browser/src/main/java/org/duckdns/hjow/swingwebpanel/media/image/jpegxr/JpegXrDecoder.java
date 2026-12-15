@@ -1,13 +1,15 @@
 package org.duckdns.hjow.swingwebpanel.media.image.jpegxr;
 
+import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ExifOrientation;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoder;
+import org.duckdns.hjow.swingwebpanel.media.image.color.CmykColorProfile;
 
-/** Decodes tagged JPEG XR images with grayscale or YUV components.
- * 회색 또는 YUV 성분을 담은 태그 기반 JPEG XR 영상을 복호한다. */
+/** Decodes tagged JPEG XR images with grayscale, YUV or YUVK components.
+ * 회색, YUV 또는 YUVK 성분을 담은 태그 기반 JPEG XR 영상을 복호한다. */
 public final class JpegXrDecoder implements ImageDecoder {
     /** Prefix of the TIFF-ordered UUIDs for common JPEG XR pixel formats. / 일반 JPEG XR 픽셀 형식 UUID의 TIFF 순서 접두부. */
     private static final byte[] PIXEL_FORMAT_PREFIX = { 0x24, (byte) 0xC3, (byte) 0xDD, 0x6F, 0x03, 0x4E, (byte) 0xFE, 0x4B,
@@ -46,6 +48,22 @@ public final class JpegXrDecoder implements ImageDecoder {
     private static final int PRGBA_FLOAT = 0x1A;
     /** 32bppRGBE pixel format selector. / 32bppRGBE 픽셀 형식 번호. */
     private static final int RGBE = 0x3D;
+    /** 32bppCMYK pixel format selector. / 32bppCMYK 픽셀 형식 번호. */
+    private static final int CMYK8 = 0x1C;
+    /** 64bppCMYK pixel format selector. / 64bppCMYK 픽셀 형식 번호. */
+    private static final int CMYK16 = 0x1F;
+    /** 40bppCMYKAlpha pixel format selector. / 40bppCMYKAlpha 픽셀 형식 번호. */
+    private static final int CMYK8_ALPHA = 0x2C;
+    /** 80bppCMYKAlpha pixel format selector. / 80bppCMYKAlpha 픽셀 형식 번호. */
+    private static final int CMYK16_ALPHA = 0x2D;
+    /** 32bppCMYKDIRECT pixel format selector. / 32bppCMYKDIRECT 픽셀 형식 번호. */
+    private static final int CMYK_DIRECT8 = 0x54;
+    /** 64bppCMYKDIRECT pixel format selector. / 64bppCMYKDIRECT 픽셀 형식 번호. */
+    private static final int CMYK_DIRECT16 = 0x55;
+    /** 40bppCMYKDIRECTAlpha pixel format selector. / 40bppCMYKDIRECTAlpha 픽셀 형식 번호. */
+    private static final int CMYK_DIRECT8_ALPHA = 0x56;
+    /** 80bppCMYKDIRECTAlpha pixel format selector. / 80bppCMYKDIRECTAlpha 픽셀 형식 번호. */
+    private static final int CMYK_DIRECT16_ALPHA = 0x43;
     /** Corresponding TIFF orientations for the eight T.832 transforms. / T.832 변환 여덟 개에 대응하는 TIFF 방향. */
     private static final int[] TIFF_ORIENTATION = { 1, 4, 2, 3, 6, 7, 5, 8 };
 
@@ -86,12 +104,17 @@ public final class JpegXrDecoder implements ImageDecoder {
         boolean gray = format == MONO || format == GRAY8 || format == GRAY16 || format == GRAY_FIXED16
                 || format == GRAY_FIXED32 || format == GRAY_HALF || format == GRAY_FLOAT;
         boolean premultiplied = format == PBGRA || format == PRGBA16 || format == PRGBA_FLOAT;
+        boolean cmykAlpha = format == CMYK8_ALPHA || format == CMYK16_ALPHA;
+        boolean cmykDirectAlpha = format == CMYK_DIRECT8_ALPHA || format == CMYK_DIRECT16_ALPHA;
         boolean alphaFormat = premultiplied || format == BGRA || format == RGBA16 || format == RGBA_FIXED16
-                || format == RGBA_FIXED32 || format == RGBA_HALF || format == RGBA_FLOAT;
+                || format == RGBA_FIXED32 || format == RGBA_HALF || format == RGBA_FLOAT || cmykAlpha || cmykDirectAlpha;
+        boolean cmykDirect = format == CMYK_DIRECT8 || format == CMYK_DIRECT16 || cmykDirectAlpha;
+        boolean cmyk = format == CMYK8 || format == CMYK16 || cmykAlpha || cmykDirect;
         int internal = stream.primary.color;
         boolean subsampled = (internal == 1 || internal == 2) && supportsChromaOverlap(header);
         boolean validColor = gray ? header.outputColor == 0 && internal == 0
                 : format == RGBE ? header.outputColor == 8 && internal == 3
+                : cmyk ? header.outputColor == (cmykDirect ? 5 : 4) && internal == 4
                 : header.outputColor == 7 && (internal == 0 || internal == 3 || subsampled);
         if (!validColor || header.outputDepth != depth && !(format == MONO && header.outputDepth == 15)) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: unsupported image plane or pixel format");
@@ -116,7 +139,16 @@ public final class JpegXrDecoder implements ImageDecoder {
         }
         int[][] planes = reconstruct(stream);
         int[] alphaSamples = interleaved ? planes[stream.primary.components] : (alpha == null ? null : reconstruct(alpha)[0]);
-        int[] pixels = formatPixels(planes, stream, alphaSamples, alpha, premultiplied);
+        CmykColorProfile cmykProfile = null;
+        // 내장 CMYK 색 변환이 읽히지 않으면 T.832 부속서 C의 기본 색 변환을 사용한다.
+        if (cmyk) {
+            JpegXrContainer.Stream profile = container.icc;
+            cmykProfile = CmykColorProfile.forImage(profile == null ? null : Arrays.copyOfRange(data, profile.offset, profile.offset + profile.length));
+            if (cmykProfile == null) {
+                throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: CMYK display profile is unavailable");
+            }
+        }
+        int[] pixels = formatPixels(planes, stream, alphaSamples, alpha, premultiplied, cmykProfile);
         DecodedImage decoded = new DecodedImage(header.width, header.height, pixels);
         return ExifOrientation.apply(decoded, TIFF_ORIENTATION[container.orientation]);
     }
@@ -164,11 +196,19 @@ public final class JpegXrDecoder implements ImageDecoder {
             case BGRA:
             case PBGRA:
             case RGBE:
+            case CMYK8:
+            case CMYK8_ALPHA:
+            case CMYK_DIRECT8:
+            case CMYK_DIRECT8_ALPHA:
                 return 1;
             case GRAY16:
             case 0x15: // 48bppRGB
             case RGBA16:
             case PRGBA16:
+            case CMYK16:
+            case CMYK16_ALPHA:
+            case CMYK_DIRECT16:
+            case CMYK_DIRECT16_ALPHA:
                 return 2;
             case GRAY_FIXED16:
             case 0x12: // 48bppRGBFixedPoint
@@ -340,10 +380,11 @@ public final class JpegXrDecoder implements ImageDecoder {
      * @param opacity reconstructed alpha samples, or null / 복원한 알파 표본. 없으면 null.
      * @param alpha separate alpha stream, or null / 별도 알파 스트림. 없으면 null.
      * @param premultiplied whether the color channels already contain the alpha multiplication / 색 채널에 알파가 미리 곱해졌는지 여부
+     * @param cmyk successful CMYK conversion, or null for other color formats / 선택한 CMYK 변환. 다른 색 형식이면 null.
      * @return visible ARGB pixels / 표시 영역의 ARGB 화소
      * @throws MediaException if interrupted / 취소되면 발생 */
-    private static int[] formatPixels(int[][] samples, JpegXrCodestream stream, int[] opacity, JpegXrCodestream alpha, boolean premultiplied)
-            throws MediaException {
+    private static int[] formatPixels(int[][] samples, JpegXrCodestream stream, int[] opacity, JpegXrCodestream alpha, boolean premultiplied,
+            CmykColorProfile cmyk) throws MediaException {
         JpegXrImageHeader header = stream.image;
         int stride = header.width + header.leftMargin + header.rightMargin;
         JpegXrSampleFormat colorFormat = new JpegXrSampleFormat(header.outputDepth, stream.primary);
@@ -366,6 +407,14 @@ public final class JpegXrDecoder implements ImageDecoder {
             // 색 변환 후 8비트 바이어스와 배율을 적용한다.
             for (int x = 0; x < header.width; x++) {
                 int location = offset + x;
+                // ICC 변환은 네 장치 색 채널에만 적용하고 알파는 원래대로 유지한다.
+                if (cmyk != null) {
+                    long ink = colorFormat.cmyk(samples[0][location], samples[1][location], samples[2][location], samples[3][location],
+                            header.outputColor == 5);
+                    int a = opacity == null ? 255 : alphaFormat.display(opacity[alphaOffset + x], false);
+                    pixels[y * header.width + x] = a << 24 | (cmyk.convert(ink) & 0xFFFFFF);
+                    continue;
+                }
                 long green = samples[0][location];
                 long red = green;
                 long blue = green;

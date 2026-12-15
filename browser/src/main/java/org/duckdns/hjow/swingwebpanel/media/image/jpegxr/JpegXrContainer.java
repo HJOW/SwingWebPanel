@@ -7,6 +7,8 @@ import org.duckdns.hjow.swingwebpanel.media.MediaException;
 /** Reads the first image directory of the JPEG XR tag-based file format (T.832, Annex A).
  * T.832 부속서 A의 JPEG XR 태그 기반 파일 형식에서 첫 이미지 디렉터리를 읽는다. */
 final class JpegXrContainer {
+    /** Optional ICC profile field of TIFF type UNDEFINED. / TIFF UNDEFINED 타입의 선택 ICC 프로파일 필드. */
+    private static final int ICC_PROFILE = 0x8773;
     /** Field that identifies the pixel format by UUID. / UUID로 픽셀 형식을 나타내는 필드. */
     private static final int PIXEL_FORMAT = 0xBC01;
     /** Field that selects the primary spatial transformation. / 기본 공간 변환을 정하는 필드. */
@@ -40,6 +42,8 @@ final class JpegXrContainer {
     final Stream image;
     /** Location of a separate alpha stream, or null. / 별도 알파 스트림 위치. 없으면 null. */
     final Stream alpha;
+    /** Location of an embedded ICC profile, or null. / 내장 ICC 프로파일 위치. 없으면 null. */
+    final Stream icc;
 
     /** Refers to a validated range in the original file. / 원본 파일의 검증한 범위를 가리킨다. */
     static final class Stream {
@@ -63,14 +67,16 @@ final class JpegXrContainer {
      * @param orientation spatial transformation / 공간 변환
      * @param pixelFormat pixel format bytes / 픽셀 형식 바이트
      * @param image primary stream / 기본 스트림
-     * @param alpha separate alpha stream or null / 별도 알파 스트림 또는 null */
-    private JpegXrContainer(int width, int height, int orientation, byte[] pixelFormat, Stream image, Stream alpha) {
+     * @param alpha separate alpha stream or null / 별도 알파 스트림 또는 null
+     * @param icc embedded ICC profile or null / 내장 ICC 프로파일 또는 null */
+    private JpegXrContainer(int width, int height, int orientation, byte[] pixelFormat, Stream image, Stream alpha, Stream icc) {
         this.width = width;
         this.height = height;
         this.orientation = orientation;
         this.pixelFormat = pixelFormat;
         this.image = image;
         this.alpha = alpha;
+        this.icc = icc;
     }
 
     /** Validates the directory and finds the coded image ranges. / 디렉터리를 검증하고 부호화 영상 범위를 찾는다.
@@ -106,6 +112,7 @@ final class JpegXrContainer {
         long alphaOffset = -1;
         long alphaCount = -1;
         byte[] pixelFormat = null;
+        Stream icc = null;
         int lastTag = -1;
         // 각 항목은 번호 순서로 읽고 디코딩에 필요한 태그의 타입과 개수를 검증한다.
         for (int i = 0; i < count; i++) {
@@ -116,6 +123,15 @@ final class JpegXrContainer {
             }
             lastTag = tag;
             switch (tag) {
+            case ICC_PROFILE:
+                long length = u32(data, entry + 4);
+                long position = u32(data, entry + 8);
+                // 선택 태그가 잘못되어도 본문은 기본 색 프로파일로 해석한다.
+                if (u16(data, entry + 2) == 7 && length >= 132 && position >= 8 && (position & 1) == 0
+                        && position + length <= data.length) {
+                    icc = new Stream((int) position, (int) length);
+                }
+                break;
             case PIXEL_FORMAT:
                 if (u16(data, entry + 2) != 1 || u32(data, entry + 4) != 16) {
                     throw corrupt("invalid pixel format field");
@@ -161,7 +177,7 @@ final class JpegXrContainer {
         if (alpha != null && image.offset < alpha.offset + alpha.length && alpha.offset < image.offset + image.length) {
             throw corrupt("image and alpha stream ranges overlap");
         }
-        return new JpegXrContainer((int) width, (int) height, orientation <= 7 ? (int) orientation : 0, pixelFormat, image, alpha);
+        return new JpegXrContainer((int) width, (int) height, orientation <= 7 ? (int) orientation : 0, pixelFormat, image, alpha, icc);
     }
 
     /** Reads one inline unsigned integer from a directory entry. / 디렉터리 항목에 담긴 부호 없는 정수 하나를 읽는다.

@@ -1,0 +1,9 @@
+SWOP2006_Coated3v2.icc
+
+Copyright X-Rite, Inc.
+IDEAlliance makes this profile available with X-Rite's permission.
+The profile can be shared, exchanged, embedded and used without restriction.
+Written permission from IDEAlliance is required to change or sell the profile.
+
+SwingWebPanel includes the original profile unchanged.
+https://registry.color.org/profile-registry/SWOP2006_Coated3v2
