@@ -392,6 +392,7 @@ final class IndexedDbApi {
         boolean auto = Ops.toBoolean(option(options, "autoIncrement"));
         Tx tx = upgrade(db);
         try {
+            tx.prepareBeforeSchema();
             tx.backend.createStore(name, keyPath, auto);
             tx.schemaChanged();
             return records.store(tx, name);
@@ -407,6 +408,7 @@ final class IndexedDbApi {
         String name = Ops.toString(args[0]);
         Tx tx = upgrade(db);
         try {
+            tx.prepareBeforeSchema();
             tx.backend.deleteStore(name);
             records.removeStore(tx, name);
             tx.schemaChanged();
@@ -586,7 +588,13 @@ final class IndexedDbApi {
             done = true;
             result = Js.UNDEFINED;
             error = value;
-            return dispatchTrustedEvent(new Event("error", true, true));
+            RequestEvent event = new RequestEvent("error", true, true);
+            boolean abort = dispatchTrustedEvent(event);
+            if (event.threw && tx != null) {
+                tx.abortFromListener();
+                return false;
+            }
+            return abort;
         }
 
         /** Bubbles transaction request errors to the transaction. / 트랜잭션 요청 오류를 트랜잭션으로 버블링한다. */
@@ -595,8 +603,24 @@ final class IndexedDbApi {
         }
     }
 
+    /** Request event that observes uncaught listener exceptions without stopping later listeners. / 후속 리스너를 막지 않고 잡히지 않은 예외를 감지하는 요청 이벤트. */
+    private static class RequestEvent extends Event {
+        /** Whether any script listener threw during dispatch. / 전달 중 스크립트 리스너가 예외를 던졌는지 여부. */
+        boolean threw;
+
+        /** Creates a request event. / 요청 이벤트를 만든다. */
+        RequestEvent(String type, boolean bubbles, boolean cancelable) {
+            super(type, bubbles, cancelable);
+        }
+
+        /** Remembers that a listener reported a script exception. / 리스너가 스크립트 예외를 보고했음을 기록한다. */
+        public void listenerThrew() {
+            threw = true;
+        }
+    }
+
     /** Version change event payload used by open, blocked and deletion. / 열기, 차단 및 삭제에 쓰는 버전 변경 이벤트 데이터. */
-    private static final class VersionEvent extends Event {
+    private static final class VersionEvent extends RequestEvent {
         /** Previously committed version. / 이전에 확정된 버전. */
         final long oldVersion;
         /** Requested version or null for deletion. / 요청 버전이며 삭제이면 null. */
@@ -747,7 +771,11 @@ final class IndexedDbApi {
         void upgradeStarted(Tx transaction) {
             result = wrap(transaction.db);
             done = true;
-            dispatchTrustedEvent(new VersionEvent("upgradeneeded", previous, Long.valueOf(wanted), false, false));
+            VersionEvent event = new VersionEvent("upgradeneeded", previous, Long.valueOf(wanted), false, false);
+            dispatchTrustedEvent(event);
+            if (event.threw) {
+                transaction.abortFromListener();
+            }
         }
 
         /** Completes an open after an optional version change. / 필요에 따른 버전 변경 후 열기를 완료한다. */
@@ -904,6 +932,12 @@ final class IndexedDbApi {
         final Request request;
         /** Storage operation. / 저장 연산. */
         final Operation operation;
+        /** Whether storage work already ran before a schema mutation or event dispatch. / 스키마 변경 또는 이벤트 전달 전에 저장 연산이 실행됐는지 여부. */
+        boolean prepared;
+        /** Operation result before delivery. / 전달하기 전의 연산 결과. */
+        JsValue result;
+        /** Operation error before delivery. / 전달하기 전의 연산 오류. */
+        JsException failure;
 
         /** Creates a queued transaction job. / 대기 트랜잭션 작업을 만든다. */
         Job(Request request, Operation operation) {
@@ -928,6 +962,8 @@ final class IndexedDbApi {
         final Map<String, IndexedDbRecords.Store> stores = new HashMap<String, IndexedDbRecords.Store>();
         /** Deferred operations in request order. / 요청 순서로 보관한 지연 연산. */
         private final Deque<Job> jobs = new ArrayDeque<Job>();
+        /** Not-yet-applied jobs in request order. / 요청 순서의 아직 실행되지 않은 작업. */
+        private final Deque<Job> unapplied = new ArrayDeque<Job>();
         /** Whether new requests are accepted in the current script task. / 현재 스크립트 작업에서 새 요청을 받을지 여부. */
         boolean active;
         /** Whether finalization was requested explicitly. / 명시적으로 완료가 요청됐는지 여부. */
@@ -986,7 +1022,36 @@ final class IndexedDbApi {
         void enqueue(Request request, Operation operation) {
             requireActive();
             request.done = false;
-            jobs.addLast(new Job(request, operation));
+            Job job = new Job(request, operation);
+            jobs.addLast(job);
+            unapplied.addLast(job);
+        }
+
+        /** Applies earlier requests to the private view before a schema change, deferring their events. / 스키마 변경 전에 앞선 요청을 전용 뷰에 적용하고 이벤트 전달은 미룬다. */
+        void prepareBeforeSchema() {
+            for (Job job = unapplied.pollFirst(); job != null; job = unapplied.pollFirst()) { // 스키마 연산 앞에 제출한 요청을 순서대로 처리한다.
+                prepare(job);
+            }
+        }
+
+        /** Queues a schema error that aborts the transaction after earlier request events. / 앞선 요청 이벤트 이후에 트랜잭션을 중단할 스키마 오류를 예약한다. */
+        void failSchema(JsException failure) {
+            Job job = new Job(null, null);
+            job.failure = failure;
+            job.prepared = true;
+            jobs.addLast(job);
+        }
+
+        /** Runs one storage operation and captures its result for delivery. / 저장 연산 하나를 실행하고 전달할 결과를 기록한다. */
+        private void prepare(Job job) {
+            job.prepared = true;
+            try {
+                job.result = job.operation.apply();
+            } catch (IdbFailure failure) {
+                job.failure = error(failure);
+            } catch (JsException failure) {
+                job.failure = failure;
+            }
         }
 
         /** Schedules the next storage operation or commit if no task is queued. / 대기 작업이 없으면 다음 저장 연산 또는 확정을 예약한다. */
@@ -1032,17 +1097,31 @@ final class IndexedDbApi {
                 return;
             }
             activate(this);
-            JsValue value;
-            try {
-                value = job.operation.apply();
-            } catch (IdbFailure failure) {
-                failRequest(job.request, error(failure));
-                return;
-            } catch (JsException failure) {
-                failRequest(job.request, failure);
-                return;
+            if (!job.prepared) {
+                unapplied.removeFirst();
+                prepare(job);
             }
-            job.request.succeed(value, new Event("success"));
+            if (job.request == null) {
+                error = job.failure.getValue(realm);
+                abortBackend();
+            } else if (job.failure != null) {
+                failRequest(job.request, job.failure);
+            } else {
+                RequestEvent event = new RequestEvent("success", false, false);
+                job.request.succeed(job.result, event);
+                if (event.threw) {
+                    abortFromListener();
+                }
+            }
+        }
+
+        /** Aborts after a script exception escapes an IndexedDB listener. / IndexedDB 리스너에서 잡히지 않은 스크립트 예외가 발생하면 중단한다. */
+        void abortFromListener() {
+            if (!finished && !aborting) {
+                error = web.domError("AbortError", "An IndexedDB event listener threw an exception").getValue(realm);
+                abortBackend();
+                schedule();
+            }
         }
 
         /** Aborts on an uncanceled request error. / 취소되지 않은 요청 오류로 트랜잭션을 중단한다. */
@@ -1077,8 +1156,11 @@ final class IndexedDbApi {
             if (!success) {
                 JsValue canceled = web.domError("AbortError", "The transaction was aborted").getValue(realm);
                 for (Job job = jobs.pollFirst(); job != null; job = jobs.pollFirst()) { // 중단 시 남은 모든 요청을 AbortError로 끝낸다.
-                    job.request.fail(canceled);
+                    if (job.request != null) {
+                        job.request.fail(canceled);
+                    }
                 }
+                unapplied.clear();
             }
             if (open != null) {
                 db.upgrade = null;

@@ -73,6 +73,7 @@ public final class JsListener implements EventListener {
                 }
             }
         } catch (JsException e) {
+            event.listenerThrew();
             bridge.reportError(e);
         } finally {
             if (previousEvent != null) {

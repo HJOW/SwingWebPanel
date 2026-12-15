@@ -142,6 +142,7 @@ public final class HandlerListener implements EventListener {
                 event.preventDefault();
             }
         } catch (JsException e) {
+            event.listenerThrew();
             bridge.reportError(e);
         } finally {
             if (previousEvent != null) {

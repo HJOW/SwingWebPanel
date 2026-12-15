@@ -383,6 +383,10 @@ public class Event {
         return canceled;
     }
 
+    /** Signals an uncaught listener exception to events with a dispatch-specific default action. / 전달별 기본 동작을 갖는 이벤트에 리스너의 잡히지 않은 예외를 알린다. */
+    public void listenerThrew() {
+    }
+
     /**
      * Returns the targets of the current dispatch, the target first and the outermost ancestor last; empty when not dispatching.
      * <p>

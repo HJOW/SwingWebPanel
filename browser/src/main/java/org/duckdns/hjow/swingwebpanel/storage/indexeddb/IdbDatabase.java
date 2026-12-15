@@ -650,7 +650,24 @@ public final class IdbDatabase {
                 if (autoIncrement && path != null && (path.isCompound() || path.paths().get(0).length() == 0)) {
                     throw new IdbFailure("InvalidAccessError", "An auto-increment store needs a scalar nonempty or absent key path");
                 }
-                view.put(name, new Store(path, autoIncrement));
+                view.put(name, new Store(name, path, autoIncrement));
+            }
+        }
+
+        /** Renames an existing store while preserving its contents and cursor identity. / 기존 스토어의 내용과 커서 식별성을 보존하며 이름을 바꾼다. */
+        public void renameStore(String oldName, String newName) {
+            synchronized (database) {
+                requireVersionChange();
+                Store source = store(oldName);
+                if (oldName.equals(newName)) {
+                    return;
+                }
+                if (view.containsKey(newName)) {
+                    throw new IdbFailure("ConstraintError", "An object store already uses that name");
+                }
+                view.remove(oldName);
+                source.name = newName;
+                view.put(newName, source);
             }
         }
 
@@ -752,7 +769,26 @@ public final class IdbDatabase {
         public Cursor cursor(String storeName, String indexName, IdbKeyRange range, Direction direction) {
             synchronized (database) {
                 Store target = store(storeName);
-                return new Cursor(this, storeName, indexName, target, indexName == null ? null : target.index(indexName), range, direction);
+                return new Cursor(this, target, indexName == null ? null : target.index(indexName), range, direction);
+            }
+        }
+
+        /** Renames an index without rebuilding its ordered buckets. / 정렬된 버킷을 다시 만들지 않고 인덱스 이름을 바꾼다. */
+        public void renameIndex(String storeName, String oldName, String newName) {
+            synchronized (database) {
+                requireVersionChange();
+                Store store = store(storeName);
+                Index index = store.index(oldName);
+                if (oldName.equals(newName)) {
+                    return;
+                }
+                if (store.indexes.containsKey(newName)) {
+                    throw new IdbFailure("ConstraintError", "An index already uses that name");
+                }
+                store.indexes.remove(oldName);
+                IndexDefinition old = index.definition;
+                index.definition = new IndexDefinition(newName, old.keyPath, old.unique, old.multiEntry);
+                store.indexes.put(newName, index);
             }
         }
 
@@ -948,10 +984,6 @@ public final class IdbDatabase {
     public static final class Cursor {
         /** Transaction that owns the cursor. / 커서를 소유하는 트랜잭션. */
         private final Transaction transaction;
-        /** Name of the object store whose records are read. / 레코드를 읽는 객체 저장소 이름. */
-        private final String storeName;
-        /** Name of the index, or null for an object store cursor. / 인덱스 이름. 객체 저장소 커서는 null. */
-        private final String indexName;
         /** Original active store view. / 원본 활성 스토어 뷰. */
         private final Store store;
         /** Original active index view, if any. / 해당되는 경우 원본 활성 인덱스 뷰. */
@@ -966,10 +998,8 @@ public final class IdbDatabase {
         private boolean exhausted;
 
         /** Binds the cursor to its live source inside a started transaction. / 시작한 트랜잭션 안에서 커서를 실시간 소스에 연결한다. */
-        private Cursor(Transaction transaction, String storeName, String indexName, Store store, Index index, IdbKeyRange query, Direction direction) {
+        private Cursor(Transaction transaction, Store store, Index index, IdbKeyRange query, Direction direction) {
             this.transaction = transaction;
-            this.storeName = storeName;
-            this.indexName = indexName;
             this.store = store;
             this.index = index;
             this.query = query;
@@ -1024,7 +1054,7 @@ public final class IdbDatabase {
         public void update(ClonedValue value, Map<String, List<IdbKey>> extracted) {
             synchronized (transaction.database) {
                 requireCurrent();
-                transaction.put(storeName, current.primaryKey, value, true, extracted);
+                transaction.put(store.name, current.primaryKey, value, true, extracted);
             }
         }
 
@@ -1032,7 +1062,7 @@ public final class IdbDatabase {
         public void delete() {
             synchronized (transaction.database) {
                 requireCurrent();
-                transaction.delete(storeName, new IdbKeyRange(current.primaryKey, current.primaryKey, false, false));
+                transaction.delete(store.name, new IdbKeyRange(current.primaryKey, current.primaryKey, false, false));
             }
         }
 
@@ -1101,7 +1131,7 @@ public final class IdbDatabase {
         /** Checks that the transaction and source of this cursor remain live. / 트랜잭션과 커서 소스가 계속 유효한지 검사한다. */
         private void requireSource() {
             transaction.requireStarted();
-            if (transaction.view.get(storeName) != store || index != null && store.indexes.get(indexName) != index) {
+            if (transaction.view.get(store.name) != store || index != null && store.indexes.get(index.definition.name) != index) {
                 throw new IdbFailure("InvalidStateError", "The cursor source was deleted");
             }
         }
@@ -1128,6 +1158,8 @@ public final class IdbDatabase {
 
     /** One store snapshot published only by the database transaction coordinator. / 데이터베이스 트랜잭션 조정자만 게시하는 스토어 스냅샷. */
     private static final class Store {
+        /** Current name in this transaction's schema. / 현재 트랜잭션 스키마에서의 이름. */
+        String name;
         /** The inline key definition, if one exists. / 인라인 키 정의. 없으면 null. */
         final IdbKeyPath path;
         /** Whether the store has a key generator. / 스토어에 키 생성기가 있는지 여부. */
@@ -1142,14 +1174,15 @@ public final class IdbDatabase {
         long bytes;
 
         /** Creates an empty object store snapshot. / 빈 객체 저장소 스냅샷을 만든다. */
-        Store(IdbKeyPath path, boolean autoIncrement) {
+        Store(String name, IdbKeyPath path, boolean autoIncrement) {
+            this.name = name;
             this.path = path;
             this.autoIncrement = autoIncrement;
         }
 
         /** Prepares a writable copy while sharing the immutable cloned values. / 불변 복제 값을 공유하면서 쓰기 가능한 복사본을 준비한다. */
         Store copy() {
-            Store result = new Store(path, autoIncrement);
+            Store result = new Store(name, path, autoIncrement);
             result.records.putAll(records);
             result.generator = generator;
             result.bytes = bytes;
@@ -1179,7 +1212,7 @@ public final class IdbDatabase {
     /** Sorted buckets of primary keys, with a reverse map for efficient record updates. / 기본 키를 정렬한 버킷과 레코드 갱신을 위한 역방향 맵. */
     private static final class Index {
         /** Current immutable index definition. / 현재 불변 인덱스 정의. */
-        final IndexDefinition definition;
+        IndexDefinition definition;
         /** Index keys mapped to ordered primary keys. / 인덱스 키에서 정렬한 기본 키 매핑. */
         final NavigableMap<IdbKey, TreeSet<IdbKey>> byKey = new TreeMap<IdbKey, TreeSet<IdbKey>>();
         /** Primary keys mapped back to immutable sets of index keys. / 기본 키에서 불변 인덱스 키 집합으로 역매핑. */

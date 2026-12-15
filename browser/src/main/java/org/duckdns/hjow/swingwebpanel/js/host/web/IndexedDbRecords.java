@@ -67,7 +67,7 @@ final class IndexedDbRecords {
             Natives.method(realm, storePrototype, READS[i], READ_LENGTHS[i], this, READS[i]);
             Natives.method(realm, indexPrototype, READS[i], READ_LENGTHS[i], this, READS[i]);
         }
-        Natives.getter(realm, storePrototype, "name", this, "name");
+        Natives.accessor(realm, storePrototype, "name", this, "name", "setStoreName");
         Natives.getter(realm, storePrototype, "keyPath", this, "keyPath");
         Natives.getter(realm, storePrototype, "indexNames", this, "indexNames");
         Natives.getter(realm, storePrototype, "transaction", this, "transaction");
@@ -79,7 +79,7 @@ final class IndexedDbRecords {
         Natives.method(realm, storePrototype, "createIndex", 2, this, "createIndex");
         Natives.method(realm, storePrototype, "deleteIndex", 1, this, "deleteIndex");
         Natives.method(realm, storePrototype, "index", 1, this, "index");
-        Natives.getter(realm, indexPrototype, "name", this, "name");
+        Natives.accessor(realm, indexPrototype, "name", this, "name", "setIndexName");
         Natives.getter(realm, indexPrototype, "keyPath", this, "keyPath");
         Natives.getter(realm, indexPrototype, "objectStore", this, "objectStore");
         Natives.getter(realm, indexPrototype, "unique", this, "unique");
@@ -122,6 +122,44 @@ final class IndexedDbRecords {
     /** Returns the store or index name. / 스토어 또는 인덱스 이름을 반환한다. */
     JsValue name(JsValue self, JsValue[] args) {
         return Js.str(Natives.self(self, Source.class).name);
+    }
+
+    /** Renames a store and keeps already-returned handles bound to its schema identity. / 스토어 이름을 바꾸며 이미 반환한 핸들을 해당 스키마 식별성에 연결해 둔다. */
+    JsValue setStoreName(JsValue self, JsValue[] args) {
+        Store store = Natives.self(self, Store.class);
+        String name = Ops.toString(Js.arg(args, 0));
+        store.requireUpgrade();
+        try {
+            store.tx.prepareBeforeSchema();
+            store.tx.backend.renameStore(store.name, name);
+            store.tx.stores.remove(store.name);
+            store.name = name;
+            store.tx.stores.put(name, store);
+            store.tx.schemaChanged();
+        } catch (IdbFailure failure) {
+            throw api.error(failure);
+        }
+        return Js.UNDEFINED;
+    }
+
+    /** Renames an index while keeping its cursor positions and object identity. / 커서의 위치와 객체 식별성을 유지하며 인덱스 이름을 바꾼다. */
+    JsValue setIndexName(JsValue self, JsValue[] args) {
+        Index index = Natives.self(self, Index.class);
+        String name = Ops.toString(Js.arg(args, 0));
+        Store store = index.store;
+        store.requireUpgrade();
+        index.check();
+        try {
+            store.tx.prepareBeforeSchema();
+            store.tx.backend.renameIndex(store.name, index.name, name);
+            store.indexes.remove(index.name);
+            index.name = name;
+            store.indexes.put(name, index);
+            store.indexNames.replace(store.indexes.keySet());
+        } catch (IdbFailure failure) {
+            throw api.error(failure);
+        }
+        return Js.UNDEFINED;
     }
 
     /** Returns the key path declared by the source. / 소스에 선언한 키 경로를 반환한다. */
@@ -185,8 +223,12 @@ final class IndexedDbRecords {
         boolean unique = Ops.toBoolean(IndexedDbApi.option(options, "unique"));
         boolean multi = Ops.toBoolean(IndexedDbApi.option(options, "multiEntry"));
         store.requireUpgrade();
+        if (store.indexes.containsKey(name)) {
+            throw api.web.domError("ConstraintError", "An index already uses that name");
+        }
         try {
             IndexDefinition definition = new IndexDefinition(name, path, unique, multi);
+            store.tx.prepareBeforeSchema();
             Map<IdbKey, List<IdbKey>> initial = new HashMap<IdbKey, List<IdbKey>>();
             for (Map.Entry<IdbKey, ClonedValue> current : store.tx.backend.records(store.name).entrySet()) { // 확정된 트랜잭션 뷰에서 기존 레코드 키를 계산한다.
                 List<IdbKey> indexKeys = indexKeys(restore(current.getValue()), definition);
@@ -194,7 +236,16 @@ final class IndexedDbRecords {
                     initial.put(current.getKey(), indexKeys);
                 }
             }
-            store.tx.backend.createIndex(store.name, definition, initial);
+            try {
+                store.tx.backend.createIndex(store.name, definition, initial);
+            } catch (IdbFailure existingKey) {
+                if (!"ConstraintError".equals(existingKey.getName())) {
+                    throw existingKey;
+                }
+                // 기존 데이터의 중복으로 생긴 오류는 이전 요청 이벤트 뒤에 업그레이드를 중단한다.
+                store.tx.backend.createIndex(store.name, definition, Collections.<IdbKey, List<IdbKey>>emptyMap());
+                store.tx.failSchema(api.error(existingKey));
+            }
             Index index = new Index(store, definition);
             store.indexes.put(name, index);
             store.indexNames.replace(store.indexes.keySet());
@@ -211,6 +262,7 @@ final class IndexedDbRecords {
         String name = Ops.toString(args[0]);
         store.requireUpgrade();
         try {
+            store.tx.prepareBeforeSchema();
             store.tx.backend.deleteIndex(store.name, name);
             store.indexes.remove(name).deleted = true;
             store.indexNames.replace(store.indexes.keySet());
@@ -632,7 +684,7 @@ final class IndexedDbRecords {
     /** Base handle for object stores and indexes. / 객체 저장소와 인덱스의 공통 핸들. */
     private abstract class Source extends JsObject {
         /** Source's currently assigned name. / 현재 할당한 소스 이름. */
-        final String name;
+        String name;
         /** Source's declared key path. / 소스에 선언한 키 경로. */
         final IdbKeyPath path;
         /** Whether the schema removed this handle's source. / 스키마가 이 핸들의 소스를 삭제했는지 여부. */

@@ -87,6 +87,59 @@ public final class IndexedDbIntegrationTest {
         }
     }
 
+    /** Checks schema operation order, live rename identity and rollback on an uncaught handler exception. / 스키마 연산 순서, 이름 변경 시 식별성과 잡히지 않은 처리기 예외의 롤백을 확인한다. */
+    public void testOrderedSchemaAndListenerRollback() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            server.routeFixed("/schema", TestHttpServer.Response.html(REPORT + "<script>var trace=[],r=indexedDB.open('schema');"
+                    + "window.onerror=function(){return true;};r.onerror=bad;r.onupgradeneeded=function(){"
+                    + "var db=r.result,tx=r.transaction,store=db.createObjectStore('old');"
+                    + "store.add({t:'alpha'},1).onsuccess=function(e){trace.push(e.target.result);};"
+                    + "var ix=store.createIndex('one','t',{unique:true});var read=ix.getKey('alpha');"
+                    + "store.name='new';ix.name='two';trace.push(store===tx.objectStore('new'),ix===store.index('two'),"
+                    + "db.objectStoreNames[0],store.indexNames[0],read.readyState);"
+                    + "var scratch=db.createObjectStore('scratch');var write=scratch.put('before delete',9);"
+                    + "db.deleteObjectStore('scratch');write.onsuccess=function(){trace.push(write.result);};"
+                    + "read.onsuccess=function(){trace.push(read.result);};};"
+                    + "r.onsuccess=function(){var db=r.result;var tx=db.transaction('new','readwrite'),s=tx.objectStore('new');"
+                    + "s.put({t:'beta'},2).onsuccess=function(){trace.push('throw');throw new Error('abort transaction');};"
+                    + "var pending=s.put({t:'gamma'},3);pending.onerror=function(){trace.push(pending.error.name);};"
+                    + "tx.onabort=function(){trace.push(tx.error.name);var check=db.transaction('new').objectStore('new').getAllKeys();"
+                    + "check.onsuccess=function(){trace.push(check.result.join(','));report(trace.join('|'));};};};</script>"));
+            server.start();
+            panel.setPage(server.url("/schema"));
+            Check.equal("true|true|new|two|pending|1|1|9|throw|AbortError|AbortError|1", await(panel),
+                    "schema operations retain request order and the failed callback rolls back the transaction");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Confirms an initially duplicated unique index aborts its upgrade as an asynchronous schema error. / 기존 중복 값으로 고유 인덱스를 만들면 비동기 스키마 오류로 업그레이드가 중단되는지 확인한다. */
+    public void testUniqueIndexBuildAbortsUpgrade() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            server.routeFixed("/unique", TestHttpServer.Response.html(REPORT + "<script>var trace=[],r=indexedDB.open('unique');"
+                    + "r.onupgradeneeded=function(){var db=r.result,tx=r.transaction,s=db.createObjectStore('x');"
+                    + "s.put({tag:'same'},1).onsuccess=function(){trace.push('one');};"
+                    + "s.put({tag:'same'},2).onsuccess=function(){trace.push('two');};"
+                    + "trace.push(s.createIndex('idx','tag',{unique:true}) instanceof IDBIndex);"
+                    + "tx.onabort=function(){trace.push(tx.error.name);};};"
+                    + "r.onsuccess=function(){report('ERR:upgrade succeeded');};"
+                    + "r.onerror=function(){trace.push(r.error.name);indexedDB.databases().then(function(list){"
+                    + "trace.push(list.length);report(trace.join('|'));},bad);};</script>"));
+            server.start();
+            panel.setPage(server.url("/unique"));
+            Check.equal("true|one|two|ConstraintError|AbortError|0", await(panel), "an asynchronously failed index creation rolls back schema and version");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Waits for the first test result with a finite timeout. / 제한 시간 동안 첫 검증 결과를 기다린다. */
     private static String await(SwingWebPanel panel) throws Exception {
         long deadline = System.currentTimeMillis() + 10000;
