@@ -2906,6 +2906,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P63-08-c2-b. MP4의 암호 샘플 엔트리와 트랙 기본값·보조 정보·표본 그룹을 기존 ISO BMFF 표본 색인에 연결했다. FFmpeg CENC 일반 파일과 CBCS 조각의 PCM을 독립 해시로 확인하고 JRE 6u45 집중 시험 48건을 통과했다(2026-12-15).
     - [x] P63-08-c3. `HTMLMediaElement.setMediaKeys`, `mediaKeys`, `MediaEncryptedEvent` 및 키 대기·재개를 연결했다. 직접 MP4와 SourceBuffer의 실제 PCM, 문서·키 수명, 리디렉션 데이터 가림을 검증했고 두 HTML5test 구성에서 `streaming.eme` Yes 및 비인가 키 시스템 거부를 확인했다(2026-12-15).
   - [ ] P63-08-d. HLS(m3u8)·DASH(MPD) 재생과 `canPlayType`(지원 코덱 범위 안에서).
+    - [x] P63-08-d1. HLS 마스터·미디어 플레이리스트와 DASH MPD의 네임스페이스, 표현, 상속 주소, 초기화, 바이트 범위, 시간축을 구분했다. HLS 키 선언과 실시간 순번, DASH 반복·실시간 창, 잘못된 데이터를 포함해 JRE 6u45 집중 시험 85건을 통과했다(2026-12-15).
+    - [ ] P63-08-d2. HLS 미디어 주소와 DASH 표현의 지원 코덱을 선택해 바이트 범위·분할·라이브 갱신·AES-128을 기존 증분 재생 경로에 연결한다. 미지원 코덱과 손상 플레이리스트는 거부한다.
+    - [ ] P63-08-d3. 일반 미디어 요소와 독립 미디어 문서에 매니페스트 요청·취소 및 `canPlayType`을 적용한다. 실제 요청, PCM·선택 영상, HTML5test 표시를 검증한다.
   - [ ] P63-08-e. `MediaRecorder`(오디오 인코더 선택, 모듈 활성 시 VP8 영상, WebM 출력, 데이터 이벤트와 수명).
 - [ ] P63-09. 오디오 코덱. 각 코덱은 기능 표 8.2절에 행을 추가하고 독립 디코더 출력과 PCM을 비교한다.
   - [x] P63-09-a. AAC-LC·HE-AAC를 기본 브라우저의 지원 제외로 처리했다(2026-12-15 사용자 결정). 기존 AAC-LC 소스를 Maven 빌드 외부의 `commercialCodecs`로 옮겼다. JRE 6u45에서 기본 JAR의 AAC 미포함, AAC MIME·MP4 코덱 미광고와 복호 거부, MP4 FLAC 광고 유지, 별도 AAC 전용 15건을 확인했다. [AAC 조사 기록](docs/progress/html5test.md#aac-라이선스-조사-p63-09-a-2026-12-15)
