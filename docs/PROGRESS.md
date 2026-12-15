@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-08-b2 MediaSource 객체 URL과 SourceBuffer 갱신 (2026-12-15) ===
+현재 작업 번호: P63-08-b2 완료.
+완료한 내용: 창의 MediaSource·SourceBuffer·SourceBufferList에 객체 URL, 형식 질의, 작업 이벤트, appendBuffer·abort·remove·endOfStream을 연결했다. 기존 Blob URL 파티션과 CSP media-src를 적용하고 바이트 복사와 백그라운드 구분, 제거·중단 시 늦은 작업 격리를 검증했다.
+변경 파일: MediaSourceApi, MediaSourceObject, SourceBufferObject, MediaBuffer, 바이트 스트림 시간 구간, BlobUrlStore·UrlApi, MediaElements·PageScripts·WindowGlobals, PageResources·PageRuntime, MediaSourceApiTest, StaticStateAuditTest.
+검증 결과: JDK/JRE 6u45 집중 검사 60건 통과(build/p63-08-b2-focus.log). 실제 로컬 HTTP 문서에서 CSP 차단, 오리진이 다른 객체 URL 조회 거부, 독립 배열 복사, 비동기 이벤트 순서를 확인했다. sourcecheck 위반 0건.
+미해결 사항: 타임스탬프를 적용한 지속 추가·제거와 실제 PCM·영상 출력, 해당 HTML5test 행은 P63-08-b3에서 연결한다.
+다음 작업 번호: P63-08-b3.
+
 === P63-08-b1 WebM·조각화 ISO BMFF 바이트 스트림 구분 (2026-12-15) ===
 현재 작업 번호: P63-08-b1 완료.
 완료한 내용: WebM의 EBML 헤더·Info·Tracks·Cluster와 ISO BMFF의 ftyp·moov·moof·mdat 범위를 분리 수신한다. 시간 단위와 ISO tfdt, WebM 블록의 코덱 지연을 반영한 표시 시각, 파일 내부의 미디어 표본 범위를 확인한다. 길이 미정 WebM 클러스터는 다음 상위 요소 또는 스트림 끝에서 완성한다. W3C MSE REC 2016-11-17 및 WebM·ISO BMFF 바이트 스트림 2026-11-09 수정본을 2026-12-15 tools/webfetch로 조회했다.

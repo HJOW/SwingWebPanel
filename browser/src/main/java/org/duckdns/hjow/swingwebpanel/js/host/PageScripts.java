@@ -1162,6 +1162,13 @@ public final class PageScripts {
         return env;
     }
 
+    /** Looks up a MediaSource belonging to this document's URL partition. / 현재 문서의 URL 파티션에 속한 MediaSource를 조회한다.
+     * @param url resolved object URL / 해석한 객체 URL
+     * @return source or null / 미디어 소스 또는 null */
+    org.duckdns.hjow.swingwebpanel.js.host.web.MediaSourceObject mediaSource(String url) {
+        return globals.mediaSource(url);
+    }
+
     /**
      * Returns the messaging api of the page, through which other windows post messages to this window.
      * <p>

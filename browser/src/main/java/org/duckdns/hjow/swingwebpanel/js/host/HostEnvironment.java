@@ -341,6 +341,13 @@ public abstract class HostEnvironment {
         return null;
     }
 
+    /** Checks whether the document can attach the media object URL. / 문서가 미디어 객체 URL을 연결할 수 있는지 검사한다.
+     * @param url resolved media object URL / 해석한 미디어 객체 URL
+     * @return true when permitted / 허용하면 true */
+    public boolean allowsMediaSource(String url) {
+        return true;
+    }
+
     /** Returns the provider for new video loads. / 새 비디오 로드의 공급자를 반환한다.
      * @return provider or null if disabled / 공급자 또는 비활성 상태이면 null
      */

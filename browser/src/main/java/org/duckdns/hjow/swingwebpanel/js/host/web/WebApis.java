@@ -420,6 +420,7 @@ public final class WebApis {
             w.mediaStreams.install();
             if (host instanceof PageHost) {
                 new RtcPeerConnectionApi(((PageHost) host).page, w).install();
+                new MediaSourceApi(((PageHost) host).page, w).install();
             }
         }
         return w;
@@ -435,6 +436,14 @@ public final class WebApis {
     /** Installs Credential Management on the secure Window navigator. / 보안 Window navigator에 자격 증명 관리를 설치한다. */
     public void installCredentialManagement(PageScripts page, JsObject navigator) {
         new CredentialApi(page, this).install(navigator);
+    }
+
+    /** Resolves a document media object URL using the existing origin partition. / 기존 오리진 파티션에서 문서의 미디어 객체 URL을 조회한다.
+     * @param url resolved object URL / 해석한 객체 URL
+     * @return media source or null / 미디어 소스 또는 null */
+    public MediaSourceObject resolveMediaSource(String url) {
+        Object value = blobUrls.resolveMediaSource(url);
+        return value instanceof MediaSourceObject ? (MediaSourceObject) value : null;
     }
 
     /** Creates the Window's MediaStream from negotiated peer video. / 협상한 피어 영상으로 Window의 MediaStream을 만든다.

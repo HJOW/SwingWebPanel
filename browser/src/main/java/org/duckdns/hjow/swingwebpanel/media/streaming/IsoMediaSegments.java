@@ -47,6 +47,10 @@ final class IsoMediaSegments extends MediaSegments {
     private boolean haveFragment;
     /** Earliest fragment decode timestamp. / 조각의 가장 이른 복호 시각. */
     private double timestamp;
+    /** Latest decode interval end of the current fragment. / 현재 조각의 가장 늦은 복호 구간 끝. */
+    private double endTimestamp;
+    /** Fragment decode start times by track ID. / 트랙 ID별 조각 복호 시작 시각. */
+    private final Map<Integer, Double> starts = new HashMap<Integer, Double>();
     /** Available media payload ranges, relative to the start of the unit. / 단위 시작 기준으로 받은 미디어 본문 범위. */
     private final List<int[]> payload = new ArrayList<int[]>();
 
@@ -86,7 +90,7 @@ final class IsoMediaSegments extends MediaSegments {
                 timescales.clear();
                 timescales.putAll(scales);
                 initialization = init;
-                result.add(new Segment(true, Double.NaN, init));
+                result.add(new Segment(true, Double.NaN, Double.NaN, init));
                 resetUnit();
             } else if ("styp".equals(box.type)) {
                 if (start != -1 || initialization == null || box.end - box.body < 8) {
@@ -108,7 +112,7 @@ final class IsoMediaSegments extends MediaSegments {
                 }
                 payload.add(new int[] { box.body - start, box.end - start });
                 if (containsSamples(box.end)) {
-                    result.add(new Segment(false, timestamp, copy(start, box.end)));
+                    result.add(new Segment(false, timestamp, endTimestamp, copy(start, box.end)));
                     resetUnit();
                 }
             }
@@ -181,13 +185,16 @@ final class IsoMediaSegments extends MediaSegments {
                         || (bytes[header.body + 3] & 1) != 0) {
                     throw invalid("invalid track fragment header, time or run");
                 }
-                Integer scale = timescales.get(Integer.valueOf((int) Bytes.be32(bytes, header.body + 4)));
+                Integer id = Integer.valueOf((int) Bytes.be32(bytes, header.body + 4));
+                Integer scale = timescales.get(id);
                 int version = bytes[time.body] & 255;
                 if (scale == null || version > 1 || (version == 1 && time.end - time.body < 12)) {
                     throw invalid("invalid fragment decode time or track ID");
                 }
                 long ticks = version == 0 ? Bytes.be32(bytes, time.body + 4) : positiveLong(time.body + 4);
-                first = Math.min(first, (double) ticks / scale.intValue());
+                double begin = (double) ticks / scale.intValue();
+                starts.put(id, Double.valueOf(begin));
+                first = Math.min(first, begin);
                 allDefaultBase &= (bytes[header.body + 1] & 2) != 0;
             }
             at = box.end;
@@ -214,7 +221,9 @@ final class IsoMediaSegments extends MediaSegments {
         System.arraycopy(bytes, start, indexed, header, size);
         boolean missing = false;
         boolean samples = false;
+        endTimestamp = timestamp;
         for (Mp4Track track : Mp4File.parse(indexed).getTracks()) { // 각 트랙 런의 표본 범위를 실제 mdat 본문과 비교한다.
+            long duration = 0L;
             for (int i = 0; i < track.getSampleCount(); i++) { // 표본마다 인코딩된 범위를 검사한다.
                 long offset = track.getOffset(i) - header;
                 int length = track.getSize(i);
@@ -223,6 +232,7 @@ final class IsoMediaSegments extends MediaSegments {
                 }
                 long limit = offset + length;
                 samples = true;
+                duration += track.getDuration(i);
                 if (offset >= size) {
                     missing = true;
                     continue;
@@ -237,6 +247,10 @@ final class IsoMediaSegments extends MediaSegments {
                 if (!found) {
                     throw invalid("sample extent is outside the media data payload");
                 }
+            }
+            Double begin = starts.get(Integer.valueOf(track.getId()));
+            if (begin != null) {
+                endTimestamp = Math.max(endTimestamp, begin.doubleValue() + (double) duration / track.getTimescale());
             }
         }
         if (!samples) {
@@ -311,6 +325,7 @@ final class IsoMediaSegments extends MediaSegments {
         haveFileType = false;
         haveFragment = false;
         payload.clear();
+        starts.clear();
     }
 
     /** Translates the pending unit offset after clearing a consumed prefix. / 소비한 앞부분을 제거한 뒤 대기 단위 위치를 옮긴다.

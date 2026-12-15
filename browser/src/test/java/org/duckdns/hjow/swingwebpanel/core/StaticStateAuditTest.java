@@ -57,6 +57,8 @@ public class StaticStateAuditTest {
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.core.PageCleanup#WORKER", "shared daemon release worker, a task only holds the page that is being released, idle threads end");
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.host.web.CryptoApi#WORK",
                 "shared daemon cryptography workers with a bounded queue; inactive realm results are discarded and idle threads end");
+        REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.host.web.SourceBufferObject#WORK",
+                "bounded media parsing workers; removed buffers cancel queued jobs, inactive documents drop results, and idle workers end");
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.net.rtc.RtcIceCandidates#WORKERS",
                 "bounded daemon pool, tasks hold a generation socket and immutable ICE server settings, closing the generation cancels and removes the task");
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.builtins.typed.SharedWaiters$Timeouts#TIMER", "daemon timer for pending finite Atomics waits; expiry, notification and realm cancellation remove the waiter and timer entry");

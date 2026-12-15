@@ -19,16 +19,20 @@ public abstract class MediaSegments {
         public final boolean initialization;
         /** Earliest timestamp in seconds; NaN for initialization units. / 초 단위 최솟값 시각. 초기화 데이터이면 NaN. */
         public final double timestamp;
+        /** End timestamp in seconds, or NaN for initialization units. / 초 단위 종료 시각. 초기화 단계이면 NaN. */
+        public final double endTimestamp;
         /** This segment's immutable encoded bytes. / 세그먼트의 불변 인코딩 바이트. */
         private final byte[] data;
 
         /** Creates an owned segment. / 소유 세그먼트를 만든다.
          * @param initialization whether this is initialization data / 초기화 데이터인지 여부
          * @param timestamp earliest presentation time / 가장 이른 표시 시간
+         * @param endTimestamp end of the coded timeline / 인코딩 시간축 끝
          * @param data owned encoded bytes / 소유 인코딩 바이트 */
-        Segment(boolean initialization, double timestamp, byte[] data) {
+        Segment(boolean initialization, double timestamp, double endTimestamp, byte[] data) {
             this.initialization = initialization;
             this.timestamp = timestamp;
+            this.endTimestamp = endTimestamp;
             this.data = data;
         }
 
@@ -36,6 +40,12 @@ public abstract class MediaSegments {
          * @return number of bytes / 바이트 수 */
         public int length() {
             return data.length;
+        }
+
+        /** Returns an independent copy of the encoded unit. / 인코딩 단위의 독립 복사본을 반환한다.
+         * @return encoded bytes / 인코딩 바이트 */
+        public byte[] bytes() {
+            return data.clone();
         }
 
         /** Writes the bytes without lending their backing array. / 원래 배열을 외부에 공개하지 않고 바이트를 쓴다.
@@ -52,6 +62,12 @@ public abstract class MediaSegments {
     int count;
     /** Offset of the next container element. / 다음 컨테이너 요소의 위치. */
     int cursor;
+
+    /** Returns the count of partially received bytes. / 부분 수신한 바이트 수를 반환한다.
+     * @return bytes retained for an incomplete unit / 미완성 단위에 보관한 바이트 */
+    public final int pendingLength() {
+        return count;
+    }
 
     /** Creates the parser for an already supported stream type. / 이미 지원을 확인한 스트림 형식의 구분기를 만든다.
      * @param webm true for WebM, false for ISO base media / WebM이면 true, ISO 기본 미디어이면 false

@@ -93,7 +93,25 @@ public final class BlobUrlStore {
          * @return the generated URL / 생성한 URL
          */
         public String create(byte[] bytes, String mime) {
-            return store.create(this, bytes.clone(), mime);
+            return store.create(this, bytes.clone(), mime, null);
+        }
+
+        /** Creates an origin-checked object URL for media source attachment. / 미디어 소스 연결에 쓰는 오리진 검사 객체 URL을 만든다.
+         * @param source source object / 소스 객체
+         * @return serialized URL / 직렬화 URL */
+        public String createMediaSource(Object source) {
+            if (source == null) {
+                throw new IllegalArgumentException("media source is null");
+            }
+            return store.create(this, null, null, source);
+        }
+
+        /** Resolves an attachment URL in this origin and partition. / 이 오리진과 파티션에서 연결 URL을 조회한다.
+         * @param url attachment URL / 연결 URL
+         * @return media source or null / 미디어 소스 또는 null */
+        public Object resolveMediaSource(String url) {
+            Entry entry = store.findEntry(url, this, null, false);
+            return entry == null ? null : entry.mediaSource;
         }
 
         /**
@@ -139,6 +157,8 @@ public final class BlobUrlStore {
         private final byte[] bytes;
         /** Blob media type. / blob 미디어 타입. */
         private final String mime;
+        /** Object used exclusively for MediaSource attachment. / MediaSource 연결에서만 사용하는 객체. */
+        private final Object mediaSource;
 
         /**
          * Creates an entry for one object URL.
@@ -149,12 +169,14 @@ public final class BlobUrlStore {
          * @param url assigned URL / 배정한 URL
          * @param bytes owned data / 소유하는 데이터
          * @param mime media type / 미디어 타입
+         * @param mediaSource optional media source / 선택적 미디어 소스
          */
-        private Entry(Scope owner, String url, byte[] bytes, String mime) {
+        private Entry(Scope owner, String url, byte[] bytes, String mime, Object mediaSource) {
             this.owner = owner;
             this.url = url;
             this.bytes = bytes;
             this.mime = mime == null ? "" : mime;
+            this.mediaSource = mediaSource;
         }
 
         /** Returns the creator's document address for origin isolation. / 오리진 격리의 기준인 생성자 문서 주소를 반환한다. */
@@ -246,7 +268,18 @@ public final class BlobUrlStore {
      * @param navigation true for a navigation allowed to resolve other origins / 다른 오리진 조회가 허용된 이동이면 true
      * @return resolved entry or null / 조회한 항목 또는 null
      */
-    public synchronized Entry resolve(String url, Scope scope, Origin initiator, boolean navigation) {
+    public Entry resolve(String url, Scope scope, Origin initiator, boolean navigation) {
+        Entry entry = findEntry(url, scope, initiator, navigation);
+        return entry == null || entry.mediaSource != null ? null : entry;
+    }
+
+    /** Looks up an authorized object without exposing either payload to unrelated consumers. / 권한을 확인하여 목적에 맞게 쓸 객체를 조회한다.
+     * @param url requested address / 요청 주소
+     * @param scope requesting environment / 요청 환경
+     * @param initiator fallback requesting origin / 환경이 없을 때 요청 오리진
+     * @param navigation permission to navigate across origins / 교차 오리진 이동 허용 여부
+     * @return authorized entry or null / 허용 항목 또는 null */
+    private synchronized Entry findEntry(String url, Scope scope, Origin initiator, boolean navigation) {
         Entry entry = entries.get(key(url, true));
         if (entry == null || (scope != null && (scope.closed || scope.store != this))) {
             return null;
@@ -277,7 +310,7 @@ public final class BlobUrlStore {
     }
 
     /** Generates and registers a URL within the owning scope. / 소유 범위에 URL을 생성하여 등록한다. */
-    private synchronized String create(Scope scope, byte[] bytes, String mime) {
+    private synchronized String create(Scope scope, byte[] bytes, String mime, Object mediaSource) {
         if (scope.closed) {
             throw new IllegalStateException("Object URL environment is closed");
         }
@@ -286,7 +319,7 @@ public final class BlobUrlStore {
         do {
             url = "blob:" + scope.origin.serialize() + "/" + UUID.randomUUID().toString();
         } while (entries.containsKey(url));
-        entries.put(url, new Entry(scope, url, bytes, mime));
+        entries.put(url, new Entry(scope, url, bytes, mime, mediaSource));
         return url;
     }
 

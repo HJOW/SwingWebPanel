@@ -71,6 +71,8 @@ final class WebmSegments extends MediaSegments {
     private long scale = DEFAULT_SCALE;
     /** Codec delay by required audio and video track ID. / 각 클러스터에 필요한 오디오·영상 트랙의 코덱 지연. */
     private final Map<Integer, Long> tracks = new HashMap<Integer, Long>();
+    /** Nominal sample durations available in the latest initialization. / 마지막 초기화의 기본 표본 길이. */
+    private final Map<Integer, Long> durations = new HashMap<Integer, Long>();
     /** Whether a valid initialization has been received. / 유효한 초기화를 받았는지 여부. */
     private boolean initialized;
     /** Start of a pending cluster, or -1 between clusters. / 대기 중 클러스터의 시작. 클러스터 사이에서는 -1. */
@@ -85,6 +87,10 @@ final class WebmSegments extends MediaSegments {
     private long lastTime;
     /** Tracks with at least one block in the current cluster. / 현재 클러스터에 블록이 있는 트랙. */
     private final Set<Integer> present = new HashSet<Integer>();
+    /** Earlier timestamp per track, used when the track has no declared duration. / 트랙 길이 미지정 시 사용하는 트랙별 이전 시각. */
+    private final Map<Integer, Long> previous = new HashMap<Integer, Long>();
+    /** Latest inferred presentation end of the cluster in nanoseconds. / 추정한 가장 늦은 클러스터 표시 종료 나노초. */
+    private double intervalEnd;
 
     /** Consumes complete WebM elements and clusters. / 완성 WebM 요소와 클러스터를 처리한다.
      * @param end whether the stream is finished / 스트림이 끝났는지 여부
@@ -123,6 +129,7 @@ final class WebmSegments extends MediaSegments {
                 clusterTime = -1;
                 firstTime = Long.MIN_VALUE;
                 lastTime = Long.MIN_VALUE;
+                intervalEnd = Double.NEGATIVE_INFINITY;
                 present.clear();
                 cursor = element.body;
                 continue;
@@ -181,6 +188,7 @@ final class WebmSegments extends MediaSegments {
                 init[size + i] = (byte) 255;
             }
             Map<Integer, Long> ids = new HashMap<Integer, Long>();
+            Map<Integer, Long> times = new HashMap<Integer, Long>();
             for (WebmFile.Track track : WebmFile.parseVideoSource(new ArrayByteSource(init), 1).getTracks()) { // 현재 초기화로 알려진 미디어 트랙을 등록한다.
                 if (track.isEnabled() && (track.getType() == 1 || track.getType() == 2)) {
                     long delay = track.getCodecDelay();
@@ -188,6 +196,7 @@ final class WebmSegments extends MediaSegments {
                             || ids.put(Integer.valueOf(track.getNumber()), Long.valueOf(delay)) != null) {
                         throw invalid("invalid WebM track number or codec delay");
                     }
+                    times.put(Integer.valueOf(track.getNumber()), Long.valueOf(track.getDefaultDuration()));
                 }
             }
             if (ids.isEmpty()) {
@@ -195,10 +204,13 @@ final class WebmSegments extends MediaSegments {
             }
             tracks.clear();
             tracks.putAll(ids);
+            durations.clear();
+            durations.putAll(times);
+            previous.clear();
             initialized = true;
             scale = pendingScale;
             resetUnit();
-            result.add(new Segment(true, Double.NaN, init));
+            result.add(new Segment(true, Double.NaN, Double.NaN, init));
         }
     }
 
@@ -284,6 +296,13 @@ final class WebmSegments extends MediaSegments {
             firstTime = lastTime;
         }
         present.add(track);
+        Long nominal = durations.get(track);
+        Long prior = previous.put(track, Long.valueOf(time));
+        double span = nominal != null ? nominal.longValue() : 0.0;
+        if (span <= 0.0 && prior != null && time > prior.longValue()) {
+            span = (double) time - prior.longValue();
+        }
+        intervalEnd = Math.max(intervalEnd, time + Math.max(0.0, span));
     }
 
     /** Emits the encoded cluster and its presentation timestamp. / 인코딩 클러스터와 표시 시각을 보낸다.
@@ -293,7 +312,7 @@ final class WebmSegments extends MediaSegments {
         if (!present.containsAll(tracks.keySet())) {
             throw invalid("WebM Cluster lacks a block for an enabled media track");
         }
-        result.add(new Segment(false, firstTime / 1000000000.0, copy(clusterStart, cursor)));
+        result.add(new Segment(false, firstTime / 1000000000.0, intervalEnd / 1000000000.0, copy(clusterStart, cursor)));
         clusterStart = -1;
         present.clear();
     }

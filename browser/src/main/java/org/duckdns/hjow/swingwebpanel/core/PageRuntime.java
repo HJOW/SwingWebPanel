@@ -1389,6 +1389,14 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         };
     }
 
+    /** Checks media-src before object URL attachment. / 객체 URL을 연결하기 전에 media-src를 검사한다.
+     * @param url resolved object URL / 해석한 객체 URL
+     * @return true when the active document permits the attachment / 활성 문서가 연결을 허용하면 true */
+    @Override
+    public boolean allowsMediaSource(String url) {
+        return !closed.get() && presentation.objectResources().allowsMediaSource(url);
+    }
+
     /**
      * Passes what a media element found out about its resource to the resource states that the renderer reads.
      * <p>

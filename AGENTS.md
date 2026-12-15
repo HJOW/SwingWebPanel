@@ -2897,7 +2897,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P63-08-a2-b. 선택 비디오 모듈의 WebM VP8·VP9·AV1 트랙과 함께 표시되는 오디오를 목록에 연결했다. 정지 위치에서 VP8 영상 화소가 바뀌는 것을 포함한 JRE 6u45 집중 시험 44건과 실제 두 HTML5test를 확인했다(2026-12-15).
   - [ ] P63-08-b. Media Source Extensions(`MediaSource`, `SourceBuffer`, `isTypeSupported`). WebM과 조각화 ISO BMFF의 지원 오디오 코덱, 모듈 활성 시 WebM VP8·VP9·AV1을 지원한다. MPEG-2 TS에는 지원 코덱 범위를 적용하며 AAC 바이트 스트림은 P63-09-a의 사용자 정책대로 거부한다.
     - [x] P63-08-b1. WebM 및 조각화 ISO BMFF의 초기화·미디어 단위를 분리 수신하고 조각의 시간값과 표본 범위를 확인한다. 나뉜 헤더·본문, 길이 미정 WebM, 잘림·리셋 및 주변 복호를 포함한 JRE 6u45 시험 24건을 통과했다(2026-12-15).
-    - [ ] P63-08-b2. `MediaSource`·버퍼와 객체 URL의 연결, 형식 판단, `sourceopen`·`sourceended`·`sourceclose`, 버퍼 갱신 이벤트, append/remove/abort를 연결한다. 복사와 오리진·수명, 오류·중단·재추가를 검증한다.
+    - [x] P63-08-b2. `MediaSource`·`SourceBuffer`·객체 URL, 지원 형식 판단, 연결·해제·종료와 비동기 갱신을 구현했다. 복사, 오리진·CSP, 잘못된 추가, 중단·재추가, 구간 제거를 JRE 6u45 집중 검사로 확인했다(2026-12-15).
     - [ ] P63-08-b3. 지속적으로 추가·삭제되는 범위와 탐색을 기존 오디오·선택 영상 재생기에 연결한다. EOF 전 PCM·영상, 추가 후 재개, 시간 오프셋·창, 실제 두 기본 구성 및 선택 모듈 HTML5test를 확인한다.
   - [ ] P63-08-c. Encrypted Media Extensions와 Clear Key(`org.w3.clearkey`, CENC `cenc`·`cbcs` 복호). 다른 키 시스템은 지원하지 않는다고 응답한다. EXC-07의 EME 부분을 정정한다.
   - [ ] P63-08-d. HLS(m3u8)·DASH(MPD) 재생과 `canPlayType`(지원 코덱 범위 안에서).

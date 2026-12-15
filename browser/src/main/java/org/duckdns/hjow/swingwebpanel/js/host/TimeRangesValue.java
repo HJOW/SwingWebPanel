@@ -27,7 +27,7 @@ public final class TimeRangesValue {
      *
      * @param ranges the normalized ranges / 정규화된 범위
      */
-    TimeRangesValue(MediaRanges ranges) {
+    public TimeRangesValue(MediaRanges ranges) {
         this.ranges = ranges;
     }
 

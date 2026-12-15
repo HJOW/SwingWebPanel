@@ -125,6 +125,12 @@ public final class WebmFile {
             return enabled;
         }
 
+        /** Returns a nominal frame duration if the track declares one. / 트랙에 명시된 기본 프레임 길이를 반환한다.
+         * @return duration in nanoseconds or zero / 나노초 길이 또는 0 */
+        public long getDefaultDuration() {
+            return defaultDuration;
+        }
+
         /** Returns the Matroska track type. / Matroska 트랙 종류를 반환한다.
          * @return 1 for video, 2 for audio / 영상 1, 오디오 2
          */

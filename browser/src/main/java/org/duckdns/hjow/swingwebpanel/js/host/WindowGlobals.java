@@ -397,6 +397,13 @@ final class WindowGlobals {
         }
     }
 
+    /** Looks up a MediaSource attachment in the window's object URL scope. / 창의 객체 URL 범위에서 MediaSource 연결을 조회한다.
+     * @param url resolved object URL / 해석한 객체 URL
+     * @return source or null / 미디어 소스 또는 null */
+    org.duckdns.hjow.swingwebpanel.js.host.web.MediaSourceObject mediaSource(String url) {
+        return web == null ? null : web.resolveMediaSource(url);
+    }
+
     /**
      * Cancels the running web requests of the page without waiting (called when the page is asked to stop; safe from any thread).
      * <p>

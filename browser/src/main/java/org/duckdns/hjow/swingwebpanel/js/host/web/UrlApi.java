@@ -8,6 +8,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
@@ -133,6 +134,10 @@ final class UrlApi {
      */
     JsValue createObjectUrl(JsValue self, JsValue[] args) {
         Natives.requireArgs(args, 1, "createObjectURL", "URL");
+        MediaSourceObject source = (MediaSourceObject) DomBridge.targetOf(args[0], MediaSourceObject.class);
+        if (source != null && api.hasDocuments()) {
+            return Js.str(api.blobUrls.createMediaSource(source));
+        }
         BlobApi.BlobObject blob = Natives.self(args[0], BlobApi.BlobObject.class);
         return Js.str(api.blobUrls.create(blob.bytes(), blob.type));
     }

@@ -1459,6 +1459,13 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
         };
     }
 
+    /** Applies media-src to an in-memory object attachment. / 메모리 객체 연결에 media-src를 적용한다.
+     * @param url resolved object URL / 해석한 객체 URL
+     * @return true when allowed by the document / 문서 정책이 허용하면 true */
+    boolean allowsMediaSource(String url) {
+        return !cancel.isCancelled() && pageRequest(url, RequestPurpose.AUDIO).checkCspAddress(url, false);
+    }
+
     /** Connects browser audio to a spool before the response completes. / 응답 완료 전에 브라우저 오디오를 스풀에 연결한다.
      * @param callback optional streaming audio callback / 선택적 수신 중 오디오 콜백
      * @return receiver for the early reader, or null / 조기 판독기를 받을 수신기 또는 null */

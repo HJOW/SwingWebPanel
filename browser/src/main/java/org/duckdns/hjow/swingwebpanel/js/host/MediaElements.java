@@ -43,6 +43,7 @@ import org.duckdns.hjow.swingwebpanel.media.playback.PlaybackListener;
 import org.duckdns.hjow.swingwebpanel.media.playback.TrackPlayback;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.js.host.web.MediaStreamApi.Stream;
+import org.duckdns.hjow.swingwebpanel.js.host.web.MediaSourceObject;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.MediaElementTap;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveVideo;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveAudio;
@@ -585,6 +586,9 @@ final class MediaElements implements MediaControlSource.VideoText {
         Stream stream;
         /** Live playback selected for the current load. / 현재 로드에서 선택한 실시간 재생. */
         LiveSource liveSource;
+
+        /** Attached MediaSource URL for the current selection. / 현재 리소스 선택에서 연결한 MediaSource URL. */
+        SourceAttachment sourceAttachment;
 
         /** Resource-specific track lists reused for every load. / 각 로드에서 다시 사용하는 리소스별 트랙 목록. */
         final PlaybackTracks playbackTracks = new PlaybackTracks(this);
@@ -1925,6 +1929,91 @@ final class MediaElements implements MediaControlSource.VideoText {
         }
     }
 
+    /** Links a MediaSource with the resource lifecycle of one element. / MediaSource와 요소 하나의 리소스 수명을 연결한다. */
+    private final class SourceAttachment implements MediaSourceObject.Attachment {
+        /** Connected MediaSource. / 연결된 MediaSource. */
+        private final MediaSourceObject source;
+        /** Weak element reference, so object URLs do not keep detached elements alive. / 객체 URL이 제거된 요소를 살려 두지 않게 하는 약한 요소 상태. */
+        private final WeakReference<Media> media;
+
+        /** Captures the current resource selection. / 현재 리소스 선택을 기록한다.
+         * @param source attached source / 연결 소스
+         * @param media element state / 요소 상태 */
+        SourceAttachment(MediaSourceObject source, Media media) {
+            this.source = source;
+            this.media = new WeakReference<Media>(media);
+        }
+
+        /** Applies duration and resource state changes to the element. / 재생 시간과 리소스 상태의 변경을 요소에 적용한다. */
+        public void changed() {
+            Media m = media.get();
+            if (m == null) {
+                source.detach(this);
+            } else if (m.sourceAttachment == this && !disposed) {
+                double duration = source.getDuration();
+                if (Double.compare(m.duration, duration) != 0) {
+                    m.duration = duration;
+                    queue(m, "durationchange");
+                }
+                if ("ended".equals(source.getReadyState())) {
+                    m.networkState = NETWORK_IDLE;
+                }
+            }
+        }
+
+        /** Reports a media error for this source generation. / 이 소스 세대의 미디어 오류를 보고한다.
+         * @param reason network or decode / network 또는 decode */
+        public void failed(String reason) {
+            Media m = media.get();
+            if (m != null && m.sourceAttachment == this && !disposed) {
+                if ("network".equals(reason)) {
+                    transferFailed(m, "The MediaSource signalled a network error.");
+                } else {
+                    playbackFailed(m, new MediaException(MediaException.Kind.CORRUPT, "The MediaSource signalled a decode error."));
+                }
+            }
+        }
+    }
+
+    /** Attempts to use an origin-checked URL as a live media source. / 오리진을 검사한 URL을 실시간 미디어 소스로 사용한다.
+     * @param m media element state / 미디어 요소 상태
+     * @param url resolved source URL / 해석한 소스 URL
+     * @param candidate candidate element or null / 후보 요소 또는 null
+     * @return true if the address has been handled / 주소를 처리했으면 true */
+    private boolean attachMediaSource(Media m, String url, Element candidate) {
+        if (page == null || !"blob".equals(UrlUtil.getScheme(url))) {
+            return false;
+        }
+        MediaSourceObject source = page.mediaSource(url);
+        if (source == null) {
+            return false;
+        }
+        SourceAttachment link = new SourceAttachment(source, m);
+        if (!host().allowsMediaSource(url) || !source.attach(link)) {
+            if (candidate == null) {
+                failedWithAttribute(m, "The media source cannot be attached.");
+            } else {
+                failedWithElements(m, candidate);
+            }
+        } else {
+            m.currentSrc = url;
+            m.sourceAttachment = link;
+            m.networkState = NETWORK_IDLE;
+            setDelaying(m, false);
+        }
+        return true;
+    }
+
+    /** Detaches the previous MediaSource if present. / 이전에 연결한 MediaSource가 있으면 해제한다.
+     * @param m element state / 요소 상태 */
+    private void releaseMediaSource(Media m) {
+        SourceAttachment link = m.sourceAttachment;
+        m.sourceAttachment = null;
+        if (link != null) {
+            link.source.detach(link);
+        }
+    }
+
     /**
      * Settles the promises of the pending <code>play()</code> calls: fulfils them, or rejects them with a <code>DOMException</code>.
      * <p>
@@ -1971,6 +2060,7 @@ final class MediaElements implements MediaControlSource.VideoText {
         cancelFetch(m);
         releasePlayer(m);
         releaseLive(m);
+        releaseMediaSource(m);
         // 없어지는 작업이 이행하려던 프라미스는 작업 순서대로 곧바로 이행한다(HTML 로드 알고리즘).
         List<List<Deferred>> taken = new ArrayList<List<Deferred>>(m.promisesInFlight);
         m.promisesInFlight.clear();
@@ -2075,6 +2165,9 @@ final class MediaElements implements MediaControlSource.VideoText {
                 return;
             }
             m.currentSrc = url;
+            if (attachMediaSource(m, url, null)) {
+                return;
+            }
             if (m.video && m.videoProvider == null) {
                 failedWithAttribute(m, "video playback is not supported");
                 return;
@@ -2148,12 +2241,15 @@ final class MediaElements implements MediaControlSource.VideoText {
         String url = raw.length() == 0 ? null : absolute(c, raw);
         String type = c.getAttribute("type");
         String media = c.getAttribute("media");
-        if (url == null) {
+        if (url == null || (media != null && media.trim().length() > 0 && !MediaQueryList.parse(media).matches(environment()))) {
             failedWithElements(m, c);
-        } else if (m.video ? m.videoProvider == null || (type != null && m.videoProvider.canPlayType(type).length() == 0)
+            return;
+        }
+        if (attachMediaSource(m, url, c)) { // 객체 URL을 MediaSource에 연결하면 다운로드 요청 없이 선택을 마친다.
+            return;
+        }
+        if (m.video ? m.videoProvider == null || (type != null && m.videoProvider.canPlayType(type).length() == 0)
                 : type != null && knowsCannotRender(type)) {
-            failedWithElements(m, c);
-        } else if (media != null && media.trim().length() > 0 && !MediaQueryList.parse(media).matches(environment())) {
             failedWithElements(m, c);
         } else {
             m.currentSrc = url;
@@ -3711,6 +3807,9 @@ final class MediaElements implements MediaControlSource.VideoText {
      * @return the ranges / 범위
      */
     MediaRanges buffered(Media m) {
+        if (m.sourceAttachment != null) {
+            return m.sourceAttachment.source.buffered();
+        }
         if (m.player == null || m.info == null) {
             return MediaRanges.EMPTY;
         }
@@ -3730,6 +3829,23 @@ final class MediaElements implements MediaControlSource.VideoText {
      * @return the ranges / 범위
      */
     MediaRanges seekable(Media m) {
+        if (m.sourceAttachment != null) {
+            MediaSourceObject source = m.sourceAttachment.source;
+            double duration = source.getDuration();
+            if (!Double.isInfinite(duration)) {
+                return MediaRanges.of(0.0, duration);
+            }
+            MediaRanges liveRange = source.liveSeekable();
+            MediaRanges buffered = source.buffered();
+            if (buffered.size() == 0) {
+                return liveRange;
+            }
+            double end = buffered.end(buffered.size() - 1);
+            if (liveRange.size() == 0) {
+                return MediaRanges.of(0.0, end);
+            }
+            return MediaRanges.of(Math.min(liveRange.start(0), buffered.start(0)), Math.max(liveRange.end(liveRange.size() - 1), end));
+        }
         return m.player == null || m.info == null ? MediaRanges.EMPTY : m.player.getSeekable();
     }
 
@@ -3842,6 +3958,7 @@ final class MediaElements implements MediaControlSource.VideoText {
         for (Media m : all) {
             releasePlayer(m);
             releaseLive(m);
+            releaseMediaSource(m);
             m.playPromises.clear();
             m.promisesInFlight.clear();
         }
