@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.js.worker;
 
 import java.util.HashMap;
 import java.util.Map;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -257,7 +258,7 @@ public class WorkerSharedTest {
             panel.setPage(server.url("/page"));
             Check.equal("worker got ports=1", WorkerTestSupport.await(panel, "chan"), "the transferred port arrived in ports of the message and works");
             Check.equal("fetched payload", WorkerTestSupport.await(panel, "fetched"), "fetch in the shared worker");
-            Check.equal("shared-agent/7", server.last("/data").header("User-Agent"), "the user agent of the component");
+            Check.equal(Version.userAgent("shared-agent/7"), server.last("/data").header("User-Agent"), "the user agent of the component");
             Check.equal("yes", server.last("/data").header("X-Shared"), "the additional headers of the component");
             Check.equal("shared heard from page", WorkerTestSupport.await(panel, "bc"), "the broadcast channel connects the shared worker and the page");
         } finally {

@@ -582,7 +582,7 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
             first = !closed && reportedObjects.put(element, response) != response;
         }
         if (first) {
-            return response.embeddingPolicy.check(ancestors, tree.view.embeddingCspReports(response.source.getStatusCode(), tree.session.getUserAgent()));
+            return response.embeddingPolicy.check(ancestors, tree.view.embeddingCspReports(response.source.getStatusCode(), tree.session.requestUserAgent()));
         }
         return response.embeddingPolicy.permits(ancestors);
     }

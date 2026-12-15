@@ -15,6 +15,7 @@ import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.event.HyperlinkListener;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.core.TestSupport;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -516,7 +517,7 @@ public class SwingRenderingTest {
             Check.equal(2, server.count("/nested.css"), "force reload requests imported CSS");
             // 모든 실제 요청이 같은 UA·추가 헤더를 쓰며 하위 요청에는 쿠키가 전달된다.
             for (TestHttpServer.Request request : server.requests()) {
-                Check.equal("resource-test/1.0", request.header("user-agent"), "shared UA");
+                Check.equal(Version.userAgent("resource-test/1.0"), request.header("user-agent"), "shared UA");
                 Check.equal("yes", request.header("x-resource-test"), "shared extra headers");
                 if (!request.path.equals("/page")) {
                     Check.contains(request.header("cookie"), "resource=yes", "shared cookies");

@@ -173,13 +173,13 @@ public class WebRequestApiTest {
             Check.equal("200:hello:s1:null:true", await(panel, "xhr"), "XHR response, Set-Cookie is hidden from the page");
             Check.equal("POST:application/json:7", await(panel, "fetch"), "fetch with a JSON body");
             TestHttpServer.Request r = server.last("/data");
-            Check.equal("UA-webapi/1", r.header("User-Agent"), "the User-Agent of the component, not the page's");
+            Check.equal(Version.userAgent("UA-webapi/1"), r.header("User-Agent"), "the User-Agent of the component, not the page's");
             Check.equal("e1", r.header("X-Extra"), "the additional header of the component");
             Check.equal("p", r.header("X-Page"), "the header of the page");
             Check.equal("sid=1", r.header("Cookie"), "the cookie jar of the component, not the page's cookie");
             Check.equal(server.url("/page"), r.header("Referer"), "the Referer is the page");
             Check.isTrue(!"evil.test".equals(r.header("Host")), "the Host header is not the page's");
-            Check.equal("UA-webapi/1", server.last("/echo").header("User-Agent"), "fetch uses the User-Agent of the component");
+            Check.equal(Version.userAgent("UA-webapi/1"), server.last("/echo").header("User-Agent"), "fetch uses the User-Agent of the component");
             Check.isTrue(server.last("/echo").header("Cookie").indexOf("sid=1") >= 0 && server.last("/echo").header("Cookie").indexOf("evil") < 0,
                     "fetch uses the cookie jar, not the page's cookie: " + server.last("/echo").header("Cookie"));
             Check.isTrue(panel.getCookies().indexOf("sc=1") >= 0, "the cookie of the XHR response was stored: " + panel.getCookies());

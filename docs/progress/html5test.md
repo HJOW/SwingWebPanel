@@ -8,6 +8,12 @@ JPEG 위원회의 작업표에 따르면 코어는 ISO/IEC 18181-1:2024(2판), �
 
 libjxl 참조 소스의 BSD 3조항은 재배포 시 고지 보존 조건을 두고, 별도 PATENTS는 해당 구현에 대한 Google 보유 권리의 범위를 설명한다. 참조 소스와 규격 본문의 재이용 조건은 각각 확인한다. [libjxl LICENSE](https://raw.githubusercontent.com/libjxl/libjxl/main/LICENSE) [libjxl PATENTS](https://raw.githubusercontent.com/libjxl/libjxl/main/PATENTS)
 
+## 운영체제 정보가 포함된 User-Agent (2026-12-15)
+
+Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)
+
+JRE 6의 새 데스크톱 설정으로 HTML5test가 Windows 10과 414점을 표시했다. 드래그 앤 드롭과 편집의 묶음·하위 행 25개가 Yes였다.
+
 ## 1. 검사 방법과 환경
 
 - 사이트: `https://html5test.co/`(niutech/html5test, 엔진 `scripts/9/engine.js` 판 9, 최대 588점). GitHub Pages가 응답한 `index.html`의 `Last-Modified: Thu, 24 Jul 2025 11:46:14 GMT`. 사이트는 `api.whichbrowser.net`의 WhichBrowser로 브라우저를 판정한 뒤 검사한다.

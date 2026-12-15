@@ -528,7 +528,7 @@ public final class LegacyContextMenuIntegrationTest {
                 }
             });
             Check.equal(1, reads.get(), "repeated icons share the document resource");
-            Check.equal("LegacyMenuIconTest/1", agent[0], "the icon request uses page request settings");
+            Check.equal(Version.userAgent("LegacyMenuIconTest/1"), agent[0], "the icon request uses page request settings");
         } finally {
             release.countDown();
             panel.dispose();

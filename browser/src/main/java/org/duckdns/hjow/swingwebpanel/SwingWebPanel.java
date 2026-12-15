@@ -1342,12 +1342,11 @@ public class SwingWebPanel extends JPanel implements Scrollable {
     }
 
     /**
-     * Sets the User-Agent header value used by all later requests. By default it is <code>swingwebpanel/major.minor</code>,
-     * using the library version.
+     * Sets the optional text following <code>swingwebpanel/major.minor (OS information)</code> in later User-Agent headers.
      * <p>
-     * 이후 모든 요청에 쓰는 User-Agent 헤더 값을 지정한다. 기본값은 라이브러리 버전을 사용한 <code>swingwebpanel/major.minor</code>이다.
+     * 이후 User-Agent 헤더의 <code>swingwebpanel/major.minor (운영체제 정보)</code> 다음에 붙일 값을 지정한다.
      *
-     * @param agent user agent text: not null, not blank, no CR/LF / User-Agent 문자열(null, 공백뿐, CR/LF 포함 불가)
+     * @param agent extra text, or empty to omit it (no null or CR/LF) / 추가값. 비우려면 빈 문자열(null 및 CR/LF 불가)
      * @throws IllegalArgumentException for an invalid value / 잘못된 값일 때
      * @throws IllegalStateException    if the component was disposed / 컴포넌트가 폐기되었을 때
      */
@@ -1356,11 +1355,11 @@ public class SwingWebPanel extends JPanel implements Scrollable {
     }
 
     /**
-     * Returns the User-Agent value.
+     * Returns the configured User-Agent extra text.
      * <p>
-     * User-Agent 값을 반환한다.
+     * User-Agent에 붙이는 추가값을 반환한다.
      *
-     * @return user agent text / User-Agent 문자열
+     * @return extra text, empty by default / 추가값. 기본값은 빈 문자열
      */
     public String getUserAgent() {
         return session.getUserAgent();

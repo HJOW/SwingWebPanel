@@ -23,8 +23,8 @@ public class SwingWebPanel extends javax.swing.JPanel implements javax.swing.Scr
 
 | 메서드 | 입력 | 반환 | 예외 | 요약 |
 | --- | --- | --- | --- | --- |
-| `setUserAgent(String)` | 비어 있지 않은 문자열 | void | IAE(null/빈/CR·LF), ISE(폐기) | 이후 요청부터 적용 |
-| `getUserAgent()` | - | String | - | 기본 `swingwebpanel/<메이저>.<마이너>` |
+| `setUserAgent(String)` | User-Agent 추가 문자열 | void | IAE(null/CR·LF), ISE(폐기) | 이후 탐색부터 적용 |
+| `getUserAgent()` | - | String | - | 추가 문자열. 기본값은 빈 문자열 |
 | `setPage(String)` | 절대 URL | void | IAE, ISE | 비동기 이동 |
 | `getPage()` | - | String | - | 확정된 현재 URL |
 | `setJavascriptEnabled(boolean)` | - | void | ISE | 다음 콘텐츠 설정/이동/새로고침부터 효과 |
@@ -66,7 +66,7 @@ IAE = `IllegalArgumentException`, ISE = `IllegalStateException`.
 | `getPage()` | `about:blank` |
 | `getContent()` | `""` (빈 문자열) |
 | `getHistories()` | `["about:blank"]` (원소 1개), `getHistoryIndex()` = 0 |
-| `getUserAgent()` | `swingwebpanel/<메이저>.<마이너>` |
+| `getUserAgent()` | 빈 문자열 |
 | `getHeaders()` | 빈 맵 |
 | `getCookies()` | `""` |
 | JavaScript | **활성**(`true`). 사용자 문서에도 기록한다 |
@@ -89,14 +89,11 @@ IAE = `IllegalArgumentException`, ISE = `IllegalStateException`.
 
 ### 5.1 setUserAgent / getUserAgent (C-UA-*)
 
-- `setUserAgent(null)`, 빈 문자열(공백만 포함 포함), CR/LF 포함은 `IllegalArgumentException`. (P01-17: 빈 User-Agent 거부)
-- 설정 후 이후 모든 요청(주 문서, 이미지, 오디오, CSS, 스크립트, 다운로드)의 `User-Agent` 헤더와 JavaScript `navigator.userAgent` 에 반영한다.
-  이미 진행 중인 요청은 바꾸지 않는다.
-- 기본값은 Maven 프로젝트 버전의 메이저와 마이너를 사용한다. 버전 `0.5.0`의 기본값은 `swingwebpanel/0.5`이다.
-  빌드 버전 정보가 없거나 유효하지 않으면 `swingwebpanel/0.0`을 사용한다. `getUserAgent()`는 설정한 값이 있으면 그대로 반환한다.
+- 전체 헤더는 `swingwebpanel/<메이저>.<마이너> (<운영체제 정보>)`로 시작한다. Maven 버전이 `0.5.0`인 Windows x64에서는 `swingwebpanel/0.5 (Windows NT 10.0; Win64; x64)`다. 버전 정보가 없으면 `0.0`을 쓴다.
+- `setUserAgent`에는 앞부분 뒤에 붙일 추가값만 전달한다. 앞뒤 공백을 잘라내고, 값이 남으면 공백 하나와 함께 붙인다. 빈 문자열과 공백만 있는 값은 추가값을 지운다. `null`·CR·LF는 `IllegalArgumentException`으로 거부한다. `getUserAgent()`는 추가값만 반환한다.
+- 문서와 하위 리소스 요청은 탐색을 시작할 때 확보한 전체 헤더를 공유한다. 워커와 팝업에도 전체 값을 전달하고 `navigator.userAgent`는 이 값을, `navigator.appVersion`은 첫 슬래시 다음부터, `navigator.platform`은 `Win32`·`Linux x86_64`·`MacIntel` 등 플랫폼 값을 반환한다.
+- Windows에서는 순수 Java로 시스템 라이브러리의 PE 버전 리소스에서 NT 버전을 읽는다. 읽을 수 없으면 JVM의 `os.version`을 사용한다. 플랫폼 이름과 아키텍처에는 JVM 값을 사용한다.
 - `addHeaders` 로는 변경할 수 없다(5.15).
-
-캔버스 계열의 호환 확장(P63-13-i): 같은 영역의 실제 오프스크린 2D 컨텍스트는 instanceof CanvasRenderingContext2D를 통과한다. HTML의 두 프로토타입과 멤버·수신자 검사는 각 인터페이스를 따른다.
 
 ### 5.2 setPage(String url) (C-PAGE-*) (P01-05, P01-12, P01-13)
 
@@ -803,6 +800,10 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 
 `SwingWebPanel.printPdf()`는 현재 열린 최상위 PDF에 시스템 인쇄 대화 상자를 표시한다. `printPdf(PrinterJob, PrintRequestAttributeSet, boolean)`은 호스트가 전용으로 제공한 작업과 선택 인쇄 속성으로 인쇄하며, 마지막 인수로 대화 상자 표시를 지정한다. 속성은 접수 시 복사한다. 두 메서드는 인쇄 가능한 PDF가 작업을 접수하면 true를 반환한다. 대화 상자는 EDT에서 표시하며 인쇄는 별도 작업에서 한다. 접수한 작업은 페이지를 떠나거나 컴포넌트를 폐기해도 원본과 쪽별 인쇄 기하를 유지한다.
 
+### 5.44 캔버스 2D 인스턴스 호환 (P63-13-i)
+
+같은 영역의 실제 오프스크린 2D 컨텍스트는 `instanceof CanvasRenderingContext2D`를 통과한다. 두 프로토타입과 멤버·수신자 검사는 각 HTML 인터페이스를 따른다.
+
 ## 6. 허용 스킴 정책 (P01-12)
 
 | 스킴 | 정책 |
@@ -875,7 +876,7 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 | ID | 대상 | 확인 내용 |
 | --- | --- | --- |
 | C-INIT-1 | 초기 상태 | 3절 표 전체 |
-| C-UA-1~4 | User-Agent | 기본값, 설정/조회, null/빈/CRLF 거부, 요청 헤더 반영 |
+| C-UA-1~4 | User-Agent | 고정 앞부분, 추가값 설정·조회·초기화, null·CR·LF 거부, 요청·워커·팝업 반영 |
 | C-PAGE-1~8 | setPage | 비동기, 로딩 중 이전 페이지 반환, 확정 시 일괄 교체, IAE 입력, 차단 스킴 오류 페이지, 오래된 응답 폐기 |
 | C-JS-1~3 | JS 설정 | 기본 true, false 시 script 중지, true 복귀 후 다음 로드부터 실행 |
 | C-HIST-1~8 | 이력 | 경계, 정확한 n칸, 분기 이력 삭제, 동일 URL, 리디렉션 한 건, `setContent` 복원, 복사본 |

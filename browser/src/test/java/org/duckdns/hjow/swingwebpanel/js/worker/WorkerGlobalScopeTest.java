@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.js.worker;
 
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -89,7 +90,8 @@ public class WorkerGlobalScopeTest {
                     + " 'DOMException', 'close', 'postMessage', 'addEventListener', 'removeEventListener', 'dispatchEvent', 'onmessage', 'onerror',"
                     + " 'BroadcastChannel', 'JSON', 'Promise', 'Map', 'Symbol', 'Proxy', 'ArrayBuffer'].filter(function (n) { return typeof self[n] === 'undefined' && !(n in self); });"
                     + "postMessage({ leaked: missing.join(','), absent: present.join(','), selfIsThis: self === this && self === globalThis_ok(),"
-                    + " agent: navigator.userAgent, name: self.name, href: location.href, origin: location.origin, pathname: location.pathname,"
+                    + " agent: navigator.userAgent, version: navigator.appVersion, platform: navigator.platform,"
+                    + " name: self.name, href: location.href, origin: location.origin, pathname: location.pathname,"
                     + " gpu: typeof navigator.gpu, wvar: typeof pageVar, tag: Object.prototype.toString.call(self),"
                     + " isTarget: (self instanceof EventTarget), perf: typeof performance.now(), concurrency: navigator.hardwareConcurrency,"
                     + " protoName: Object.getPrototypeOf(self) === Object.getPrototypeOf(Object.getPrototypeOf(self)) });"
@@ -98,12 +100,15 @@ public class WorkerGlobalScopeTest {
                     "var pageVar = 'p';"
                     + "var w = new Worker('/w.js', { name: 'the-name' });"
                     + "w.onmessage = function (e) { var d = e.data; put('shape', [d.leaked, d.absent, d.selfIsThis, d.agent, d.name, d.href.indexOf('/w.js') > 0,"
-                    + "  d.origin === location.origin, d.pathname, d.gpu, d.wvar, d.tag, d.isTarget, d.perf, d.concurrency].join('|')); put('pageSeesWorkerVar', typeof workerVar); };")));
+                    + "  d.origin === location.origin, d.pathname, d.gpu, d.wvar, d.tag, d.isTarget, d.perf, d.concurrency].join('|'));"
+                    + "put('sameIdentity', d.agent === navigator.userAgent && d.version === navigator.appVersion && d.platform === navigator.platform);"
+                    + "put('pageSeesWorkerVar', typeof workerVar); };")));
             server.start();
             panel.setPage(server.url("/page"));
-            Check.equal("||true|worker-test-agent/9|the-name|true|true|/w.js|undefined|undefined|[object DedicatedWorkerGlobalScope]|true|number|1",
+            Check.equal("||true|" + Version.userAgent("worker-test-agent/9") + "|the-name|true|true|/w.js|undefined|undefined|[object DedicatedWorkerGlobalScope]|true|number|1",
                     WorkerTestSupport.await(panel, "shape"), "nothing of the page is visible; what a worker has is there");
             Check.equal("undefined", WorkerTestSupport.await(panel, "pageSeesWorkerVar"), "a variable of the worker is not a variable of the page");
+            Check.equal("true", WorkerTestSupport.await(panel, "sameIdentity"), "worker and window use the same User-Agent, version and platform");
         } finally {
             panel.dispose();
             server.stop();
@@ -166,9 +171,9 @@ public class WorkerGlobalScopeTest {
                     + "function;undefined;number", r,
                     "scripts ran synchronously in the global scope, in order; relative URLs resolve against the worker script; failures are errors of the call");
             Check.equal(1, other.totalRequests(), "like a script element, importScripts may import a script of another origin");
-            Check.equal("import-agent/1", server.last("/lib/a.js").header("User-Agent"), "the user agent of the component");
+            Check.equal(Version.userAgent("import-agent/1"), server.last("/lib/a.js").header("User-Agent"), "the user agent of the component");
             Check.equal("extra-value", server.last("/lib/a.js").header("X-Extra"), "the additional headers of the component");
-            Check.equal("import-agent/1", server.last("/w.js").header("User-Agent"), "the same for the script of the worker itself");
+            Check.equal(Version.userAgent("import-agent/1"), server.last("/w.js").header("User-Agent"), "the same for the script of the worker itself");
         } finally {
             panel.dispose();
             server.stop();

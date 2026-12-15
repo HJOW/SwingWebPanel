@@ -126,7 +126,7 @@ public final class Settings {
     /** Key of whether a script may close a tab that the user opened (<code>true</code> or <code>false</code>). / 사용자가 연 탭을 스크립트가 닫아도 되는지의 키(<code>true</code> 또는 <code>false</code>). */
     public static final String SCRIPTS_CLOSE_WINDOWS = "scripts.closeWindows";
 
-    /** Key of the User-Agent text; empty for the default of the component. / User-Agent 글의 키. 컴포넌트의 기본값이면 빈 값. */
+    /** Key of the optional User-Agent suffix. / User-Agent에 붙일 선택 값의 키. */
     public static final String USER_AGENT = "userAgent";
 
     /** Key of the folder for downloads; empty for the default of the component. / 다운로드 폴더의 키. 컴포넌트의 기본값이면 빈 값. */

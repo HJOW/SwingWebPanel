@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.js.worker;
 
 import java.util.HashMap;
 import java.util.Map;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -60,7 +61,7 @@ public class WorkerRequestTest {
             panel.setPage(server.url("/page"));
             Check.equal("200|world||17|null", WorkerTestSupport.await(panel, "answer"), "both requests were answered; responseType document is ignored in a worker (it stays empty) and there is no response document");
             TestHttpServer.Request fetched = server.last("/data");
-            Check.equal("request-agent/3", fetched.header("User-Agent"), "the user agent of the component");
+            Check.equal(Version.userAgent("request-agent/3"), fetched.header("User-Agent"), "the user agent of the component");
             Check.equal("extra-value", fetched.header("X-Extra"), "the additional headers of the component");
             Check.equal("sid=abc123", fetched.header("Cookie"), "the cookie of the component (credentials mode same-origin)");
             Check.equal(server.url("/w.js"), fetched.header("Referer"), "the referrer of a request of a worker is the URL of its script");

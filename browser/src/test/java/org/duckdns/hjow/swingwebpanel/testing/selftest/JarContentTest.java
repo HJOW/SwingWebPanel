@@ -61,7 +61,8 @@ public class JarContentTest {
             Check.equal(version, Version.VERSION, "the library version must match the JAR manifest");
             String[] parts = version.split("[.+-]", 3);
             Check.isTrue(parts.length >= 2, "the JAR version must have major and minor numbers");
-            Check.equal("swingwebpanel/" + parts[0] + "." + parts[1], Version.DEFAULT_USER_AGENT, "the User-Agent uses only major and minor");
+            Check.isTrue(Version.DEFAULT_USER_AGENT.startsWith("swingwebpanel/" + parts[0] + "." + parts[1] + " (")
+                    && Version.DEFAULT_USER_AGENT.endsWith(")"), "the User-Agent uses only major and minor, followed by platform information");
             Check.isTrue(jf.getEntry("org/duckdns/hjow/swingwebpanel/SwingWebPanel.class") != null || jf.getEntry("org/duckdns/hjow/swingwebpanel/core/Version.class") != null,
                     "the product JAR must contain product classes");
             // 합친 JAR 는 엔진(P26)과 javax.script 제공자 등록도 함께 가진다.

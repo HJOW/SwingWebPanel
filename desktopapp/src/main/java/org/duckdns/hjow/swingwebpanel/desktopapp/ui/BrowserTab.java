@@ -131,14 +131,8 @@ public final class BrowserTab {
     /** The receiver of the changes, or null. / 변경을 받는 쪽. 없으면 null. */
     private Listener listener;
 
-    /** The User-Agent of the component before the settings changed it. / 설정이 바꾸기 전의 컴포넌트 User-Agent. */
-    private final String builtInUserAgent;
-
     /** The default zoom of the settings that this tab follows, as a factor. / 이 탭이 따르는 설정의 기본 확대 비율(배율). */
     private double followedZoom = 1.0;
-
-    /** The User-Agent that a new component has before any setting changes it. / 설정이 바꾸기 전에 새 컴포넌트가 가지는 User-Agent. */
-    private static volatile String defaultUserAgent;
 
     /** The address of the link under the mouse, or null. / 마우스 아래 링크의 주소. 없으면 null. */
     private String hoveredLink;
@@ -187,9 +181,6 @@ public final class BrowserTab {
         if (adopted == null) {
             // 응용 프로그램의 모든 탭은 쿠키 저장소 하나를 함께 쓴다.
             panel = new TabPanel(app);
-            if (defaultUserAgent == null) {
-                defaultUserAgent = panel.getUserAgent();
-            }
         } else {
             if (!(adopted instanceof TabPanel) || !((TabPanel) adopted).belongsTo(app)) {
                 throw new IllegalArgumentException("the component was not created by a tab of this application");
@@ -197,8 +188,6 @@ public final class BrowserTab {
             panel = adopted;
         }
         ((TabPanel) panel).bind(this);
-        // 페이지가 연 창의 컴포넌트는 여는 창의 User-Agent 를 이어받았으므로, 설정을 비웠을 때 돌아갈 값은 새 컴포넌트의 값이다.
-        builtInUserAgent = adopted != null && defaultUserAgent != null ? defaultUserAgent : panel.getUserAgent();
         scroll = new JScrollPane(panel);
         // 테두리를 없앤다. null 로 두면 룩앤필을 바꿀 때 새 룩앤필의 테두리가 생기므로 빈 테두리를 준다.
         scroll.setBorder(BorderFactory.createEmptyBorder());
@@ -461,11 +450,11 @@ public final class BrowserTab {
         if (panel.isPopupBlockingEnabled() != blocking) {
             panel.setPopupBlockingEnabled(blocking);
         }
-        String agent = s.get(Settings.USER_AGENT).trim();
-        String wanted = agent.length() == 0 ? builtInUserAgent : agent;
-        if (!wanted.equals(panel.getUserAgent())) {
+        String agent = s.get(Settings.USER_AGENT);
+        // 빈 추가값은 모든 탭과 팝업에서 기본 제품 및 운영체제 정보만 보내도록 한다.
+        if (!agent.trim().equals(panel.getUserAgent())) {
             try {
-                panel.setUserAgent(wanted);
+                panel.setUserAgent(agent);
             } catch (IllegalArgumentException e) {
                 // 줄 바꿈이 든 값처럼 컴포넌트가 받지 않는 글은 건너뛰고 지금의 값을 둔다.
                 agent = "";

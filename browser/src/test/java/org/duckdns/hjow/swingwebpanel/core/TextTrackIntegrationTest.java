@@ -282,7 +282,7 @@ public class TextTrackIntegrationTest {
             Check.isTrue(0 < e1 && e1 < x1 && x1 < e2 && e2 < x2, "enter and exit in the order of the times: " + order);
             Check.equal(1, server.count("/subs.vtt"), "one request for the file");
             TestHttpServer.Request request = server.last("/subs.vtt");
-            Check.equal("track-test/1.0", request.header("User-Agent"), "the user agent of the component");
+            Check.equal(Version.userAgent("track-test/1.0"), request.header("User-Agent"), "the user agent of the component");
             Check.equal("yes", request.header("X-Track-Test"), "the extra header");
             Check.contains(request.header("Cookie"), "sid=xyz", "the cookie of the component");
             Check.equal(html, panel.getContent(), "the received source is unchanged");

@@ -271,7 +271,7 @@ public class PageRuntimeIntegrationTest {
             panel.addHeaders(headers);
             panel.setPage(server.url("/page"));
             TestSupport.settle(state);
-            Check.equal("script-test/1.0|main=yes", read(state, "result", null), "external script executed with common cookie jar");
+            Check.equal(Version.userAgent("script-test/1.0") + "|main=yes", read(state, "result", null), "external script executed with common cookie jar");
             Check.equal(1, panel.getSessionStorage().size(), "component session storage");
             Check.isTrue(panel.getLocalStorage().size() > 0, "process local storage");
             panel.refresh();
@@ -283,7 +283,7 @@ public class PageRuntimeIntegrationTest {
             // 서버가 실제 수신한 스크립트 요청의 설정을 검증한다.
             for (TestHttpServer.Request request : server.requests()) {
                 if ("/code.js".equals(request.path)) {
-                    Check.equal("script-test/1.0", request.header("user-agent"), "script UA");
+                    Check.equal(Version.userAgent("script-test/1.0"), request.header("user-agent"), "script UA");
                     Check.equal("yes", request.header("x-script-test"), "script extra header");
                     Check.contains(request.header("cookie"), "main=yes", "script cookies");
                     Check.equal(server.url("/page"), request.header("referer"), "script referrer");

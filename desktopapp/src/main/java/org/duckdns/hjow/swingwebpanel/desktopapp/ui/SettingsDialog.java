@@ -291,8 +291,9 @@ final class SettingsDialog extends JDialog {
         rows.add("", new JLabel(Texts.of("Warning: with this on, any page can close its tab, and the program when it is the last tab.",
                 "경고: 켜 두면 어떤 페이지든 자기 탭을 닫을 수 있고, 마지막 탭이면 프로그램이 끝납니다.")));
         JTextField agent = text(Settings.USER_AGENT, 32);
-        agent.setToolTipText(Texts.of("Empty for the default of SwingWebPanel", "비우면 SwingWebPanel 의 기본값을 씁니다"));
-        rows.add(Texts.of("User-Agent:", "User-Agent:"), agent);
+        agent.setToolTipText(Texts.of("Appended to the browser and operating system information",
+                "브라우저 및 운영체제 정보 뒤에 붙습니다"));
+        rows.add(Texts.of("User-Agent extra text:", "User-Agent 추가값:"), agent);
         rows.add(Texts.of("Look and feel:", "룩앤필:"), lookAndFeel(Settings.LOOK_AND_FEEL));
         return rows.panel();
     }

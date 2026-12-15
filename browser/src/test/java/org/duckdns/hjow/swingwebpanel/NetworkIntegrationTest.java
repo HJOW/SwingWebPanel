@@ -178,7 +178,7 @@ public class NetworkIntegrationTest {
         p.setPage(s.url("/a"));
         settle(p, s.url("/a"));
         TestHttpServer.Request r = s.last("/a");
-        Check.equal("Probe/3.1", r.header("user-agent"), "user agent");
+        Check.equal(Version.userAgent("Probe/3.1"), r.header("user-agent"), "user agent");
         Check.equal("ko", r.header("accept-language"), "extra header");
         Check.equal("two", r.header("x-test"), "overwritten header");
         Check.equal("x", p.getContent(), "content");

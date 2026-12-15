@@ -742,7 +742,7 @@ public class AudioIntegrationTest {
             awaitOrder(panel, "win,", "the window load event");
             Check.equal(1, server.count("/clip.wav"), "one request for the audio");
             TestHttpServer.Request request = server.last("/clip.wav");
-            Check.equal("audio-test/1.0", request.header("User-Agent"), "the user agent of the component");
+            Check.equal(Version.userAgent("audio-test/1.0"), request.header("User-Agent"), "the user agent of the component");
             Check.equal("yes", request.header("X-Audio-Test"), "the extra header");
             Check.contains(request.header("Cookie"), "sid=abc123", "the cookie of the component");
             String order = order(panel);

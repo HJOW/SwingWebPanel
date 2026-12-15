@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-a 제품 및 운영체제 User-Agent (2026-12-15) ===
+현재 작업 번호: P63-13-a 완료.
+완료한 내용: 요청과 창·워커의 User-Agent에 항상 Maven 메이저·마이너와 운영체제 정보를 포함한다. 데스크톱과 독립 플레이어까지 추가값만 설정·조회한다. 이전 데스크톱 설정 파일의 사용자 문자열은 접미어로 적용한다. Windows는 PE 버전 리소스를 순수 Java로 읽고 파일을 읽을 수 없으면 JVM 값으로 돌아간다.
+변경 파일: SwingWebPanel, BrowserSession·Version·PlatformIdentity·WindowsVersionResource, MediaPlayerPanel, 페이지·워커 탐색기, 데스크톱 설정, 통합 시험과 사용자·도구 문서.
+검증 결과: mvn -B -o -Pdesktop-video,desktop-pdf verify 성공. JRE 6u45에서 6,205건 통과, 실패 0건, 57건 건너뜀. 새 데스크톱 설정 경로의 HTML5test에서 swingwebpanel/0.5 (Windows NT 10.0; Win64; x64)로 414/588점 및 드래그 앤 드롭·편집 25개 행 Yes. 이 PC에서 JRE 6u45·7u80·8u202·25 모두 실제 PE 읽기와 플랫폼 형식 시험을 통과했다. build/p63-13-a-verify.log 및 build/p63-13-a-html5test/report.tsv.
+미해결 사항: Linux·macOS와 32비트의 형식은 합성 입력으로 검증했다. 실물 실행은 Windows의 64비트 JVM에서 했다.
+다음 작업 번호: P63-13-b.
+
 === P63-13-i 오프스크린 2D 인스턴스 호환 (2026-12-15) ===
 현재 작업 번호: P63-13-i 완료.
 완료한 내용: CanvasRenderingContext2D의 Symbol.hasInstance가 동일 영역의 실제 오프스크린 2D 컨텍스트도 받아들인다. 두 프로토타입, 컨텍스트별 메서드와 이름은 HTML LS의 구분을 유지한다.

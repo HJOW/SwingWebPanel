@@ -76,7 +76,7 @@ public class BrowserSessionTest {
         Check.equal(1, session.getHistories().size(), "history size");
         Check.equal("about:blank", session.getHistories().get(0), "history entry");
         Check.equal(0, session.getHistoryIndex(), "history index");
-        Check.equal(Version.DEFAULT_USER_AGENT, session.getUserAgent(), "default user agent");
+        Check.equal("", session.getUserAgent(), "default User-Agent extra text");
         Check.isTrue(session.getHeaders().isEmpty(), "no extra headers");
         Check.isTrue(session.isJavascriptEnabled(), "JavaScript is enabled by default");
         Check.equal(100, session.getProgress(), "initial progress");
@@ -128,9 +128,9 @@ public class BrowserSessionTest {
      * C-UA-1..3: User-Agent 설정과 검증.
      */
     public void testUserAgent() {
-        session.setUserAgent("MyAgent/2.0");
+        session.setUserAgent("  MyAgent/2.0\t");
         Check.equal("MyAgent/2.0", session.getUserAgent(), "set value");
-        String[] bad = { null, "", "   ", "a\r\nb", "x\ny" };
+        String[] bad = { null, "a\r\nb", "x\ny", "\r", "\n" };
         // 잘못된 값들은 모두 IllegalArgumentException 이어야 하고 기존 값은 유지되어야 한다.
         for (int i = 0; i < bad.length; i++) {
             final String value = bad[i];
@@ -146,6 +146,9 @@ public class BrowserSessionTest {
             }, "invalid user agent " + value);
         }
         Check.equal("MyAgent/2.0", session.getUserAgent(), "value is kept after rejected input");
+        session.setUserAgent("  ");
+        Check.equal("", session.getUserAgent(), "whitespace clears the suffix");
+        Check.equal(Version.DEFAULT_USER_AGENT, session.requestUserAgent(), "clearing preserves the prefix with no trailing space");
     }
 
     /**
@@ -161,7 +164,7 @@ public class BrowserSessionTest {
         session.setPage("http://t.test/a");
         TestSupport.settle(session);
         NavigationRequest r = loader.requests.get(0);
-        Check.equal("AgentX", r.getUserAgent(), "user agent in request");
+        Check.equal(Version.userAgent("AgentX"), r.getUserAgent(), "user agent in request");
         Check.equal("ko", r.getHeaders().get("accept-language"), "extra header in request");
         Check.isTrue(r.isJavascriptEnabled(), "JavaScript flag in request");
     }
@@ -416,7 +419,7 @@ public class BrowserSessionTest {
         Check.equal(2, got.size(), "two headers, user agent excluded");
         Check.equal("uno", lookup(got, "x-one"), "overwritten value");
         Check.equal("2", lookup(got, "x-two"), "untouched header stays");
-        Check.equal(Version.DEFAULT_USER_AGENT, session.getUserAgent(), "user agent cannot be changed through headers");
+        Check.equal("", session.getUserAgent(), "user agent cannot be changed through headers");
         got.clear();
         Check.equal(2, session.getHeaders().size(), "getHeaders returns a copy");
 

@@ -260,11 +260,11 @@ public final class BrowserSession implements FormSubmitSink {
     private final TopContext topContext = new TopContext(this);
 
     /**
-     * User agent sent with requests.
+     * Additional text appended to the User-Agent sent in requests.
      * <p>
-     * 요청에 실어 보내는 User-Agent.
+     * 요청에 실어 보내는 User-Agent의 추가값.
      */
-    private volatile String userAgent = DEFAULT_USER_AGENT;
+    private volatile String userAgent = "";
 
     /**
      * JavaScript flag.
@@ -852,7 +852,7 @@ public final class BrowserSession implements FormSubmitSink {
                 return;
             }
             NavigationController.Ticket ticket = nav.begin();
-            request = new NavigationRequest(ticket.id, NavigationType.REPLACE, "about:blank", null, null, false, null, -1, userAgent, headers.copy(),
+            request = new NavigationRequest(ticket.id, NavigationType.REPLACE, "about:blank", null, null, false, null, -1, requestUserAgent(), headers.copy(),
                     javascriptEnabled, ticket.token, sink, null, null).withInheritedOrigin(originUrl, baseUri)
                     .withHostContentSecurityPolicy(hostContentSecurityPolicy).withScriptExecutionPolicy(scriptExecutionPolicy);
         }
@@ -1042,30 +1042,30 @@ public final class BrowserSession implements FormSubmitSink {
      * <p>
      * 이후 요청에 쓸 User-Agent 를 지정한다.
      *
-     * @param agent user agent: not null, not blank, without CR/LF / User-Agent(null, 공백뿐, CR/LF 포함 불가)
+     * @param agent User-Agent extra text without CR/LF / CR/LF가 없는 User-Agent 추가값
      * @throws IllegalArgumentException for an invalid value / 잘못된 값일 때
      * @throws IllegalStateException    if disposed / 폐기되었을 때
      */
     public void setUserAgent(String agent) {
         checkAlive();
-        if (agent == null || agent.trim().length() == 0) {
-            throw new IllegalArgumentException("user agent must not be null or blank");
-        }
-        if (agent.indexOf('\r') >= 0 || agent.indexOf('\n') >= 0) {
-            throw new IllegalArgumentException("user agent must not contain CR or LF");
-        }
-        userAgent = agent;
+        userAgent = Version.normalizeAgentExtra(agent);
     }
 
     /**
      * Returns the user agent (the last value that was set, or the default).
      * <p>
-     * User-Agent 를 반환한다(마지막으로 지정한 값 또는 기본값).
+     * User-Agent에 붙이는 추가값을 반환한다(기본 빈 문자열).
      *
-     * @return user agent / User-Agent
+     * @return extra text / 추가값
      */
     public String getUserAgent() {
         return userAgent;
+    }
+
+    /** Resolves the full header for request snapshots. / 요청 스냅샷에 담을 전체 헤더 값을 만든다.
+     * @return complete User-Agent / 전체 User-Agent */
+    String requestUserAgent() {
+        return Version.userAgent(userAgent);
     }
 
     /**
@@ -1761,7 +1761,7 @@ public final class BrowserSession implements FormSubmitSink {
      */
     private void enqueueBlobDownloadLocked(String url, String name, BlobUrlStore.Entry blob, DownloadRequiredException.Reason reason) {
         final NavigationRequest request = new NavigationRequest(nav.currentId(), NavigationType.NAVIGATE, url, null, null,
-                false, null, -1, userAgent, headers.copy(), javascriptEnabled, new CancelToken(), FRAME_SINK, null, name).withBlobUrlEntry(blob);
+                false, null, -1, requestUserAgent(), headers.copy(), javascriptEnabled, new CancelToken(), FRAME_SINK, null, name).withBlobUrlEntry(blob);
         final DownloadRequiredException download = new DownloadRequiredException(url, url, blobMime(blob),
                 NetworkPageLoader.attachmentName(name), blob.length(), reason);
         SwingUtilities.invokeLater(new Runnable() {
@@ -1819,7 +1819,7 @@ public final class BrowserSession implements FormSubmitSink {
     NavigationRequest frameRequest(int requestId, String url, boolean force, CancelToken cancel, FrameContext frame, PostData post,
             boolean scripting) {
         synchronized (lock) {
-            return new NavigationRequest(requestId, NavigationType.NAVIGATE, url, null, null, force, null, -1, userAgent, headers.copy(),
+            return new NavigationRequest(requestId, NavigationType.NAVIGATE, url, null, null, force, null, -1, requestUserAgent(), headers.copy(),
                     scripting && javascriptEnabled, cancel, FRAME_SINK, post, null).withFrame(frame)
                     .withHostContentSecurityPolicy(frame.owner.presentation.hostContentSecurityPolicy)
                     .withScriptExecutionPolicy(frame.owner.presentation.scriptExecutionPolicy);
@@ -1888,7 +1888,7 @@ public final class BrowserSession implements FormSubmitSink {
                 return;
             }
             request = new NavigationRequest(nav.currentId(), NavigationType.NAVIGATE, media.address, null, null,
-                    false, null, -1, userAgent, headers.copy(), javascriptEnabled, new CancelToken(), FRAME_SINK, null, null)
+                    false, null, -1, requestUserAgent(), headers.copy(), javascriptEnabled, new CancelToken(), FRAME_SINK, null, null)
                     .withBlobUrlEntry(blob);
         }
         final DownloadRequiredException download = new DownloadRequiredException(media.address, media.address, media.mime,
@@ -2515,7 +2515,7 @@ public final class BrowserSession implements FormSubmitSink {
         navigationCount++;
         ContentSecurityPolicy localPolicy = blob == null ? null : restore == null ? initiatorPolicy : restore.getContentSecurityPolicy();
         final NavigationRequest request = new NavigationRequest(ticket.id, type, target, text, textMime, force, restore, targetIndex,
-                userAgent, headers.copy(), javascriptEnabled, ticket.token, sink, post, downloadName).withBlobUrlEntry(blob).withLocalPolicy(localPolicy)
+                requestUserAgent(), headers.copy(), javascriptEnabled, ticket.token, sink, post, downloadName).withBlobUrlEntry(blob).withLocalPolicy(localPolicy)
                 .withHostContentSecurityPolicy(hostContentSecurityPolicy).withScriptExecutionPolicy(scriptExecutionPolicy);
         updateStatus("Loading " + target, 0);
         boolean queued = nav.submit(new Runnable() {

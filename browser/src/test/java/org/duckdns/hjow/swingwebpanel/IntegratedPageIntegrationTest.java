@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.List;
 import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.storage.StorageEntry;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -357,7 +358,7 @@ public class IntegratedPageIntegrationTest {
         awaitPixel(203, 3, 0xFF0000, "the image was decoded and painted");
         awaitScrollExtent();
         awaitPixel(5, 55, 0xFFFFFF, "the style sheet applies to #out, which has no class yet: white background");
-        Check.equal("Integrated/1", server.last("/app.js").header("User-Agent"), "the user agent reaches the sub resources");
+        Check.equal(Version.userAgent("Integrated/1"), server.last("/app.js").header("User-Agent"), "the user agent reaches the sub resources");
         Check.equal("sid=7", server.last("/app.js").header("Cookie"), "the cookie of the page goes with the script request");
         Check.equal(server.url("/app"), server.last("/app.css").header("Referer"), "the page is the referrer of its style sheet");
         Check.isTrue(server.count("/pic.png") >= 1, "the image was requested");

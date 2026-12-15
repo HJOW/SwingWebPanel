@@ -12,6 +12,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.core.MediaResponseBody;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.download.DownloadControl;
 import org.duckdns.hjow.swingwebpanel.download.DownloadHandle;
 import org.duckdns.hjow.swingwebpanel.download.DownloadRequest;
@@ -93,7 +94,7 @@ public abstract class MediaPlayerPanel extends JPanel {
     /** Whether disposal has begun. / 폐기를 시작했는지 여부. */
     private volatile boolean disposed;
     /** Selected request User-Agent. / 선택한 요청 User-Agent. */
-    private volatile String userAgent = ResourceRequest.DEFAULT_USER_AGENT;
+    private volatile String userAgent = "";
     /** Optional TLS implementation selected by the host. / 호스트가 선택한 TLS 구현. */
     private volatile SSLSocketFactory tlsFactory;
     /** Optional video provider for subsequent sources. / 이후 원본에 사용할 선택 비디오 공급자. */
@@ -167,7 +168,7 @@ public abstract class MediaPlayerPanel extends JPanel {
             throw new IllegalArgumentException("Unsupported or invalid media address: " + address);
         }
         final String normalized = UrlUtil.normalize(address);
-        final String agent = userAgent;
+        final String agent = Version.userAgent(userAgent);
         final RequestHeaders requestHeaders = headers.copy();
         final VideoProvider selectedVideo = videoProvider;
         submit(new Runnable() {
@@ -429,18 +430,15 @@ public abstract class MediaPlayerPanel extends JPanel {
         listeners.remove(listener);
     }
 
-    /** Sets the User-Agent for subsequent requests. / 이후 요청의 User-Agent를 지정한다.
-     * @param agent nonblank User-Agent without line breaks / 줄바꿈 없는 비어 있지 않은 User-Agent */
+    /** Sets extra User-Agent text for later requests. / 이후 요청의 User-Agent 추가값을 지정한다.
+     * @param agent extra text without line breaks / 줄바꿈 없는 추가값 */
     public final void setUserAgent(String agent) {
         checkAlive();
-        if (agent == null || agent.trim().length() == 0 || agent.indexOf('\r') >= 0 || agent.indexOf('\n') >= 0) {
-            throw new IllegalArgumentException("user agent must not be blank or contain CR or LF");
-        }
-        userAgent = agent;
+        userAgent = Version.normalizeAgentExtra(agent);
     }
 
-    /** Returns the selected User-Agent. / 선택한 User-Agent를 반환한다.
-     * @return User-Agent / User-Agent */
+    /** Returns the additional User-Agent text. / User-Agent 추가값을 반환한다.
+     * @return extra text / 추가값 */
     public final String getUserAgent() {
         return userAgent;
     }
@@ -807,10 +805,10 @@ public abstract class MediaPlayerPanel extends JPanel {
         DownloadRequest downloadRequest() {
             DownloadRequest known = metadata;
             if (known == null) {
-                return new DownloadRequest(address, address, null, null, -1, userAgent, headers);
+                return new DownloadRequest(address, address, null, null, -1, Version.userAgent(userAgent), headers);
             }
             return new DownloadRequest(address, address, known.getMimeType(), known.getContentDisposition(),
-                    known.getLength(), userAgent, headers);
+                    known.getLength(), Version.userAgent(userAgent), headers);
         }
 
         /** Seeks now or remembers the value for decoding completion. / 지금 탐색하거나 복호 완료 때를 위해 위치를 기억한다.

@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.worker;
 
+import org.duckdns.hjow.swingwebpanel.core.Version;
+
 import java.net.URI;
 import java.net.URISyntaxException;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
@@ -425,7 +427,13 @@ final class WorkerGlobals {
                 return Js.str(scope.getEnvironment().getUserAgent());
             }
         });
-        String[][] strings = { { "appCodeName", "Mozilla" }, { "appName", "Netscape" }, { "appVersion", "5.0" }, { "platform", "Java" },
+        getter(realm, nav, "appVersion", new NativeFunction.Call() {
+            /** Returns the version and platform of the worker's User-Agent. / 워커 User-Agent의 버전과 플랫폼을 반환한다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                return Js.str(Version.appVersion(scope.getEnvironment().getUserAgent()));
+            }
+        });
+        String[][] strings = { { "appCodeName", "Mozilla" }, { "appName", "Netscape" }, { "platform", Version.navigatorPlatform() },
             { "product", "Gecko" }, { "productSub", "20030107" }, { "vendor", "" }, { "vendorSub", "" }, { "language", "en-US" } };
         // 고정 문자열 프로퍼티를 정의한다.
         for (int i = 0; i < strings.length; i++) {

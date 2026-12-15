@@ -132,13 +132,13 @@ public class PublicApiContractIntegrationTest {
      */
     public void testInitialValuesAndInvalidArguments() throws Exception {
         SwingWebPanel p = panel();
-        Check.equal(Version.DEFAULT_USER_AGENT, p.getUserAgent(), "default user agent");
+        Check.equal("", p.getUserAgent(), "default User-Agent extra text");
         Check.equal("about:blank", p.getPage(), "initial page");
         Check.equal("", p.getContent(), "initial content");
         Check.isTrue(p.isJavascriptEnabled(), "JavaScript is on at the start");
         Check.equal(100, p.getProgress(), "initial progress");
         Check.equal("", p.getStatusText(), "initial status");
-        String[] badAgents = { null, "", "a\r\nb" };
+        String[] badAgents = { null, "\n", "a\r\nb" };
         // 잘못된 User-Agent 를 하나씩 넣어 모두 IllegalArgumentException 인지 확인한다.
         for (int i = 0; i < badAgents.length; i++) {
             try {
@@ -148,7 +148,7 @@ public class PublicApiContractIntegrationTest {
                 Check.isTrue(true, "refused " + i);
             }
         }
-        Check.equal(Version.DEFAULT_USER_AGENT, p.getUserAgent(), "a refused value changes nothing");
+        Check.equal("", p.getUserAgent(), "a refused value changes nothing");
         String[] badPages = { null, "", "   ", "about:text", "not a url" };
         // 잘못된 주소를 하나씩 넣어 모두 IllegalArgumentException 인지 확인한다.
         for (int i = 0; i < badPages.length; i++) {
@@ -199,7 +199,7 @@ public class PublicApiContractIntegrationTest {
         Check.isTrue(System.currentTimeMillis() - before < 100, "setPage returns at once");
         Check.equal("about:blank", p.getPage(), "the previous page is reported while loading");
         await(p, server.url("/p"), "original");
-        Check.equal("Contract/2", server.last("/p").header("User-Agent"), "the user agent reached the server");
+        Check.equal(Version.userAgent("Contract/2"), server.last("/p").header("User-Agent"), "the user agent reached the server");
         Check.equal(page, p.getContent(), "the received source is returned, not the changed document");
         Check.equal("1", valueOf(p.getSessionStorage(), "ran"), "the script ran");
         p.setJavascriptEnabled(false);

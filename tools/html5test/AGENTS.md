@@ -4,7 +4,7 @@ HTML5test 사이트(기본 `https://html5test.co/`, niutech/html5test 판 9)를 
 
 - 빌드: 선택 모듈을 모두 넣은 데스크톱 실행 JAR(`mvn -B -o -Pdesktop-video,desktop-pdf package` 의 `desktopapp/target/swingwebpanel-desktopapp-video.jar`)을 만든 뒤 `tools/html5test/build.sh` 또는 `tools\html5test\build.bat`를 실행한다. 다른 JAR은 `SWP_CLASSES`로 지정한다. JDK 6은 `JAVA6_HOME`으로 지정할 수 있다.
 - 실행: 저장소 루트에서 `tools/html5test/run.sh --out DIR [--mode component|desktop] [--url URL] [--video] [--ua AGENT] [--timeout 초] [--probe FILE] [--home DIR]`. `HTML5TEST_JVM_OPTS`로 JVM 옵션을 더한다.
-  - `component`(기본): 새 `SwingWebPanel`을 1100×800 창의 `JScrollPane`에 넣는다. Java 6·7이면 데스크톱 앱과 같이 선택 TLS 모듈을 켠다. `--video`는 선택 비디오 모듈을 켜고 `--ua`는 User-Agent를 바꾼다(사이트의 브라우저 판정 확인용). 그 밖의 설정은 컴포넌트 기본값이다.
+  - `component`(기본): 새 `SwingWebPanel`을 1100×800 창의 `JScrollPane`에 넣는다. Java 6·7이면 데스크톱 앱과 같이 선택 TLS 모듈을 켠다. `--video`는 선택 비디오 모듈을 켜고 `--ua`는 User-Agent의 추가값을 지정한다(사이트의 브라우저 판정 확인용). 그 밖의 설정은 컴포넌트 기본값이다.
   - `desktop`: 같은 JVM에서 데스크톱 앱 `Main`을 주소 인수로 시작하고 창 안의 첫 `SwingWebPanel`을 찾는다. `--home`은 `user.home`을 바꿔 실제 사용자 설정을 건드리지 않게 한다(지정을 권장).
 - 동작: 2초마다 `#score`를 확인하고 "scores"가 나타나면 결과를 모은다. 평가는 개발자 도구와 같은 `core.DevToolsEvaluation`을 쓰며 `SwingWebPanel`의 비공개 `session` 필드를 리플렉션으로 읽는다. 값은 URI 인코딩해 900자 조각으로 가져온다(콘솔 레이블 한도 1024자).
 - 출력(UTF-8, `--out` 안):

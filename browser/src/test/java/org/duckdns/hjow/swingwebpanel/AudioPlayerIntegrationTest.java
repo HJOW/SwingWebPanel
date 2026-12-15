@@ -13,6 +13,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.SwingUtilities;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.MediaPlayerPanel.State;
 import org.duckdns.hjow.swingwebpanel.download.DownloadControl;
 import org.duckdns.hjow.swingwebpanel.download.DownloadHandle;
@@ -155,7 +156,7 @@ public final class AudioPlayerIntegrationTest {
                  * @param request HTTP request / HTTP 요청
                  * @return typed WAV response / WAV 형식 응답 */
                 public TestHttpServer.Response handle(TestHttpServer.Request request) {
-                    if ("standalone-test".equals(request.header("User-Agent")) && "present".equals(request.header("X-Player"))) {
+                    if (Version.userAgent("standalone-test").equals(request.header("User-Agent")) && "present".equals(request.header("X-Player"))) {
                         requests.incrementAndGet();
                     }
                     if ("player=shared".equals(request.header("Cookie"))) {

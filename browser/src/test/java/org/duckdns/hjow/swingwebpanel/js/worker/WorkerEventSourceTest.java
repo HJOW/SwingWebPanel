@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.js.worker;
 import java.io.IOException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -57,7 +58,7 @@ public class WorkerEventSourceTest {
             Check.equal("message|from the server|9|" + WorkerTestSupport.origin(server) + "|1|function", WorkerTestSupport.await(panel, "answer"),
                     "the worker got the event");
             TestHttpServer.Request r = server.last("/events");
-            Check.equal("worker-sse/2", r.header("User-Agent"), "the user agent of the component");
+            Check.equal(Version.userAgent("worker-sse/2"), r.header("User-Agent"), "the user agent of the component");
             Check.equal("sid=sse1", r.header("Cookie"), "the cookie of the component");
             Check.equal(server.url("/w.js"), r.header("Referer"), "the referrer is the URL of the worker script");
         } finally {

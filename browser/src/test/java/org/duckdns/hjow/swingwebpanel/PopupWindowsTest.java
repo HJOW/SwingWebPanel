@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel;
 
+import org.duckdns.hjow.swingwebpanel.core.Version;
+
 import java.awt.Dialog;
 import java.awt.GraphicsEnvironment;
 import java.awt.Window;
@@ -439,6 +441,23 @@ public class PopupWindowsTest {
             out.append(rows[i]);
         }
         return out.toString();
+    }
+
+    /** Confirms the inherited UA in the popup request and its navigator. / 팝업 요청과 탐색기에서 상속된 UA를 확인한다.
+     * @throws Exception if the popup does not load / 팝업 로드 실패 시 */
+    public void testPopupInheritsUserAgent() throws Exception {
+        host.setUserAgent("  Popup/2 ");
+        host.setPopupBlockingEnabled(false);
+        server.routeFixed("/child", TestHttpServer.Response.html("<script>document.title=[navigator.userAgent,navigator.appVersion,navigator.platform].join('|');</script>"));
+        server.routeFixed("/p", TestHttpServer.Response.html("<script>window.open('/child','child');</script>"));
+        server.start();
+        host.setPage(server.url("/p"));
+        awaitSize(host.opened, 1, "popup opened");
+        SwingWebPanel popup = host.opened.get(0).getPanel();
+        String agent = Version.userAgent("Popup/2");
+        awaitTitle(popup, agent + "|" + Version.appVersion(agent) + "|" + Version.navigatorPlatform(), "popup navigator matches request");
+        Check.equal("Popup/2", popup.getUserAgent(), "popup inherits the extra text only");
+        Check.equal(agent, server.last("/child").header("User-Agent"), "popup sends the inherited full value");
     }
 
     /**

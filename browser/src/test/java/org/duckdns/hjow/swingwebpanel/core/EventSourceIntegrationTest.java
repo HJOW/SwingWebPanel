@@ -241,7 +241,7 @@ public class EventSourceIntegrationTest {
             awaitRequests(server, "/events", 2);
             TestHttpServer.Request first = firstRequest(server, "/events");
             Check.equal("text/event-stream", first.header("Accept"), "Accept");
-            Check.equal("UA-sse/1", first.header("User-Agent"), "the User-Agent of the component");
+            Check.equal(Version.userAgent("UA-sse/1"), first.header("User-Agent"), "the User-Agent of the component");
             Check.equal("e1", first.header("X-Extra"), "the extra header of the component");
             Check.equal("sid=1", first.header("Cookie"), "the cookie jar of the component (credentials mode same-origin)");
             Check.equal(server.url("/page"), first.header("Referer"), "the Referer is the page");
