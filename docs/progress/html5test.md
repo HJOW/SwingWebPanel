@@ -372,3 +372,9 @@ JRE 6u45에서 JPEG XR 전용 Maven 검증 74건과 데스크톱 실행 시험�
 JRE 6u45에서 컴포넌트와 데스크톱의 실제 HTML5test를 실행했다. 두 구성에서 `resource.performance-observer`가 Yes, 총점이 443/588이다. 원본 보고서는 `build/p63-07-g-html5test-component/report.tsv`와 `build/p63-07-g-html5test-desktop/report.tsv`에 남겼다. 별도 루프백 시험은 실제 응답 시간·본문 크기, 동일 오리진·불투명 응답·CORS와 Timing-Allow-Origin, 관찰자 및 보존 버퍼 이벤트를 검증했다.
 
 기준은 2026-12-15에 `tools/webfetch`와 JRE 25로 조회한 [Performance Timeline](https://www.w3.org/TR/performance-timeline/)(Last-Modified 2025-05-21)과 [Resource Timing](https://www.w3.org/TR/resource-timing/)(Last-Modified 2026-12-11)이다.
+
+## Web Cryptography (P63-07-h, 2026-12-15)
+
+JRE 6u45 실제 컴포넌트와 데스크톱 기본 구성에서 `security.crypto`가 Yes였고 두 총점은 448/588이었다. 같은 사이트 문서에서 다이제스트, HMAC, HKDF·PBKDF2, AES-CBC·CTR·GCM·KW, RSA-OAEP·PSS·PKCS1, 세 곡선 각각의 ECDSA·ECDH를 직접 호출했다. 두 보고서의 알고리즘 시험 17개가 모두 성공했다. 원본 결과는 `build/p63-07-h4-html5test-component/`와 `build/p63-07-h4-html5test-desktop/`에 있다.
+
+AAC 관련 다섯 행은 두 구성 모두 No였다. 일반 재생의 `audio.codecs.aac`, `audio.codecs.m4a.aac`, `audio.codecs.mp4.aac`와 스트리밍의 `streaming.audio.codecs.mp4.aac`, `streaming.audio.codecs.ts.aac`를 확인했다.
