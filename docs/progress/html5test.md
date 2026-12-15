@@ -2,6 +2,12 @@
 
 [HTML5test](https://html5test.co/)는 브라우저가 HTML5와 관련 규격의 기능을 얼마나 지원하는지 점수로 보여 주는 사이트다. 2026-12-14 사용자 요구: 브라우저 컴포넌트와 데스크톱 앱으로 이 사이트를 열었을 때, 사용자가 명시적으로 지원하지 않는다고 적은 기능과 Java의 한계로 구현할 수 없는 기능을 제외한 모든 항목이 지원으로 표시되어야 한다. 이 문서는 사이트가 지원하지 않는다고 표시한 항목의 진위를 확인한 결과다. 후속 작업은 `AGENTS.md`의 P63에 있다.
 
+## JPEG XL 판본 확인 (2026-12-15)
+
+JPEG 위원회의 작업표에 따르면 코어는 ISO/IEC 18181-1:2024(2판), 컨테이너는 ISO/IEC 18181-2:2026(3판), 적합성은 ISO/IEC 18181-3:2025(2판), 참조 소프트웨어는 ISO/IEC 18181-4:2022(1판)다. ISO의 코어 표준 페이지는 403 응답을 반환했다. 위원회 백서와 libjxl 개요는 공개되어 있으며 규범 본문 및 적합성 벡터는 확인이 필요하다. [JPEG XL 작업표](https://jpeg.org/jpegxl/workplan.html) [JPEG XL 공개 자료](https://jpeg.org/jpegxl/documentation.html) [libjxl 형식 개요](https://raw.githubusercontent.com/libjxl/libjxl/main/doc/format_overview.md)
+
+libjxl 참조 소스의 BSD 3조항은 재배포 시 고지 보존 조건을 두고, 별도 PATENTS는 해당 구현에 대한 Google 보유 권리의 범위를 설명한다. 참조 소스와 규격 본문의 재이용 조건은 각각 확인한다. [libjxl LICENSE](https://raw.githubusercontent.com/libjxl/libjxl/main/LICENSE) [libjxl PATENTS](https://raw.githubusercontent.com/libjxl/libjxl/main/PATENTS)
+
 ## 1. 검사 방법과 환경
 
 - 사이트: `https://html5test.co/`(niutech/html5test, 엔진 `scripts/9/engine.js` 판 9, 최대 588점). GitHub Pages가 응답한 `index.html`의 `Last-Modified: Thu, 24 Jul 2025 11:46:14 GMT`. 사이트는 `api.whichbrowser.net`의 WhichBrowser로 브라우저를 판정한 뒤 검사한다.

@@ -2746,6 +2746,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [x] P63-04-e. 폐기·비규격 감지 항목(사용자 결정 2026-12-14: 작업 대상). 캔버스 히트 영역(EXC-08), OffscreenCanvas 2D의 `instanceof CanvasRenderingContext2D` 호환, Web SQL, FileSystem API를 P63-13-h·i·j·k로 추가했다.
 - [ ] P63-05. 이미지 형식과 캔버스 출력(JPEG XL·HEIC·JPEG XR은 2026-12-14 사용자 결정). 각 형식은 `<img>`, CSS 이미지, 캔버스 `drawImage`, `createImageBitmap`에 연결하고 기능 표 8.1절에 행을 추가한다.
   - [ ] P63-05-a. JPEG XL 디코더(`image/jxl`). 입력: 모듈러·VarDCT, 무손실, 애니메이션, 알파, 16비트, 손상 입력. 기대: 독립 디코더 출력과 화소 일치. 먼저 ISO/IEC 18181의 입수 가능한 판본과 이용 조건을 확인해 기록한다.
+    - [x] P63-05-a1. 위원회의 18181 각 판본과 공개 개요·참조 소프트웨어의 이용 조건을 조회한다. 판본, 조회 결과, 공개·제한 자료를 docs/progress/html5test.md에 기록했다.
+    - [ ] P63-05-a2. 규범 본문·적합성 자료를 확보하고 ISO BMFF의 jxlc·jxlp 및 독립 코어 스트림을 해석한다. 섹션 순서·길이·손상 및 분할 스트림 재조립을 독립 자료로 검증한다.
+    - [ ] P63-05-a3. 색·알파·16비트 메타데이터, 엔트로피와 모듈러·VarDCT·프레임 합성을 순수 Java로 연결한다. 독립 참조와 픽셀을 비교하고 HTML 이미지와 캔버스의 네 경로를 검증한다.
   - [ ] P63-05-b. HEIC·HEIF 디코더(`image/heic`, `image/heif`). AVIF의 HEIF 컨테이너 해석을 재사용하고 HEVC(ITU-T H.265) Main·Main Still Picture 인트라 복호를 이미지 모듈에 구현한다(선택 비디오 모듈과 별개). 입력: 그리드, 알파 보조 이미지, 방향·색 정보, 손상 입력. 기대: 독립 디코더 출력과 화소 일치.
   - [ ] P63-05-c. JPEG XR(ITU-T T.832, `image/vnd.ms-photo`, `image/jxr`) 디코더와 캔버스 `toDataURL`·`toBlob` 인코더. 기대: 독립 구현과 왕복·화소 비교, html5test `canvas.jpegxr` 통과.
   - [ ] P63-05-d. WebP 인코더(`toDataURL`·`toBlob`·`OffscreenCanvas.convertToBlob`의 `image/webp`, 품질 인수). 현재는 PNG로 대체한다. 기대: 자체·독립 디코더로 왕복, html5test `canvas.webp` 통과.
