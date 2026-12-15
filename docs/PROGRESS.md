@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-k2-a FileSystem 가상 파일 트리 (2026-12-16) ===
+현재 작업 번호: P63-13-k2-a 완료. P63-13-k2의 영속 볼륨 수명 검증 및 스크립트 연결 진행 중.
+완료한 내용: 오리진과 저장 유형별 컴포넌트 메모리 파일 트리를 구현했다. 경로 해석, 용량·깊이 한도, 쓰기와 절단, 복사·이동·삭제 및 권한 변경을 같은 저장소 잠금으로 처리한다. clean은 파일 데이터와 지난 세대의 접근 참조를 무효화한다.
+변경 파일: FileSystemStore, FileSystemStoreTest, BrowserSession, PageRuntime, HostEnvironment, 계획·계약·기능 표·설계 문서.
+검증 결과: JRE 6u45 공개 API 및 저장소 집중 검사 16건 통과(build/p63-13-k2-focus.log). 앞선 SVG 변경을 패키징한 같은 JRE의 Maven SVG 회귀 109건 통과(build/p63-svg-latest-maven.log). 실제 HTML5test 컴포넌트·데스크톱에서 svg.foreignobject와 svg.filters 모두 Yes, 476/588(build/p63-svg-latest-component/, build/p63-svg-latest-desktop/).
+미해결 사항: PERSISTENT 볼륨의 컴포넌트 종료 이후 유지, 스크립트 파일 시스템 진입점·콜백·동기 Worker 연결 및 정책 회귀.
+다음 작업 번호: P63-13-k3 스크립트 파일 API, 이어서 P63-13-k2-b와 P63-13-k1-b·k4를 검증한다.
+
 === P63-13-k1-a FileSystem 호스트 설정 (2026-12-16) ===
 현재 작업 번호: P63-13-k1-a 완료. 스크립트 진입점과 저장소 작업은 진행 중이다.
 완료한 내용: SwingWebPanel에서 컴포넌트별 FileSystem API 설정을 기본 false로 제공한다. 페이지 환경에는 세션 설정을 전달하고 폐기 후에는 접근을 차단한다.

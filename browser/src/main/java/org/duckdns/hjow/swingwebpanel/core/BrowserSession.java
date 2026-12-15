@@ -119,8 +119,8 @@ public final class BrowserSession implements FormSubmitSink {
     /** Whether the host has granted notifications for this component. / 이 컴포넌트가 알림을 허용했으면 true. */
     private volatile boolean notificationsEnabled;
 
-    /** Whether the embedding component grants access to the legacy virtual file system. / 임베딩 컴포넌트가 레거시 가상 파일 시스템을 허용하는지 여부. */
-    private volatile boolean fileSystemApiEnabled;
+    /** Origin-partitioned virtual file system owned by this component. / 이 컴포넌트가 소유한 오리진별 가상 파일 시스템. */
+    private final org.duckdns.hjow.swingwebpanel.storage.FileSystemStore files = new org.duckdns.hjow.swingwebpanel.storage.FileSystemStore();
     /** Host display for granted notifications. / 허용된 알림의 호스트 표시부. */
     private volatile NotificationHandler notificationHandler;
 
@@ -840,13 +840,18 @@ public final class BrowserSession implements FormSubmitSink {
             if (disposed) { // 세션 폐기와 설정 동작을 같은 잠금으로 직렬화한다.
                 throw new IllegalStateException("the component is disposed");
             }
-            fileSystemApiEnabled = enabled;
+            files.setEnabled(enabled);
         }
     }
 
     /** Returns the host's legacy FileSystem API setting. / 호스트의 레거시 FileSystem API 설정을 반환한다. */
     public boolean isFileSystemApiEnabled() {
-        return fileSystemApiEnabled;
+        return files.isEnabled();
+    }
+
+    /** Returns the origin-partitioned file store of this component. / 이 컴포넌트의 오리진별 파일 저장소를 반환한다. */
+    org.duckdns.hjow.swingwebpanel.storage.FileSystemStore fileSystemStore() {
+        return files;
     }
 
     /** Sets the Swing display adapter. / Swing 표시 어댑터를 지정한다.
@@ -3727,6 +3732,7 @@ public final class BrowserSession implements FormSubmitSink {
             current = PageSnapshot.blank();
             dropped = history.reset(PageSnapshot.blank());
             sessionStorage.clear();
+            files.clear();
             // 프로세스 공용 localStorage 는 다른 컴포넌트도 쓴다. 그것을 남기는 폐기(disposeKeepingStorage)에서는 지우지 않는다.
             if (clearLocalStorage) {
                 localStorage.clearAll();
@@ -3774,6 +3780,7 @@ public final class BrowserSession implements FormSubmitSink {
         resetToBlank(!keepLocalStorage);
         synchronized (lock) {
             disposed = true;
+            files.setEnabled(false);
             mediaCaptureGrants.clear();
             mediaCaptureProvider = JavaSoundCapture.INSTANCE;
         }

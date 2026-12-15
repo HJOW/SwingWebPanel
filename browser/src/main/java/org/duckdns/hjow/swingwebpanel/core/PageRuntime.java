@@ -972,6 +972,12 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         return !closed.get() && !session.isDisposed() && session.isFileSystemApiEnabled();
     }
 
+    /** Provides the component's virtual file store to its scripting environments. / 컴포넌트의 가상 파일 저장소를 스크립트 환경에 제공한다. */
+    @Override
+    public org.duckdns.hjow.swingwebpanel.storage.FileSystemStore getFileSystemStore() {
+        return closed.get() || session.isDisposed() ? null : session.fileSystemStore();
+    }
+
     /** Offers a granted notification to the Swing host. / 허용된 알림을 Swing 호스트에 제안한다.
      * @param request notification / 알림 */
     @Override

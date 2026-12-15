@@ -188,6 +188,11 @@ public abstract class HostEnvironment {
         return false;
     }
 
+    /** Returns the component file store, when available. / 사용 가능한 경우 컴포넌트의 파일 저장소를 반환한다. */
+    public org.duckdns.hjow.swingwebpanel.storage.FileSystemStore getFileSystemStore() {
+        return null;
+    }
+
     /**
      * Offers one granted notification to the host display. The default reports an error.
      * <p>
