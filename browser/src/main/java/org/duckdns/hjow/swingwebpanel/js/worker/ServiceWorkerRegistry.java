@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.worker;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -76,27 +77,38 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
     /** Removes a closed client and wakes waiting versions after the last client leaves. / 종료한 클라이언트를 제거하고 마지막 클라이언트가 나가면 대기 워커를 깨운다. */
     void detach(RequestDocument document, ServiceWorkerApi binding) {
         List<ServiceWorkerRuntime> waiting = new ArrayList<ServiceWorkerRuntime>();
+        List<Registration> cleared = new ArrayList<Registration>();
         synchronized (this) {
             if (clients.get(document) != binding) {
                 return;
             }
             clients.remove(document);
             Version former = controllers.remove(document);
-            for (Registration registration : registrations.values()) { // 이전 제어 버전을 사용하는 대기 중 업데이트를 찾는다.
-                if (former != null && registration.active == former && registration.waiting != null && registration.waiting.runtime != null) {
-                    waiting.add(registration.waiting.runtime);
+            Iterator<Registration> entries = registrations.values().iterator();
+            while (former != null && entries.hasNext()) { // 마지막 제어 문서가 떠나면 해제 등록을 지우거나 갱신을 깨운다.
+                Registration registration = entries.next();
+                if (registration.active == former && !hasLiveController(former)) {
+                    if (registration.uninstalling) {
+                        entries.remove();
+                        cleared.add(registration);
+                    } else if (registration.waiting != null && registration.waiting.runtime != null) {
+                        waiting.add(registration.waiting.runtime);
+                    }
                 }
             }
+        }
+        for (Registration registration : cleared) { // 종료 콜백은 잠금 밖에서 실행한다.
+            registration.redundant();
         }
         for (ServiceWorkerRuntime runtime : waiting) { // 등록부 잠금 밖에서 활성화 조건을 다시 확인한다.
             runtime.checkActivation();
         }
     }
 
-    /** Tests whether the request environment still belongs to a live Window. / 요청 환경이 여전히 활성 Window에 속하는지 확인한다. */
-    synchronized boolean hasEnvironment(org.duckdns.hjow.swingwebpanel.js.host.HostEnvironment environment) {
-        for (ServiceWorkerApi client : clients.values()) { // 환경을 보유한 문서가 여전히 등록돼 있는지 찾는다.
-            if (client.environment() == environment) {
+    /** Checks whether this version still controls an attached live Window, under the registry lock. / 등록부 잠금 상태에서 버전이 활성 Window를 제어하는지 확인한다. */
+    private boolean hasLiveController(Version version) {
+        for (RequestDocument document : clients.keySet()) { // 연결한 각 창의 현재 컨트롤러를 확인한다.
+            if (controllers.get(document) == version) {
                 return true;
             }
         }
@@ -120,7 +132,8 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
         List<ServiceWorkerApi> changed = new ArrayList<ServiceWorkerApi>();
         synchronized (registration) {
             synchronized (this) {
-                if (registration.removed || registration.active != version) {
+                if (registrations.get(registration.policy.scope) != registration || registration.removed
+                        || registration.uninstalling || registration.active != version) {
                     return false;
                 }
                 for (Map.Entry<RequestDocument, ServiceWorkerApi> entry : clients.entrySet()) { // 이 등록이 선택되는 창의 컨트롤러를 업데이트한다.
@@ -146,8 +159,9 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
         synchronized (registration) {
             synchronized (this) {
                 previous = registration.active;
-                if (registration.removed || registration.waiting != version || !"installed".equals(version.state)
-                        || (!force && previous != null && controllers.containsValue(previous))) {
+                if (registrations.get(registration.policy.scope) != registration || registration.removed || registration.uninstalling
+                        || registration.waiting != version || !"installed".equals(version.state)
+                        || (!force && previous != null && hasLiveController(previous))) {
                     return false;
                 }
                 registration.waiting = null;
@@ -228,6 +242,7 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
             registration = new Registration(policy, updateViaCache);
             registrations.put(policy.scope, registration);
         }
+        registration.uninstalling = false;
         return registration;
     }
 
@@ -235,7 +250,7 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
     synchronized List<Registration> forOrigin(Origin origin) {
         List<Registration> result = new ArrayList<Registration>();
         for (Registration registration : registrations.values()) { // 같은 오리진의 등록만 조회한다.
-            if (origin.isSameOrigin(registration.policy.origin)) {
+            if (!registration.uninstalling && origin.isSameOrigin(registration.policy.origin)) {
                 result.add(registration);
             }
         }
@@ -246,7 +261,7 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
     synchronized Registration match(String client, boolean activeOnly) {
         Registration longest = null;
         for (Registration registration : registrations.values()) { // URL 접두어가 일치하는 등록에서 가장 구체적인 스코프를 선택한다.
-            if ((!activeOnly || registration.active != null) && registration.policy.covers(client)
+            if (!registration.uninstalling && (!activeOnly || registration.active != null) && registration.policy.covers(client)
                     && (longest == null || registration.policy.scope.length() > longest.policy.scope.length())) {
                 longest = registration;
             }
@@ -254,11 +269,15 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
         return longest;
     }
 
-    /** Removes the expected registration and stops its recorded workers. / 해당 등록을 제거하고 기록된 워커를 종료한다. */
+    /** Hides a registration from new clients and retains its worker until existing documents leave. / 새 클라이언트에서 등록을 숨기고 기존 문서가 떠날 때까지 워커를 유지한다. */
     boolean unregister(Registration registration) {
         synchronized (this) {
-            if (registrations.get(registration.policy.scope) != registration) {
+            if (registrations.get(registration.policy.scope) != registration || registration.uninstalling) {
                 return false;
+            }
+            if (registration.active != null && hasLiveController(registration.active)) {
+                registration.uninstalling = true;
+                return true;
             }
             registrations.remove(registration.policy.scope);
         }
@@ -294,6 +313,8 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
         volatile Version active;
         /** Whether the registration was removed. / 등록이 제거됐는지 여부. */
         volatile boolean removed;
+        /** Hidden from new clients but still needed by some controlled documents. / 새 클라이언트에는 숨겼으나 기존 제어 문서가 아직 사용하는 상태. */
+        volatile boolean uninstalling;
 
         /** Creates a registration before any worker exists. / 워커가 생기기 전에 등록을 만든다. */
         Registration(ServiceWorkerScopePolicy policy, String updateViaCache) {
@@ -354,6 +375,14 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
         /** Stops the currently associated worker loop without discarding stored registration metadata. / 저장 등록 메타데이터는 유지하고 현재 연결된 워커 루프를 종료한다. */
         void stop() {
             stop(null);
+        }
+
+        /** Forgets only the worker loop that just ended. / 방금 종료한 워커 루프만 잊는다. */
+        synchronized void stopped(ServiceWorkerRuntime ended) {
+            if (runtime == ended) {
+                scope = null;
+                runtime = null;
+            }
         }
 
         /** Stops a worker only if the expected loop still owns this version. / 지정한 실행기가 여전히 버전을 소유할 때만 워커를 종료한다. */

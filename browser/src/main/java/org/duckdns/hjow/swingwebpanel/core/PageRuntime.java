@@ -1313,6 +1313,12 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         return webRequests;
     }
 
+    /** Creates a worker network service with independently cancellable requests and no page timing or preload hooks. / 별도 요청 취소가 가능하고 페이지 타이밍과 선행 요청을 사용하지 않는 워커용 네트워크 서비스를 만든다. */
+    @Override
+    public WebRequestSource serviceWorkerRequests(String scriptUrl, CancelToken lifetime, BlobUrlStore.Scope urls) {
+        return new PageWebRequests(fetcher, cookies, context, scriptUrl, lifetime, urls, null);
+    }
+
     /**
      * Returns the image loading service of the page: it loads through the resource cache of the presentation, which the renderer also
      * paints from, so one fetch serves the <code>load</code> event and the painting.

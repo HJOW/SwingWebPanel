@@ -217,6 +217,40 @@ public final class ServiceWorkerIntegrationTest {
         }
     }
 
+    /** Checks direct requests after navigation and the unregister grace period for a controlled document. / 문서 이동 후 워커 직접 요청과 기존 제어 문서의 등록 해제 유예를 검증한다. */
+    public void testUnregisterRetainsExistingClientAndNetwork() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            server.routeFixed("/setup", TestHttpServer.Response.html(REPORT + "<script>(async function(){"
+                    + "var c=navigator.serviceWorker,r=await c.register('/app/sw.js');"
+                    + "while(!r.active||r.active.state!=='activated')await new Promise(resolve=>setTimeout(resolve,20));"
+                    + "report('registered');})().catch(bad);</script>"));
+            server.routeFixed("/app/live", TestHttpServer.Response.html(REPORT + "<script>(async function(){"
+                    + "var c=navigator.serviceWorker,r=await c.ready,active=c.controller,one=await fetch('/proxy');"
+                    + "var removed=await r.unregister(),two=await fetch('/proxy');"
+                    + "report([await one.text(),removed,(await c.getRegistration())===undefined,c.controller===active,"
+                    + "active.state,await two.text()].join('|'));})().catch(bad);</script>"));
+            server.routeFixed("/app/next", TestHttpServer.Response.html(REPORT + "<script>"
+                    + "report(navigator.serviceWorker.controller===null?'uncontrolled':'controlled');</script>"));
+            server.routeFixed("/app/sw.js", TestHttpServer.Response.ok("text/javascript",
+                    "self.onfetch=e=>{if(new URL(e.request.url).pathname==='/proxy')e.respondWith(fetch('/wire'));};"));
+            server.routeFixed("/wire", TestHttpServer.Response.ok("text/plain", "network"));
+            server.start();
+            panel.setPage(server.url("/setup"));
+            Check.equal("registered", await(panel), "worker installed by an uncontrolled page");
+            panel.setPage(server.url("/app/live"));
+            Check.equal("network|true|true|true|activated|network", await(panel, "registered"),
+                    "direct worker network remains available after its creator and registration are gone");
+            panel.setPage(server.url("/app/next"));
+            Check.equal("uncontrolled", await(panel, "network|true|true|true|activated|network"),
+                    "removed registration does not claim a new document");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Quotes the page HTML as a JavaScript string without allowing a line break inside it. / 줄바꿈 없이 페이지 HTML을 자바스크립트 문자열로 인용한다. */
     private static String quote(String text) {
         return '"' + text.replace("\\", "\\\\").replace("\"", "\\\"") + '"';

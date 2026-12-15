@@ -61,7 +61,7 @@ final class WorkerWebHost implements WebApis.ObjectUrlHost {
         this.loop = loop;
         BlobUrlStore.Scope creatorUrls = env.getBlobUrlScope();
         blobUrls = creatorUrls == null ? null : creatorUrls.fork();
-        final WebRequestSource delegate = env.getWebRequestSource();
+        final WebRequestSource delegate = scope.requestSource(blobUrls);
         // 페이지의 서비스가 스트리밍도 하면 worker 의 EventSource 도 같은 서비스를 거치도록 스트리밍 짝도 감싼다.
         if (delegate == null) {
             this.source = null;

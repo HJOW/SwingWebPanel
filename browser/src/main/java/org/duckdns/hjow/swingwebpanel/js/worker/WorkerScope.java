@@ -48,6 +48,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.SharedMemoryScope;
 import org.duckdns.hjow.swingwebpanel.js.host.web.WebApis;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
+import org.duckdns.hjow.swingwebpanel.net.BlobUrlStore;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
@@ -272,6 +273,11 @@ final class WorkerScope implements ScriptContext {
     /** Reports whether this is a service worker rather than a dedicated or shared worker. / 전용 또는 공유 워커 대신 Service Worker인지 알린다. */
     boolean isServiceWorker() {
         return serviceWorker != null;
+    }
+
+    /** Returns document or service worker network bindings for this realm. / 이 렐름에서 사용하는 문서 또는 서비스 워커 네트워크 바인딩을 반환한다. */
+    org.duckdns.hjow.swingwebpanel.js.host.WebRequestSource requestSource(BlobUrlStore.Scope urls) {
+        return serviceWorker == null ? env.getWebRequestSource() : env.serviceWorkerRequests(scriptUrl, serviceWorker.networkLifetime(), urls);
     }
 
     /**

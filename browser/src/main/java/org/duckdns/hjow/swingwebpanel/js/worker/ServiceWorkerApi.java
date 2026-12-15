@@ -312,23 +312,16 @@ public final class ServiceWorkerApi {
         return promise.getPromise();
     }
 
-    /** Restarts the controlling worker against the new document without reinstalling its cached script. / 캐시 진입 파일을 재설치하지 않고 새 문서에서 제어 워커를 재시작한다. */
+    /** Restarts a stopped active worker without reinstalling its cached script. / 동작을 멈춘 활성 워커를 캐시 진입 파일로 재설치 없이 시작한다. */
     private void restart(Registration record, Version version) {
         if (version != null && version.entry != null && "activated".equals(version.state)) {
             synchronized (version) {
-                WorkerScope running = version.scope;
-                // 원래 창이 아직 살아 있으면 프레임이 생겨도 공유 워커를 다시 시작하지 않는다.
-                if (running == null || !registry.hasEnvironment(running.getEnvironment())) {
-                    version.stop();
+                // 기존 워커는 네트워크 연결을 문서와 별도로 소유하므로 활성 문서가 달라져도 유지한다.
+                if (version.scope == null) {
                     start(record, version, PromiseInterop.newCapability(realm), false, version.entry);
                 }
             }
         }
-    }
-
-    /** Returns the live Window environment used by its registered worker. / 관련 등록 워커가 사용하는 활성 Window 환경을 반환한다. */
-    HostEnvironment environment() {
-        return environment;
     }
 
     /** Returns the Window client's stable service worker identifier. / Window 클라이언트의 서비스 워커 고정 식별자를 반환한다. */

@@ -334,6 +334,12 @@ public abstract class HostEnvironment {
         return null;
     }
 
+    /** Opens a network request service scoped to a Service Worker instead of a document. / 문서 대신 Service Worker의 수명에 연결한 네트워크 요청 서비스를 연다. */
+    public WebRequestSource serviceWorkerRequests(String scriptUrl, org.duckdns.hjow.swingwebpanel.net.CancelToken lifetime,
+            org.duckdns.hjow.swingwebpanel.net.BlobUrlStore.Scope urls) {
+        return getWebRequestSource();
+    }
+
     /**
      * Returns the service that loads the images of <code>img</code> elements, or null if the page cannot load images (their
      * <code>load</code> and <code>error</code> events never fire and <code>complete</code> stays false).

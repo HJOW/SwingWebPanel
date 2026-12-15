@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-b2-b2-b2 등록 해제와 독립 네트워크 수명 (2026-12-16) ===
+현재 작업 번호: P63-11-b2-b2-b 완료.
+완료한 내용: Service Worker 고유 요청 스코프를 만들어 생성자가 닫힌 후에도 직접 Fetch를 처리한다. 해제 중인 등록은 조회와 새 탐색에 사용하지 않으며 기존 제어 문서가 모두 닫힐 때 워커를 종료한다.
+변경 파일: ServiceWorkerRegistry, ServiceWorkerRuntime, ServiceWorkerApi, WorkerWebHost, WorkerScope, HostEnvironment, PageRuntime, PageWebRequests, ServiceWorkerIntegrationTest 및 공개 계약.
+검증 결과: JRE 6u45 Maven ServiceWorker 집중 시험 10건 통과(build/p63-11-b2-b2-b2-focus.log). 최초 문서가 이동한 뒤와 등록 해제 이후 기존 제어 문서에서 실제 HTTP 프록시 요청이 성공하고 다음 문서는 제어 워커가 없음을 확인했다.
+미해결 사항: 모듈 그래프 변경 및 교차 오리진·스트리밍 Fetch 적합성.
+다음 작업 번호: P63-11-b2-b2-c.
+
 === P63-11-b2-b2-b1 Service Worker Clients와 메시지 (2026-12-16) ===
 현재 작업 번호: P63-11-b2-b2-b1 완료.
 완료한 내용: 워커에서 같은 오리진 Window 클라이언트를 찾고 claim으로 스코프 창을 제어한다. 양방향 메시지는 기존 구조화 복제와 전송 목록을 사용한다. 워커 쪽에서 ExtendableMessageEvent로 받고 메시지의 송신자를 전달한다.

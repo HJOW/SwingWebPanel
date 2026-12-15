@@ -354,8 +354,8 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             WebResponse result;
             boolean held = false;
             Semaphore requestSlots = request.isServiceWorker() ? workerSlots : slots;
-            boolean pageOwned = !request.isKeepalive();
-            if (pageOwned) {
+            boolean lifetimeOwned = !request.isKeepalive() || request.isServiceWorker();
+            if (lifetimeOwned) {
                 resources.addHook(this);
             }
             try {
@@ -373,7 +373,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
                 if (held) {
                     requestSlots.release();
                 }
-                if (pageOwned) {
+                if (lifetimeOwned) {
                     resources.removeHook(this);
                 }
                 keepaliveBytes.addAndGet((int) -keepaliveLength);

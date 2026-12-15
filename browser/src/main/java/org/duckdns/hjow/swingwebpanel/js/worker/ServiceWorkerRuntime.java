@@ -68,6 +68,8 @@ final class ServiceWorkerRuntime {
     private final ServiceWorkerRegistry.Registration registration;
     /** Version represented by this runtime. / 이 런타임을 나타내는 버전. */
     private final ServiceWorkerRegistry.Version version;
+    /** Lifetime of network requests owned by the running worker. / 실행 중인 워커가 소유한 네트워크 요청의 수명. */
+    private final CancelToken networkLifetime = new CancelToken();
     /** Worker that owns the JavaScript realm and event loop. / 자바스크립트 렐름과 이벤트 루프를 소유한 워커. */
     private WorkerScope worker;
     /** Worker Fetch APIs for converting request and response objects. / 요청과 응답 객체를 변환하는 Worker Fetch API. */
@@ -87,6 +89,11 @@ final class ServiceWorkerRuntime {
         this.registry = registry;
         this.registration = registration;
         this.version = version;
+    }
+
+    /** Returns the cancellation token shared by direct worker requests. / 워커가 직접 요청하는 작업들이 공유하는 취소 토큰을 반환한다. */
+    CancelToken networkLifetime() {
+        return networkLifetime;
     }
 
     /** Retrieves the entry script and validates its allowed scope before it can run. / 진입 스크립트를 가져와 실행 전에 허용 스코프를 확인한다. */
@@ -324,6 +331,8 @@ final class ServiceWorkerRuntime {
 
     /** Notifies the owning registration after its worker loop stops. / 워커 루프가 정지하면 소유 등록에 알린다. */
     void stopped() {
+        networkLifetime.cancel();
+        version.stopped(this);
         ArrayList<Reply> closing;
         synchronized (replies) {
             stopped = true;
