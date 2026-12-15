@@ -1444,7 +1444,7 @@ public final class TextSelections {
             return null;
         }
         try {
-            AffineTransform matrix = SvgImage.matrixOf(svgText, box.getContentWidth(), box.getContentHeight(), true);
+            AffineTransform matrix = SvgImage.matrixOf(svgText, box.getContentWidth(), box.getContentHeight(), true, box.hasCssTransformProperty());
             if (matrix == null) {
                 return null;
             }

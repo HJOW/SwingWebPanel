@@ -77,15 +77,16 @@ final class InlineSvg {
      * @param svg    the root element / 루트 요소
      * @param width  the width in pixels (at least 1) / 너비(픽셀, 1 이상)
      * @param height the height in pixels (at least 1) / 높이(픽셀, 1 이상)
+     * @param hostRootTransform whether CSS already transforms the SVG box / CSS가 이미 SVG 상자를 변환하는지 여부
      * @return the image, or null if the subtree cannot be drawn (not well formed, too large) / 이미지. 하위 트리를 그릴 수 없으면(올바르지 않거나 너무 큼) null
      */
-    static DecodedImage rasterize(Element svg, int width, int height) {
+    static DecodedImage rasterize(Element svg, int width, int height, boolean hostRootTransform) {
         try {
             Document document = svg.getOwnerDocument();
             XmlSerializer.Filter filter = document != null && document.getContentSecurityPolicy() != null ? STYLE_POLICY : null;
             String xml = XmlSerializer.serialize(svg, filter);
             SvgImage image = SvgImage.parse(xml.getBytes("UTF-8"), DecodeLimits.DEFAULT);
-            return new DecodedImage(width, height, image.renderArgb(width, height));
+            return new DecodedImage(width, height, image.renderArgb(width, height, hostRootTransform));
         } catch (MediaException e) {
             // 그릴 수 없는 SVG 는 아무것도 그리지 않는다(상자 크기와 배경은 그대로이다).
             return null;

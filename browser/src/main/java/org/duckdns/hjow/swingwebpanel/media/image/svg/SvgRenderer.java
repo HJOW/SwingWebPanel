@@ -228,6 +228,9 @@ final class SvgRenderer {
      */
     double alphaScale = 1;
 
+    /** Whether the host box already applies the root transform property. / 호스트 상자가 루트의 transform 속성을 이미 적용하는지 여부. */
+    private final boolean hostRootTransform;
+
     /**
      * The fill that <code>context-fill</code> refers to (inside markers), or null.
      * <p>
@@ -251,10 +254,16 @@ final class SvgRenderer {
      * @param canvas the target image (premultiplied ARGB) / 대상 이미지(알파 미리 곱한 ARGB)
      */
     SvgRenderer(SvgImage doc, BufferedImage canvas) {
+        this(doc, canvas, false);
+    }
+
+    /** Creates the SVG renderer with optional host-side root transform. / 호스트 쪽 루트 변환 옵션으로 SVG 렌더러를 만든다. */
+    SvgRenderer(SvgImage doc, BufferedImage canvas, boolean hostRootTransform) {
         this.doc = doc;
         this.canvas = canvas;
         this.canvasW = canvas.getWidth();
         this.canvasH = canvas.getHeight();
+        this.hostRootTransform = hostRootTransform;
     }
 
     /**
@@ -856,6 +865,9 @@ final class SvgRenderer {
      * @return the transform, or null if it is not invertible (the element is not drawn) / 변환. 역변환이 없으면 null(요소를 그리지 않음)
      */
     AffineTransform transformOf(SvgElement e, SvgStyle st) {
+        if (hostRootTransform && e == doc.root) { // 외부 상자가 적용한 CSS transform과 SVG의 대체 속성을 다시 적용하지 않는다.
+            return new AffineTransform();
+        }
         AffineTransform t = null;
         String css = e.declared == null ? null : e.declared.get("transform");
         if (css != null && !"none".equalsIgnoreCase(css.trim())) {

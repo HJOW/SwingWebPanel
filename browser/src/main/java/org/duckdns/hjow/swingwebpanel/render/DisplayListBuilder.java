@@ -1684,7 +1684,8 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
             }
         } else if ("svg".equals(tag) && InlineSvg.isRoot(e)) {
             // 인라인 SVG 는 하위 트리를 상자 크기의 이미지로 래스터화해서 그린다(그릴 수 없으면 아무것도 내지 않는다).
-            org.duckdns.hjow.swingwebpanel.media.image.DecodedImage drawing = InlineSvg.rasterize(e, Math.max(1, (int) Math.round(w)), Math.max(1, (int) Math.round(h)));
+            org.duckdns.hjow.swingwebpanel.media.image.DecodedImage drawing = InlineSvg.rasterize(e,
+                    Math.max(1, (int) Math.round(w)), Math.max(1, (int) Math.round(h)), c.hasCssTransformProperty());
             if (drawing != null) {
                 emit(new DisplayCommands.Image(x, y, w, h, drawing, e));
             }

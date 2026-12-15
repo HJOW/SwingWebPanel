@@ -774,7 +774,8 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         viewport.translate(box.getContentX(), box.getContentY());
         double[] matrix = new double[6];
         viewport.getMatrix(matrix);
-        return new double[] {box.getContentWidth(), box.getContentHeight(), matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5]};
+        return new double[] {box.getContentWidth(), box.getContentHeight(), matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5],
+            box.hasCssTransformProperty() ? 1 : 0};
     }
 
     /** Reads one dimension of the image's content box before transforms. / 변환 전 이미지 콘텐츠 상자의 한 치수를 읽는다.

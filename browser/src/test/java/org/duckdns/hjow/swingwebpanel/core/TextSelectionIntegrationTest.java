@@ -122,7 +122,8 @@ public class TextSelectionIntegrationTest {
     public void testSvgSelectionRepaintsAndCopies() throws Exception {
         Panel panel = create(400, 300);
         try {
-            panel.show("<!doctype html><body style='margin:0;background:white'><div style='transform:translateX(20px)'><svg width='200' height='60'>"
+            panel.show("<!doctype html><body style='margin:0;background:white'><div style='transform:translateX(5px)'>"
+                    + "<svg width='200' height='60' style='transform:translateX(15px)'>"
                     + "<text id='t' x='10' y='30' font-size='20' font-family='monospace'>A  <tspan>B C</tspan></text></svg></div>"
                     + "<script>setTimeout(function(){document.addEventListener('selectionchange',function(){"
                     + "sessionStorage.setItem('report','sel:'+getSelection().toString()+'|');});"

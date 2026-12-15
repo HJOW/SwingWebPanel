@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b3-a SVG 루트 CSS 좌표 정합 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b3-a 완료, 상위 P63-10-c3-b3-b3 진행 중.
+완료한 내용: 인라인 SVG 루트의 CSS transform을 호스트 상자가 적용하면 SVG 래스터화 쪽에서 그 루트의 변환을 생략한다. 화면 행렬과 선택 표시도 같은 조건을 사용한다.
+변경 파일: LayoutBox, DisplayListBuilder, InlineSvg, SvgImage, SvgRenderer, PageRuntime, HostEnvironment, SvgCoordinateQueries, TextSelections, MixedDocumentsIntegrationTest, TextSelectionIntegrationTest, 계획과 기능 표.
+검증 결과: JRE 6u45 집중 시험 92건 통과(build/p63-10-c3-b3-b3-a-focus.log). SVG 루트와 HTML 조상의 CSS 변환, SVG transform 특성보다 CSS transform이 우선하는 위치, Swing 픽셀 및 선택 강조 좌표를 확인했다.
+미해결 사항: SVG text 배치 여러 개 또는 HTML을 가로지르는 선택을 후속 작업에서 처리한다.
+다음 작업 번호: P63-10-c3-b3-b3-b.
+
 === P63-10-c3-b3-b2 SVG 선택 강조와 복사 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b2 완료, 상위 P63-10-c3-b3-b 진행 중.
 완료한 내용: 같은 SVG text 배치 안의 선택에서 글리프 셀을 치환 뷰포트와 HTML CSS 변환으로 페이지 좌표에 대응시켜 강조한다. 검사한 범위의 주소 가능 문자를 기존 Swing 복사 경로에 넘긴다.

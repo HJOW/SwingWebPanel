@@ -6,7 +6,9 @@ import java.awt.geom.AffineTransform;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.css.anim.Transforms;
 import org.duckdns.hjow.swingwebpanel.css.cascade.ComputedStyle;
+import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 
 /**
@@ -449,6 +451,11 @@ public final class LayoutBox {
      */
     public ComputedStyle getStyle() {
         return style;
+    }
+
+    /** Tells whether this box applies the CSS transform property of its own element. / 이 상자가 자체 요소의 CSS transform 속성을 적용하는지 확인한다. */
+    public boolean hasCssTransformProperty() {
+        return style != null && !Transforms.isNone(style.get(Prop.TRANSFORM));
     }
 
     /**

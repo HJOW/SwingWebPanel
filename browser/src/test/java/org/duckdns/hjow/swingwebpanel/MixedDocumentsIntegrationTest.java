@@ -416,6 +416,19 @@ public class MixedDocumentsIntegrationTest {
         awaitPixel(28, 7, 0x0000ff, "the polygon repaints at its new width");
     }
 
+    /** Checks that an inline SVG's own CSS transform is applied once by its layout box. / 인라인 SVG의 자체 CSS 변환을 레이아웃 상자가 한 번만 적용하는지 확인한다. */
+    public void testSvgRootCssTransformAppliesOnce() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><div style='transform:translateX(5px)'>"
+                + "<svg width='100' height='24' transform='translate(50 0)' style='transform:translateX(20px)'>"
+                + "<rect id='r' width='10' height='10' fill='red'/></svg></div>" + REPORT
+                + "<script>window.onload=function(){put('origin',document.getElementById('r').getScreenCTM().e);};</script>";
+        open("/svg-root-css", "text/html; charset=UTF-8", html);
+        Check.equal("25", await("origin"), "screen coordinates count the own CSS transform and the host ancestor once each");
+        awaitPixel(29, 5, 0xff0000, "the shape is painted at its CSS origin");
+        awaitPixel(49, 5, 0xffffff, "there is no duplicate translation in the SVG rasterizer");
+        awaitPixel(79, 5, 0xffffff, "the presentation transform does not override the CSS property");
+    }
+
     /**
      * Checks SVG element style, data, focus and event handling on a published page.
      * 게시된 페이지에서 SVG 요소의 스타일, 데이터, 포커스와 이벤트를 확인한다.

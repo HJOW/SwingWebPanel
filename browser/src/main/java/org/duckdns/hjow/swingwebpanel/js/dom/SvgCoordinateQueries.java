@@ -83,7 +83,8 @@ final class SvgCoordinateQueries {
         }
         double[] viewport = environment == null ? null : environment.getSvgViewport(root);
         try {
-            AffineTransform result = SvgImage.matrixOf(element, viewport == null ? 0 : viewport[0], viewport == null ? 0 : viewport[1], screen);
+            AffineTransform result = SvgImage.matrixOf(element, viewport == null ? 0 : viewport[0], viewport == null ? 0 : viewport[1], screen,
+                    viewport != null && viewport.length > 8 && viewport[8] != 0);
             if (screen && result != null && viewport != null) {
                 result.preConcatenate(new AffineTransform(viewport[2], viewport[3], viewport[4], viewport[5], viewport[6], viewport[7]));
             }

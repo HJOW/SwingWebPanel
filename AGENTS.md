@@ -2938,6 +2938,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
             - [x] P63-10-c3-b3-b1. `selectSubString`과 DOM Selection 경계점을 연결했다. 중첩 tspan, 압축한 공백, 보충 문자 및 범위 오류를 JRE 6에서 검증했다.
             - [x] P63-10-c3-b3-b2. 같은 SVG text 배치의 선택 강조와 클립보드 복사를 연결했다. HTML 조상의 CSS 변환과 Swing Ctrl+C를 JRE 6에서 확인했다.
             - [ ] P63-10-c3-b3-b3. 인라인 SVG 루트 자체의 CSS transform이 두 계층에서 중복 적용되는 문제와 SVG·HTML을 함께 가로지르는 선택을 확인한다.
+              - [x] P63-10-c3-b3-b3-a. `InlineSvg`, `SvgRenderer`, `SvgCoordinateQueries`의 루트 CSS transform을 한 번만 적용하고 픽셀·행렬·선택 표시를 JRE 6에서 검증했다.
+              - [ ] P63-10-c3-b3-b3-b. 인라인 SVG text 배치 여러 개 또는 HTML을 가로지르는 선택 범위를 검증한다.
 - [ ] P63-11. 저장소와 오프라인.
   - [ ] P63-11-a. IndexedDB(트랜잭션, 객체 저장소, 인덱스, 커서, 키 범위, Blob·ArrayBuffer 값, 오리진별 영속 저장, `clean()` 연동). 저장 위치와 손상 처리는 localStorage 정책(P16)과 맞춘다. 같은 오리진에서 RTCCertificate의 저장·복원과 서명 키 핸들 및 만료 보존을 검증한다(P63-07-k3-c 후속).
   - [ ] P63-11-b. Service Worker와 Cache API(등록·범위·수명 주기, fetch 가로채기, 보안 컨텍스트, 정리).

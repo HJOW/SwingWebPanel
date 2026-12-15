@@ -252,10 +252,15 @@ public final class SvgImage {
 
     /** Returns the logical coordinate matrix to a containing SVG viewport. / 포함한 SVG 뷰포트까지의 논리 좌표 행렬을 반환한다. */
     public static AffineTransform matrixOf(Element target, double width, double height, boolean outer) throws MediaException {
+        return matrixOf(target, width, height, outer, false);
+    }
+
+    /** Resolves coordinates while leaving the root transform to the host box when requested. / 필요하면 루트 변환을 호스트 상자에 맡기고 좌표를 구한다. */
+    public static AffineTransform matrixOf(Element target, double width, double height, boolean outer, boolean hostRootTransform) throws MediaException {
         SvgDomTree snapshot = new SvgDomTree(target);
         SvgImage document = new SvgImage(snapshot.build(), DecodeLimits.DEFAULT);
         BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB_PRE);
-        return new SvgRenderer(document, probe).viewportTransform(snapshot.selected, width, height, outer);
+        return new SvgRenderer(document, probe, hostRootTransform).viewportTransform(snapshot.selected, width, height, outer);
     }
 
     /** Returns local SVG character metrics using the renderer's glyph placement. / 렌더러의 글리프 위치를 써서 로컬 SVG 문자 메트릭을 반환한다. */
@@ -413,6 +418,11 @@ public final class SvgImage {
      * @throws MediaException TOO_LARGE or CANCELLED / TOO_LARGE 또는 CANCELLED
      */
     public BufferedImage renderImage(int width, int height) throws MediaException {
+        return renderImage(width, height, false);
+    }
+
+    /** Renders the image without duplicating a root transform applied by a host. / 호스트가 적용한 루트 변환을 중복하지 않고 이미지를 그린다. */
+    private BufferedImage renderImage(int width, int height, boolean hostRootTransform) throws MediaException {
         if (width < 1 || height < 1) {
             throw new MediaException(MediaException.Kind.CORRUPT, "invalid render size " + width + "x" + height);
         }
@@ -429,7 +439,7 @@ public final class SvgImage {
         NESTING.set(Integer.valueOf(d + 1));
         try {
             BufferedImage canvas = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB_PRE);
-            new SvgRenderer(this, canvas).render();
+            new SvgRenderer(this, canvas, hostRootTransform).render();
             return canvas;
         } finally {
             if (d == 0) {
@@ -451,7 +461,12 @@ public final class SvgImage {
      * @throws MediaException TOO_LARGE or CANCELLED / TOO_LARGE 또는 CANCELLED
      */
     public int[] renderArgb(int width, int height) throws MediaException {
-        BufferedImage canvas = renderImage(width, height);
+        return renderArgb(width, height, false);
+    }
+
+    /** Renders ARGB pixels for the host's SVG box. / 호스트의 SVG 상자에 쓸 ARGB 픽셀을 그린다. */
+    public int[] renderArgb(int width, int height, boolean hostRootTransform) throws MediaException {
+        BufferedImage canvas = renderImage(width, height, hostRootTransform);
         int[] pre = canvas.getRaster().getDataBuffer() instanceof java.awt.image.DataBufferInt
                 ? ((java.awt.image.DataBufferInt) canvas.getRaster().getDataBuffer()).getData() : canvas.getRGB(0, 0, width, height, null, 0, width);
         int[] out = new int[width * height];
