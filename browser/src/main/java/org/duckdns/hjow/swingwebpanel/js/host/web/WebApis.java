@@ -11,6 +11,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomExceptionObjects;
+import org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext;
 import org.duckdns.hjow.swingwebpanel.js.host.HostEnvironment;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
@@ -136,6 +137,7 @@ public final class WebApis {
          * @return true for a page / 페이지이면 true
          */
         boolean hasDocuments();
+
     }
 
     /**
@@ -359,7 +361,9 @@ public final class WebApis {
      * @return the installed APIs / 설치된 API
      */
     public static WebApis install(PageScripts page) {
-        return install(new PageHost(page));
+        BrowsingContext current = page.getEnvironment().getBrowsingContext();
+        boolean secure = HostEnvironment.isSecureContext(page.getDocument().getOriginUrl(), current == null ? null : current.getParent());
+        return install(new PageHost(page), secure);
     }
 
     /**
@@ -372,8 +376,14 @@ public final class WebApis {
      * @return the installed APIs / 설치된 API
      */
     public static WebApis install(Host host) {
+        return install(host, false);
+    }
+
+    /** Installs the APIs with the script context's security decision. / 스크립트 문맥의 보안 여부에 맞춰 API를 설치한다. */
+    public static WebApis install(Host host, boolean secure) {
         WebApis w = new WebApis(host);
         JsObject g = w.realm.getGlobalObject();
+        new CryptoApi(w).install(g, secure);
         w.abort = new AbortApi(w);
         w.abort.install(g);
         w.blobs = new BlobApi(w);

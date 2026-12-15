@@ -869,6 +869,12 @@ JPEG XL 화소 복호를 보류한 동안 `img`나 인라인 이미지 문서의
 
 리소스 항목은 요청 시작·응답 헤더·본문 완료 시각과 실제 측정한 본문 크기를 제공한다. 교차 오리진의 세부 시각 및 크기는 `Timing-Allow-Origin`이 허용할 때 공개하며, 교차 오리진 리디렉션을 거친 경우 세부 항목을 숨긴다. CORS로 접근 가능한 응답은 시간 공개 권한과 별도로 상태를 제공하며 불투명 응답의 상태는 0이다. 보존 버퍼는 기본 250건이며 `setResourceTimingBufferSize`, `clearResourceTimings`, `resourcetimingbufferfull`을 제공한다. 측정할 수 없는 DNS·연결·TLS 시각은 0이다. Worker의 타임라인과 문서 생성 전 선행 로드는 이 경로에서 수집하지 않는다.
 
+### 5.56 Web Crypto (P63-07-h)
+
+창과 워커에서 `crypto.getRandomValues`는 정수 형식 배열을 받아 한 번에 최대 65,536바이트를 채운다. 보안 문맥에서 `crypto.randomUUID`와 `crypto.subtle`을 노출한다. 문서와 조상 문서는 기존 `isSecureContext`의 신뢰 가능한 오리진 정책을 따른다. 워커는 스크립트 URL과 생성자 문서의 계층을 확인한다.
+
+`crypto.subtle.digest`는 SHA-1·256·384·512 이름을 ASCII 대소문자와 무관하게 받는다. 호출 시점의 `BufferSource` 바이트를 복사하고 결과를 호출 렐름의 `ArrayBuffer`로 돌려주는 프라미스를 반환한다. 키 연산과 암호 형식은 P63-07-h의 나머지 하위 작업에서 다룬다.
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

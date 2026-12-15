@@ -62,17 +62,21 @@ public class LegacyWebApiTest {
      * <code>crypto.getRandomValues</code> 와 <code>crypto.randomUUID</code> 의 시험.
      */
     public void testCrypto() {
-        PageFixture f = new PageFixture().load("<p>x</p>");
+        PageFixture f = new PageFixture().load("https://example.test/", "<p>x</p>");
         Check.equal("true|true|36|4|true", f.scripts.evaluate("var a = new Uint8Array(32); var r = crypto.getRandomValues(a); var u = crypto.randomUUID(); "
                 + "[r === a, a.some(function (x) { return x !== 0; }), u.length, u.charAt(14), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(u)].join('|')",
                 "t"), "random bytes and a version 4 UUID");
         Check.equal("true|true", f.scripts.evaluate("var w = new Uint32Array(4); crypto.getRandomValues(w); var big = new Uint8Array(65536); crypto.getRandomValues(big); "
                 + "[w.some(function (x) { return x !== 0; }), big.some(function (x) { return x !== 0; })].join('|')", "t"), "other integer types and the largest size");
         String probe = "var e = function (fn) { try { fn(); return 'none'; } catch (x) { return x.name; } };";
-        Check.equal("TypeMismatchError|TypeMismatchError|QuotaExceededError|TypeError|undefined", f.scripts.evaluate(probe
+        Check.equal("TypeMismatchError|TypeMismatchError|QuotaExceededError|TypeError|true", f.scripts.evaluate(probe
                 + "[e(function () { crypto.getRandomValues(new Float32Array(2)); }), e(function () { crypto.getRandomValues([1, 2]); }), "
-                + "e(function () { crypto.getRandomValues(new Uint8Array(65537)); }), e(function () { crypto.getRandomValues(); }), typeof crypto.subtle].join('|')", "t"),
-                "the errors, and no subtle");
+                + "e(function () { crypto.getRandomValues(new Uint8Array(65537)); }), e(function () { crypto.getRandomValues(); }), crypto.subtle instanceof SubtleCrypto].join('|')", "t"),
+                "errors and secure-context branding");
+        PageFixture insecure = new PageFixture().load("http://example.test/", "");
+        Check.equal("true|function|undefined|undefined|undefined", insecure.scripts.evaluate(
+                "[crypto instanceof Crypto,typeof crypto.getRandomValues,typeof crypto.randomUUID,typeof crypto.subtle,typeof SubtleCrypto].join('|')",
+                "t"), "insecure context exposure");
     }
 
     /**

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-h1 창·워커 Web Crypto 다이제스트 (2026-12-15) ===
+현재 작업 번호: P63-07-h1 완료. P63-07-h는 키·서명·암호화를 남겨 뒀다.
+완료한 내용: Window와 Worker에 Crypto를 설치하고 보안 문맥에 SubtleCrypto와 randomUUID를 노출한다. SHA-1·256·384·512는 호출 시점의 BufferSource 내용을 복사해 작업자에서 계산하고 소유 렐름의 작업 큐에서 프라미스를 확정한다. 소유 문서와 조상 문서의 보안 여부를 기존 isSecureContext 규칙으로 판정한다.
+변경 파일: CryptoApi, WebApis, WorkerScope, HostEnvironment, WindowGlobals, LegacyWebApi, CryptoIntegrationTest, LegacyWebApiTest, 계획·계약·기능 표·구조 문서.
+검증 결과: JDK 6u45 컴파일, JRE 6u45 실제 루프백 창·전용 워커와 주변 API 회귀 64건 통과(build/p63-07-h1-crypto-focus.log), sourcecheck 위반 0건. JRE 6 공급자 조사 결과는 build/p63-webcrypto-jre6-providers.log.
+미해결 사항: JRE 6u45 기본 공급자는 AES를 128비트로 제한하며 AES-GCM, RSA-OAEP·PSS, ECDSA·ECDH 연산을 제공하지 않는다. 남은 하위 작업에서 기존 순수 Java 블록 암호와 타원 곡선 연산을 재사용할 경계를 정한다.
+다음 작업 번호: P63-07-h2.
+
 === P63-07-g2 문서 리소스 시간과 성능 관찰 검증 (2026-12-15) ===
 현재 작업 번호: P63-07-g2 및 P63-07-g 완료.
 완료한 내용: 완료된 문서 리소스 요청의 단조 시계 시각과 본문 바이트를 성능 타임라인·관찰자에 전달한다. Timing-Allow-Origin과 CORS에 따라 시간·크기와 응답 상태를 제한하며 자원 버퍼 이벤트·한도·지우기를 적용했다.

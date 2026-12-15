@@ -574,7 +574,9 @@ P38부터 선택·드롭은 `FileReadLimits` 값을 작업 시작 시 확보한�
 
 P53에서 HTML 폼과 스크립트의 FormData는 `net.MultipartRequestBody`로 같은 프레이밍을 사용한다. `FetchApi`와 `Xhr`는 `WebRequest`를 통해 Blob 또는 multipart의 길이와 반복 본문을 `PageWebRequests`에 넘긴다. Fetch의 `ReadableStreams`는 같은 본문에서 각 복제본이 요청한 범위를 64 KiB 이하로 읽는다. 본문 전체 변환에는 16 MiB 메모리 한도가 적용된다.
 
-P20-01 에서 더한 것의 소유 영역: `js/host/LegacyWebApi`(`window.event`, `external`, 창 막대, `elementsFromPoint`, 폐기된 document 멤버, 네임스페이스 조회, `crypto`), `js/host/MicrodataApi` 와 `dom/{Microdata,PropertiesCollection,PropertyNodeList}`(마이크로데이터), `js/host/MetaRefresh`(`meta http-equiv=refresh`), `js/builtins/ConsoleBuiltins`(Console Standard), `render/InlineSvg`(인라인 `<svg>` 그리기), `render/ImageMaps`(클라이언트 이미지 맵 히트 테스트), `dom/NamespaceLookup`, `layout/Replaced` 와 `layout/BoxBuilder` 의 `object` 대체 내용 배치·`details` 숨김.
+P20-01 에서 더한 것의 소유 영역: `js/host/LegacyWebApi`(`window.event`, `external`, 창 막대, `elementsFromPoint`, 폐기된 document 멤버, 네임스페이스 조회), `js/host/MicrodataApi` 와 `dom/{Microdata,PropertiesCollection,PropertyNodeList}`(마이크로데이터), `js/host/MetaRefresh`(`meta http-equiv=refresh`), `js/builtins/ConsoleBuiltins`(Console Standard), `render/InlineSvg`(인라인 `<svg>` 그리기), `render/ImageMaps`(클라이언트 이미지 맵 히트 테스트), `dom/NamespaceLookup`, `layout/Replaced` 와 `layout/BoxBuilder` 의 `object` 대체 내용 배치·`details` 숨김.
+
+P63-07-h에서는 `js.host.web.CryptoApi`가 `WebApis`를 통해 창과 워커에 Web Crypto를 설치한다. `HostEnvironment`의 보안 문맥 조건과 `WebApis`의 소유 렐름 작업 큐를 공유한다. JRE 공개 `MessageDigest`로 수행하는 SHA 계산은 스크립트 스레드 밖에서 한다. 선택형 TLS 모듈은 브라우저의 컴파일·실행 의존성에 포함되지 않는다. JRE 6u45의 JCA 공급자 조사에서 HMAC·AES-CBC·RSA PKCS#1 서명이 확인됐다. 기본 AES 키 제한은 128비트였으며 GCM, OAEP, PSS, EC 키 생성·서명·합의는 공급자가 제공하지 않았다(2026-12-15). [Web Crypto 권고안](https://www.w3.org/TR/webcrypto-1/) [Java SE 6 JCA 안내](https://docs.oracle.com/javase/6/docs/technotes/guides/security/crypto/CryptoSpec.html)
 
 ## CSS-I, 캔버스 확장, 서버 전송 이벤트·포인터·페이지 수명의 구성 (P10-08, P20-05-b, P20-13, 2026-11-17)
 

@@ -639,7 +639,7 @@ final class WorkerScope implements ScriptContext {
         global = new WorkerGlobal(this);
         timers = new WorkerTimers(this);
         WorkerGlobals.install(this);
-        web = WebApis.install(new WorkerWebHost(this, env, loop));
+        web = WebApis.install(new WorkerWebHost(this, env, loop), HostEnvironment.isSecureContext(scriptUrl, env.getBrowsingContext()));
         BroadcastApi.install(this, hub);
     }
 

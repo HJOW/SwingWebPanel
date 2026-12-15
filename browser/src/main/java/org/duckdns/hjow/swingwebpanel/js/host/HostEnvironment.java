@@ -17,6 +17,7 @@ import org.duckdns.hjow.swingwebpanel.net.CookieStore;
 import org.duckdns.hjow.swingwebpanel.net.ContentSecurityPolicy;
 import org.duckdns.hjow.swingwebpanel.net.CrossOriginPolicy;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
+import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 import org.duckdns.hjow.swingwebpanel.storage.LocalStorageManager;
 import org.duckdns.hjow.swingwebpanel.storage.SessionStorage;
 
@@ -32,6 +33,25 @@ public abstract class HostEnvironment {
 
     /** Default duration of one browser script task in milliseconds. / 브라우저 스크립트 작업 하나의 기본 제한(밀리초). */
     public static final long DEFAULT_TASK_TIME_LIMIT_MILLIS = 10000L;
+
+    /** Checks a script origin and each containing context for secure API exposure. / 보안 API 노출을 위해 스크립트 오리진과 각 컨테이너 문맥을 확인한다. */
+    public static boolean isSecureContext(String originUrl, BrowsingContext container) {
+        if (!isTrustworthy(Origin.of(originUrl))) {
+            return false;
+        }
+        // 신뢰 가능한 자식도 안전하지 않은 조상 문맥 안에서는 보안 문맥이 아니다.
+        for (BrowsingContext current = container; current != null; current = current.getParent()) {
+            if (!isTrustworthy(Origin.of(current.getOriginUrl()))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Includes installed classpath resources in the trustworthy origin policy. / 설치된 클래스패스 리소스를 신뢰 가능한 오리진 정책에 포함한다. */
+    private static boolean isTrustworthy(Origin origin) {
+        return UrlUtil.SCHEME_CLASSPATH.equals(origin.getScheme()) || origin.isPotentiallyTrustworthy();
+    }
 
     /** Shared memory cluster for a standalone host environment. / 독립 호스트 환경의 공유 메모리 클러스터. */
     private final Object sharedMemoryCluster = new Object();

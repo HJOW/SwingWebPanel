@@ -19,10 +19,6 @@ import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
-import org.duckdns.hjow.swingwebpanel.js.builtins.typed.ArrayBufferObject;
-import org.duckdns.hjow.swingwebpanel.js.builtins.typed.ElementType;
-import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrayObject;
-import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrays;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
 
 /**
@@ -38,7 +34,7 @@ import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
  * obsolete colour attributes <code>fgColor bgColor linkColor vlinkColor alinkColor</code> that reflect the <code>text bgcolor link vlink
  * alink</code> attributes of the body;</li>
  * <li>node: <code>lookupNamespaceURI</code>, <code>lookupPrefix</code>, <code>isDefaultNamespace</code> ({@link NamespaceLookup});</li>
- * <li>window: <code>crypto.getRandomValues</code> and <code>crypto.randomUUID</code> (no <code>crypto.subtle</code>); <code>window.applicationCache</code> (never cached); <code>navigator.registerProtocolHandler</code> and the other 2014 REC <code>Navigator</code> members (checked and without effect);</li>
+ * <li>window: <code>window.applicationCache</code> (never cached); <code>navigator.registerProtocolHandler</code> and the other 2014 REC <code>Navigator</code> members (checked and without effect);</li>
  * <li>element: <code>clientTop</code>, <code>clientLeft</code> (the border widths), <code>offsetParent</code> (CSSOM View "offsetParent") and the
  * non-standard <code>scrollIntoViewIfNeeded</code> (the same as <code>scrollIntoView</code>).</li>
  * </ul>
@@ -54,7 +50,7 @@ import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
  * <code>clear()</code>, <code>captureEvents()</code>, <code>releaseEvents()</code>(폐기됨, 아무것도 하지 않음)와 body 의 <code>text bgcolor link
  * vlink alink</code> 속성을 반영하는 폐기된 색 속성 <code>fgColor bgColor linkColor vlinkColor alinkColor</code>;</li>
  * <li>node: <code>lookupNamespaceURI</code>, <code>lookupPrefix</code>, <code>isDefaultNamespace</code>({@link NamespaceLookup});</li>
- * <li>window: <code>crypto.getRandomValues</code>, <code>crypto.randomUUID</code>(<code>crypto.subtle</code> 은 없음), <code>window.applicationCache</code>(캐시된 적 없음), <code>navigator.registerProtocolHandler</code> 와 2014 REC <code>Navigator</code> 의 나머지 멤버(검사하고 효과는 없음);</li>
+ * <li>window: <code>window.applicationCache</code>(캐시된 적 없음), <code>navigator.registerProtocolHandler</code> 와 2014 REC <code>Navigator</code> 의 나머지 멤버(검사하고 효과는 없음);</li>
  * <li>element: <code>clientTop</code>, <code>clientLeft</code>(테두리 두께), <code>offsetParent</code>(CSSOM View "offsetParent")와 비표준
  * <code>scrollIntoViewIfNeeded</code>(<code>scrollIntoView</code> 와 같음).</li>
  * </ul>
@@ -169,120 +165,11 @@ final class LegacyWebApi {
      */
     void install(JsObject g) {
         installWindow(g);
-        installCrypto(g);
         installNavigator(g);
         installApplicationCache(g);
         installDocument();
         installNode();
         installElement();
-    }
-
-    /**
-     * The source of random numbers of <code>crypto</code> (created at the first use, because seeding it can take a moment).
-     * <p>
-     * <code>crypto</code> 의 난수 원천(씨앗을 만드는 데 시간이 걸릴 수 있으므로 처음 쓸 때 만든다).
-     */
-    private java.security.SecureRandom random;
-
-    /**
-     * Returns the random source.
-     * <p>
-     * 난수 원천을 반환한다.
-     *
-     * @return the source / 원천
-     */
-    private synchronized java.security.SecureRandom random() {
-        if (random == null) {
-            random = new java.security.SecureRandom();
-        }
-        return random;
-    }
-
-    /**
-     * Installs <code>window.crypto</code> with the two functions that pages use without the rest of Web Crypto: <code>getRandomValues(typedArray)</code>
-     * (an integer typed array of at most 65536 bytes is filled with random values from <code>java.security.SecureRandom</code> and returned;
-     * a typed array of floating point numbers gives <code>TypeMismatchError</code> and a larger one <code>QuotaExceededError</code>) and
-     * <code>randomUUID()</code> (a version 4 UUID). <code>crypto.subtle</code> does not exist: the cryptographic operations of Web Crypto are
-     * not implemented.
-     * <p>
-     * <code>window.crypto</code> 를 설치한다. Web Crypto 의 나머지 없이 페이지가 쓰는 두 함수만 있다: <code>getRandomValues(typedArray)</code>(65536 바이트 이하의
-     * 정수 형식 배열을 <code>java.security.SecureRandom</code> 의 난수로 채워 반환한다. 부동 소수점 형식 배열은 <code>TypeMismatchError</code>, 더 큰 배열은
-     * <code>QuotaExceededError</code>)와 <code>randomUUID()</code>(버전 4 UUID). <code>crypto.subtle</code> 은 없다: Web Crypto 의 암호 연산은 구현하지 않았다.
-     *
-     * @param g the global object / 전역 객체
-     */
-    private void installCrypto(JsObject g) {
-        final DomBridge bridge = page.getBridge();
-        JsObject crypto = page.getRealm().newObject();
-        method(crypto, "getRandomValues", 1, new NativeFunction.Call() {
-            /**
-             * Fills an integer typed array with random values.
-             * <p>
-             * 정수 형식 배열을 난수로 채운다.
-             *
-             * @param r    the realm / realm
-             * @param self this value / this 값
-             * @param args arguments (the typed array) / 인수(형식 배열)
-             * @return the same array / 같은 배열
-             */
-            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                if (args.length < 1) {
-                    throw JsException.typeError("Failed to execute 'getRandomValues' on 'Crypto': 1 argument required, but only 0 present.");
-                }
-                JsValue a = args[0];
-                if (TypedArrays.isTypedArray(a) || TypedArrays.isDataView(a)) {
-                    ArrayBufferObject buffer = TypedArrays.bufferOf(a);
-                    if (buffer.isShared() || buffer.isResizable()) {
-                        throw JsException.typeError("Failed to execute 'getRandomValues' on 'Crypto': the view must have fixed, non-shared storage.");
-                    }
-                }
-                ElementType type = a instanceof TypedArrayObject ? ((TypedArrayObject) a).getType() : null;
-                boolean integers = type != null && type != ElementType.FLOAT16 && type != ElementType.FLOAT32 && type != ElementType.FLOAT64;
-                if (!integers) {
-                    throw bridge.domError(new DomException("TypeMismatchError", (short) 17, "The data argument must be an integer-type TypedArray."));
-                }
-                TypedArrays.ByteView view = TypedArrays.bytesOf(a);
-                if (view == null) {
-                    return a;
-                }
-                if (view.length > 65536) {
-                    throw bridge.domError(new DomException("QuotaExceededError", (short) 22, "The ArrayBufferView's byte length (" + view.length
-                        + ") exceeds the number of bytes of entropy available via this API (65536)."));
-                }
-                byte[] bytes = new byte[view.length];
-                random().nextBytes(bytes);
-                System.arraycopy(bytes, 0, view.array, view.offset, view.length);
-                return a;
-            }
-        });
-        method(crypto, "randomUUID", 0, new NativeFunction.Call() {
-            /**
-             * Returns a random version 4 UUID in lower case.
-             * <p>
-             * 소문자의 무작위 버전 4 UUID 를 반환한다.
-             *
-             * @param r    the realm / realm
-             * @param self this value / this 값
-             * @param args arguments / 인수
-             * @return the UUID / UUID
-             */
-            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                byte[] b = new byte[16];
-                random().nextBytes(b);
-                b[6] = (byte) ((b[6] & 0x0f) | 0x40);
-                b[8] = (byte) ((b[8] & 0x3f) | 0x80);
-                StringBuilder sb = new StringBuilder(36);
-                // 16 바이트를 8-4-4-4-12 자리의 16진수로 쓴다.
-                for (int i = 0; i < 16; i++) {
-                    if (i == 4 || i == 6 || i == 8 || i == 10) {
-                        sb.append('-');
-                    }
-                    sb.append(Character.forDigit((b[i] >> 4) & 0xf, 16)).append(Character.forDigit(b[i] & 0xf, 16));
-                }
-                return Js.str(sb.toString());
-            }
-        });
-        g.defineData("crypto", crypto, true, true, true);
     }
 
     /**
