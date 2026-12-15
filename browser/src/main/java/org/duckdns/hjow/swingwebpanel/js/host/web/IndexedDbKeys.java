@@ -2,7 +2,9 @@ package org.duckdns.hjow.swingwebpanel.js.host.web;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsArray;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
@@ -11,7 +13,10 @@ import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsString;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.IteratorHelper;
+import org.duckdns.hjow.swingwebpanel.js.IteratorRecord;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
 import org.duckdns.hjow.swingwebpanel.js.builtins.datajson.DataAccess;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.ArrayBufferObject;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.DataViewObject;
@@ -20,6 +25,7 @@ import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrays;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomExceptionObjects;
 import org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbKey;
+import org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbKeyPath;
 import org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbKeyRange;
 
 /** Converts JavaScript IndexedDB keys and installs IDBKeyRange in a realm. / 자바스크립트 IndexedDB 키를 변환하고 렐름에 IDBKeyRange를 설치한다. */
@@ -62,6 +68,183 @@ final class IndexedDbKeys {
     /** Converts a JavaScript value to a key or returns null for an invalid key. / 자바스크립트 값을 키로 바꾸고 잘못된 키이면 null을 반환한다. */
     static IdbKey convert(JsValue value) {
         return convert(value, new Conversion(), 0);
+    }
+
+    /** Converts a top-level multiEntry array into distinct valid index keys in input order. / 최상위 multiEntry 배열을 입력 순서의 서로 다른 유효 인덱스 키로 변환한다. */
+    static IdbKey convertMultiEntry(JsValue value) {
+        if (!(value instanceof JsArray)) {
+            return convert(value);
+        }
+        JsArray array = (JsArray) value;
+        long length = array.getLength();
+        if (length > MAX_ITEMS) {
+            return null;
+        }
+        Conversion context = new Conversion();
+        context.seen.put(array, Boolean.TRUE);
+        Set<IdbKey> keys = new LinkedHashSet<IdbKey>();
+        for (int index = 0; index < length; index++) { // 유효한 하위 키만 뽑고 중복이나 예외는 인덱스 입력에서 제외한다.
+            try {
+                IdbKey key = convert(array.get(Integer.toString(index)), context, 1);
+                if (key != null) {
+                    keys.add(key);
+                }
+            } catch (JsException invalid) {
+                // 잘못된 인덱스 항목은 건너뛴다.
+            }
+        }
+        return IdbKey.array(new ArrayList<IdbKey>(keys));
+    }
+
+    /** Interprets a WebIDL key path as a string, sequence, or absent path. / WebIDL 키 경로를 문자열·시퀀스 또는 빠진 경로로 해석한다. */
+    IdbKeyPath keyPath(JsValue input) {
+        if (input.isNullOrUndefined()) {
+            return null;
+        }
+        try {
+            JsValue method = input instanceof JsObject ? Ops.getMethod(realm, input, WellKnownSymbols.ITERATOR) : Js.UNDEFINED;
+            if (!method.isUndefined()) {
+                IteratorRecord iterator = new IteratorRecord(IteratorHelper.getIteratorFromMethod(input, method));
+                try {
+                    List<String> paths = new ArrayList<String>();
+                    for (JsValue part = iterator.stepValue(); part != null; part = iterator.stepValue()) { // WebIDL 시퀀스의 요소별 DOMString 변환을 적용한다.
+                        if (paths.size() >= MAX_ITEMS) {
+                            throw dataError("The IndexedDB key path sequence is too long");
+                        }
+                        paths.add(Ops.toString(part));
+                    }
+                    return IdbKeyPath.sequence(paths);
+                } catch (JsException failure) {
+                    iterator.closeOnError();
+                    throw failure;
+                }
+            }
+            return IdbKeyPath.single(Ops.toString(input));
+        } catch (IllegalArgumentException invalid) {
+            throw new JsException(DomExceptionObjects.create(bridge, "SyntaxError", invalid.getMessage()));
+        }
+    }
+
+    /** Converts a stored key path into the interface's string or sequence value. / 저장한 키 경로를 인터페이스의 문자열 또는 시퀀스 값으로 변환한다. */
+    JsValue pathValue(IdbKeyPath path) {
+        if (path == null) {
+            return Js.NULL;
+        }
+        if (!path.isCompound()) {
+            return Js.str(path.paths().get(0));
+        }
+        List<JsValue> list = new ArrayList<JsValue>();
+        for (String item : path.paths()) { // 경로 조각을 원래의 선언 순서대로 반환한다.
+            list.add(Js.str(item));
+        }
+        return realm.newArray(list);
+    }
+
+    /** Extracts a value from an already deserialized record, returning Java null for a missing path. / 역직렬화한 레코드의 경로에서 값을 구한다. 경로가 없으면 Java null을 반환한다. */
+    JsValue evaluatePath(JsValue input, IdbKeyPath path) {
+        if (!path.isCompound()) {
+            return evaluatePath(input, path.paths().get(0));
+        }
+        List<JsValue> list = new ArrayList<JsValue>();
+        for (String part : path.paths()) { // 복합 키가 참조한 경로 모두에서 값을 찾아야 한다.
+            JsValue selected = evaluatePath(input, part);
+            if (selected == null) {
+                return null;
+            }
+            list.add(selected);
+        }
+        return realm.newArray(list);
+    }
+
+    /** Evaluates one scalar key path using only copied values and specified builtin attributes. / 복사된 값과 규격의 내장 속성만으로 단일 키 경로를 계산한다. */
+    private static JsValue evaluatePath(JsValue input, String path) {
+        if (path.length() == 0) {
+            return input;
+        }
+        JsValue current = input;
+        for (String segment : path.split("\\.", -1)) { // 상속된 속성을 제외하고 각 경로 조각을 순서대로 읽는다.
+            current = pathProperty(current, segment);
+            if (current == null || current.isUndefined()) {
+                return null;
+            }
+        }
+        return current;
+    }
+
+    /** Gets a copied own property or one of the IndexedDB key path slot values. / 복사된 자체 속성 또는 IndexedDB 키 경로의 슬롯 값을 읽는다. */
+    private static JsValue pathProperty(JsValue value, String name) {
+        if ("length".equals(name) && value instanceof JsString) {
+            return Js.num(((JsString) value).getValue().length());
+        }
+        if ("length".equals(name) && value instanceof JsArray) {
+            return Js.num(((JsArray) value).getLength());
+        }
+        if (value instanceof BlobApi.BlobObject) {
+            BlobApi.BlobObject blob = (BlobApi.BlobObject) value;
+            if ("size".equals(name)) {
+                return Js.num(blob.size());
+            }
+            if ("type".equals(name)) {
+                return Js.str(blob.type);
+            }
+        }
+        if (value instanceof BlobApi.FileObject) {
+            BlobApi.FileObject file = (BlobApi.FileObject) value;
+            if ("name".equals(name)) {
+                return Js.str(file.name);
+            }
+            if ("lastModified".equals(name)) {
+                return Js.num(file.lastModified);
+            }
+        }
+        if (!(value instanceof JsObject)) {
+            return null;
+        }
+        JsObject object = (JsObject) value;
+        return object.hasOwnProperty(name) ? object.get(name) : null;
+    }
+
+    /** Checks a deserialized record before creating properties for a generated key. / 생성 키 속성을 만들기 전에 역직렬화한 레코드를 검증한다. */
+    boolean canInject(JsValue record, IdbKeyPath path) {
+        if (path.isCompound() || path.paths().get(0).length() == 0) {
+            return false;
+        }
+        String[] names = path.paths().get(0).split("\\.", -1);
+        JsValue current = record;
+        for (int index = 0; index < names.length - 1; index++) { // 중간 단계가 객체나 배열이 아니면 새 키를 만들 수 없다.
+            if (!canCreateProperty(current)) {
+                return false;
+            }
+            JsObject object = (JsObject) current;
+            if (!object.hasOwnProperty(names[index])) {
+                return true;
+            }
+            current = object.get(names[index]);
+        }
+        return canCreateProperty(current);
+    }
+
+    /** Inserts a key as own data into a previously checked deserialized value. / 검증을 마친 역직렬화 값에 생성 키를 자체 데이터로 넣는다. */
+    void inject(JsValue record, IdbKeyPath path, IdbKey generated) {
+        if (!canInject(record, path)) {
+            throw dataError("A generated key cannot be inserted into this value");
+        }
+        String[] parts = path.paths().get(0).split("\\.", -1);
+        JsObject current = (JsObject) record;
+        for (int index = 0; index < parts.length - 1; index++) { // 없는 중간 경로에 일반 객체의 자체 속성을 만든다.
+            if (!current.hasOwnProperty(parts[index])) {
+                current.createDataProperty(parts[index], realm.newObject());
+            }
+            current = (JsObject) current.get(parts[index]);
+        }
+        if (!current.createDataProperty(parts[parts.length - 1], value(generated))) {
+            throw dataError("The generated key could not be inserted");
+        }
+    }
+
+    /** Restricts generated keys to cloned ordinary objects and arrays. / 생성 키 삽입 대상은 복제한 일반 객체와 배열로 제한한다. */
+    private boolean canCreateProperty(JsValue value) {
+        return value instanceof JsArray || value instanceof JsObject && ((JsObject) value).getPrototypeOf() == realm.getObjectPrototype();
     }
 
     /** Converts a required key, reporting invalid values as DataError. / 필수 키를 변환하고 유효하지 않은 값은 DataError로 알린다. */
