@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -48,6 +50,10 @@ final class CustomElements {
     private JsObject registry;
     /** Reactions collected by the current DOM operation. / 현재 DOM 연산이 모으는 반응. */
     private List<Runnable> currentReactions;
+    /** Fallback queue for changes outside a script DOM operation. / 스크립트 DOM 연산 밖의 변경에 사용하는 보조 큐. */
+    private final Deque<Runnable> backupReactions = new ArrayDeque<Runnable>();
+    /** Whether a backup checkpoint is scheduled or running. / 보조 큐의 검사점이 예정되었거나 실행 중인지 여부. */
+    private boolean backupScheduled;
 
     /** Creates a registry for the page. / 페이지의 레지스트리를 만든다.
      * @param page owning page / 소유 페이지 */
@@ -208,11 +214,62 @@ final class CustomElements {
                 }
                 Definition def = definitionFor(element);
                 if (def != null && document == page.getDocument()) {
-                    upgrade(element, def, def.name.equals(def.local));
+                    element = upgradeNew(element, def);
                 }
                 return page.getBridge().wrap(element);
             }
         }));
+    }
+
+    /** Upgrades a new parser element before its attributes are set. / 속성을 지정하기 전 새 파서 요소를 업그레이드한다.
+     * @param element detached parser element / 분리 상태의 파서 요소
+     * @return node for the parser to insert / 파서가 삽입할 노드 */
+    Element parserElementCreated(final Element element) {
+        if (names.isEmpty()) {
+            return element;
+        }
+        final Definition definition = definitionFor(element);
+        if (definition == null) {
+            return element;
+        }
+        final Element[] result = { element };
+        page.runTask(new Runnable() {
+            /** Runs construction with the page's script limits. / 페이지의 스크립트 한도를 적용해 생성한다. */
+            public void run() { result[0] = upgradeNew(element, definition); }
+        });
+        return result[0];
+    }
+
+    /** Drains parser mutations at the insertion boundary of a custom element. / 맞춤 요소의 파서 삽입 경계에서 변경 반응을 전달한다.
+     * @param element inserted parser element / 삽입한 파서 요소 */
+    void parserElementInserted(Element element) {
+        State state = (State) element.getCustomElementState();
+        if (state != null && state.ready) {
+            page.runTask(new Runnable() {
+                /** Reaches the page's normal microtask checkpoint. / 페이지의 일반 마이크로태스크 검사점에 도달한다. */
+                public void run() {
+                }
+            });
+        }
+    }
+
+    /** Constructs a newly created node or supplies a clean failed node. / 새 노드를 생성하거나 깨끗한 실패 노드를 제공한다.
+     * @param element newly created element / 새로 만든 요소
+     * @param def applicable definition / 적용할 정의
+     * @return upgraded or failed element / 업그레이드 또는 실패 요소 */
+    private Element upgradeNew(Element element, Definition def) {
+        upgrade(element, def, def.name.equals(def.local));
+        if (((State) element.getCustomElementState()).ready) {
+            return element;
+        }
+        Element replacement = element.getOwnerDocument().createElementInternal(element.getNamespaceURI(), element.getPrefix(), element.getLocalName());
+        replacement.setCustomElementIs(element.getCustomElementIs());
+        HostObject wrapper = page.getBridge().wrap(replacement);
+        if (def.name.equals(def.local)) {
+            wrapper.setPrototypeOf(page.getBridge().getInterface("HTMLUnknownElement").getPrototype());
+        }
+        replacement.setCustomElementState(new State(def, wrapper));
+        return replacement;
     }
 
     /** Registers the name and stores the callbacks as observed at definition time. / 이름을 등록하고 정의 시점의 콜백을 저장한다.
@@ -455,7 +512,7 @@ final class CustomElements {
         if (callback.isUndefined()) {
             return;
         }
-        submitReaction(new Runnable() {
+        state.reactions.addLast(new Runnable() {
             /** Invokes the lifecycle callback and reports script errors. / 생명 주기 콜백을 실행하고 스크립트 오류를 보고한다. */
             public void run() {
                 try {
@@ -465,6 +522,7 @@ final class CustomElements {
                 }
             }
         });
+        submitReaction(state.deliverReactions);
     }
 
     /** Dispatches a reaction with the current DOM operation or on the backup queue. / 현재 DOM 연산 또는 보조 큐에 반응을 등록한다.
@@ -472,9 +530,26 @@ final class CustomElements {
     private void submitReaction(Runnable reaction) {
         if (currentReactions != null) {
             currentReactions.add(reaction);
-        } else {
-            page.getRealm().enqueueJob(reaction);
+            return;
         }
+        backupReactions.addLast(reaction);
+        if (backupScheduled) {
+            return;
+        }
+        backupScheduled = true;
+        page.getRealm().enqueueJob(new Runnable() {
+            /** Flushes the backup queue in one microtask. / 한 마이크로태스크에서 보조 큐를 처리한다. */
+            public void run() {
+                try {
+                    // 콜백 중에 보조 큐에 추가된 요소도 같은 검사점에서 처리한다.
+                    while (!backupReactions.isEmpty()) {
+                        backupReactions.removeFirst().run();
+                    }
+                } finally {
+                    backupScheduled = false;
+                }
+            }
+        });
     }
 
     /** Opens a nested DOM reaction scope. / 중첩 가능한 DOM 반응 범위를 연다.
@@ -563,6 +638,18 @@ final class CustomElements {
         boolean superCalled;
         /** Whether lifecycle reactions can run. / 생명 주기 반응 실행 여부. */
         boolean ready;
+        /** Reactions already queued for this element across operation scopes. / 연산 범위에 걸쳐 이 요소에 예약된 반응. */
+        final Deque<Runnable> reactions = new ArrayDeque<Runnable>();
+        /** Drains this element's reactions when it is reached in an operation queue. / 연산 큐에서 이 요소 차례에 반응을 전달한다. */
+        final Runnable deliverReactions = new Runnable() {
+            /** Keeps pending reactions ahead of newer reentrant ones. / 대기 중인 반응을 새로운 재진입 반응보다 먼저 전달한다. */
+            public void run() {
+                // 재진입 연산에서 같은 요소를 처리해도 오래된 반응을 먼저 꺼낸다.
+                while (!reactions.isEmpty()) {
+                    reactions.removeFirst().run();
+                }
+            }
+        };
 
         /** Binds definition and element identity. / 정의와 요소의 동일성을 연결한다. */
         State(Definition def, HostObject wrapper) {

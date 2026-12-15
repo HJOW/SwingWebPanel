@@ -2128,6 +2128,18 @@ public final class PageScripts {
      */
     public ParserListener createParserListener() {
         return new ParserListenerAdapter() {
+            /** Constructs a defined element before the parser inserts it. / 파서가 요소를 삽입하기 전 정의된 요소를 생성한다. */
+            public Element elementCreated(Element element) {
+                return scripting() ? customElements.parserElementCreated(element) : element;
+            }
+
+            /** Delivers pending custom callbacks before parsing the next token. / 다음 토큰을 파싱하기 전에 대기한 맞춤 콜백을 전달한다. */
+            public void elementInserted(Element element) {
+                if (scripting()) {
+                    customElements.parserElementInserted(element);
+                }
+            }
+
             /**
              * Runs or schedules a script element that the parser finished.
              * <p>

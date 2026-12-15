@@ -1311,6 +1311,13 @@ abstract class TreeBuilderBase {
      */
     final Element createElement(String localName, HtmlToken t, int ns, int kind) {
         Element el = doc.createElementInternal(NS_URI[ns], null, localName);
+        if (ns == NS_HTML && t != null) {
+            el.setCustomElementIs(t.getAttribute("is"));
+            // 전체 문서는 작성자 생성자를 먼저 호출한다. 조각 문서는 삽입 연산에서 업그레이드한다.
+            if (!fragment && listener instanceof ParserListener.ElementCreation) {
+                el = ((ParserListener.ElementCreation) listener).elementCreated(el);
+            }
+        }
         if (t != null && t.duplicateAttribute) {
             ParserNodeData.rememberDuplicateAttribute(el);
         }
@@ -1323,7 +1330,6 @@ abstract class TreeBuilderBase {
             }
         }
         if (ns == NS_HTML) {
-            el.setCustomElementIs(el.getAttribute("is"));
             if ("template".equals(localName)) {
                 ParserNodeData.ensureTemplateContents(el);
             } else if ("script".equals(localName)) {

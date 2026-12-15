@@ -498,10 +498,18 @@ public final class ParsingPageLoader implements PageLoader, CacheOwner {
         // 첫 번째로 해석되는 meta http-equiv=refresh 만 쓴다(HTML5 2014 §4.2.5.3: 이미 처리한 refresh 가 있으면 뒤의 것은 무시한다).
         final MetaRefresh[] refresh = new MetaRefresh[1];
         ParserListener listener = new ParserListenerAdapter() {
+            /** Forwards construction before the token's attributes are attached. / 토큰 속성을 붙이기 전 생성 요청을 넘긴다. */
+            public Element elementCreated(Element element) {
+                return scripts instanceof ParserListener.ElementCreation
+                        ? ((ParserListener.ElementCreation) scripts).elementCreated(element) : element;
+            }
+
             /** Prepares rendered images for pages with no image script service. / 이미지 스크립트 서비스가 없는 페이지에서 그릴 이미지를 준비한다.
              * @param element just-inserted element / 새로 삽입한 요소 */
             public void elementInserted(Element element) {
-                if (presentation != null && scripts == null) {
+                if (scripts != null) {
+                    scripts.elementInserted(element);
+                } else if (presentation != null) {
                     int width = frame == null ? services.view.viewportWidth() : frame.viewportWidth();
                     int height = frame == null ? services.view.viewportHeight() : frame.viewportHeight();
                     presentation.parserImage(element, width, height);

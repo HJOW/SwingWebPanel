@@ -2836,7 +2836,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [x] P63-05-e. `ImageBitmapRenderingContext`(`getContext('bitmaprenderer')`, `transferFromImageBitmap`)를 캔버스와 OffscreenCanvas에 구현하고, 2D 컨텍스트인데 3D 예외로 분류한 EXC-02를 정정한다. 기대: 화소·소유권 이전 시험, html5test `offscreen.context` 통과.
 - [ ] P63-06. Web Components. Custom Elements(자율·내장 확장 요소, 생명 주기 콜백, 업그레이드, `customElements.define/get/whenDefined/upgrade`)와 Shadow DOM(`attachShadow` open·closed, 슬롯 배정, 이벤트 대상 재지정, `:host`·`::slotted`·`::part`, 선언적 섀도 DOM)을 DOM·CSS·레이아웃·입력에 연결한다. 기준: DOM Standard와 HTML Living Standard의 조회 판본. 완료 조건: 규격 사례와 실제 Swing 페이지 시험, html5test `components.*` 통과.
   - [x] P63-06-a. `js.host.CustomElements`에 문서별 레지스트리와 자율 요소 생성·업그레이드를 연결했다. 등록 전후 생성 및 생성자 검증, 잘못된 이름·중복, 프라미스, 연결·제거·관찰 속성을 JRE 6u45 Swing 페이지에서 확인했다. 인접 회귀 포함 51건 통과(2026-12-15). 내장 확장과 연산별 반응 시점은 P63-06-b에 남는다.
-  - [ ] P63-06-b. 내장 확장, 문서 간 이동·입양, 파서와 DOM 연산의 반응 순서를 검증한다. 파서·`createElement`의 `is`가 같은 정의를 적용하고 부모·자식 및 재진입 때 콜백이 올바른 순서로 도착해야 한다.
+  - [x] P63-06-b. 내장 확장, 문서 간 이동·입양, 파서와 DOM 연산의 반응 순서를 검증했다. 파서·`createElement`의 `is`에 동일한 정의를 사용하고, 파서가 속성을 설정하기 전에 생성자를 실행한다. 부모·자식 연결, 재진입 콜백 순서와 실패한 자율 요소의 대체 노드를 포함해 JRE 6u45에서 68건이 통과했다(2026-12-15).
   - [ ] P63-06-c. `dom.ShadowRoot`와 스크립트의 open·closed 진입점, 슬롯·선언적 루트를 구현한다. 문서 조회 격리·슬롯의 대체 콘텐츠·`slotchange`·루트 속성을 검증한다.
   - [ ] P63-06-d. 섀도 루트의 이벤트, 스타일 격리, `:host`·`::slotted`·`::part`와 합성 트리의 레이아웃·입력을 연결한다. 이벤트 경로와 화소, HTML5test `components.*`를 대조한다.
 - [ ] P63-07. 웹 플랫폼 API를 구현한다. 각 하위 항목은 규격의 조회 판본, 실제 페이지 시험과 기능 표 행을 갖춘다.

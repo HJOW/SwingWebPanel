@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-06-b 내장 확장과 파서·DOM 반응 (2026-12-15) ===
+현재 작업 번호: P63-06-b 완료.
+완료한 내용: 알려진 내장 HTML 상위 생성자와 createElement·파서의 is를 연결했다. 새 자율 파서 요소의 생성자는 토큰 속성을 받기 전에 실행하며, 잘못 생성된 자율 요소의 자리에는 초기 상태의 실패 노드를 넣는다. 콜백은 요소별 큐에 쌓아 재진입의 경우에도 오래된 반응을 먼저 전달한다.
+변경 파일: ParserListener, ParserListenerAdapter, TreeBuilderBase, ParsingPageLoader, CustomElements, PageScripts, CustomElementsIntegrationTest, 계획과 기능 표.
+검증 결과: JDK 6u45로 변경 파일을 컴파일했다. JRE 6u45에서 Swing 맞춤 요소 6건과 DOM·문서 스크립트·파서를 합쳐 68건이 통과했다(build/p63-06-parser-focus.log).
+미해결 사항: Shadow DOM 트리의 생성, 콜백, 스타일·이벤트·레이아웃 연동은 P63-06-c·d에 남아 있다.
+다음 작업 번호: P63-06-c.
+
 === P63-09-a AAC 배포 제외와 commercialCodecs 이관 (2026-12-15) ===
 현재 작업 번호: P63-09-a 완료.
 완료한 내용: Via LA AAC 프로그램, 2026년 3분기 특허 목록 및 SEC 공개 계약을 조사했다. 사용자 결정에 따라 AAC-LC와 HE-AAC를 기본 지원에서 제외했다. 기존 AAC-LC 소스와 전용 시험을 Maven 외부의 commercialCodecs로 이관했다. AAC 디코더의 이름 기반 자동 등록을 제거하고 MP4 FLAC 등록을 기존 FLAC 디코더에 명시했다.
@@ -8606,6 +8614,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+### 2026-12-15 · P63-06-b 내장 확장과 파서·DOM 반응
+
+파서에서 생성·속성·연결의 순서를 검증하고, 재진입 연산 시 요소별 반응 순서를 맞췄다. JRE 6u45에서 집중 회귀 68건이 통과했다.
 
 ### 2026-12-15 · P63-05-a2-b3 JPEG XL 적합성 출처 기록
 

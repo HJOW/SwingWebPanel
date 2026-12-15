@@ -59,6 +59,47 @@ public final class CustomElementsIntegrationTest {
                 "connected:old|true|9|false|true|true|button|disconnected|adopted:true:true|true");
     }
 
+    /** Tests construction before parser attributes and connection before following scripts. / 파서 속성보다 앞선 생성과 후속 스크립트보다 앞선 연결을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testParserConstructionAndConnectionOrder() throws Exception {
+        verify("<script>var log=[];class Parsed extends HTMLElement {constructor(){super();"
+                + "log.push('ctor:'+this.hasAttribute('note')+':'+this.isConnected);}"
+                + "static get observedAttributes(){return ['note'];}"
+                + "attributeChangedCallback(n,a,b){log.push('attr:'+b);}"
+                + "connectedCallback(){log.push('connected:'+this.getAttribute('note')+':'+this.textContent);}}"
+                + "customElements.define('x-parsed',Parsed);</script>"
+                + "<x-parsed id=parsed note='token'>child</x-parsed>"
+                + "<script>log.push(document.getElementById('parsed') instanceof Parsed);document.title=log.join('|');</script>",
+                "ctor:false:false|attr:token|connected:token:|true");
+    }
+
+    /** Checks that a failed synchronous construction cannot return a partial element. / 실패한 동기 생성이 일부만 초기화된 요소를 반환하지 않는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testFailedConstructionReturnsCleanElement() throws Exception {
+        verify("<script>window.onerror=function(){return true;};"
+                + "var attempts=0;class Broken extends HTMLElement {constructor(){super();attempts++;this.id='partial';}}"
+                + "customElements.define('x-broken',Broken);var result=document.createElement('x-broken');"
+                + "document.body.appendChild(result);"
+                + "customElements.upgrade(result);document.title=[result.localName,result.id,result instanceof Broken,attempts].join(':');"
+                + "</script>", "x-broken::false:1");
+    }
+
+    /** Tests tree order and delivery before reentrant operations return. / 트리 순서 및 재진입 연산이 반환하기 전의 전달을 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testConnectionTreeOrderAndReentry() throws Exception {
+        verify("<script>var log=[];class Item extends HTMLElement {"
+                + "static get observedAttributes(){return ['value'];}"
+                + "attributeChangedCallback(n,a,b){log.push(this.id+':'+b);}"
+                + "connectedCallback(){log.push(this.id+'+');if(this.id==='parent'){"
+                + "this.firstChild.setAttribute('value','nested');log.push('returned');}}"
+                + "disconnectedCallback(){log.push(this.id+'-');}}"
+                + "customElements.define('x-item',Item);"
+                + "var outer=document.createElement('x-item'),inner=document.createElement('x-item');"
+                + "outer.id='parent';inner.id='child';outer.appendChild(inner);"
+                + "document.body.appendChild(outer);outer.remove();document.title=log.join('|');</script>",
+                "parent+|child+|child:nested|returned|parent-|child-");
+    }
+
     /** Runs a test page and waits for its result. / 시험 페이지를 실행하고 결과를 기다린다.
      * @param html page source / 페이지 원문
      * @param expected expected title / 기대 제목

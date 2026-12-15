@@ -19,6 +19,14 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
  */
 public interface ParserListener {
 
+    /** Optional hook before applying a token's attributes. / 토큰의 속성을 적용하기 전 선택적으로 호출할 훅. */
+    interface ElementCreation {
+        /** Allows the host to finish constructing a new HTML element. / 호스트가 새 HTML 요소의 생성을 끝낼 수 있도록 한다.
+         * @param element new detached element / 분리된 새 요소
+         * @return the element to insert / 삽입할 요소 */
+        Element elementCreated(Element element);
+    }
+
     /**
      * Called for every parse error (a diagnostic; parsing continues).
      * <p>

@@ -7,7 +7,14 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
  * <p>
  * 일부 콜백에만 관심이 있을 때 상속하는 {@link ParserListener} 의 빈 구현.
  */
-public class ParserListenerAdapter implements ParserListener {
+public class ParserListenerAdapter implements ParserListener, ParserListener.ElementCreation {
+
+    /** Returns the parser's element unchanged. / 파서의 요소를 그대로 반환한다.
+     * @param element new detached element / 분리된 새 요소
+     * @return the same element / 같은 요소 */
+    public Element elementCreated(Element element) {
+        return element;
+    }
 
     /**
      * Does nothing.
