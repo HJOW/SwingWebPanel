@@ -60,6 +60,8 @@ final class FileSystemApi {
     private JsObject errorPrototype;
     /** Prototype of metadata objects. / 메타데이터 객체의 프로토타입. */
     private JsObject metadataPrototype;
+    /** Writer operations for asynchronous file entries. / 비동기 파일 항목의 작성기 연산. */
+    private final FileWriterApi writers;
 
     /** Binds an installed realm to a virtual file system access handle. / 설치한 렐름을 가상 파일 시스템 접근 핸들에 연결한다. */
     FileSystemApi(WebApis api, HostEnvironment environment, Origin origin, Access access) {
@@ -67,6 +69,7 @@ final class FileSystemApi {
         this.environment = environment;
         this.origin = origin;
         this.access = access;
+        writers = new FileWriterApi(api, this);
     }
 
     /** Installs the origin-bound globals, navigator extension and entry interfaces. / 오리진에 연결한 전역·내비게이터 확장과 항목 인터페이스를 설치한다. */
@@ -106,6 +109,7 @@ final class FileSystemApi {
         global.defineBuiltin("FileSystemDirectoryEntry", global.get("DirectoryEntry"));
         global.defineBuiltin("FileSystemDirectoryReader", global.get("DirectoryReader"));
         Natives.method(realm, filePrototype, "file", 1, this, "file");
+        Natives.method(realm, filePrototype, "createWriter", 1, this, "createWriter");
         Natives.method(realm, directoryPrototype, "getFile", 1, this, "getFile");
         Natives.method(realm, directoryPrototype, "getDirectory", 1, this, "getDirectory");
         Natives.method(realm, directoryPrototype, "createReader", 0, this, "createReader");
@@ -118,6 +122,7 @@ final class FileSystemApi {
             error.prototype.defineData(ERROR_CONSTANTS[index], Js.num(index), false, true, false);
         }
         metadataPrototype = Natives.defineClass(realm, global, "Metadata", 0, null, null).prototype;
+        writers.install();
     }
 
     /** Opens a requested volume via an asynchronous callback. / 비동기 콜백으로 요청한 볼륨을 연다. */
@@ -316,6 +321,17 @@ final class FileSystemApi {
         });
     }
 
+    /** Creates a FileWriter for an active file through the completion callback. / 완료 콜백으로 활성 파일의 FileWriter를 만든다. */
+    JsValue createWriter(JsValue self, JsValue[] args) {
+        final Entry target = fileTarget(self);
+        return asynchronously(Js.arg(args, 0), Js.arg(args, 1), true, new Work() {
+            /** Wraps a writer positioned at the beginning of the file. / 파일 맨 앞을 가리키는 작성기를 감싼다. */
+            public JsValue run() {
+                return writers.create(target);
+            }
+        });
+    }
+
     /** Obtains or creates a file below the receiver directory. / 수신 디렉터리 아래의 파일을 구하거나 만든다. */
     JsValue getFile(JsValue self, JsValue[] args) {
         return lookup(directoryTarget(self), false, args);
@@ -417,7 +433,7 @@ final class FileSystemApi {
     }
 
     /** Checks that this script can still ask the component to operate on files. / 이 스크립트가 아직 컴포넌트에 파일 동작을 요청할 수 있는지 확인한다. */
-    private void requireAccess() {
+    void requireAccess() {
         if (!environment.isFileSystemApiEnabled() || origin.isOpaque()) {
             throw api.domError("SecurityError", "The FileSystem API is unavailable to this origin");
         }

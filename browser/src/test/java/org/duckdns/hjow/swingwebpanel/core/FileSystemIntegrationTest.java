@@ -49,6 +49,40 @@ public final class FileSystemIntegrationTest {
         }
     }
 
+    /** Verifies writer cursor, atomic bytes, events, abort and quota errors in a real page. / 실제 페이지에서 작성기 커서·원자적 바이트·이벤트·중단·용량 오류를 검증한다. */
+    public void testFileWriterLifecycle() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            server.routeFixed("/writer", TestHttpServer.Response.html(REPORT + "<script>"
+                    + "requestFileSystem(TEMPORARY,0,function(fs){fs.root.getFile('log.txt',{create:true},function(f){f.createWriter(function(w){"
+                    + "var phase=0,checks=[w instanceof FileWriter,w instanceof EventTarget,w.readyState],events=[];"
+                    + "['writestart','progress','write','abort','error','writeend'].forEach(function(name){w.addEventListener(name,function(e){"
+                    + "events.push(name);if(name==='progress')checks.push(e.isTrusted,e.loaded,e.total);});});"
+                    + "w.onwritestart=function(){if(phase===3)w.abort();};"
+                    + "w.onwriteend=function(){checks.push(w.readyState,w.position,w.length);"
+                    + "if(phase===0){phase=1;w.seek(-1);w.write(new Blob(['Z']));}"
+                    + "else if(phase===1){phase=2;w.truncate(5);}"
+                    + "else if(phase===2){phase=3;w.seek(0);w.write(new Blob(['bad']));}"
+                    + "else if(phase===3){checks.push(w.error.name);phase=4;w.truncate(16777217);}"
+                    + "else{checks.push(w.error.name);f.file(function(snapshot){snapshot.text().then(function(text){"
+                    + "report(checks.join(',')+'|'+events.join(',')+'|'+JSON.stringify(text));},error);},error);}};"
+                    + "w.write(new Blob(['abc']));checks.push(w.readyState===w.WRITING);"
+                    + "try{w.seek(0);}catch(e){checks.push(e.name);}"
+                    + "},error);},error);},error);</script>"));
+            server.start();
+            panel.setFileSystemApiEnabled(true);
+            panel.setPage(server.url("/writer"));
+            String expected = "true,true,0,true,InvalidStateError,true,3,3,2,3,3,true,1,1,2,3,3,2,3,5,2,0,5,AbortError,2,0,5,QuotaExceededError"
+                    + "|writestart,progress,write,writeend,writestart,progress,write,writeend,writestart,write,writeend,"
+                    + "writestart,abort,writeend,writestart,error,writeend|\"abZ\\u0000\\u0000\"";
+            Check.equal(expected, await(panel), "writes progress in order, abort and quota preserve data, and the final bytes are correct");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Checks per-component exposure and the inherited frame and worker policy after reload. / 컴포넌트별 노출과 새로고침 후 프레임·Worker에 상속한 권한을 확인한다. */
     public void testExposureAcrossRefreshFramesAndWorkers() throws Exception {
         TestHttpServer server = new TestHttpServer();

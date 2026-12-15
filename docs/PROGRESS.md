@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-k3-b FileWriter 비동기 쓰기 (2026-12-16) ===
+현재 작업 번호: P63-13-k3-b 완료, Worker 동기 인터페이스는 진행 중이다.
+완료한 내용: FileEntry.createWriter의 비동기 FileWriter를 연결했다. 상태와 커서, Blob 쓰기, seek·truncate, abort, 진행·완료·오류 이벤트를 가상 저장소에 적용한다. 실제 쓰기 직전 권한과 파일 참조를 다시 검사한다.
+변경 파일: FileWriterApi, FileSystemApi, FileSystemStore, FileSystemIntegrationTest, 계획·계약·기능 표.
+검증 결과: JRE 6u45 집중 검사 20건 통과(build/p63-13-k3-b-focus.log). 실제 Swing 페이지에서 이벤트 순서·신뢰 여부, Blob 바이트·음수 seek·0 채움, writestart 중단, 쓰기 중 새 작업 거부와 용량 초과를 확인했다. File API: Writer 작업 초안(https://www.w3.org/TR/2012/WD-file-writer-api-20120417/)을 2026-12-16 tools/webfetch로 대조했다.
+미해결 사항: Worker 동기 API, PERSISTENT 볼륨의 종료 이후 유지, 실제 HTML5test 활성 구성.
+다음 작업 번호: P63-13-k3-c Worker 동기 API.
+
 === P63-13-k3-a FileSystem 비동기 진입점 (2026-12-16) ===
 현재 작업 번호: P63-13-k3-a 완료, P63-13-k3의 작성기와 Worker 동기 API는 진행 중이다.
 완료한 내용: Window·Worker의 볼륨 요청과 URL 해석, FileSystem·Entry 계열, DirectoryReader·File 읽기 및 navigator.getFileSystem의 Promise 호환 진입점을 연결했다. 활성화 상태에서 생성된 문맥에만 노출하며 기존 참조도 작업마다 권한을 검사한다.

@@ -405,6 +405,17 @@ public final class FileSystemStore {
             }
         }
 
+        /** Writes at a cursor clipped to the current file size and returns the next cursor. / 현재 파일 크기 안으로 제한한 커서에 쓰고 다음 커서를 반환한다. */
+        public long writeAtCursor(long at, byte[] value) {
+            synchronized (volume.store) {
+                requireLinked();
+                requireDirectory(false);
+                long cursor = Math.min(at, data.length);
+                write(cursor, value);
+                return cursor + value.length;
+            }
+        }
+
         /** Shortens a file or extends it by adding zero bytes. / 파일을 줄이거나 0 바이트로 늘린다. */
         public void truncate(long size) {
             synchronized (volume.store) {

@@ -2969,7 +2969,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [ ] P63-13-k2-b. PERSISTENT 볼륨의 컴포넌트 종료 이후 유지 범위와 정리 정책을 확정하고 증명한다.
     - [ ] P63-13-k3. `js.host`에 `requestFileSystem`·`webkitRequestFileSystem`, `navigator.getFileSystem` 호환 진입점과 URL 해석, `FileSystemEntry` 계열, 디렉터리 순회, 파일 읽기·쓰기와 Worker용 동기 API를 연결한다. 유효·잘못된 인수, 콜백과 파일·디렉터리 동작을 JRE 6 Swing 페이지와 Worker에서 검증한다.
       - [x] P63-13-k3-a. 페이지와 Worker의 비동기 볼륨 요청, Promise 기반 navigator 호환 진입점, URL, DirectoryEntry·FileEntry·DirectoryReader 및 읽기를 연결하고 JRE 6에서 검증했다.
-      - [ ] P63-13-k3-b. 비동기 FileWriter의 상태, 이벤트, 쓰기·탐색·절단 및 중단을 연결한다.
+      - [x] P63-13-k3-b. 비동기 FileWriter의 상태, 이벤트, 쓰기·탐색·절단 및 중단을 연결하고 JRE 6에서 검증했다.
       - [ ] P63-13-k3-c. Worker의 동기 요청, EntrySync 계열, FileWriterSync 및 권한 오류를 연결한다.
     - [ ] P63-13-k4. 실제 HTML5test를 컴포넌트 기본·호스트 활성화·데스크톱 기본 구성에서 실행한다. 기본 구성의 `files.fileSystem`·`files.getFileSystem`은 No, 활성 구성은 Yes이며 같은 페이지에서 실제 파일 생성·읽기가 성공해야 한다. 테스트 도구에 활성화 옵션이 필요하면 `tools/html5test`의 안내를 함께 갱신한다.
 - [ ] P63-14. 최종 재검사. JRE 6에서 `tools/html5test`로 컴포넌트 기본 구성, 비디오 모듈 활성 구성, FileSystem API 호스트 활성 구성, 데스크톱 앱 기본 설정을 다시 실행한다. Web SQL의 No와 FileSystem API 기본 구성의 No를 사용자 정책으로 기록하고 활성 구성의 FileSystem 두 행과 실제 읽기·쓰기를 확인한다. 나머지 No는 사용자 명시 미지원이나 기록된 Java 한계·사용자 결정 예외인지 대조한다. 기능 표, 계약, README와 Maven 전체 회귀를 갱신·확인한 뒤 P63을 완료 처리한다.
