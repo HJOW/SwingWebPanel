@@ -1,6 +1,5 @@
 package org.duckdns.hjow.swingwebpanel.media.image.jpegxr;
 
-import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
 
 /** Converts native YCC output using the JPEG XR color metadata (T.832 Annex A.7.21).
@@ -8,6 +7,8 @@ import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
 final class JpegXrYcc {
     /** Whether the file names the YCgCo transform. / 파일이 YCgCo 변환을 지정하는지 여부. */
     private final boolean ycgco;
+    /** Matrix code from the PTM color information. / PTM 색 정보의 행렬 코드. */
+    private final int matrix;
     /** Whether the output uses signed 16-bit fixed-point samples. / 출력이 부호 있는 16비트 고정 소수점 표본인지 여부. */
     private final boolean signed;
     /** Native chroma code corresponding to neutral. / 중립 색차에 해당하는 원래 코드. */
@@ -26,15 +27,24 @@ final class JpegXrYcc {
     private final double kg;
     /** Transform from the signaled primaries and transfer curve to sRGB. / 명시한 원색·전달 곡선에서 sRGB로의 변환. */
     private final ColorProfile profile;
+    /** Transfer function used by matrices that operate in linear light. / 선형 광을 사용하는 행렬의 전달 함수. */
+    private final JpegXrYccTransfer hdr;
+    /** Blue color difference scale for values below zero. / 0보다 작은 청색 차이 배율. */
+    private final double nb;
+    /** Blue color difference scale for values above zero. / 0보다 큰 청색 차이 배율. */
+    private final double pb;
+    /** Red color difference scale for values below zero. / 0보다 작은 적색 차이 배율. */
+    private final double nr;
+    /** Red color difference scale for values above zero. / 0보다 큰 적색 차이 배율. */
+    private final double pr;
 
     /** Reads the matrix, range and display transform for a native YCC output.
      * 원래 YCC 출력의 행렬과 신호 범위 및 표시 변환을 읽는다.
      * @param depth JPEG XR output depth identifier / JPEG XR 출력 깊이 번호
-     * @param info optional packed PTM color metadata / 선택 PTM 색 메타데이터
-     * @throws MediaException for a defined but unimplemented matrix / 규격에 정의되었으나 구현하지 않은 행렬이면 발생 */
-    JpegXrYcc(int depth, int info) throws MediaException {
+     * @param info optional packed PTM color metadata / 선택 PTM 색 메타데이터 */
+    JpegXrYcc(int depth, int info) {
         signed = depth == 3;
-        int matrix = info == 0 && signed ? 8 : (info >>> 16) & 255;
+        matrix = info == 0 && signed ? 8 : (info >>> 16) & 255;
         int white = depth == 1 ? 256 : depth == 9 ? 1024 : 65536;
         int scale = white >> 8;
         boolean fullRange = info == 0 || ((info >>> 24) & 1) != 0;
@@ -59,12 +69,11 @@ final class JpegXrYcc {
                 kb = 0.087;
                 break;
             case 9:
+            case 10:
+            case 14:
                 kr = 0.2627;
                 kb = 0.0593;
                 break;
-            case 10:
-            case 14:
-                throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: unsupported YCC matrix " + matrix);
             default:
                 kr = 0.299;
                 kb = 0.114;
@@ -72,7 +81,25 @@ final class JpegXrYcc {
         }
         kg = 1 - kr - kb;
         int transfer = fixedDefault ? 8 : (info >>> 8) & 255;
-        ColorProfile color = ColorProfile.fromCicp(info & 255, transfer);
+        int primaries = info & 255;
+        // 상수 휘도와 ICtCp는 역행렬 계산 중 선형 광에 접근해야 한다.
+        if (matrix == 10 || matrix == 14) {
+            if (matrix == 14 && transfer != 16 && transfer != 18) {
+                transfer = 16;
+            }
+            hdr = new JpegXrYccTransfer(transfer);
+            if (primaries == 0 || primaries == 2) {
+                primaries = 9;
+            }
+            nb = hdr.encode(1 - kb);
+            pb = 1 - hdr.encode(kb);
+            nr = hdr.encode(1 - kr);
+            pr = 1 - hdr.encode(kr);
+        } else {
+            hdr = null;
+            nb = pb = nr = pr = 0;
+        }
+        ColorProfile color = ColorProfile.fromCicp(primaries, hdr == null || transfer == 18 ? transfer : 8);
         profile = color == null ? ColorProfile.SRGB : color;
     }
 
@@ -98,11 +125,42 @@ final class JpegXrYcc {
             blue = b / lumaRange;
         } else {
             double luma = (y - lumaOffset) / lumaRange;
+            if (hdr != null) {
+                return linearColor(luma, u / chromaRange, v / chromaRange, alpha);
+            }
             red = luma + 2 * (1 - kr) * v / chromaRange;
             blue = luma + 2 * (1 - kb) * u / chromaRange;
             green = (luma - kr * red - kb * blue) / kg;
         }
         return profile.convertPixel(alpha << 24 | display(red) << 16 | display(green) << 8 | display(blue));
+    }
+
+    /** Converts a YCC signal that requires linear-light matrix operations.
+     * 선형 광 행렬 연산이 필요한 YCC 신호를 화면에 맞게 변환한다.
+     * @param y normalized luma or intensity / 정규화한 휘도 또는 강도
+     * @param u signed blue difference or tritan axis / 부호 있는 청색 차이 또는 삼색형 색각 축
+     * @param v signed red difference or protan axis / 부호 있는 적색 차이 또는 적색 대비 축
+     * @param alpha opacity byte / 알파 바이트
+     * @return straight sRGB ARGB pixel / 사전 곱셈 없는 sRGB ARGB 화소 */
+    private int linearColor(double y, double u, double v, int alpha) {
+        double red;
+        double green;
+        double blue;
+        if (matrix == 10) {
+            // 상수 휘도 Cb·Cr은 부호별 배율을 되돌리고 밝기와 적·청색을 선형 광으로 바꾼다.
+            red = hdr.decode(y + 2 * v * (v < 0 ? nr : pr));
+            blue = hdr.decode(y + 2 * u * (u < 0 ? nb : pb));
+            green = (hdr.decode(y) - kr * red - kb * blue) / kg;
+        } else {
+            // A.7.21.5의 두 행렬을 역순으로 적용한다. 전달 함수는 그 사이에서 LMS에 적용한다.
+            double l = hdr.decode(y + 0.008609037038 * u + 0.111029625003 * v);
+            double m = hdr.decode(y - 0.008609037038 * u - 0.111029625003 * v);
+            double s = hdr.decode(y + 0.560031335711 * u - 0.320627174987 * v);
+            red = 3.436606694333 * l - 2.506452118656 * m + 0.069845424323 * s;
+            green = -0.791329555599 * l + 1.983600451792 * m - 0.192270896193 * s;
+            blue = -0.025949899691 * l - 0.098913714712 * m + 1.124863614402 * s;
+        }
+        return profile.convertLinear(red, green, blue, alpha);
     }
 
     /** Clips and rounds a normalized channel to the display range. / 정규화한 채널을 8비트 표시 범위로 제한하고 반올림한다.

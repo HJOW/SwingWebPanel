@@ -398,6 +398,33 @@ public final class ColorProfile {
         return a | (encodeLinearSrgb(r) << 16) | (encodeLinearSrgb(g) << 8) | encodeLinearSrgb(b);
     }
 
+    /** Converts linear device RGB to sRGB without first rounding it to eight bits.
+     * 선형 장치 RGB를 먼저 8비트로 줄이지 않고 sRGB로 변환한다.
+     * @param red red channel in linear light / 선형 광의 적색 값
+     * @param green green channel in linear light / 선형 광의 녹색 값
+     * @param blue blue channel in linear light / 선형 광의 청색 값
+     * @param alpha unsigned eight-bit opacity / 부호 없는 8비트 알파
+     * @return sRGB ARGB pixel / sRGB ARGB 화소 */
+    public int convertLinear(double red, double green, double blue, int alpha) {
+        // HLG의 장면 광은 색 행렬을 곱하기 전에 시스템 감마를 적용한다.
+        if (hlg) {
+            double y = luma[0] * red + luma[1] * green + luma[2] * blue;
+            double gain = y <= 0 ? 0 : HLG_GAIN[y >= 1 ? ENCODE_SIZE : (int) (y * ENCODE_SIZE + 0.5)];
+            red *= gain;
+            green *= gain;
+            blue *= gain;
+        }
+        double r = red;
+        double g = green;
+        double b = blue;
+        if (matrix != null) {
+            r = matrix[0] * red + matrix[1] * green + matrix[2] * blue;
+            g = matrix[3] * red + matrix[4] * green + matrix[5] * blue;
+            b = matrix[6] * red + matrix[7] * green + matrix[8] * blue;
+        }
+        return alpha << 24 | encodeLinearSrgb((float) r) << 16 | encodeLinearSrgb((float) g) << 8 | encodeLinearSrgb((float) b);
+    }
+
     /**
      * Encodes a linear value as an 8-bit sRGB value, clipping what lies outside 0 to 1.
      * <p>

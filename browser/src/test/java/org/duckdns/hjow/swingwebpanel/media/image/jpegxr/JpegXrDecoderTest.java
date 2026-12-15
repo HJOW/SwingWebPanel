@@ -410,6 +410,15 @@ public final class JpegXrDecoderTest {
         compareLinear("jpegxr-ycc444-bt709-fixed16", 2259, 19, 17, 3, "jpegxr-ycc444-bt709-fixed16.raw", 0);
     }
 
+    /** Compares the independent BT.2020 constant-luminance and ICtCp display calculations.
+     * 독립적으로 구한 BT.2020 상수 휘도 및 ICtCp 표시값을 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testLinearLightYccMatrices() throws Exception {
+        compareLinear("jpegxr-ycc444-bt2020cl", 2259, 19, 17, 2);
+        compareLinear("jpegxr-ycc444-ictcp-pq", 2259, 19, 17, 2);
+        compareLinear("jpegxr-ycc444-ictcp-hlg", 2259, 19, 17, 2);
+    }
+
     /** Compares the original component values including unreproduced spot inks and opacity.
      * 화면에서 생략한 별색과 알파를 포함한 원래 성분 값을 대조한다.
      * @param name fixture basename / 시험 자료 이름
