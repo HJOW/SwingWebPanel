@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-l1 보안 창의 암호·연합 자격 증명 객체 (2026-12-15) ===
+현재 작업 번호: P63-07-l1 완료.
+완료한 내용: 보안 Window의 Credential·PasswordCredential·FederatedCredential 및 navigator.credentials.create를 연결했다. HTML 폼의 실제 제출 항목과 autocomplete 토큰을 읽고 new-password를 우선한다. 사전의 origin을 생략한 이전 사용법에는 현재 문서의 오리진을 바인딩하며, 지정할 때는 호출 문서와 같은 오리진을 요구한다. Credential Management Level 1 WD 2026-11-22(https://www.w3.org/TR/2026/WD-credential-management-1-20261122/, 2026-12-15 조회)를 참고했다.
+변경 파일: CredentialRecord, CredentialApi, WebApis, WindowGlobals, CredentialApiTest, 계획·진행 문서.
+검증 결과: JDK 6u45 컴파일 및 JRE 6u45 집중 회귀 11건 통과(build/p63-07-l1-credential-focus.log), sourcecheck 위반 0건. 보안 문맥, 브랜드, 새 암호 우선순위, 공급자 오리진 및 사전 오류를 검증했다.
+미해결 사항: 호스트에 등록하는 저장소, 동의 창, 계정 조회와 자동 로그인 차단은 P63-07-l2에서 연결한다.
+다음 작업 번호: P63-07-l2.
+
 === P63-07-k4-b 수신 트랙 재사용과 WebRTC 실제 비교 (2026-12-15) ===
 현재 작업 번호: P63-07-k4-b, P63-07-k4 및 P63-07-k 완료.
 완료한 내용: 협상 전 트랜시버가 제공한 수신 트랙과 그 복제에 실제 원격 오디오·비디오를 연결한다. 합의한 미디어 방향과 수신 스트림 수명을 알리고, 기존 경로를 대체할 때 같은 트랜시버 객체를 유지한다.

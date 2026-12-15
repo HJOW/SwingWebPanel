@@ -2887,6 +2887,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P63-07-k4-a. `addTransceiver`의 종류·로컬 트랙 인수, 고정 송수신 객체와 방향 변경·중지를 제안 SDP에 연결했다. 빈 오디오, 선택 비디오, 로컬 트랙 및 미지원 입력을 포함한 JRE 6u45 집중 회귀 18건을 통과했다(2026-12-15).
       - [x] P63-07-k4-b. 원격 미디어를 같은 수신 트랙에 연결하고 협상 방향과 수명을 검증했다. JRE 6u45 실제 피어 집중 27건과 실제 컴포넌트·데스크톱 HTML5test의 전송 행을 확인했다(2026-12-15).
   - [ ] P63-07-l. Credential Management(`navigator.credentials`, `PasswordCredential`, `FederatedCredential`, 호스트 자격 증명 저장소). WebAuthn의 인증 장치(`PublicKeyCredential`)는 EXC-17로 제외한다.
+    - [x] P63-07-l1. 보안 Window의 자격 증명 인터페이스와 `create`를 연결했다. 사전·HTML 폼의 암호와 연합 공급자, 오리진 및 타입 검증을 포함한 JRE 6u45 집중 시험 11건을 통과했다(2026-12-15).
+    - [ ] P63-07-l2. 호스트 저장소와 저장·선택 동의, `get`·`store`·`preventSilentAccess` 및 문서 수명을 연결한다. 서로 다른 오리진의 프레임, 사용자 거절·중단과 실제 HTML5test를 확인한다.
 - [ ] P63-08. 미디어 요소와 스트리밍.
   - [ ] P63-08-a. `AudioTrackList`·`VideoTrackList`(`audioTracks`, `videoTracks`, 선택·활성 변경과 이벤트), 컨테이너 트랙 열거.
   - [ ] P63-08-b. Media Source Extensions(`MediaSource`, `SourceBuffer`, `isTypeSupported`). WebM과 조각화 ISO BMFF의 지원 오디오 코덱, 모듈 활성 시 WebM VP8·VP9·AV1을 지원한다. MPEG-2 TS에는 지원 코덱 범위를 적용하며 AAC 바이트 스트림은 P63-09-a의 사용자 정책대로 거부한다.

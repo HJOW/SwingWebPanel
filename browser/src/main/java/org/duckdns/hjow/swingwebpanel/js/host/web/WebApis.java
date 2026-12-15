@@ -432,6 +432,11 @@ public final class WebApis {
         new MediaDevicesApi(page, this, navigator);
     }
 
+    /** Installs Credential Management on the secure Window navigator. / 보안 Window navigator에 자격 증명 관리를 설치한다. */
+    public void installCredentialManagement(PageScripts page, JsObject navigator) {
+        new CredentialApi(page, this).install(navigator);
+    }
+
     /** Creates the Window's MediaStream from negotiated peer video. / 협상한 피어 영상으로 Window의 MediaStream을 만든다.
      * @param transport selected peer route / 선택 피어 경로
      * @param provider enabled optional live video module / 활성 선택 실시간 비디오 모듈

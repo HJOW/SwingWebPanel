@@ -359,6 +359,7 @@ final class WindowGlobals {
         web = WebApis.install(page);
         if (isSecureContext()) {
             web.installMediaDevices(page, (JsObject) g.get("navigator"));
+            web.installCredentialManagement(page, (JsObject) g.get("navigator"));
         }
         workers = new org.duckdns.hjow.swingwebpanel.js.worker.WorkerApi(page);
         workers.install();
