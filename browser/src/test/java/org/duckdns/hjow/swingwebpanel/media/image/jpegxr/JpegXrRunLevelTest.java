@@ -85,7 +85,7 @@ public final class JpegXrRunLevelTest {
      * @param code binary code with optional spaces / 공백을 넣을 수 있는 이진 코드
      * @return bounded bit reader / 범위가 정해진 비트 읽기 객체
      * @throws MediaException on invalid range / 잘못된 범위이면 발생 */
-    private static JpegXrBits bits(String code) throws MediaException {
+    static JpegXrBits bits(String code) throws MediaException {
         String compact = code.replace(" ", "");
         byte[] data = new byte[(compact.length() + 7) / 8];
         // 표시한 순서대로 각 1을 해당 바이트의 비트에 기록한다.
