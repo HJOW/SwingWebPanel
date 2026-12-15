@@ -63,6 +63,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 같은 날 ANS 빈도 비트 배치와 정밀도, 별칭 슬롯 배치 순서를 tools/webfetch·JRE 25로 확인했다. JRE 6u45에서 독립 비트열의 단일·이중·균일·가변 빈도 분포, 32비트 상태의 정규화와 16비트 보충, 불완전한 입력을 검증했다. [libjxl dec_ans.cc](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/dec_ans.cc) [libjxl ans_common.cc](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/ans_common.cc)
 
+같은 날 문맥 지도, 혼합 정수, LZ77 및 ICC 문맥을 이어서 확인했다. JRE 6u45에서 직접·정준·MTF 문맥과 행 거리 및 겹치는 복사를 시험했다. 독립 적합성 이미지 `cmyk_layers`의 예측 기호 557,098개를 읽고 끝의 ANS 서명을 검증했다. 다음 비트 위치는 3,012,204였으며 이 단계의 기호는 아직 역예측 전이므로 ICC 해시와 나중에 대조한다. [libjxl context map](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/dec_context_map.cc) [libjxl ICC context](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/icc_codec_common.cc) [CMYK 적합성 manifest](https://raw.githubusercontent.com/libjxl/conformance/master/testcases/cmyk_layers/test.json)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)
