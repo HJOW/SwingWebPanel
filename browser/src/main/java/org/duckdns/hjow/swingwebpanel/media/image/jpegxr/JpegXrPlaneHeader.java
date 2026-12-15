@@ -35,6 +35,20 @@ final class JpegXrPlaneHeader {
     private JpegXrPlaneHeader() {
     }
 
+    /** Returns the component's horizontal sampling denominator relative to luma. / 휘도에 대한 성분의 가로 표본 간격 비율을 반환한다.
+     * @param component component index / 성분 번호
+     * @return one for full resolution or two for half resolution / 전체 해상도면 1, 절반이면 2 */
+    int sampleIntervalX(int component) {
+        return component > 0 && (color == 1 || color == 2) ? 2 : 1;
+    }
+
+    /** Returns the component's vertical sampling denominator relative to luma. / 휘도에 대한 성분의 세로 표본 간격 비율을 반환한다.
+     * @param component component index / 성분 번호
+     * @return one for full resolution or two for half resolution / 전체 해상도면 1, 절반이면 2 */
+    int sampleIntervalY(int component) {
+        return component > 0 && color == 1 ? 2 : 1;
+    }
+
     /** Reads a primary or alpha plane header and consumes its alignment bits. / 기본·알파 평면 헤더와 마지막 정렬 비트를 읽는다.
      * @param bits current coded stream position / 부호화 스트림의 현재 위치
      * @param outputDepth image header output bit depth / 이미지 헤더의 출력 비트 깊이 번호

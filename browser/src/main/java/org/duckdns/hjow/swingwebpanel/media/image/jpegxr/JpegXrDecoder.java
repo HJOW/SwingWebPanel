@@ -56,8 +56,10 @@ public final class JpegXrDecoder implements ImageDecoder {
         int format = pixelFormat(container.pixelFormat);
         boolean opaqueGray = format == GRAY8 && stream.primary.color == 0 && header.outputColor == 0;
         boolean alphaFormat = format == BGRA || format == PBGRA;
+        int internal = stream.primary.color;
+        boolean subsampledDc = (internal == 1 || internal == 2) && stream.primary.bands == 1 && header.overlapMode < 2;
         boolean rgb = (format >= 0x0C && format <= 0x10) && header.outputColor == 7
-                && (stream.primary.color == 0 || stream.primary.color == 3);
+                && (internal == 0 || internal == 3 || subsampledDc);
         if ((!opaqueGray && !rgb) || header.outputDepth != 1) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: unsupported image plane or pixel format");
         }
@@ -99,7 +101,7 @@ public final class JpegXrDecoder implements ImageDecoder {
         return uuid[PIXEL_FORMAT_PREFIX.length] & 255;
     }
 
-    /** Reconstructs full-resolution signed planes including the coded padding. / 부호화 여백을 포함한 부호 있는 전체 해상도 평면을 복원한다.
+    /** Reconstructs signed planes at their coded resolution, including padding. / 부호 있는 평면을 여백을 포함한 부호화 해상도로 복원한다.
      * @param stream primary image or separate alpha codestream / 기본 영상 또는 별도 알파의 부호화 스트림
      * @return padded sample planes in component order / 성분 순서의 여백 포함 표본 평면들
      * @throws MediaException if decoding fails or is interrupted / 복호가 실패하거나 취소되면 발생 */
@@ -111,10 +113,15 @@ public final class JpegXrDecoder implements ImageDecoder {
         if (count > Integer.MAX_VALUE) {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "JPEG XR: pixel buffer would exceed the array limit");
         }
-        int blockStride = codedWidth / 4;
         int components = stream.primary.components + (stream.alpha == null ? 0 : 1);
-        int[][] blockDc = new int[components][blockStride * (codedHeight / 4)];
-        int[][] samples = new int[components][(int) count];
+        int[][] blockDc = new int[components][];
+        int[][] samples = new int[components][];
+        // 각 성분의 부호화 표본 간격에 맞춰 평면을 확보한다.
+        for (int i = 0; i < components; i++) {
+            int planeCount = (int) count / sampleIntervalX(stream, i) / sampleIntervalY(stream, i);
+            blockDc[i] = new int[planeCount / 16];
+            samples[i] = new int[planeCount];
+        }
         int columns = header.tileColumns.length - 1;
         int rows = header.tileRows.length - 1;
         // 타일마다 각 밴드의 부호화 문맥을 따로 시작한다.
@@ -126,17 +133,36 @@ public final class JpegXrDecoder implements ImageDecoder {
         }
         // 각 성분을 독립적으로 두 단계 역변환과 겹침 필터에 전달한다.
         for (int i = 0; i < samples.length; i++) {
+            int dx = sampleIntervalX(stream, i);
+            int dy = sampleIntervalY(stream, i);
+            int planeWidth = codedWidth / dx;
             // 모드 2에서는 첫 단계의 DC 블록 격자에도 타일 경계 필터를 적용한다.
             if (header.overlapMode == 2) {
-                JpegXrOverlap.apply(blockDc[i], header, 4);
+                JpegXrOverlap.apply(blockDc[i], header, 4 / dx, 4 / dy);
             }
-            reconstructPixels(blockDc[i], blockStride, samples[i], codedWidth);
+            reconstructPixels(blockDc[i], planeWidth / 4, samples[i], planeWidth);
             // 두 번째 역변환의 겹침 필터는 모드 1과 모드 2에 공통으로 적용한다.
             if (header.overlapMode != 0) {
-                JpegXrOverlap.apply(samples[i], header, 16);
+                JpegXrOverlap.apply(samples[i], header, 16 / dx, 16 / dy);
             }
         }
         return samples;
+    }
+
+    /** Returns the horizontal interval of a color or alpha plane. / 색 또는 알파 평면의 가로 표본 간격을 반환한다.
+     * @param stream coded image / 부호화 영상
+     * @param component output component index / 출력 성분 번호
+     * @return luma samples per horizontal component sample / 가로 성분 표본 하나에 대응하는 휘도 표본 수 */
+    private static int sampleIntervalX(JpegXrCodestream stream, int component) {
+        return component >= stream.primary.components ? 1 : stream.primary.sampleIntervalX(component);
+    }
+
+    /** Returns the vertical interval of a color or alpha plane. / 색 또는 알파 평면의 세로 표본 간격을 반환한다.
+     * @param stream coded image / 부호화 영상
+     * @param component output component index / 출력 성분 번호
+     * @return luma samples per vertical component sample / 세로 성분 표본 하나에 대응하는 휘도 표본 수 */
+    private static int sampleIntervalY(JpegXrCodestream stream, int component) {
+        return component >= stream.primary.components ? 1 : stream.primary.sampleIntervalY(component);
     }
 
     /** Decodes the primary and interleaved alpha planes in coded macroblock order.
@@ -217,6 +243,8 @@ public final class JpegXrDecoder implements ImageDecoder {
         JpegXrImageHeader header = stream.image;
         int stride = header.width + header.leftMargin + header.rightMargin;
         boolean scaled = stream.primary.scaled;
+        boolean expandChromaX = sampleIntervalX(stream, 1) == 2;
+        boolean expandChromaY = sampleIntervalY(stream, 1) == 2;
         JpegXrImageHeader alphaHeader = alpha == null ? header : alpha.image;
         int alphaStride = alphaHeader.width + alphaHeader.leftMargin + alphaHeader.rightMargin;
         boolean scaledAlpha = alpha == null ? stream.alpha != null && stream.alpha.scaled : alpha.primary.scaled;
@@ -235,10 +263,22 @@ public final class JpegXrDecoder implements ImageDecoder {
                 long green = samples[0][location];
                 long red = green;
                 long blue = green;
-                // T.832 9.10.4.3절의 정수 역색변환은 YUV444에만 적용한다.
+                // 색차를 휘도와 같은 위치에 맞춘 뒤 정수 역색변환을 적용한다.
                 if (stream.primary.components == 3) {
-                    long t = -(long) samples[1][location];
-                    long v = samples[2][location];
+                    long u;
+                    long v;
+                    if (expandChromaX) {
+                        int sx = header.leftMargin + x;
+                        int sy = header.topMargin + y;
+                        int sitingX = stream.primary.chromaX;
+                        int sitingY = stream.primary.chromaY;
+                        u = JpegXrChroma.sample(samples[1], stride / 2, sx, sy, expandChromaY, sitingX, sitingY);
+                        v = JpegXrChroma.sample(samples[2], stride / 2, sx, sy, expandChromaY, sitingX, sitingY);
+                    } else {
+                        u = samples[1][location];
+                        v = samples[2][location];
+                    }
+                    long t = -u;
                     green -= t >> 1;
                     red = t + green - ((v + 1) >> 1);
                     blue = v + red;

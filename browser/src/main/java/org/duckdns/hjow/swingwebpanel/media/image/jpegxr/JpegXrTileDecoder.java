@@ -108,8 +108,7 @@ final class JpegXrTileDecoder {
         if (highpass != null) {
             readHighpass(x, y, hpIndex, lpIndices, samples);
         }
-        int offset = ((tileY + y) * blockStride + tileX + x) * 4;
-        // 각 성분의 DC와 저역에서 중간 표본을 복원한다.
+        // 각 성분의 DC와 저역에서 부호화 표본 간격에 맞는 중간 표본을 복원한다.
         for (int i = 0; i < plane.components; i++) {
             Arrays.fill(first, 0);
             first[0] = (long) dc[i] * dcMultipliers[i];
@@ -120,12 +119,22 @@ final class JpegXrTileDecoder {
                     first[k] = (long) lp[i][k] * lpMultiplier;
                 }
             }
-            JpegXrInverse.inverse4x4(first, scratch);
+            int sampleX = plane.sampleIntervalX(i);
+            int sampleY = plane.sampleIntervalY(i);
+            int blockWidth = 4 / sampleX;
+            int blockHeight = 4 / sampleY;
+            if (blockWidth == 4) {
+                JpegXrInverse.inverse4x4(first, scratch);
+            } else {
+                JpegXrInverse.inverseChroma(first, blockHeight);
+            }
             int rescale = i > 0 && plane.scaled ? 2 : 1;
             int[] blocks = blockDc[componentOffset + i];
+            int planeStride = blockStride / sampleX;
+            int offset = (tileY + y) * planeStride * blockHeight + (tileX + x) * blockWidth;
             // 각 4×4 화소 블록의 두 번째 단계 DC 계수를 기록한다.
-            for (int block = 0; block < first.length; block++) {
-                blocks[offset + (block >>> 2) * blockStride + (block & 3)] = JpegXrOverlap.sample(first[block] * rescale);
+            for (int block = 0; block < blockWidth * blockHeight; block++) {
+                blocks[offset + (block / blockWidth) * planeStride + block % blockWidth] = JpegXrOverlap.sample(first[block] * rescale);
             }
         }
     }

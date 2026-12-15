@@ -53,6 +53,34 @@ final class JpegXrInverse {
         System.arraycopy(scratch, 0, coefficients, 0, 16);
     }
 
+    /** Performs the first inverse transform on subsampled 2×2 or 2×4 chroma blocks (T.832 §9.9.2).
+     * T.832 9.9.2절에 따라 서브샘플링한 2×2 또는 2×4 색차 블록에 첫 역변환을 적용한다.
+     * @param coefficients raster input coefficients replaced with raster samples / 행 우선 표본으로 바꿀 행 우선 입력 계수
+     * @param height number of block rows, two or four / 블록 행 개수. 2 또는 4. */
+    static void inverseChroma(long[] coefficients, int height) {
+        // YUV422의 위·아래 두 그룹의 DC를 먼저 역변환한다.
+        if (height == 4) {
+            coefficients[0] -= (coefficients[4] + 1) >> 1;
+            coefficients[4] += coefficients[0];
+        }
+        hadamard(coefficients, 0, 1, 2, 3, 0);
+        swap(coefficients, 1, 2);
+        if (height == 4) {
+            hadamard(coefficients, 4, 6, 5, 7, 0);
+            swap(coefficients, 5, 6);
+        }
+    }
+
+    /** Swaps two entries in the first-transform block. / 첫 역변환 블록에서 두 항목의 위치를 바꾼다.
+     * @param values transform block / 역변환 블록
+     * @param a first position / 첫 위치
+     * @param b second position / 두 번째 위치 */
+    private static void swap(long[] values, int a, int b) {
+        long firstValue = values[a];
+        values[a] = values[b];
+        values[b] = firstValue;
+    }
+
     /** Performs the rounded 2×2 inverse Hadamard step. / 반올림을 포함한 2×2 역 아다마르 단계를 적용한다.
      * @param values coefficients to update / 갱신할 계수
      * @param a first index / 첫 인덱스

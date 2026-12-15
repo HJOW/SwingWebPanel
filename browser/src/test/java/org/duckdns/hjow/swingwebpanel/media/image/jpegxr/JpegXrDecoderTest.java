@@ -152,6 +152,63 @@ public final class JpegXrDecoderTest {
         compareColorPixels(contents, "wic-bgr-lossy-full.raw", 49, 37);
     }
 
+    /** Compares the DC-only subsampled reconstruction with WIC on uniform and varying color input.
+     * 균일한 색과 변하는 색의 입력에서 서브샘플링 DC 전용 복원을 WIC와 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testSubsampledColorDcComparedWithWindows() throws Exception {
+        compareSubsampledDc("wic-yuv420-dc", 1, 5);
+        compareSubsampledDc("wic-yuv422-dc", 2, 3);
+        checkUniformSubsampling("wic-yuv420-uniform-dc.wdp", 1);
+        checkUniformSubsampling("wic-yuv422-uniform-dc.wdp", 2);
+    }
+
+    /** Checks the expected chroma geometry before comparing independent color pixels. / 독립 색 화소를 비교하기 전에 색차 배치를 확인한다.
+     * @param name test fixture name without extension / 확장자가 없는 시험 자료 이름
+     * @param color coded chroma geometry identifier / 부호화 색차 배치 번호
+     * @param maxDifference observed channel bound with the specified two-tap filter / 규격의 두 탭 필터로 관측한 채널 차이의 상한
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    private static void compareSubsampledDc(String name, int color, int maxDifference) throws Exception {
+        byte[] contents = JpegXrContainerTest.fixture(name + ".wdp", 226);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
+        Check.equal(color, stream.primary.color, "expected subsampling ratio");
+        Check.equal(1, stream.primary.bands, "DC-only subsampled color band count");
+        Check.equal(1, stream.image.overlapMode, "one overlap level");
+        DecodedImage image = new JpegXrDecoder().decode(contents, DecodeLimits.DEFAULT);
+        Check.equal(49, image.getWidth(), "subsampled image width");
+        Check.equal(37, image.getHeight(), "subsampled image height");
+        byte[] reference = JpegXrContainerTest.fixture(name + ".raw", 49 * 37 * 4);
+        int[] pixels = image.getFrames().get(0).getArgb();
+        // T.832의 두 탭 색차 보간과 WIC 사이에서 각 채널의 차이가 관측 범위에 있는지 확인한다.
+        for (int i = 0; i < pixels.length; i++) {
+            for (int channel = 0; channel < 4; channel++) {
+                int actual = (pixels[i] >>> (channel * 8)) & 255;
+                int expected = reference[i * 4 + channel] & 255;
+                int bound = channel == 3 ? 0 : maxDifference;
+                Check.isTrue(Math.abs(actual - expected) <= bound, "subsampled pixel " + i + " channel " + channel);
+            }
+        }
+    }
+
+    /** Verifies exact color and padding where no chroma interpolation difference is expected.
+     * 색차 보간의 차이가 예상되지 않는 균일 색의 화소와 여백을 검증한다.
+     * @param name fixture file name / 시험 자료 파일 이름
+     * @param color expected chroma geometry / 기대 색차 배치
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    private static void checkUniformSubsampling(String name, int color) throws Exception {
+        byte[] contents = JpegXrContainerTest.fixture(name, 198);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
+        Check.equal(color, stream.primary.color, "uniform chroma layout");
+        DecodedImage image = new JpegXrDecoder().decode(contents, DecodeLimits.DEFAULT);
+        Check.equal(18, image.getWidth(), "uniform image width");
+        Check.equal(17, image.getHeight(), "uniform image height");
+        // WIC의 18×17 출력에서 표시 영역 전체가 하나의 색으로 복원된다.
+        for (int pixel : image.getFrames().get(0).getArgb()) {
+            Check.equal(0xFFB37762, pixel, "exact RGB reconstruction of uniform chroma");
+        }
+    }
+
     /** Compares straight interleaved alpha in both packet layouts. / 두 패킷 배치의 교차 알파 화소를 각각 확인한다.
      * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
     public void testInterleavedAlphaMatchesWindows() throws Exception {
@@ -269,9 +326,9 @@ public final class JpegXrDecoderTest {
         }
         int[] hard = soft.clone();
         geometry.hardTiles = false;
-        JpegXrOverlap.apply(soft, geometry, 16);
+        JpegXrOverlap.apply(soft, geometry, 16, 16);
         geometry.hardTiles = true;
-        JpegXrOverlap.apply(hard, geometry, 16);
+        JpegXrOverlap.apply(hard, geometry, 16, 16);
         int[] across = {15 * 32 + 15, 15 * 32 + 20, 20 * 32 + 15};
         // 두 경계와 교차 지점에서 하드 타일의 독립성이 유지되어야 한다.
         for (int index : across) {

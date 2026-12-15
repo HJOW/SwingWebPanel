@@ -12,25 +12,26 @@ final class JpegXrOverlap {
     /** Filters the plane across soft tile boundaries or separately for each hard tile. / 소프트 타일 경계를 넘거나 하드 타일별로 평면에 필터를 적용한다.
      * @param plane signed plane including padding / 여백을 포함한 부호 있는 표본 평면
      * @param header coded tile geometry / 부호화 타일 배치
-     * @param samplesPerMacroblock sample width and height of a macroblock at this transform level / 현재 역변환 단계의 매크로블록 가로·세로 표본 수
+     * @param blockWidth sample width of a macroblock at this transform level / 현재 역변환 단계의 매크로블록 가로 표본 수
+     * @param blockHeight sample height of a macroblock at this transform level / 현재 역변환 단계의 매크로블록 세로 표본 수
      * @throws MediaException if interrupted or if filtered samples overflow / 취소되었거나 필터 표본 범위를 넘으면 발생 */
-    static void apply(int[] plane, JpegXrImageHeader header, int samplesPerMacroblock) throws MediaException {
+    static void apply(int[] plane, JpegXrImageHeader header, int blockWidth, int blockHeight) throws MediaException {
         int columns = header.tileColumns.length - 1;
         int rows = header.tileRows.length - 1;
-        int stride = header.tileColumns[columns] * samplesPerMacroblock;
+        int stride = header.tileColumns[columns] * blockWidth;
         // 소프트 타일 사이의 경계는 영상 내부의 다른 블록 경계와 동일하다.
         if (!header.hardTiles) {
-            filterRegion(plane, stride, 0, stride, header.tileRows[rows] * samplesPerMacroblock);
+            filterRegion(plane, stride, 0, stride, header.tileRows[rows] * blockHeight);
             return;
         }
         // 하드 타일마다 독립적인 위아래 경계를 사용한다.
         for (int y = 0; y < rows; y++) {
-            int row = header.tileRows[y] * samplesPerMacroblock;
-            int height = header.tileRows[y + 1] * samplesPerMacroblock - row;
+            int row = header.tileRows[y] * blockHeight;
+            int height = header.tileRows[y + 1] * blockHeight - row;
             // 같은 행에 속하는 타일도 각각 좌우 경계를 갖는다.
             for (int x = 0; x < columns; x++) {
-                int column = header.tileColumns[x] * samplesPerMacroblock;
-                int width = header.tileColumns[x + 1] * samplesPerMacroblock - column;
+                int column = header.tileColumns[x] * blockWidth;
+                int width = header.tileColumns[x + 1] * blockWidth - column;
                 filterRegion(plane, stride, row * stride + column, width, height);
             }
         }
