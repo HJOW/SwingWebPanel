@@ -8,6 +8,12 @@ JPEG 위원회의 작업표에 따르면 코어는 ISO/IEC 18181-1:2024(2판), �
 
 libjxl 참조 소스의 BSD 3조항은 재배포 시 고지 보존 조건을 두고, 별도 PATENTS는 해당 구현에 대한 Google 보유 권리의 범위를 설명한다. 참조 소스와 규격 본문의 재이용 조건은 각각 확인한다. [libjxl LICENSE](https://raw.githubusercontent.com/libjxl/libjxl/main/LICENSE) [libjxl PATENTS](https://raw.githubusercontent.com/libjxl/libjxl/main/PATENTS)
 
+### JPEG XL 컨테이너 확인
+
+ISO/IEC 18181-2:2026의 공개 미리보기에서 코어가 담기는 상자 구조를 확인했다. 확장·파일 끝 길이와 부분 코드스트림을 구현했다. 참조 구현이 호환하는 `ftyp` 부버전 1의 순서가 바뀐 조각도 색인으로 재조립한다. 공개 미리보기와 참조 소스는 2026-12-15에 `tools/webfetch`·JRE 25로 조회했다. [Part 2 미리보기](https://cdn.standards.iteh.ai/samples/iso/iso-iec-18181-2-2026/8fe37de68af84f79a5df779b89a66a83/iso-iec-18181-2-2026.pdf) [libjxl의 부버전 1 지원](https://github.com/libjxl/libjxl/releases)
+
+3×2 RGB 무손실 시험 스트림은 합성 PPM을 FFmpeg의 libjxl(`-distance 0 -effort 3`)로 인코딩했다. 다시 복호한 PPM은 입력과 SHA-256이 일치했다. JRE 6u45의 컨테이너 시험 4건은 그 스트림의 독립 형식·단일 상자·분할 상자와 잘못된 입력을 확인한다. 공개 적합성 자료 `cafe`(381,505→381,255바이트), `bench_oriented_brg`(184,341→183,981바이트), `alpha_triangles`(61→61바이트)에서도 JRE 6u45로 꺼낸 코드스트림과 원래 입력을 FFmpeg의 libjxl로 복호하면 각각 RGBA64LE 화소가 일치했다. [libjxl 적합성 자료](https://github.com/libjxl/conformance)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)
