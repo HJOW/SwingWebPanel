@@ -83,6 +83,54 @@ public final class FileSystemIntegrationTest {
         }
     }
 
+    /** Exercises synchronous volume, file and Blob operations in a dedicated worker. / 전용 Worker에서 동기 볼륨·파일·Blob 연산을 검증한다. */
+    public void testSynchronousWorkerFiles() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        final CountDownLatch release = new CountDownLatch(1);
+        try {
+            server.routeFixed("/worker-wait", new TestHttpServer.Response(200).streamedBy(new TestHttpServer.Streamer() {
+                /** Holds the response until the main thread revokes the permission. / 주 스레드가 권한을 해제할 때까지 응답을 대기한다. */
+                public void produce(TestHttpServer.Sink sink) throws Exception {
+                    release.await(10, TimeUnit.SECONDS);
+                    sink.write("1");
+                }
+            }));
+            server.routeFixed("/sync", TestHttpServer.Response.html(REPORT + "<script>var w=new Worker('/sync.js'),ready='';"
+                    + "w.onerror=function(e){report('error:'+e.message);};w.onmessage=function(e){"
+                    + "if(ready){report(ready+'|'+e.data);}else{ready=typeof requestFileSystemSync+'|'+e.data;"
+                    + "fetch('/worker-wait').then(function(r){return r.text()}).then(function(){w.postMessage('continue');},error);}};</script>"));
+            server.routeFixed("/sync.js", TestHttpServer.Response.ok("text/javascript; charset=UTF-8",
+                    "var fs=webkitRequestFileSystemSync(PERSISTENT,50),dir=fs.root.getDirectory('dir',{create:true});"
+                    + "var f=dir.getFile('file.txt',{create:true}),w=f.createWriter();w.write(new Blob(['abcd']));"
+                    + "w.seek(-2);w.write(new Blob(['XY']));w.truncate(5);"
+                    + "var moved=f.copyTo(dir,'copy.txt').moveTo(fs.root,'moved.txt');var u=webkitResolveLocalFileSystemSyncURL(moved.toURL());"
+                    + "var reader=dir.createReader(),r=new FileReaderSync(),blob=u.file();"
+                    + "postMessage([fs instanceof FileSystemSync,w instanceof FileWriterSync,u instanceof FileEntrySync,u.filesystem===fs,"
+                    + "u.getParent()===fs.root,w.position,w.length,u.getMetadata().size,reader.readEntries().length,reader.readEntries().length,"
+                    + "JSON.stringify(r.readAsText(blob)),r.readAsArrayBuffer(blob).byteLength].join('|'));"
+                    + "onmessage=function(){var a='',b='',c='';try{requestFileSystemSync(PERSISTENT,0);}catch(e){a=e.name;}"
+                    + "try{w.write(new Blob(['no']));}catch(e){b=e.name;}try{dir.getFile('forbidden',{create:true});}catch(e){c=e.name;}"
+                    + "postMessage([a,b,c].join('|'));};"));
+            server.start();
+            panel.setFileSystemApiEnabled(true);
+            panel.setPage(server.url("/sync"));
+            long deadline = System.currentTimeMillis() + 10000;
+            while (server.count("/worker-wait") == 0 && System.currentTimeMillis() < deadline) { // Worker가 파일을 작성하고 읽기까지 기다린다.
+                Thread.sleep(10);
+            }
+            Check.equal(1, server.count("/worker-wait"), "the worker performed the synchronous file operations");
+            panel.setFileSystemApiEnabled(false);
+            release.countDown();
+            Check.equal("undefined|true|true|true|true|true|4|5|5|1|0|\"abXY\\u0000\"|5|SecurityError|SecurityError|SecurityError",
+                    await(panel), "synchronous file methods are Worker-only and recheck access on already acquired handles");
+        } finally {
+            release.countDown();
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Checks per-component exposure and the inherited frame and worker policy after reload. / 컴포넌트별 노출과 새로고침 후 프레임·Worker에 상속한 권한을 확인한다. */
     public void testExposureAcrossRefreshFramesAndWorkers() throws Exception {
         TestHttpServer server = new TestHttpServer();

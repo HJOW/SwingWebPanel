@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-k3-c Worker 동기 파일 시스템 (2026-12-16) ===
+현재 작업 번호: P63-13-k3-c 및 P63-13-k1·k3 완료.
+완료한 내용: Worker의 동기 볼륨 요청·URL 해석, EntrySync·DirectoryReaderSync 및 FileWriterSync·FileReaderSync를 연결했다. 같은 가상 볼륨을 사용하고 기존 동기 핸들도 호스트 권한을 매번 검사한다.
+변경 파일: FileSystemSyncApi, FileSystemApi, FileReaderApi, FileSystemIntegrationTest, 계획·계약·기능 표.
+검증 결과: JRE 6u45 집중 검사 21건 통과(build/p63-13-k3-c-focus.log). 실제 전용 Worker에서 동기 생성·복사·이동·URL 조회·쓰기·절단 및 파일 바이트 읽기, 기존 작성기·디렉터리·함수의 권한 해제를 확인했다. Window의 동기 진입점은 노출되지 않는다.
+미해결 사항: PERSISTENT의 컴포넌트 종료 이후 유지 범위와 실제 HTML5test 기본·활성 구성 검사.
+다음 작업 번호: P63-13-k4의 검사 도구 활성 설정 및 P63-13-k2-b 영속 저장.
+
 === P63-13-k3-b FileWriter 비동기 쓰기 (2026-12-16) ===
 현재 작업 번호: P63-13-k3-b 완료, Worker 동기 인터페이스는 진행 중이다.
 완료한 내용: FileEntry.createWriter의 비동기 FileWriter를 연결했다. 상태와 커서, Blob 쓰기, seek·truncate, abort, 진행·완료·오류 이벤트를 가상 저장소에 적용한다. 실제 쓰기 직전 권한과 파일 참조를 다시 검사한다.

@@ -76,6 +76,9 @@ final class FileReaderApi {
     /** The prototype. / 프로토타입. */
     private JsObject proto;
 
+    /** Worker-only synchronous reader prototype. / Worker 전용 동기 리더 프로토타입. */
+    private JsObject syncPrototype;
+
     /**
      * Creates the installer.
      * <p>
@@ -148,6 +151,47 @@ final class FileReaderApi {
             throw JsException.typeError("Illegal invocation");
         }
         return (ReaderTarget) t;
+    }
+
+    /** Installs the synchronous Blob reader for Worker file entries. / Worker 파일 항목에 쓰는 동기 Blob 리더를 설치한다. */
+    void installSync(JsObject global) {
+        JsRealm realm = api.realm();
+        syncPrototype = Natives.defineClass(realm, global, "FileReaderSync", 0, null, new NativeFunction.Construct() {
+            /** Constructs an independent synchronous reader object. / 독립된 동기 리더 객체를 만든다. */
+            public JsObject construct(JsRealm realm, JsValue[] args, JsObject newTarget) {
+                return new SyncReader(Ops.getPrototypeFromConstructor(realm, newTarget, syncPrototype));
+            }
+        }).prototype;
+        syncMethod(syncPrototype, "readAsArrayBuffer", 0);
+        syncMethod(syncPrototype, "readAsBinaryString", 1);
+        syncMethod(syncPrototype, "readAsText", 2);
+        syncMethod(syncPrototype, "readAsDataURL", 3);
+    }
+
+    /** Shares the existing Blob conversion with a synchronous read entry point. / 기존 Blob 변환을 동기 읽기 진입점과 공유한다. */
+    private void syncMethod(JsObject prototype, final String method, final int kind) {
+        prototype.defineBuiltin(method, api.realm().newFunction(method, 1, new NativeFunction.Call() {
+            /** Converts a Blob now and exposes read failures as DOM exceptions. / Blob을 즉시 변환하고 읽기 실패를 DOM 예외로 전달한다. */
+            public JsValue call(JsRealm realm, JsValue self, JsValue[] args) {
+                Natives.self(self, SyncReader.class);
+                Natives.requireArgs(args, 1, method, "FileReaderSync");
+                BlobApi.BlobObject blob = Natives.self(args[0], BlobApi.BlobObject.class);
+                String label = kind == 2 && args.length > 1 && !args[1].isUndefined() ? Ops.toString(args[1]) : null;
+                try {
+                    return convert(blob, kind, label);
+                } catch (IOException unreadable) {
+                    throw api.domError("NotReadableError", "Could not read the Blob");
+                }
+            }
+        }));
+    }
+
+    /** An object branded as a synchronous Blob reader. / 동기 Blob 리더 브랜드를 가진 객체. */
+    private static final class SyncReader extends JsObject {
+        /** Creates the Worker reader with the chosen prototype. / 지정한 프로토타입의 Worker 리더를 만든다. */
+        SyncReader(JsObject prototype) {
+            super(prototype);
+        }
     }
 
     /**

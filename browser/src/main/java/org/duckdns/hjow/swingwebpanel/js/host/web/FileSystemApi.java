@@ -123,6 +123,10 @@ final class FileSystemApi {
         }
         metadataPrototype = Natives.defineClass(realm, global, "Metadata", 0, null, null).prototype;
         writers.install();
+        if (!api.hasDocuments()) { // 동기 파일 작업은 Worker 렐름에만 노출한다.
+            new FileSystemSyncApi(api, this, access).install();
+            new FileReaderApi(api).installSync(global);
+        }
     }
 
     /** Opens a requested volume via an asynchronous callback. / 비동기 콜백으로 요청한 볼륨을 연다. */
@@ -230,12 +234,9 @@ final class FileSystemApi {
         Entry target = entryTarget(self);
         requireAccess();
         try {
-            String path = new URI(null, null, target.getFullPath(), null).toASCIIString();
-            return Js.str(SCHEME + origin.serialize() + "/" + typeName(target.getVolume()) + path);
+            return Js.str(urlOf(target));
         } catch (Failure failure) {
             throw api.domError(failure.getName(), failure.getMessage());
-        } catch (URISyntaxException invalid) {
-            throw api.domError("EncodingError", "The virtual path cannot be represented as a URL");
         }
     }
 
@@ -256,11 +257,7 @@ final class FileSystemApi {
         return asynchronously(Js.arg(args, 0), Js.arg(args, 1), true, new Work() {
             /** Makes a detached metadata snapshot. / 분리된 메타데이터 스냅샷을 만든다. */
             public JsValue run() {
-                Snapshot details = target.snapshot(false);
-                JsObject result = new JsObject(metadataPrototype);
-                result.defineData("modificationTime", DataAccess.newDate(api.realm(), details.modified), false, true, false);
-                result.defineData("size", Js.num(details.size), false, true, false);
-                return result;
+                return metadataObject(target);
             }
         });
     }
@@ -387,13 +384,13 @@ final class FileSystemApi {
     }
 
     /** Converts a request size into the nonnegative host quota domain. / 요청 용량을 음수 없는 호스트 한도로 변환한다. */
-    private static long requestedSize(JsValue value) {
+    static long requestedSize(JsValue value) {
         double number = Ops.toNumber(value);
         return Double.isNaN(number) || Double.isInfinite(number) ? 0 : (long) number;
     }
 
     /** Resolves a canonical URL and checks the requested origin before opening the volume. / 볼륨을 열기 전에 URL과 요청 오리진을 검증한다. */
-    private Entry resolve(String url) {
+    Entry resolve(String url) {
         if (!url.regionMatches(true, 0, SCHEME, 0, SCHEME.length())) {
             throw api.domError("EncodingError", "A file system URL is required");
         }
@@ -429,6 +426,16 @@ final class FileSystemApi {
                 throw problem;
             }
             return root.lookup(entryPath, true, false, false);
+        }
+    }
+
+    /** Constructs the shared origin-bound URL of an entry. / 항목의 공용 오리진 제한 URL을 생성한다. */
+    String urlOf(Entry target) {
+        try {
+            String path = new URI(null, null, target.getFullPath(), null).toASCIIString();
+            return SCHEME + origin.serialize() + "/" + typeName(target.getVolume()) + path;
+        } catch (URISyntaxException invalid) {
+            throw api.domError("EncodingError", "The virtual path cannot be represented as a URL");
         }
     }
 
@@ -553,14 +560,23 @@ final class FileSystemApi {
     }
 
     /** Creates a script File snapshot from an active virtual file. / 활성 가상 파일에서 스크립트 File 스냅샷을 만든다. */
-    private JsObject fileObject(Entry target) {
+    JsObject fileObject(Entry target) {
         Snapshot snapshot = target.snapshot(true);
         String mime = MimeTypes.fromFileName(snapshot.name);
         return api.blobs.newFile(snapshot.data, MimeTypes.OCTET_STREAM.equals(mime) ? "" : mime, snapshot.name, snapshot.modified);
     }
 
+    /** Creates a detached metadata object shared by sync and async entries. / 동기와 비동기 항목이 공통으로 사용하는 분리 메타데이터 객체를 만든다. */
+    JsObject metadataObject(Entry target) {
+        Snapshot details = target.snapshot(false);
+        JsObject result = new JsObject(metadataPrototype);
+        result.defineData("modificationTime", DataAccess.newDate(api.realm(), details.modified), false, true, false);
+        result.defineData("size", Js.num(details.size), false, true, false);
+        return result;
+    }
+
     /** Formats a volume's storage type for its virtual URL. / 가상 URL에 들어갈 볼륨의 저장 유형을 구한다. */
-    private static String typeName(Volume volume) {
+    static String typeName(Volume volume) {
         return volume.getType() == FileSystemStore.TEMPORARY ? "temporary" : "persistent";
     }
 
@@ -571,7 +587,7 @@ final class FileSystemApi {
     }
 
     /** Boolean options for looking up or creating an entry. / 항목 조회·생성 여부를 정하는 옵션. */
-    private static final class Flags {
+    static final class Flags {
         /** Whether to create a missing final entry. / 빠진 마지막 항목을 만들지 여부. */
         final boolean create;
         /** Whether an existing final entry prevents creation. / 기존 마지막 항목이 생성을 막는지 여부. */
