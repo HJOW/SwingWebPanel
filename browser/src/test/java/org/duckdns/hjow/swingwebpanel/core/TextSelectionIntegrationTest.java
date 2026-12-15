@@ -142,6 +142,28 @@ public class TextSelectionIntegrationTest {
         }
     }
 
+    /** Checks that copy combines selected SVG layouts and HTML text in document order. / 복사가 선택한 여러 SVG 배치와 HTML 텍스트를 문서 순서대로 합치는지 확인한다. */
+    public void testSvgAndHtmlRangeCopies() throws Exception {
+        Panel panel = create(400, 300);
+        try {
+            panel.show("<!doctype html><body style='margin:0;background:white'><div id='start'>Before</div>"
+                    + "<div><svg width='100' height='34'><text id='one' x='5' y='26'>one</text>"
+                    + "<text x='38' y='26'>two</text></svg></div><div id='end'>After</div>"
+                    + "<script>setTimeout(function(){function t(id){return document.getElementById(id).firstChild;}"
+                    + "document.addEventListener('selectionchange',function(){sessionStorage.setItem('report','sel:'+getSelection().toString()+'|');});"
+                    + "getSelection().setBaseAndExtent(t('start'),2,t('end'),3);},0);</script>");
+            awaitSelection(panel, "fore\nonetwo\nAft");
+            key(panel, KeyEvent.VK_C, InputEvent.CTRL_DOWN_MASK);
+            awaitCopies(panel, 1);
+            Check.equal("fore\nonetwo\nAft", panel.texts.get(0), "the clipboard includes both SVG text layouts and the selected HTML ends");
+            TestSupport.flushEdt();
+            BufferedImage image = paint(panel);
+            Check.isTrue(count(image, 4, 60, 45)[0] > 15, "both SVG text layouts take part in the painted selection");
+        } finally {
+            close(panel);
+        }
+    }
+
     /**
      * A double click selects a word, a triple click the paragraph, a drag after the double click goes on by words, and Shift+click extends
      * the selection from its anchor.

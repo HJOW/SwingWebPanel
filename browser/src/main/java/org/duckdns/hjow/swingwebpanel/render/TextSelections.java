@@ -7,8 +7,10 @@ import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.text.BreakIterator;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.css.cascade.ComputedStyle;
 import org.duckdns.hjow.swingwebpanel.css.props.Prop;
 import org.duckdns.hjow.swingwebpanel.dom.CharacterData;
@@ -1345,16 +1347,13 @@ public final class TextSelections {
      * @param range the range, may be null / 범위. null 가능
      * @return the highlight, or null if the range covers nothing that is drawn / 강조. 범위가 그려지는 것을 덮지 않으면 null
      */
-    public SelectionHighlight highlight(Range range) {
+    public SelectionHighlight highlight(final Range range) {
         if (range == null || range.isCollapsed()) {
             return null;
         }
-        Element svgText = selectedSvgText(range);
-        if (svgText != null) { // 인라인 SVG 안의 선택에는 HTML 레이아웃의 텍스트 조각이 없다.
-            return highlightSvgText(svgText, range);
-        }
         final Path2D.Double path = new Path2D.Double(Path2D.WIND_NON_ZERO);
         final boolean[] any = new boolean[1];
+        final Set<Element> svgLayouts = new HashSet<Element>();
         walk(range, new Visitor() {
             /**
              * Adds the selected part of the fragments of a text node.
@@ -1366,6 +1365,17 @@ public final class TextSelections {
              * @param to   the end / 끝
              */
             public void text(Text node, int from, int to) {
+                Element svgText = svgTextAncestor(node);
+                if (svgText != null) { // 하나의 SVG 배치를 구성하는 여러 텍스트 노드를 한 번만 처리한다.
+                    if (svgLayouts.add(svgText)) {
+                        Shape glyphs = highlightSvgText(svgText, range);
+                        if (glyphs != null) {
+                            path.append(glyphs, false);
+                            any[0] = true;
+                        }
+                    }
+                    return;
+                }
                 List<LayoutBox> boxes = layout.getBoxes(node);
                 // 노드의 조각(줄마다 하나)을 훑으며 선택과 겹치는 부분의 사각형을 더한다.
                 for (int i = 0; i < boxes.size(); i++) {
@@ -1404,10 +1414,9 @@ public final class TextSelections {
         return any[0] ? new SelectionHighlight(page, path, SelectionHighlight.DEFAULT_COLOR) : null;
     }
 
-    /** Finds the common SVG text element of a range wholly inside a single text layout. / 범위 전체를 포함하는 SVG 텍스트 배치의 요소를 찾는다. */
-    private static Element selectedSvgText(Range range) {
-        Node common = range.getCommonAncestorContainer();
-        Element element = common instanceof Element ? (Element) common : common.getParentElement();
+    /** Finds the SVG text element responsible for laying out a text node. / 텍스트 노드의 배치를 담당하는 SVG text 요소를 찾는다. */
+    private static Element svgTextAncestor(Text node) {
+        Element element = node.getParentElement();
         for (; element != null && Namespaces.SVG.equals(element.getNamespaceURI()); element = element.getParentElement()) { // tspan과 textPath는 같은 text 배치를 사용한다.
             if ("text".equals(element.getLocalName())) {
                 return element;
@@ -1438,7 +1447,7 @@ public final class TextSelections {
     }
 
     /** Highlights SVG glyph cells using the rendered SVG and host box transforms. / 실제 SVG와 호스트 상자 변환으로 선택한 글리프 셀을 강조한다. */
-    private SelectionHighlight highlightSvgText(Element svgText, Range range) {
+    private Shape highlightSvgText(Element svgText, Range range) {
         LayoutBox box = svgTextBox(svgText);
         if (box == null) {
             return null;
@@ -1465,7 +1474,7 @@ public final class TextSelections {
             if (css != null) {
                 visible.transform(css);
             }
-            return visible.isEmpty() ? null : new SelectionHighlight(page, visible, SelectionHighlight.DEFAULT_COLOR);
+            return visible.isEmpty() ? null : visible;
         } catch (MediaException notRenderable) {
             return null;
         }
@@ -1483,15 +1492,12 @@ public final class TextSelections {
      * @param range the range, may be null / 범위. null 가능
      * @return the text, empty for an empty range / 텍스트. 빈 범위이면 빈 문자열
      */
-    public String text(Range range) {
+    public String text(final Range range) {
         if (range == null || range.isCollapsed()) {
             return "";
         }
-        Element svgText = selectedSvgText(range);
-        if (svgText != null && svgTextBox(svgText) != null) {
-            return copySvgText(svgText, range);
-        }
         final Extractor out = new Extractor();
+        final Set<Element> svgLayouts = new HashSet<Element>();
         walk(range, new Visitor() {
             /**
              * Adds the selected part of the fragments of a text node.
@@ -1503,6 +1509,19 @@ public final class TextSelections {
              * @param to   the end / 끝
              */
             public void text(Text node, int from, int to) {
+                Element svgText = svgTextAncestor(node);
+                if (svgText != null) { // 배치별로 고른 문자열을 HTML 조각과 같은 문서 순서에 추가한다.
+                    if (svgLayouts.add(svgText)) {
+                        LayoutBox box = svgTextBox(svgText);
+                        if (box != null) {
+                            String selected = copySvgText(svgText, range);
+                            if (selected.length() > 0) {
+                                out.piece(box, selected);
+                            }
+                        }
+                    }
+                    return;
+                }
                 List<LayoutBox> boxes = layout.getBoxes(node);
                 // 노드의 조각을 줄 순서로 훑으며 선택된 부분을 모은다.
                 for (int i = 0; i < boxes.size(); i++) {
@@ -1593,7 +1612,7 @@ public final class TextSelections {
          * @param text the selected text of the fragment / 조각의 선택된 텍스트
          */
         void piece(LayoutBox box, String text) {
-            if (previous != null) {
+            if (previous != null && previous != box) {
                 out.append(separator(previous, box, text));
             }
             out.append(text);
