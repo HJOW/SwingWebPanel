@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-b3-a JPEG XL 프레임 묶음 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-b3-a 완료.
+완료한 내용: Modular·VarDCT 프레임의 유형, 색 변환·확대·패스, 자르기·합성·저장 슬롯과 지속 시간, 루프 필터를 읽는다. 그룹 목록 바로 전에서 멈춘다.
+변경 파일: JpegXlFrameHeader, JpegXlLoopFilter, JpegXlImageMetadata, JpegXlFrameHeaderTest 및 작업 문서.
+검증 결과: JDK 6u45 컴파일과 JRE 6u45 JPEG XL 검증 33건 통과(build/p63-jxl-frame-header-focus.log). 3×2 정지 및 480×360 애니메이션 첫 프레임, 별도 점진·가변 필터 비트열을 대조했다. cmyk_layers, cafe, bench_oriented_brg의 프레임 헤더도 읽었다(build/p63-jxl-first-frames.log).
+미해결 사항: 그룹 목록·치환, 프레임 연속 위치와 미리보기 및 화소 복호.
+다음 작업 번호: P63-05-a3-b3-b.
+
 === P63-05-a3-a3-b1 JPEG XL ICC 프로파일 복원 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-a3-b1 완료.
 완료한 내용: ICC 머리, 태그 표, 본문의 데이터 재배열과 차분 예측을 역으로 계산했다. 내장 ICC가 끝날 때 0 패딩을 확인해 다음 프레임 경계로 이동한다.

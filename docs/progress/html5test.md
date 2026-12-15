@@ -67,6 +67,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 2026-12-16에 `cmyk_layers`의 역예측으로 복원한 557,168바이트 ICC는 manifest의 `original.icc` SHA-256 `4855b8fabb96bdc6495d45d089bb8c8efb1ae18389e0dc9e75a5f701a9c0b662`와 일치했다. JRE 6u45에서 ICC 뒤의 0 패딩과 3,012,208번째 비트의 프레임 경계를 확인했다. [libjxl ICC command decoder](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/icc_codec.cc) [CMYK 적합성 manifest](https://raw.githubusercontent.com/libjxl/conformance/master/testcases/cmyk_layers/test.json)
 
+2026-12-16에 프레임 및 루프 필터 필드의 libjxl v0.11.1 참고 구현을 tools/webfetch·JRE 25로 확인했다. 독립 3×2 Modular 정지 프레임과 `animation_newtons_cradle`의 첫 480×360 Modular 프레임, 5틱 지속을 JRE 6u45에서 읽었다. VarDCT `cafe`, `bench_oriented_brg`와 Modular `cmyk_layers`도 그룹 목록 앞까지 읽었다. 합성한 점진 패스와 커스텀 필터는 다음 비트 및 잘린 입력까지 시험했다. [libjxl FrameHeader](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/frame_header.cc) [libjxl LoopFilter](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/loop_filter.cc)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)

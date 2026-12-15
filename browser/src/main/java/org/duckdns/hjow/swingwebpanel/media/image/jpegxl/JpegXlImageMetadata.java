@@ -41,7 +41,7 @@ final class JpegXlImageMetadata {
     }
 
     /** Reads and skips each announced future extension's bit range. / 알린 향후 확장별 비트 범위를 읽고 건너뛴다. */
-    private static void skipExtensions(JpegXlBits bits) throws MediaException {
+    static void skipExtensions(JpegXlBits bits) throws MediaException {
         long total = 0;
         for (long mask = bits.readU64(); mask != 0; mask &= mask - 1) { // 설정한 비트마다 뒤따르는 확장 길이를 순서대로 합한다.
             long size = bits.readU64();
