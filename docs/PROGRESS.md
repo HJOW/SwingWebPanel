@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-e1·f1 Web Speech 규격과 음향 자료 (2026-12-16) ===
+현재 작업 번호: P63-13-e1·f1 완료.
+완료한 내용: Web Speech API 편집자 초안과 합성용 CMU 발음 사전, 인식용 Speech Commands 자료의 출처와 이용 조건을 확인했다. 미국 영어 합성부터 구현하며, 인식에서 먼저 대조할 음성은 영어 명령 여덟 단어이다.
+변경 파일: AGENTS.md, docs/PROGRESS.md, docs/progress/webapi.md.
+검증 결과: tools/webfetch(JRE 25)로 Web Speech 초안, CMUdict 고정 리비전 사전과 고지, Google 튜토리얼의 독립 음성 ZIP을 확보했다. ZIP 목차에서 여덟 라벨에 1,000개씩 존재함을 확인했다.
+미해결 사항: 합성 PCM과 인식 모델, 언어·어휘 성능 대조 및 브라우저 연동.
+다음 작업 번호: P63-13-e2 및 P63-13-f2.
+
 === P63-13-g2-c1 Intl 로케일 목록과 Locale 생성·변환 (2026-12-16) ===
 현재 작업 번호: P63-13-g2-c1 완료.
 완료한 내용: 엔진 렐름에 Intl.getCanonicalLocales와 Intl.Locale을 설치했다. 유사 배열 접근 순서, 옵션·프로퍼티 슬롯, 명시적 태그의 확장과 변형, 클래스 상속, maximize와 minimize를 연결했다.

@@ -86,3 +86,11 @@
   4. `net.OriginPolicy` Javadoc 의 "계획 P20-08 에서 사전 요청 지원" 문구는 "JRE HttpURLConnection 제약으로 지원하지 않음" 으로 정리해야 한다(net 소유자).
 - **체크박스 후보**: **P20-08** (대상 표 WEB-06 XMLHttpRequest 와 WEB-07 Fetch/Request/Response/Headers/URL/URLSearchParams/TextEncoder/TextDecoder/Blob/File/FormData/FileReader 를 모두 구현하고 JRE 6 에서 검증.
   User-Agent/쿠키/SSL 훅/스킴 제한을 우회하지 못함을 실제 HTTP/HTTPS 로 확인). 단 위 "지원하지 않는 것"(특히 CORS 사전 요청 미지원, 동기 XHR 거부)을 예외로 받아들일 때만 체크할 것. 받아들이지 않으면 P20-08 은 체크하지 말고 이 작업을 "사전 요청을 뺀 P20-08" 로 기록.
+
+## Web Speech 구현 자료 (P63-13-e1·f1)
+
+2026-12-16에 Web Speech API 편집자 초안을 `tools/webfetch`와 JRE 25로 조회했다. 응답의 Last-Modified는 2026-10-27T13:36:24Z이고 문서는 522,585바이트다. 합성은 음성 목록과 큐, 선택 음성, 이벤트를 추적하고 인식은 로컬 음성 자료와 권한 확인을 추적한다. [Web Speech API](https://webaudio.github.io/web-speech-api/)
+
+합성의 첫 음성은 미국 영어(`en-US`)다. 발음 기호와 강세는 CMUdict의 `74790861f652b15e4ac49015a90074ad62a27690` 원본 3,618,488바이트를 사용한다. Carnegie Mellon University 고지는 원본이나 수정본의 재배포에서 저작권·조건·면책문 보존을 요구한다. 발음 사전은 읽을 기호를 선택하며 음성 파형은 프로젝트의 순수 Java 포먼트 합성 코드가 생성한다. [CMUdict 원본](https://github.com/cmusphinx/cmudict/tree/74790861f652b15e4ac49015a90074ad62a27690) [이용 조건](https://github.com/cmusphinx/cmudict/blob/74790861f652b15e4ac49015a90074ad62a27690/LICENSE)
+
+인식의 첫 독립 검증 자료는 Pete Warden과 Google의 Speech Commands에서 TensorFlow 튜토리얼용으로 발췌한 영어 `down`, `go`, `left`, `no`, `right`, `stop`, `up`, `yes` 녹음이다. 원본 ZIP에서 각 단어에 1,000개 음성이 있다. ZIP은 182,082,353바이트이며 SHA-256은 `49650F2341B26D886B46B3F4FB8FED59E30300B17550F1EE4A768B3106CF93A0`이다. Google의 자료는 CC BY 4.0으로 제공된다. 원본 음성을 배포 JAR에 넣을 필요 없이, 입력을 분석해 얻은 모델과 귀속 표시를 배포하도록 구현하고 모델의 분류 성능은 화자별로 분리한 자료로 잰다. [TensorFlow 튜토리얼](https://www.tensorflow.org/tutorials/audio/simple_audio) [Speech Commands 논문](https://arxiv.org/abs/1804.03209) [원본 ZIP](https://storage.googleapis.com/download.tensorflow.org/data/mini_speech_commands.zip)
