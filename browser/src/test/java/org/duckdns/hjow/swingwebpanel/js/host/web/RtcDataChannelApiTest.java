@@ -17,6 +17,8 @@ public final class RtcDataChannelApiTest {
         try {
             Check.equal("function,function,function", fixture.js("[typeof RTCDataChannel,typeof RTCDataChannelEvent,"
                     + "typeof RTCPeerConnection.prototype.createDataChannel].join(',')"), "data channel interface names");
+            Check.equal("function,function,function,function", fixture.js("[typeof RTCIceTransport,typeof RTCDtlsTransport,"
+                    + "typeof RTCSctpTransport,typeof RTCIceCandidatePair].join(',')"), "transport interface names");
             if (!RtcHostTransport.isDtlsAvailable()) {
                 return;
             }
@@ -24,6 +26,7 @@ public final class RtcDataChannelApiTest {
                     + "var ch = pc.createDataChannel('test',{protocol:'p',ordered:false});"
                     + "[ch instanceof RTCDataChannel,ch.readyState,ch.label,ch.protocol,ch.ordered,ch.negotiated,"
                     + "ch.binaryType,ch.id===null,ch.maxPacketLifeTime===null,ch.maxRetransmits===null].join(',')"), "initial channel options");
+            Check.equal("true", fixture.js("String(pc.sctp===null)"), "no SCTP association exists before data negotiation");
             Check.equal("true,true,true,false", fixture.js("var e=new RTCDataChannelEvent('test',{channel:ch,bubbles:true});"
                     + "[e instanceof Event,e.channel===ch,e.bubbles,e.isTrusted].join(',')"), "constructible untrusted RTCDataChannelEvent");
             Check.equal("true", fixture.js("try {RTCDataChannel.prototype.send.call({},'m');false}catch(e){e instanceof TypeError}"),
@@ -107,6 +110,19 @@ public final class RtcDataChannelApiTest {
                     + ".then(()=>b.createAnswer()).then(o=>b.setLocalDescription(o)).then(()=>a.setRemoteDescription(b.localDescription))"
                     + ".catch(e=>errors.push(e.name));");
             await(fixture, "ch.readyState==='open' && !!remote && remote.readyState==='open'", "public peers negotiated the data channel");
+            Check.equal("true,true,true,true,true,true,true,true", fixture.js("var sctp=a.sctp,dtls=sctp.transport,ice=dtls.iceTransport;"
+                    + "var pair=ice.getSelectedCandidatePair();[sctp instanceof RTCSctpTransport,dtls instanceof RTCDtlsTransport,"
+                    + "ice instanceof RTCIceTransport,pair instanceof RTCIceCandidatePair,pair.local instanceof RTCIceCandidate,"
+                    + "ice.getSelectedCandidatePair()===pair,a.sctp===sctp,a.sctp.transport.iceTransport===ice].join(',')"),
+                    "each negotiated layer has its brand and stable identity");
+            Check.equal("connected,connected,completed,complete,controlling,rtp,65536,true", fixture.js("[sctp.state,dtls.state,"
+                    + "ice.state,ice.gatheringState,ice.role,ice.component,sctp.maxMessageSize,sctp.maxChannels>0].join(',')"),
+                    "live layer states, role and negotiated message bounds");
+            Check.equal("true,true,true,true,true,true", fixture.js("var local=ice.getLocalParameters(),peer=ice.getRemoteParameters();"
+                    + "var cert=dtls.getRemoteCertificates()[0];[ice.getLocalCandidates()[0].port===pair.local.port,"
+                    + "ice.getRemoteCandidates()[0].port===pair.remote.port,local.usernameFragment!==peer.usernameFragment,"
+                    + "peer.password.length>0,cert instanceof ArrayBuffer,cert!==dtls.getRemoteCertificates()[0]].join(',')"),
+                    "candidate lists, peer credentials and isolated DER snapshots");
             Check.equal("true,true,open", fixture.js("flags.join(',')"), "remote channel event was trusted, branded and already open");
             Check.equal("1,1,sample", fixture.js("[ch.id,remote.id,remote.protocol].join(',')"), "same odd ID from DTLS server");
             Check.equal("6", fixture.js("ch.send('한글');ch.bufferedAmount"), "synchronous send accounts for UTF-8 bytes");
@@ -121,6 +137,12 @@ public final class RtcDataChannelApiTest {
             Check.equal("connected,connected", fixture.js("[a.connectionState,b.connectionState].join(',')"),
                     "closing the channel did not close the peers");
             Check.equal("", fixture.js("errors.join(',')"), "negotiation did not report errors");
+            fixture.js("var finalStates=[];sctp.onstatechange=()=>finalStates.push(sctp.state);"
+                    + "dtls.onstatechange=()=>finalStates.push(dtls.state);ice.onstatechange=()=>finalStates.push(ice.state);a.close()");
+            fixture.run();
+            Check.equal("closed,closed,closed,true,true,closed,closed,closed", fixture.js("[sctp.state,dtls.state,ice.state,"
+                    + "ice.getSelectedCandidatePair()===null,dtls.getRemoteCertificates().length===1].concat(finalStates).join(',')"),
+                    "closing publishes each layer's final state and preserves the authenticated certificate snapshot");
         } finally {
             fixture.scripts.dispose();
         }
@@ -141,7 +163,8 @@ public final class RtcDataChannelApiTest {
                     + "a.onnegotiationneeded=()=>a.createOffer().then(handshake).catch(e=>err.push(e.name));"
                     + "b.ondatachannel=e=>{r=e.channel;r.onmessage=m=>r.send('reply '+m.data);};");
             await(f, "c.readyState==='open' && !!r", "initial data channel connected");
-            Check.equal("true", f.js("var first=a.currentLocalDescription, oldRemote=r;typeof a.restartIce==='function'"),
+            Check.equal("true", f.js("var first=a.currentLocalDescription, oldRemote=r, initialSctp=a.sctp;"
+                    + "typeof a.restartIce==='function'"),
                     "restartIce is exposed");
             f.js("var newCred=false; a.createOffer({iceRestart:true}).then(o=>{newCred=ufrag(o)!==ufrag(first);"
                     + "return a.setLocalDescription(o)}).then(()=>a.setLocalDescription({type:'rollback'})).catch(e=>err.push(e.name));");
@@ -152,6 +175,8 @@ public final class RtcDataChannelApiTest {
             await(f, "ufrag(first)!==ufrag(a.currentLocalDescription) && a.connectionState==='connected'"
                     + " && b.connectionState==='connected' && c.readyState==='closed' && oldRemote.readyState==='closed'",
                     "restartIce selected a newly authenticated SCTP path");
+            Check.equal("true,closed", f.js("[a.sctp!==initialSctp,initialSctp.state].join(',')"),
+                    "a replacement ICE socket exposes its new association and closes the previous view");
             f.js("second=a.createDataChannel('second');second.onopen=()=>second.send('restart');"
                     + "second.onmessage=e=>replies.push(e.data);");
             await(f, "replies.length===1", "new channel carried data after restart");

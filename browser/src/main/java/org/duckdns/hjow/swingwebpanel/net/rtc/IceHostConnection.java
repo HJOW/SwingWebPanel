@@ -53,6 +53,8 @@ public final class IceHostConnection {
     private final DatagramSocket socket;
     /** Address advertised as this component's candidate. / 이 컴포넌트의 후보로 알리는 주소. */
     private final InetSocketAddress localAddress;
+    /** Immutable host candidate for the bound socket. / 바인딩한 소켓의 불변 호스트 후보다. */
+    private final IceCandidate localCandidate;
     /** Local short-term credentials for this ICE generation. / 이 ICE 세대의 로컬 단기 인증 정보. */
     private final IceCredentials local;
     /** Stable source of transaction randomness. / 트랜잭션용 난수원. */
@@ -121,6 +123,7 @@ public final class IceHostConnection {
         socket = new DatagramSocket(new InetSocketAddress(address, 0));
         // Windows Java 6의 IPv6 소켓 조회가 와일드카드 주소를 보고하므로 요청한 인터페이스와 실제 배정 포트를 보관한다.
         localAddress = new InetSocketAddress(address, socket.getLocalPort());
+        localCandidate = IceCandidate.host(localAddress);
         local = credentials;
         this.timeoutMs = timeoutMs;
         this.relayOnly = relayOnly;
@@ -135,7 +138,7 @@ public final class IceHostConnection {
     /** Returns the SDP candidate for the socket owned by this session. / 이 세션이 소유한 소켓의 SDP 후보를 반환한다.
      * @return UDP host candidate with the actual bound port / 실제 바인딩 포트를 포함한 UDP 호스트 후보 */
     public IceCandidate getLocalCandidate() {
-        return IceCandidate.host(localAddress);
+        return localCandidate;
     }
 
     /** Reports whether only TURN paths are allowed. / TURN 경로만 허용하는지 확인한다.

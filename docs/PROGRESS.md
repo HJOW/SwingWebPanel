@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-k2 WebRTC 전송 객체와 상태 이벤트 (2026-12-15) ===
+현재 작업 번호: P63-07-k2 완료.
+완료한 내용: 협상된 전송을 RTCIceTransport·RTCDtlsTransport·RTCSctpTransport로 노출했다. pc.sctp, RTP 송수신자 전송, ICE 후보 쌍과 인증 정보, DTLS의 원격 DER ArrayBuffer 및 SCTP 협상 한도를 실제 경로에 연결했다. 같은 전송 세대의 래퍼는 정체성을 유지하고 새 전송이 확정되면 이전 래퍼에 종료 상태를 알린다.
+변경 파일: RtcTransportApi, RtcPeerConnectionApi, RtcIceCandidateApi, RtcHostTransport, IceHostConnection, RtcDataChannelApiTest, RtcAudioSenderApiTest, 계획·진행 문서.
+검증 결과: JDK 6u45 컴파일과 선택 TLS·비디오 JAR을 포함한 JRE 6u45 실제 피어 연결 집중 시험 17건 통과(build/p63-07-k2-rtc-retest.log). 후보·지문 검증을 마친 원격 DER, 상태 변경·종료 이벤트, 재시작, SCTP 및 RTP 송수신 객체를 확인했다.
+미해결 사항: 브라우저 인증서 생성·주입은 P63-07-k3, addTransceiver·SDP 및 최종 HTML5test는 P63-07-k4에서 진행한다.
+다음 작업 번호: P63-07-k3.
+
 === P63-07-k1 ICE·DTLS·SCTP 실전송 스냅샷 (2026-12-15) ===
 현재 작업 번호: P63-07-k1 완료.
 완료한 내용: 기존 UDP 경로에서 ICE 역할, 양쪽 인증 정보와 후보, 지명 쌍을 가져오게 했다. DTLS가 원격 Finished를 확인한 뒤 피어 DER 체인을 복사해 반환하며, 이전 선택 TLS JAR도 전송에 사용할 수 있다. SCTP는 연관을 맺은 뒤 협상한 채널 한도를 제공한다. WebRTC REC 2025-03-13(https://www.w3.org/TR/2025/REC-webrtc-20250313/, 2026-12-15 조회)의 전송 인터페이스를 참고했다.

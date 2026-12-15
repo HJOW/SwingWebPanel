@@ -645,6 +645,11 @@ public final class RtcHostTransport {
         return remoteParameters == null ? null : new IceCredentials(remoteParameters.usernameFragment, remoteParameters.password);
     }
 
+    /** Reports whether the applied remote ICE description has finished trickling candidates. / 적용한 원격 ICE 설명에서 후보 전달을 마쳤는지 반환한다. */
+    public synchronized boolean isRemoteGatheringComplete() {
+        return remoteParameters != null && !remoteParameters.awaitingCandidates;
+    }
+
     /** Returns the initial or negotiated controlling role. / 초기 또는 협상한 제어 역할을 반환한다.
      * @return controlling flag or null before the checks are configured / 제어 역할 여부. 검사 설정 전이면 null */
     public synchronized Boolean isIceControlling() {

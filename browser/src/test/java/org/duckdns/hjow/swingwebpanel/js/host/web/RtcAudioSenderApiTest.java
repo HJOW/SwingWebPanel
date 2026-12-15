@@ -61,6 +61,8 @@ public final class RtcAudioSenderApiTest {
             f.js("pc.setRemoteDescription({type:'answer',sdp:answerSdp}).catch(e=>errors.push(e.name));");
             await(f, "pc.connectionState==='connected'");
             Check.equal("", f.js("errors.join(',')"), "the audio answer was accepted");
+            Check.equal("true,connected,true", f.js("[sender.transport instanceof RTCDtlsTransport,sender.transport.state,"
+                    + "pc.sctp===null].join(',')"), "audio sender exposes its DTLS transport without a data association");
             Check.isTrue(awaitSample(f, remote, 988), "PCM reached the remote protected route");
             f.js("track.enabled=false");
             Check.isTrue(awaitSample(f, remote, 0), "disabled track sends silence on its clock");
@@ -99,6 +101,9 @@ public final class RtcAudioSenderApiTest {
             Check.equal("", f.js("errors.join(',')"), "public negotiation and audio play resolved");
             Check.equal("audio,false,8000,true", f.js("[received.kind,received.muted,received.getSettings().sampleRate,"
                     + "b.getReceivers()[0].track===received].join(',')"), "received track and format");
+            Check.equal("true,connected", f.js("var receiver=b.getReceivers()[0];"
+                    + "[receiver.transport instanceof RTCDtlsTransport,receiver.transport.state].join(',')"),
+                    "audio receiver exposes the authenticated DTLS transport");
             FakeOutputs.Out first = outputs.await(0);
             first.awaitWritten(320);
             byte[] pcm = first.written();

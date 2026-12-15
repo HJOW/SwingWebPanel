@@ -2878,7 +2878,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P63-07-j2. 보안 문서의 `enumerateDevices`와 `devicechange`를 연결했다. 카메라·마이크 정책, 캡처 전 정보 제한, 숨김·이동 및 변경 스냅샷을 검증했다. 실제 두 HTML5test에서 장치 열거가 Yes이며 총점은 456/588이다(2026-12-15).
   - [ ] P63-07-k. WebRTC 1.0 전송 인터페이스: `RTCIceTransport`, `RTCDtlsTransport`, `RTCSctpTransport`, `RTCCertificate`(`generateCertificate`), `pc.sctp`, `addTransceiver`와 `sender.transport`.
     - [x] P63-07-k1. 기존 ICE·DTLS·SCTP 구현의 후보, 지명 경로와 ICE·SCTP 파라미터, 인증된 원격 DER 체인을 조회할 수 있게 했다. JRE 6u45에서 TLS 집중 시험 29건과 선택 TLS를 포함한 ICE·DTLS·SCTP 통합 26건이 통과했다(2026-12-15).
-    - [ ] P63-07-k2. `RTCIceTransport`·`RTCDtlsTransport`·`RTCSctpTransport` 브랜드, 상태 이벤트, `pc.sctp` 및 송수신기 전송 속성을 실제 연결에 노출한다. 연결 전후와 재시작의 객체 정체성을 검증한다.
+    - [x] P63-07-k2. `RTCIceTransport`·`RTCDtlsTransport`·`RTCSctpTransport`의 브랜드, 상태 이벤트, `pc.sctp` 및 송수신기 전송 속성을 실제 연결에 노출했다. JRE 6u45의 선택 TLS·비디오 포함 집중 시험 17건에서 연결·재시작·종료와 전송 객체 정체성을 검증했다(2026-12-15).
     - [ ] P63-07-k3. `RTCCertificate` 생성·사용·지문과 만료 처리를 구현한다. 실제 DTLS 신원으로 사용하고 인증서 오류와 선택 TLS 모듈 분리를 검증한다.
     - [ ] P63-07-k4. `addTransceiver`와 트랜시버의 송수신자·방향·중지 및 SDP 연결을 구현한다. 빈 미디어와 로컬 트랙, 협상·거절, 실제 HTML5test를 검증한다.
   - [ ] P63-07-l. Credential Management(`navigator.credentials`, `PasswordCredential`, `FederatedCredential`, 호스트 자격 증명 저장소). WebAuthn의 인증 장치(`PublicKeyCredential`)는 EXC-17로 제외한다.

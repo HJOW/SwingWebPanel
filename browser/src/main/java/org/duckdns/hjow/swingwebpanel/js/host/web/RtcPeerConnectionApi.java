@@ -66,6 +66,7 @@ final class RtcPeerConnectionApi {
     void install() {
         new RtcDataChannelApi(api).install();
         final DomBridge bridge = api.bridge();
+        RtcTransportApi.install(bridge);
         bridge.addPriorityClassifier(new DomBridge.Classifier() {
             /** Chooses the interface of a document RTC target. / 문서 RTC 대상의 인터페이스를 고른다.
              * @param target Java DOM object / Java DOM 객체
@@ -86,15 +87,15 @@ final class RtcPeerConnectionApi {
                 return target instanceof TrackEvent ? "RTCTrackEvent" : null;
             }
         });
-        bridge.defineInterface("RTCRtpReceiver", null, Receiver.class, new String[] { "a:track" });
-        bridge.defineInterface("RTCRtpSender", null, Sender.class, new String[] { "a:track" });
+        bridge.defineInterface("RTCRtpReceiver", null, Receiver.class, new String[] { "a:track", "a:transport" });
+        bridge.defineInterface("RTCRtpSender", null, Sender.class, new String[] { "a:track", "a:transport" });
         bridge.defineInterface("RTCRtpTransceiver", null, Transceiver.class, new String[] {
                 "a:mid", "a:receiver", "a:direction", "a:currentDirection" });
         bridge.defineInterface("RTCTrackEvent", "Event", TrackEvent.class, new String[] {
                 "a:receiver", "a:track", "a:streams", "a:transceiver" });
         final JsObject peer = bridge.defineInterface("RTCPeerConnection", "EventTarget", Peer.class, new String[] {
                 "a:signalingState", "a:connectionState", "a:iceConnectionState", "a:iceGatheringState",
-                "a:canTrickleIceCandidates",
+                "a:canTrickleIceCandidates", "a:sctp",
                 "a:localDescription", "a:remoteDescription", "a:currentLocalDescription", "a:currentRemoteDescription",
                 "a:pendingLocalDescription", "a:pendingRemoteDescription", "m:close()", "m:restartIce()",
                 "m:getReceivers()", "m:getSenders()", "m:getTransceivers()" }).getPrototype();
@@ -535,6 +536,8 @@ final class RtcPeerConnectionApi {
         private int blackHeight;
         /** Authenticated sending route visible to the capture thread. / 캡처 스레드에서 볼 수 있는 인증 송신 경로. */
         private volatile RtcHostTransport route;
+        /** Negotiated DTLS transport exposed to the document. / 문서에 노출하는 협상 DTLS 전송. */
+        private RtcTransportApi.Dtls transport;
 
         /** Attaches the sender to the captured source and page cancellation. / 송신기를 캡처 출처와 페이지 취소에 연결한다.
          * @param api owning Window APIs / 소유 Window API
@@ -560,11 +563,20 @@ final class RtcPeerConnectionApi {
             return track;
         }
 
+        /** Returns the DTLS transport after the corresponding media section is negotiated. / 대응 미디어 섹션을 협상한 뒤 DTLS 전송을 반환한다. */
+        public RtcTransportApi.Dtls getTransport() {
+            return transport;
+        }
+
         /** Publishes the active protected path. / 활성 보호 경로를 게시한다.
-         * @param transport current peer generation / 현재 피어 세대 */
-        void useRoute(RtcHostTransport transport) {
-            boolean sends = encoder == null ? transport.canSendAudio() : transport.canSendVideo();
-            route = sends && "connected".equals(transport.getDtlsState()) ? transport : null;
+         * @param link current peer generation / 현재 피어 세대 */
+        void useRoute(RtcTransportApi.Link link) {
+            RtcHostTransport path = link.path;
+            boolean audio = encoder == null;
+            String mid = audio ? path.getAudioMid() : path.getVideoMid();
+            transport = mid == null ? null : link.dtls;
+            boolean sends = audio ? path.canSendAudio() : path.canSendVideo();
+            route = sends && "connected".equals(path.getDtlsState()) ? path : null;
         }
 
         /** Sends a captured block after successful security negotiation. / 보안 협상이 성공한 뒤 캡처 블록을 보낸다.
@@ -635,17 +647,26 @@ final class RtcPeerConnectionApi {
     public static final class Receiver {
         /** Received MediaStreamTrack. / 수신 MediaStreamTrack. */
         private final MediaStreamApi.Track track;
+        /** Protected path for the negotiated receiver. / 협상 수신기의 보호 경로. */
+        private final RtcTransportApi.Dtls transport;
 
         /** Captures the stream's track. / 스트림의 트랙을 확보한다.
-         * @param track received native track / 수신한 네이티브 트랙 */
-        Receiver(MediaStreamApi.Track track) {
+         * @param track received native track / 수신한 네이티브 트랙
+         * @param transport negotiated DTLS path / 협상한 DTLS 경로 */
+        Receiver(MediaStreamApi.Track track, RtcTransportApi.Dtls transport) {
             this.track = track;
+            this.transport = transport;
         }
 
         /** Returns the native track of this receiver. / 이 수신기의 네이티브 트랙을 반환한다.
          * @return received track / 수신 트랙 */
         public MediaStreamApi.Track getTrack() {
             return track;
+        }
+
+        /** Returns the receiver's negotiated DTLS transport. / 수신기의 협상 DTLS 전송을 반환한다. */
+        public RtcTransportApi.Dtls getTransport() {
+            return transport;
         }
     }
 
@@ -744,6 +765,8 @@ final class RtcPeerConnectionApi {
         private final RtcLocalCandidateEvents localCandidates;
         /** Document channel controller and event targets. / 문서 채널 제어기와 이벤트 대상. */
         private final RtcDataChannelApi.Controller data;
+        /** Current generation's document transport views. / 현재 세대의 문서 전송 인터페이스. */
+        private RtcTransportApi.Link transportViews;
         /** Coalesces negotiationneeded for initial channels and ICE restarts. / 초기 채널·ICE 재시작의 negotiationneeded를 모은다. */
         private boolean negotiationQueued;
         /** Media receivers after negotiation, keyed by kind across ICE restarts. / 협상 이후의 미디어 수신기. ICE 재시작을 넘어 종류를 색인으로 쓴다. */
@@ -777,6 +800,7 @@ final class RtcPeerConnectionApi {
             this.api = api;
             this.data = new RtcDataChannelApi.Controller(api, this);
             tasks = new RtcSignalingTasks(page, this, transport);
+            transportViews = new RtcTransportApi.Link(api, transport);
             localCandidates = new RtcLocalCandidateEvents(api, this, tasks);
             tasks.setLocalReceiver(localCandidates);
             tasks.setMediaReceiver(this);
@@ -816,6 +840,27 @@ final class RtcPeerConnectionApi {
          * @return nullable capability flag / nullable 지원 플래그 */
         public Boolean getCanTrickleIceCandidates() {
             return tasks.canTrickleRemoteCandidates();
+        }
+
+        /** Returns the negotiated SCTP association, if data was selected. / 데이터를 협상했다면 SCTP 연관을 반환한다. */
+        public RtcTransportApi.Sctp getSctp() {
+            return transportViews(tasks.applicationTransport()).sctp();
+        }
+
+        /** Keeps object identity for the same route and reports termination of the replaced route. /
+         * 같은 경로의 객체 정체성을 지키며 대체된 경로의 종료를 알린다. */
+        private RtcTransportApi.Link transportViews(RtcHostTransport path) {
+            if (transportViews.path != path) {
+                final RtcTransportApi.Link previous = transportViews;
+                transportViews = new RtcTransportApi.Link(api, path);
+                api.postLater(new Runnable() {
+                    /** Publishes the replaced transport's final state. / 대체된 전송의 최종 상태를 게시한다. */
+                    public void run() {
+                        previous.refresh(null);
+                    }
+                }, 0);
+            }
+            return transportViews;
         }
 
         /** Combines ICE and DTLS into the overall peer state. / ICE와 DTLS를 종합한 피어 상태를 반환한다.
@@ -922,6 +967,13 @@ final class RtcPeerConnectionApi {
                 sender.cancel();
             }
             tasks.close();
+            final RtcTransportApi.Link closed = transportViews;
+            api.postLater(new Runnable() {
+                /** Publishes the protocol transitions caused by close. / 종료로 인해 바뀐 프로토콜 상태를 게시한다. */
+                public void run() {
+                    closed.refresh(null);
+                }
+            }, 0);
             if (timer != null) {
                 timer.cancel();
                 timer = null;
@@ -958,8 +1010,8 @@ final class RtcPeerConnectionApi {
         /** Publishes an authenticated path's negotiated track to the receiving document. / 인증 경로의 협상 트랙을 수신 문서에 게시한다.
          * @param stream incoming MediaStream / 수신 MediaStream */
         public void received(MediaStreamApi.Stream stream) {
-            Receiver receiver = new Receiver(stream.firstTrack());
             RtcHostTransport route = tasks.getTransport();
+            Receiver receiver = new Receiver(stream.firstTrack(), transportViews(route).dtls);
             boolean audio = "audio".equals(receiver.track.getKind());
             String mid = audio ? route.getAudioMid() : route.getVideoMid();
             Transceiver transceiver = new Transceiver(mid, receiver, audio ? route.canSendAudio() : route.canSendVideo());
@@ -1019,10 +1071,12 @@ final class RtcPeerConnectionApi {
             }
             if (tasks.getState() != State.CLOSED) {
                 RtcHostTransport active = tasks.applicationTransport();
+                RtcTransportApi.Link views = transportViews(active);
                 data.update(active.getDataTransport());
                 for (Sender sender : senders) { // 송신기마다 동일 인증 경로의 자기 종류를 사용한다.
-                    sender.useRoute(active);
+                    sender.useRoute(views);
                 }
+                views.refresh(active == tasks.getTransport() ? gathering : null);
             }
             if (tasks.getState() != State.CLOSED && ("connecting".equals(connection) || "connected".equals(connection))) {
                 timer = api.postLater(monitor, tasks.applicationTransport().getDataTransport() == null ? 100 : 25);

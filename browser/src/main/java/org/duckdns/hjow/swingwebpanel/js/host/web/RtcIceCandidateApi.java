@@ -152,11 +152,21 @@ final class RtcIceCandidateApi {
      * @param local optional candidate with discovery metadata / 탐색 메타데이터가 있는 선택 후보
      * @return branded local candidate / 브랜드가 있는 로컬 후보 */
     JsValue wrapLocal(String text, String mid, int index, String fragment, IceCandidate local) {
+        return wrap(text, Js.str(mid), Js.num(index), Js.str(fragment), local);
+    }
+
+    /** Creates a transport candidate without media section metadata. / 미디어 섹션 메타데이터 없이 전송 후보를 만든다. */
+    JsValue forTransport(IceCandidate candidate, String fragment, boolean local) {
+        return wrap(candidate.getText(), Js.NULL, Js.NULL, fragment == null ? Js.NULL : Js.str(fragment), local ? candidate : null);
+    }
+
+    /** Wraps signaled text and already initialized IDL fields. / 시그널링 문자열과 초기화한 IDL 필드를 감싼다. */
+    private JsValue wrap(String text, JsValue mid, JsValue index, JsValue fragment, IceCandidate local) {
         JsObject fields = new JsObject(null);
         fields.createDataProperty("candidate", Js.str(text));
-        fields.createDataProperty("sdpMid", Js.str(mid));
-        fields.createDataProperty("sdpMLineIndex", Js.num(index));
-        fields.createDataProperty("usernameFragment", Js.str(fragment));
+        fields.createDataProperty("sdpMid", mid);
+        fields.createDataProperty("sdpMLineIndex", index);
+        fields.createDataProperty("usernameFragment", fragment);
         derive(fields);
         if (local != null && local.getDiscoveryUri() != null) {
             fields.createDataProperty("url", Js.str(local.getDiscoveryUri()));
