@@ -38,6 +38,11 @@ public abstract class HostEnvironment {
         return null;
     }
 
+    /** Identifies the page's network client for Service Worker control. / Service Worker 제어에 사용하는 페이지의 네트워크 클라이언트를 식별한다. */
+    public org.duckdns.hjow.swingwebpanel.net.RequestDocument getServiceWorkerClient() {
+        return null;
+    }
+
     /** Default duration of one browser script task in milliseconds. / 브라우저 스크립트 작업 하나의 기본 제한(밀리초). */
     public static final long DEFAULT_TASK_TIME_LIMIT_MILLIS = 10000L;
 

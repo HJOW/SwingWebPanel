@@ -74,6 +74,12 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
     public org.duckdns.hjow.swingwebpanel.js.worker.ServiceWorkerRegistry getServiceWorkers() {
         return session.serviceWorkers();
     }
+
+    /** Shares the resource request's identity with Window Service Worker bindings. / 리소스 요청의 식별자를 Window Service Worker 바인딩과 공유한다. */
+    @Override
+    public org.duckdns.hjow.swingwebpanel.net.RequestDocument getServiceWorkerClient() {
+        return context.requestDocument;
+    }
     /** Component view with document-queue query hooks. / 문서 큐 조회 훅이 있는 컴포넌트 뷰. */
     private final PageView view;
     /** Presentation shared by parser queries and confirmed drawing. / 파서 조회와 확정된 그리기가 공유하는 표현 상태. */

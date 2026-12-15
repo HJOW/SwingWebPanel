@@ -42,6 +42,8 @@ final class ServiceWorkerRuntime {
         void activated();
         /** Requests early activation of an already installed worker. / 이미 설치된 워커를 일찍 활성화하도록 요청한다. */
         void skipWaiting();
+        /** Rechecks activation when a controlled client closes. / 제어 문서가 닫히면 활성화 가능 여부를 다시 확인한다. */
+        void checkActivation();
         /** Reports a failed lifecycle operation. / 실패한 수명 주기 연산을 알린다. */
         void failed(String name, String reason);
         /** Indicates that the runtime was terminated. / 런타임이 종료됐음을 알린다. */
@@ -250,6 +252,11 @@ final class ServiceWorkerRuntime {
                 }
             });
         }
+    }
+
+    /** Notifies the owning registration that its waiting conditions may have changed. / 대기 조건이 바뀌었을 수 있음을 소유 등록에 알린다. */
+    void checkActivation() {
+        listener.checkActivation();
     }
 
     /** Dispatches a lifecycle event and observes its completion from the same event loop. / 같은 이벤트 루프에서 수명 주기 이벤트를 보내고 완료를 확인한다. */

@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import java.util.concurrent.atomic.AtomicInteger;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.storage.StorageEntry;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -130,6 +131,51 @@ public final class ServiceWorkerIntegrationTest {
             panel.setPage(server.url("/page"));
             Check.equal("POST|same-origin|omit|error|application/octet-stream|true|0,128,255|0,128,255|true|navigate/iframe/iframe",
                     await(panel, "registered"), "worker receives original POST bytes and supplies the missing iframe");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Verifies that an update waits for the last of two controlled frames to close. / 제어하는 프레임 두 개 중 마지막 프레임이 닫힐 때까지 갱신이 대기하는지 검증한다. */
+    public void testUpdateWaitsForBothClients() throws Exception {
+        final AtomicInteger revision = new AtomicInteger(1);
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            server.routeFixed("/app/register", TestHttpServer.Response.html(REPORT + "<script>(async function(){"
+                    + "var c=navigator.serviceWorker;await c.register('/app/sw.js');await c.ready;report('registered');})().catch(bad);</script>"));
+            server.route("/app/sw.js", new TestHttpServer.Handler() {
+                /** Supplies one of two distinct worker script bodies. / 서로 다른 두 워커 스크립트 원문 중 하나를 제공한다. */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) {
+                    return TestHttpServer.Response.ok("text/javascript", "self.revision=" + revision.get() + ";")
+                            .header("Cache-Control", "no-cache");
+                }
+            });
+            server.route("/update", new TestHttpServer.Handler() {
+                /** Changes the server revision before the page requests a worker update. / 페이지가 워커 갱신을 요청하기 전에 서버 판본을 변경한다. */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) {
+                    revision.set(2);
+                    return TestHttpServer.Response.ok("text/plain", "ready");
+                }
+            });
+            server.routeFixed("/app/frame", TestHttpServer.Response.html("<!doctype html><title>controlled</title>"));
+            server.routeFixed("/outside", TestHttpServer.Response.html(REPORT + "<body><script>(async function(){"
+                    + "function sleep(ms){return new Promise(r=>setTimeout(r,ms));}"
+                    + "function frame(){return new Promise(resolve=>{var f=document.createElement('iframe');"
+                    + "f.onload=()=>resolve(f);f.src='/app/frame';document.body.appendChild(f);});}"
+                    + "var a=await frame(),b=await frame(),c=navigator.serviceWorker,r=await c.getRegistration('/app/frame'),prior=r.active;"
+                    + "var out=[c.controller===null,!!a.contentWindow.navigator.serviceWorker.controller,!!b.contentWindow.navigator.serviceWorker.controller];"
+                    + "await fetch('/update');await r.update();while(!r.waiting)await sleep(20);"
+                    + "out.push(r.active===prior,r.waiting.state);a.remove();await sleep(120);"
+                    + "out.push(r.active===prior,!!r.waiting);b.remove();while(r.waiting||r.active.state!=='activated')await sleep(20);"
+                    + "out.push(r.active!==prior,prior.state,r.active.state);report(out.join('|'));})().catch(bad);</script>"));
+            server.start();
+            panel.setPage(server.url("/app/register"));
+            Check.equal("registered", await(panel), "initial worker active");
+            panel.setPage(server.url("/outside"));
+            Check.equal("true|true|true|true|installed|true|true|true|redundant|activated", await(panel, "registered"),
+                    "either controlled frame keeps the old worker active until both close");
         } finally {
             panel.dispose();
             server.stop();

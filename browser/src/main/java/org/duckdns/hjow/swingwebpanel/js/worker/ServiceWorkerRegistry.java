@@ -22,6 +22,8 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
     private final Map<String, Registration> registrations = new LinkedHashMap<String, Registration>();
     /** Controller chosen at the creation of a live resource requester. / 활성 리소스 요청자를 만들 때 선택한 컨트롤러. */
     private final Map<RequestDocument, Version> controllers = new WeakHashMap<RequestDocument, Version>();
+    /** Live secure Window bindings, removed on document close. / 문서가 닫힐 때 제거하는 보안 Window 바인딩. */
+    private final Map<RequestDocument, ServiceWorkerApi> clients = new LinkedHashMap<RequestDocument, ServiceWorkerApi>();
     /** Whether the component allows script execution. / 컴포넌트가 스크립트 실행을 허용하는지 여부. */
     private volatile boolean scripting = true;
 
@@ -56,8 +58,93 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
     /** Captures the controlling version for a newly created secure document. / 새 보안 문서의 제어 버전을 기록한다. */
     public synchronized void control(RequestDocument client, String address) {
         Registration registration = match(address, true);
-        if (client != null && registration != null && "activated".equals(registration.active.state)) {
-            controllers.put(client, registration.active);
+        Version current = registration == null ? null : registration.active;
+        if (client != null && current != null && "activated".equals(current.state)) {
+            controllers.put(client, current);
+        }
+    }
+
+    /** Attaches script bindings to the controller chosen by the network client. / 네트워크 클라이언트에서 선택한 컨트롤러에 스크립트 바인딩을 연결한다. */
+    synchronized Version attach(RequestDocument document, ServiceWorkerApi binding) {
+        if (document == null) {
+            return null;
+        }
+        clients.put(document, binding);
+        return controllers.get(document);
+    }
+
+    /** Removes a closed client and wakes waiting versions after the last client leaves. / 종료한 클라이언트를 제거하고 마지막 클라이언트가 나가면 대기 워커를 깨운다. */
+    void detach(RequestDocument document, ServiceWorkerApi binding) {
+        List<ServiceWorkerRuntime> waiting = new ArrayList<ServiceWorkerRuntime>();
+        synchronized (this) {
+            if (clients.get(document) != binding) {
+                return;
+            }
+            clients.remove(document);
+            Version former = controllers.remove(document);
+            for (Registration registration : registrations.values()) { // 이전 제어 버전을 사용하는 대기 중 업데이트를 찾는다.
+                if (former != null && registration.active == former && registration.waiting != null && registration.waiting.runtime != null) {
+                    waiting.add(registration.waiting.runtime);
+                }
+            }
+        }
+        for (ServiceWorkerRuntime runtime : waiting) { // 등록부 잠금 밖에서 활성화 조건을 다시 확인한다.
+            runtime.checkActivation();
+        }
+    }
+
+    /** Tests whether the request environment still belongs to a live Window. / 요청 환경이 여전히 활성 Window에 속하는지 확인한다. */
+    synchronized boolean hasEnvironment(org.duckdns.hjow.swingwebpanel.js.host.HostEnvironment environment) {
+        for (ServiceWorkerApi client : clients.values()) { // 환경을 보유한 문서가 여전히 등록돼 있는지 찾는다.
+            if (client.environment() == environment) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Attempts waiting-to-active transition and keeps controlled documents attached during forced updates. / 대기 워커 활성화를 시도하며 강제 갱신에서 제어 문서를 계속 연결한다. */
+    boolean activate(Registration registration, Version version, boolean force) {
+        List<ServiceWorkerApi> changed = new ArrayList<ServiceWorkerApi>();
+        Version previous;
+        synchronized (registration) {
+            synchronized (this) {
+                previous = registration.active;
+                if (registration.removed || registration.waiting != version || !"installed".equals(version.state)
+                        || (!force && previous != null && controllers.containsValue(previous))) {
+                    return false;
+                }
+                registration.waiting = null;
+                registration.active = version;
+                version.state = "activating";
+                for (Map.Entry<RequestDocument, Version> entry : controllers.entrySet()) { // 이전 워커의 제어 문서는 강제 갱신 버전으로 이어진다.
+                    if (entry.getValue() == previous) {
+                        entry.setValue(version);
+                        ServiceWorkerApi client = clients.get(entry.getKey());
+                        if (client != null) {
+                            changed.add(client);
+                        }
+                    }
+                }
+            }
+        }
+        if (previous != null) {
+            previous.terminate();
+        }
+        for (ServiceWorkerApi client : changed) { // 렐름 이벤트는 등록 및 워커 잠금 밖으로 전달한다.
+            client.changeController(version);
+        }
+        return true;
+    }
+
+    /** Notifies live matching Window bindings that a worker completed activation. / 활성화를 마친 워커를 일치하는 활성 Window 바인딩에 알린다. */
+    void active(Registration registration) {
+        List<ServiceWorkerApi> windows;
+        synchronized (this) {
+            windows = new ArrayList<ServiceWorkerApi>(clients.values());
+        }
+        for (ServiceWorkerApi client : windows) { // 각 창이 자기 문서에서 준비 상태를 독립적으로 확인한다.
+            client.registrationActivated(registration);
         }
     }
 
@@ -150,6 +237,7 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
             old = new ArrayList<Registration>(registrations.values());
             registrations.clear();
             controllers.clear();
+            clients.clear();
         }
         for (Registration registration : old) { // 등록부 잠금 바깥에서 워커를 정리한다.
             registration.redundant();

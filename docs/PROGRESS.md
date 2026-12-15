@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-b2-b2-a Service Worker 복수 제어 문서 및 대기 갱신 (2026-12-16) ===
+현재 작업 번호: P63-11-b2-b2-a 완료.
+완료한 내용: Window의 리소스 요청과 컨트롤러에 같은 문서 식별자를 적용했다. 활성 워커를 사용하는 문서가 모두 닫힐 때까지 새 워커는 설치 상태로 대기하며, 같은 컴포넌트 안의 프레임 생성은 기존 창의 실행 워커를 재시작하지 않는다.
+변경 파일: ServiceWorkerApi, ServiceWorkerRegistry, ServiceWorkerRuntime, HostEnvironment, PageRuntime, ServiceWorkerIntegrationTest 및 작업 문서.
+검증 결과: JRE 6u45 Maven ServiceWorker 집중 시험 8건 통과(build/p63-11-b2-b2-a-focus.log). 외부 스코프의 창에서 업데이트를 요청했고, 제어 프레임 두 개 중 마지막 프레임이 닫힐 때 활성 워커가 교체됐다.
+미해결 사항: clients 조회와 메시지, 등록 해제의 지연 수명, 모듈 변경의 종속 그래프 대조.
+다음 작업 번호: P63-11-b2-b2-b.
+
 === P63-10-c3-b3-b1 SVG 절대 좌표와 글리프 길이 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b1 완료.
 완료한 내용: SVG 2의 텍스트 배치 절차에 맞춰 같은 경로의 수평 textLength 보정을 절대 x·y로 나뉜 덩어리에도 적용한다. 이어지는 배치가 각 덩어리의 절대 위치를 반영한다.

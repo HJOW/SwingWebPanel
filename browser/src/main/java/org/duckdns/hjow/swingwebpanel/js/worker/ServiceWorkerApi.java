@@ -31,6 +31,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredCloneExceptio
 import org.duckdns.hjow.swingwebpanel.js.worker.ServiceWorkerRegistry.Registration;
 import org.duckdns.hjow.swingwebpanel.js.worker.ServiceWorkerRegistry.Version;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
+import org.duckdns.hjow.swingwebpanel.net.RequestDocument;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
 /** Window-side registration and lifecycle interface for the component's service workers. / 컴포넌트 Service Worker의 Window 등록 및 수명 주기 인터페이스. */
@@ -43,6 +44,8 @@ public final class ServiceWorkerApi {
     private final ServiceWorkerRegistry registry;
     /** Requesting document's origin. / 요청 문서의 오리진. */
     private final Origin origin;
+    /** Shared identity of this Window's resource requester. / 이 Window의 리소스 요청자와 공유하는 식별자. */
+    private final RequestDocument document;
     /** Owning script realm. / 소유 스크립트 렐름. */
     private final JsRealm realm;
     /** Wrapper and event operations. / 래퍼 및 이벤트 연산. */
@@ -68,6 +71,7 @@ public final class ServiceWorkerApi {
         this.environment = page.getEnvironment();
         this.registry = registry;
         this.origin = origin;
+        this.document = environment.getServiceWorkerClient();
         realm = page.getRealm();
         bridge = page.getBridge();
         ready = PromiseInterop.newCapability(realm);
@@ -114,12 +118,12 @@ public final class ServiceWorkerApi {
         bindRegistration(registrationPrototype);
         bindWorker(workerPrototype);
         navigator.defineData("serviceWorker", bridge.wrap(container), false, true, true);
+        controller = registry.attach(document, this);
         Registration initial = registry.match(page.getDocument().getOriginUrl(), true);
-        if (initial != null) {
-            controller = initial.active;
+        if (initial != null && controller != null) {
             restart(initial, controller);
-            notifyReady();
         }
+        notifyReady();
     }
 
     /** Installs the container's commands and ready/controller attributes. / 컨테이너 명령과 ready/controller 속성을 설치한다. */
@@ -294,8 +298,42 @@ public final class ServiceWorkerApi {
     /** Restarts the controlling worker against the new document without reinstalling its cached script. / 캐시 진입 파일을 재설치하지 않고 새 문서에서 제어 워커를 재시작한다. */
     private void restart(Registration record, Version version) {
         if (version != null && version.entry != null && "activated".equals(version.state)) {
-            version.stop();
-            start(record, version, PromiseInterop.newCapability(realm), false, version.entry);
+            synchronized (version) {
+                WorkerScope running = version.scope;
+                // 원래 창이 아직 살아 있으면 프레임이 생겨도 공유 워커를 다시 시작하지 않는다.
+                if (running == null || !registry.hasEnvironment(running.getEnvironment())) {
+                    version.stop();
+                    start(record, version, PromiseInterop.newCapability(realm), false, version.entry);
+                }
+            }
+        }
+    }
+
+    /** Returns the live Window environment used by its registered worker. / 관련 등록 워커가 사용하는 활성 Window 환경을 반환한다. */
+    HostEnvironment environment() {
+        return environment;
+    }
+
+    /** Switches the Window's current worker and reports controllerchange. / Window의 현재 워커를 바꾸고 controllerchange를 보고한다. */
+    void changeController(Version version) {
+        controller = version;
+        post(new Runnable() {
+            /** Dispatches a trusted controller change on the client task loop. / 클라이언트 작업 루프에서 신뢰 컨트롤러 변경을 전달한다. */
+            public void run() {
+                container.dispatchTrustedEvent(new Event("controllerchange"));
+            }
+        });
+    }
+
+    /** Schedules ready resolution when an applicable registration finishes activation. / 적용되는 등록이 활성화를 마치면 ready 완료를 예약한다. */
+    void registrationActivated(Registration registration) {
+        if (registration.policy.covers(page.getDocument().getOriginUrl())) {
+            post(new Runnable() {
+                /** Rechecks the active registration for this document. / 이 문서의 활성 등록을 다시 확인한다. */
+                public void run() {
+                    notifyReady();
+                }
+            });
         }
     }
 
@@ -372,8 +410,9 @@ public final class ServiceWorkerApi {
             stopping = new LinkedHashMap<Version, WorkerScope>(owned);
             owned.clear();
         }
+        registry.detach(document, this);
         for (Map.Entry<Version, WorkerScope> version : stopping.entrySet()) { // 이 페이지가 시작했고 교체되지 않은 실행기만 멈춘다.
-            if (!"activated".equals(version.getKey().state) && !"activating".equals(version.getKey().state)) {
+            if ("parsed".equals(version.getKey().state) || "installing".equals(version.getKey().state)) {
                 version.getKey().stop(version.getValue());
             }
         }
@@ -555,30 +594,24 @@ public final class ServiceWorkerApi {
                 record.waiting = version;
             }
             state("installed");
-            if (skipWaiting || record.active == null || controller != record.active) {
-                activate();
-            }
+            activate(skipWaiting);
         }
 
         /** Activates a waiting version after skipWaiting. / skipWaiting 이후 대기 버전을 활성화한다. */
         public void skipWaiting() {
-            activate();
+            activate(true);
+        }
+
+        /** Rechecks an installed version after a controlled Window has closed. / 제어 Window가 닫힌 뒤 설치 버전의 활성화 가능 여부를 다시 확인한다. */
+        public void checkActivation() {
+            activate(false);
         }
 
         /** Switches the active registration slot and queues its activate event. / 활성 등록 슬롯을 교체하고 activate 이벤트를 예약한다. */
-        private void activate() {
-            Version previous;
+        private void activate(boolean force) {
             ServiceWorkerRuntime runtime = version.runtime;
-            synchronized (record) {
-                if (record.removed || record.waiting != version || runtime == null) {
-                    return;
-                }
-                previous = record.active;
-                record.waiting = null;
-                record.active = version;
-            }
-            if (previous != null) {
-                previous.terminate();
+            if (runtime == null || !registry.activate(record, version, force)) {
+                return;
             }
             state("activating");
             runtime.activate();
@@ -587,12 +620,7 @@ public final class ServiceWorkerApi {
         /** Publishes the final active state and notifies the ready promise. / 마지막 활성 상태를 게시하고 ready 프라미스에 알린다. */
         public void activated() {
             state("activated");
-            post(new Runnable() {
-                /** Resolves the ready promise when this registration is applicable. / 이 등록이 적용되면 ready 프라미스를 완료한다. */
-                public void run() {
-                    notifyReady();
-                }
-            });
+            registry.active(record);
         }
 
         /** Reports a script-load or install failure and retains a prior active worker. / 스크립트 로드 또는 설치 실패를 알리고 이전 활성 워커를 보존한다. */
