@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== 버전 0.5.0 변경 (2026-12-15) ===
+현재 작업 번호: 사용자 요청 버전 변경 완료.
+완료한 내용: 루트와 일곱 모듈 POM의 버전을 0.5.0으로 변경하고 현재 체크아웃 좌표와 User-Agent 예시를 갱신했다. README 두 파일의 Maven XML 예제는 Maven Central 배포 전이므로 0.4.0을 유지했다. 버전 변경 절차에 PDF 모듈을 추가했다.
+변경 파일: pom.xml, browser/desktopapp/engine/examples/pdf/tls13/video의 pom.xml, README.md, README.ko.md, docs/API_CONTRACT.md, docs/VERSIONING.md, docs/PROGRESS.md.
+검증 결과: mvn -B -o clean verify 성공(JDK 6u45 제품 컴파일·회귀, 데스크톱 Java 6 smoke 성공). 선택 TLS 서버 미설정 등 일부 시험은 건너뛰었다. 아홉 제품 JAR의 Implementation-Version 및 엔진·브라우저 버전 리소스가 0.5.0임을 확인했다. Java 6에서 패키징된 데스크톱 JAR의 aboutText는 앱·컴포넌트 0.5.0, 기본 UA는 swingwebpanel/0.5, JSR 223 팩터리 버전과 ENGINE_VERSION 매개변수는 0.5.0을 반환했다. README XML 블록은 git HEAD와 동일하다.
+미해결 사항: Maven Central에 0.5.0이 배포된 뒤 사용자가 README 두 파일의 Maven XML 예제를 갱신한다. 최초 보조 확인에서 ScriptEngine.get(ENGINE_VERSION)을 잘못 조회해 null을 얻었으며, 팩터리의 getParameter로 수정해 확인했다. 기존 P63-13-a UA 정책 구현 및 P55-05-b2 실제 장치 검증은 별도 미완료다.
+다음 작업 번호: P63-02.
+
 === P63-04 사용자 결정 반영 (2026-12-14) ===
 현재 작업 번호: P63-04와 P63-13-d 완료. P63-02, P63-03, P63-05~P63-14(P63-13-d 제외) 미완료.
 완료한 내용: 사용자 결정을 계획과 기능 표에 기록했다. User-Agent는 항상 swingwebpanel/<메이저>.<마이너> (<운영체제 정보>)로 시작하고 setUserAgent 값은 그 뒤에 공백 하나를 두고 붙는 <추가사항>이다(기본 빈 문자열, getUserAgent는 <추가사항>만 반환, P63-13-a). data:·javascript: 스킴을 지원 대상에 추가했다(P63-13-b·c). 장치·외부 서비스 API는 Java 한계로 제외했다(EXC-17). 음성 합성·인식, Intl, 캔버스 히트 영역, OffscreenCanvas 2D instanceof 호환, Web SQL, FileSystem API를 작업으로 추가했다(P63-13-e~k).

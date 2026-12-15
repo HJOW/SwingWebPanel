@@ -7,7 +7,7 @@
 | 위치 | 변경할 값 |
 | --- | --- |
 | [루트 POM](../pom.xml) | 프로젝트의 `<version>`을 `X.Y.Z`로 바꾼다. |
-| [browser](../browser/pom.xml), [desktopapp](../desktopapp/pom.xml), [engine](../engine/pom.xml), [examples](../examples/pom.xml), [tls13](../tls13/pom.xml), [video](../video/pom.xml) | 각 POM의 `<parent><version>`을 루트와 맞춘다. 모듈에 대한 의존성의 `${project.version}`은 새 버전을 자동으로 반영한다. |
+| [browser](../browser/pom.xml), [desktopapp](../desktopapp/pom.xml), [engine](../engine/pom.xml), [examples](../examples/pom.xml), [pdf](../pdf/pom.xml), [tls13](../tls13/pom.xml), [video](../video/pom.xml) | 각 POM의 `<parent><version>`을 루트와 맞춘다. 모듈에 대한 의존성의 `${project.version}`은 새 버전을 자동으로 반영한다. |
 | [영문 README](../README.md), [한국어 README](../README.ko.md), [공개 API 계약](API_CONTRACT.md#5-메서드별-상세) | 현재 체크아웃의 좌표와 기본 User-Agent 예시를 갱신한다. README의 Maven XML 예제가 이미 배포된 버전을 가리키면 공개 저장소에서 새 아티팩트가 확인될 때까지 그 XML을 유지한다. |
 | [진행 기록](PROGRESS.md) | 새 버전, 변경 파일, 검증 명령과 결과를 기록한다. 과거 릴리스 기록의 버전은 당시 값을 남긴다. |
 
@@ -26,7 +26,7 @@ Maven 플러그인과 외부 도구의 버전은 각각 별도의 의존성 변�
 | JavaScript 엔진 | `engine/target/swingwebpanel-js.jar` |
 | 브라우저 모듈과 클래스패스용 합본 | `browser/target/swingwebpanel-browser.jar`, `browser/target/swingwebpanel.jar` |
 | 데스크톱 실행 JAR | `desktopapp/target/swingwebpanel-desktopapp.jar` |
-| 선택 모듈 | `tls13/target/swingwebpanel-tls13.jar`, `video/target/swingwebpanel-video.jar` |
+| 선택 모듈 | `tls13/target/swingwebpanel-tls13.jar`, `video/target/swingwebpanel-video.jar`, `pdf/target/swingwebpanel-pdf.jar` |
 | 예제 | `examples/target/swingwebpanel-examples-X.Y.Z.jar` |
 
 ## 검증과 배포
