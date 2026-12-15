@@ -1078,6 +1078,12 @@ Java 호스트 설정, 페이지·프레임·Worker의 비동기 진입점 노�
 - `Intl.Locale`은 언어·문자 체계·지역·변형과 유니코드 키워드 옵션을 처리한다. `maximize()`와 `minimize()`는 CLDR 48의 likelySubtags로 기본 부분 태그를 계산하고 확장을 유지한다.
 - 로케일별 자료 조회와 숫자·날짜·정렬 등의 서비스는 P63-13-g에서 구현을 추적한다. 현재 `toLocaleString`과 `localeCompare`에는 기존 ECMA-262 기본 동작이 적용된다.
 
+## 8.6 스크립트 음성 합성 (P63-13-e)
+
+- Window는 `speechSynthesis`와 `SpeechSynthesisUtterance`를 제공한다. 설치한 로컬 음성은 미국 영어 `en-US`이며 음성 목록 확인이 끝나면 `voiceschanged`를 전달한다. 잘 구성된 SSML은 텍스트를 추출해 읽는다.
+- 발화 큐는 창마다 분리한다. 일시정지 상태는 새 요청과 취소 후에도 유지한다. `start`, `boundary`, `pause`, `resume`, `end` 또는 `error`를 페이지 작업 큐로 전달한다. 페이지 종료 시 큐와 진행 중인 발화를 중단한다.
+- 오디오 출력은 기존 오디오 출력 팩터리를 사용하며 기본 구현은 Java Sound다. 출력 장치를 열 수 없으면 `audio-hardware`, 대기 요청의 취소는 `canceled`, 재생을 시작한 요청의 중단은 `interrupted` 오류로 알린다. 입력의 최대 길이는 UTF-16 32,767 단위, 창의 대기열은 256건이다.
+
 ## 9. 타임아웃/제한 기본값 (P04-03 에서 상수로 확정)
 
 | 상수 | 기본값 | 초과 시 |

@@ -150,6 +150,8 @@ final class WindowGlobals {
     private volatile org.duckdns.hjow.swingwebpanel.js.worker.WorkerApi workers;
     /** Secure Window's Service Worker container, when installed. / 설치한 경우 보안 Window의 Service Worker 컨테이너. */
     private volatile org.duckdns.hjow.swingwebpanel.js.worker.ServiceWorkerApi serviceWorkers;
+    /** Window speech synthesis controller, stopped with the page. / 페이지와 함께 중단하는 Window 음성 합성 제어 객체. */
+    private volatile SpeechSynthesisApi speechSynthesis;
 
     /**
      * The Web Animations of the page (<code>element.animate()</code>, P10-08-h), stopped when the scripts of the page stop.
@@ -367,6 +369,7 @@ final class WindowGlobals {
         workers = new org.duckdns.hjow.swingwebpanel.js.worker.WorkerApi(page);
         workers.install();
         serviceWorkers = org.duckdns.hjow.swingwebpanel.js.worker.ServiceWorkerApi.install(page, (JsObject) g.get("navigator"));
+        speechSynthesis = SpeechSynthesisApi.install(page);
         // Web Audio(AudioContext 등)는 DOM 인터페이스(EventTarget, Event)가 생긴 뒤에 설치한다(P25).
         webAudio = org.duckdns.hjow.swingwebpanel.js.host.webaudio.WebAudioApi.install(page);
     }
@@ -425,6 +428,9 @@ final class WindowGlobals {
         }
         if (serviceWorkers != null) {
             serviceWorkers.close();
+        }
+        if (speechSynthesis != null) {
+            speechSynthesis.close();
         }
         // 스크립트 애니메이션도 기다리지 않고 멈춘다(효과는 문서 스레드의 다음 렌더링에서 사라진다).
         org.duckdns.hjow.swingwebpanel.js.host.anim.WebAnimationsApi an = animations;

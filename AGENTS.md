@@ -2992,10 +2992,10 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P63-13-c2. 최상위 탐색과 이력. 링크·Location·폼에서 시작 문서와 대상의 오리진을 확인하고, 문자열 결과면 같은 주소의 새 문서로 이력의 현재 항목을 교체한다. 호스트 `setPage`, 다운로드 및 하위 리소스는 실행하지 않는다. 완료(2026-12-15): JRE 6u45 탐색·클릭·새로고침·URL·스크립트 정책의 인접 회귀 49건 통과.
     - [x] P63-13-c3. 하위 문맥과 새 창. iframe의 초기·기존 문서, 샌드박스, `window.open`의 기존 대상과 새 창에서 오리진·CSP·이력 규칙을 확인한다. 완료(2026-12-15): 교차 오리진·샌드박스를 포함한 Maven 전용 검증 5건 통과.
   - [x] P63-13-d. 장치·외부 서비스 API 제외를 기능 표 EXC-17에 기록했다(2026-12-14). HTML5test의 `location.*`, `sensors.*`, `hardware.*`, `input.getGamepads`, `payments.payments`, `offline.pushMessages`는 No로 남는다.
-  - [ ] P63-13-e. Web Speech API 음성 합성(`speechSynthesis`, `SpeechSynthesisUtterance`, 음성 목록과 `voiceschanged`, 이벤트·일시정지·취소). 외부 라이브러리 없이 순수 Java 합성기(예: 포먼트 합성)와 음성 자료를 만든다. 자료의 출처·이용 조건과 지원 언어를 먼저 기록하고, Java Sound로 출력하며 장치가 없는 경로도 처리한다. 완료 뒤 EXC-09의 CSS Speech를 다시 판정한다.
+  - [x] P63-13-e. Web Speech API 음성 합성(`speechSynthesis`, `SpeechSynthesisUtterance`, 음성 목록과 `voiceschanged`, 이벤트·일시정지·취소). JRE 6u45에서 순수 Java 미국 영어 포먼트 합성, Swing 큐와 장치 부재를 검증했다. CSS Speech는 별도 문서 음성 렌더러가 필요한 상태로 재판정했다.
     - [x] P63-13-e1. Web Speech 판본과 미국 영어 발음 사전의 출처·크기 및 재배포 조건을 검증한다.
     - [x] P63-13-e2. 미국 영어 발음과 합성 포먼트로 음성 PCM을 만드는 순수 Java 구현을 검증한다.
-    - [ ] P63-13-e3. Swing의 Web Speech 합성 객체와 Java Sound 출력, 큐·이벤트·장치 오류를 검증하고 CSS Speech의 예외를 다시 판정한다.
+    - [x] P63-13-e3. Swing의 Web Speech 합성 객체와 Java Sound 출력 경로, 큐·이벤트·장치 오류를 검증하고 CSS Speech의 예외를 다시 판정했다. 실제 HTML5test에서 `audio.speechsynthesis`가 Yes다.
   - [ ] P63-13-f. Web Speech API 음성 인식(`SpeechRecognition`, 권한, 결과·오류 이벤트). 순수 Java 인식기와 음향·언어 모델의 출처·이용 조건·규모를 먼저 조사해 기록한다. 입력 장치는 Java Sound 캡처(P55-05와 같은 권한 경계)를 사용한다.
     - [x] P63-13-f1. 음향 학습 자료의 이용 조건, 원본 크기 및 발음 범위를 확인한다.
     - [ ] P63-13-f2. 화자가 겹치지 않는 학습·검증 자료로 순수 Java 인식기를 검증하고 사용할 수 있는 언어와 어휘를 문서화한다.

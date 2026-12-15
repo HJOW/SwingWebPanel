@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-e3 Window 음성 합성과 출력 (2026-12-16) ===
+현재 작업 번호: P63-13-e 완료.
+완료한 내용: Web Speech 합성 객체와 음성 목록을 설치하고 창별 큐, 신뢰 이벤트, 일시정지, 취소·재개, 장치 오류를 연결했다. CSS Speech에는 여전히 문서 음성 매체와 음성 레이아웃이 필요하다고 재판정했다.
+변경 파일: SpeechSynthesisApi, SpeechPlayback, WindowGlobals, SpeechSynthesisIntegrationTest, 계획 및 공개 계약·기능 표.
+검증 결과: JRE 6u45 Maven Speech 집중 시험 5건 통과(build/p63-13-e3-focus.log). 기록용 오디오 출력에서 실제 PCM과 일시정지·재개·단어 경계를 검증했다. 장치 열기 실패 경로를 확인했다. 실제 HTML5test 판 9에서 515/588, audio.speechsynthesis Yes(build/p63-13-e3-html5test/report.tsv).
+미해결 사항: CSS 문서 음성 렌더러는 EXC-09에 기록했다. 물리 오디오 장치 대조는 생략했다. 음성 인식은 별도 P63-13-f에서 추적한다.
+다음 작업 번호: P63-13-f2 및 남은 P63 항목.
+
 === 상용 코덱 분리와 검증 범위 갱신 (2026-12-16) ===
 현재 작업 번호: P63-05-b 및 P63-09 정책 적용 완료.
 완료한 내용: H.265·AAC 등 상용 라이선스가 필요한 형식을 토대로 한 복호 구현을 범위에서 제외한다. 이전 AAC-LC 분리에 더해 AC-3·E-AC-3 공용 헤더 파서와 전용 시험을 commercialCodecs로 옮겼다. 별도 검토 대상에는 복호 코드가 없는 AC-4·MPEG-H를 추가하지 않았다. 갱신한 사용자 목표에서 P63-12를 제외하고 P63-14를 수행한다.
