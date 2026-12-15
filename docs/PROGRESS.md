@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-d1 JPEG XL Modular 프레임 합성과 애니메이션 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-d1 완료.
+완료한 내용: 내부 Modular 이미지 복호에 명목 표본 값, 자르기, 참조 슬롯과 알파 합성, 틱을 밀리초로 환산하는 로직 및 EXIF 방향을 연결했다.
+변경 파일: JpegXlModularImage, JpegXlSampleValue, JpegXlModularImageTest 및 작업 문서.
+검증 결과: JDK 6u45와 JRE 6u45 JPEG XL 시험 51건 통과(build/p63-jxl-compositor-focus.log). animation_newtons_cradle 36프레임의 모든 RGBA 바이트가 FFmpeg 참조 SHA-256 a1926f079f930f5cf99fe4017782e484c2ec5fcb89978ee8462bb3b1ccc27f6b와 일치했다. blendmodes 전 1,048,576화소는 8비트 RGBA 최대 차이 2, mul_no_extra_channels 64화소는 최대 차이 1이었다(build/p63-jxl-blend-reference.log).
+미해결 사항: 합성 경계의 8비트 차이, XYB/ICC 색과 업샘플링·필터, VarDCT 및 사용자 브라우저 로딩.
+다음 작업 번호: P63-05-a3-d2와 P63-05-a3-d3.
+
 === P63-05-a3-c3-b2 JPEG XL Modular DC·AC 다중 그룹 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-c3-b2 완료.
 완료한 내용: 전역에서 채운 평면과 별개로 DC/AC 그룹의 이동량·패스별 채널을 복호한다. 좁은 가장자리 타일을 원 해상도 위치에 복사하고 그룹 역변환 다음에 전역 역변환을 적용한다.

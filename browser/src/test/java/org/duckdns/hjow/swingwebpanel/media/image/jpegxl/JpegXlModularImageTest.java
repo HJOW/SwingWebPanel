@@ -1,0 +1,76 @@
+package org.duckdns.hjow.swingwebpanel.media.image.jpegxl;
+
+import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
+import org.duckdns.hjow.swingwebpanel.testing.Check;
+
+/**
+ * Checks Modular image presentation, reference canvases and frame duration conversion.
+ * <p>
+ * Modular 이미지 표시와 참조 캔버스, 프레임 지속 시간 변환을 검증한다.
+ */
+public final class JpegXlModularImageTest {
+
+    /** Independently encoded 3-by-2 Modular group used in each fixture. / 검증 자료가 공유하는 독립 인코딩 3×2 Modular 그룹. */
+    private static final String GROUP = "a4004b12c582852496d09d2425002954eedb05c200684899de34c2cc77713d406e88269ee5ebbf32f51003";
+
+    /** Creates the suite. / 시험 모음을 만든다. */
+    public JpegXlModularImageTest() {
+    }
+
+    /** Checks cropped replacement against a saved reference and two exact millisecond durations. / 저장한 참조를 이용한 잘린 교체 영역과 정확한 밀리초 지속 시간 둘을 검증한다. */
+    public void testCroppedAnimation() throws MediaException {
+        byte[] data = bytes("ff0a0840410062020800090000" + GROUP + "08200200308000291000" + GROUP);
+        DecodedImage image = JpegXlModularImage.decode(data, DecodeLimits.DEFAULT);
+        Check.equal(2, image.getFrames().size(), "display frame count");
+        Check.equal(10, image.getFrames().get(0).getDelayMillis(), "first frame duration");
+        Check.equal(20, image.getFrames().get(1).getDelayMillis(), "second frame duration");
+        Check.equal(0, image.getLoopCount(), "repeat count");
+        int[] first = image.getFrames().get(0).getArgb();
+        int[] second = image.getFrames().get(1).getArgb();
+        for (int row = 0; row < 2; row++) {
+            int begin = row * 3;
+            Check.equal(first[begin], second[begin], "left column remains from the reference");
+            Check.equal(first[begin], second[begin + 1], "the next column is replaced");
+            Check.equal(first[begin + 1], second[begin + 2], "the right edge clips the new frame");
+        }
+        try {
+            JpegXlModularImage.decode(data, new DecodeLimits(16, 256, 1, 32));
+            throw new AssertionError("accepted extra animation frames");
+        } catch (MediaException expected) {
+            Check.equal(MediaException.Kind.TOO_LARGE, expected.getKind(), "animation frame limit");
+        }
+    }
+
+    /** Checks orientation and that the native image can still be recovered. / 방향 적용 및 원래 배치 복원을 확인한다. */
+    public void testOrientation() throws MediaException {
+        DecodedImage image = JpegXlModularImage.decode(bytes("ff0a084009c40408000100" + GROUP), DecodeLimits.DEFAULT);
+        Check.equal(2, image.getWidth(), "transposed width");
+        Check.equal(3, image.getHeight(), "transposed height");
+        Check.equal(5, image.getAppliedOrientation(), "stored orientation applied");
+        int[] pixels = image.getFrames().get(0).getArgb();
+        Check.equal(0xffff1021, pixels[0], "transposed first sample");
+        Check.equal(0xff180a3c, pixels[1], "first sample of the original second row");
+        Check.equal(3, image.unoriented().getWidth(), "unoriented width");
+    }
+
+    /** Checks integer headroom and a tiny binary16 subnormal. / 정수 여유 범위 및 작은 binary16 비정규 값을 검증한다. */
+    public void testNominalSampleFormats() {
+        Check.equal(Float.valueOf(2f), Float.valueOf(JpegXlSampleValue.value(510, new JpegXlSampleFormat.Depth(8, 0))),
+                "integer headroom");
+        Check.equal(Float.valueOf(-1f), Float.valueOf(JpegXlSampleValue.value(0xbc00, new JpegXlSampleFormat.Depth(16, 5))),
+                "negative half float");
+        Check.equal(Float.valueOf(0x1.0p-24f), Float.valueOf(JpegXlSampleValue.value(1, new JpegXlSampleFormat.Depth(16, 5))),
+                "half-float subnormal");
+    }
+
+    /** Converts hex fixture bytes. / 검증 자료의 16진 바이트를 변환한다. */
+    private static byte[] bytes(String hex) {
+        byte[] bytes = new byte[hex.length() / 2];
+        for (int index = 0; index < bytes.length; index++) {
+            bytes[index] = (byte) Integer.parseInt(hex.substring(index * 2, index * 2 + 2), 16);
+        }
+        return bytes;
+    }
+}

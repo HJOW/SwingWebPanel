@@ -1,0 +1,247 @@
+package org.duckdns.hjow.swingwebpanel.media.image.jpegxl;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.image.DecodedFrame;
+import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
+import org.duckdns.hjow.swingwebpanel.media.image.ExifOrientation;
+import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
+import org.duckdns.hjow.swingwebpanel.media.image.jpegxl.JpegXlFrameHeader.Blend;
+
+/**
+ * Reconstructs displayed Modular frames and their timing from a JPEG XL codestream.
+ * <p>
+ * JPEG XL 코드스트림에서 Modular 표시 프레임과 시간을 복원한다.
+ */
+final class JpegXlModularImage {
+
+    /** Metadata governing all frames of the current codestream. / 현재 코드스트림의 모든 프레임에 적용하는 메타데이터. */
+    private final JpegXlImageMetadata image;
+    /** Color-plane count before auxiliary channels. / 보조 채널 앞의 색 평면 개수. */
+    private final int color;
+    /** Index of the first alpha plane, or -1 for opaque images. / 첫 알파 평면 인덱스. 불투명 이미지이면 -1. */
+    private final int alpha;
+    /** Color profile used for pixels delivered to the browser. / 브라우저로 보내는 화소의 색 프로파일. */
+    private final ColorProfile profile;
+    /** Reference canvases saved by previous frames. / 이전 프레임이 저장한 참조 캔버스. */
+    private final float[][][] references = new float[4][][];
+
+    /** Initializes the color plane count, alpha channel and output profile. / 색 평면 수, 알파 채널과 출력 프로파일을 준비한다. */
+    private JpegXlModularImage(JpegXlImageMetadata image, byte[] embedded) {
+        this.image = image;
+        color = image.color.space == 1 ? 1 : 3;
+        int firstAlpha = -1;
+        for (int index = 0; index < image.samples.channels.size(); index++) {
+            if (image.samples.channels.get(index).type == JpegXlSampleFormat.ALPHA) {
+                firstAlpha = color + index;
+                break;
+            }
+        }
+        alpha = firstAlpha;
+        ColorProfile icc = ColorProfile.fromIcc(embedded);
+        profile = icc == null ? ColorProfile.SRGB : icc;
+    }
+
+    /** Reads a Modular image or animation, including its displayed frame delays and orientation. / 표시 프레임 지연과 방향을 포함한 Modular 이미지 또는 애니메이션을 읽는다. */
+    static DecodedImage decode(byte[] data, DecodeLimits limits) throws MediaException {
+        JpegXlContainer container = JpegXlContainer.read(data, limits);
+        JpegXlBits bits = new JpegXlBits(container.codestream);
+        JpegXlCodestreamHeader header = JpegXlCodestreamHeader.read(bits, container.level, limits);
+        byte[] embedded = header.readProfile(bits, limits);
+        header.skipPreview(bits, limits);
+        if (header.image.xyb) {
+            throw unsupported("JPEG XL XYB display conversion");
+        }
+        return new JpegXlModularImage(header.image, embedded).frames(bits, limits);
+    }
+
+    /** Reads frame sections in codestream order and retains only displayed frames. / 코드스트림 순서로 프레임 절을 읽고 표시 프레임만 보관한다. */
+    private DecodedImage frames(JpegXlBits bits, DecodeLimits limits) throws MediaException {
+        List<DecodedFrame> decoded = new ArrayList<DecodedFrame>();
+        long pixelCount = (long) image.header.width * image.header.height;
+        JpegXlFrameHeader frame;
+        int stored = 0;
+        do {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new MediaException(MediaException.Kind.CANCELLED, "JPEG XL frame decode cancelled");
+            }
+            if (stored++ >= limits.getMaxFrames()) {
+                throw new MediaException(MediaException.Kind.TOO_LARGE, "JPEG XL frame count exceeds limit");
+            }
+            frame = JpegXlFrameHeader.read(bits, image, false, limits);
+            JpegXlFrameGroups groups = JpegXlFrameGroups.read(bits, frame);
+            boolean display = (frame.type == JpegXlFrameHeader.REGULAR || frame.type == JpegXlFrameHeader.SKIP_PROGRESSIVE)
+                    && (frame.last || frame.duration != 0);
+            if (display && pixelCount > limits.getMaxTotalPixels() / (decoded.size() + 1)) {
+                throw new MediaException(MediaException.Kind.TOO_LARGE, "JPEG XL displayed pixel count exceeds limit");
+            }
+            int[][] samples = JpegXlModularGroup.read(bits, image, frame, groups, limits);
+            float[][] source = normalize(samples, frame);
+            float[][] composed = compose(source, frame);
+            if (!frame.last && (frame.duration == 0 || frame.reference != 0)) {
+                if (frame.type == JpegXlFrameHeader.REFERENCE && frame.saveBeforeColor) {
+                    throw unsupported("JPEG XL reference frame before color conversion");
+                }
+                references[frame.reference] = composed;
+            }
+            if (display) {
+                decoded.add(new DecodedFrame(pixels(composed, (int) pixelCount), delay(frame.duration)));
+            }
+            groups.skipPayload(bits);
+        } while (!frame.last);
+        int loop = image.header.animation == null ? 1
+                : (int) Math.min(Integer.MAX_VALUE, image.header.animation.loops);
+        return ExifOrientation.apply(new DecodedImage(image.header.width, image.header.height, decoded, loop),
+                image.header.orientation);
+    }
+
+    /** Converts integer and floating samples to nominal values, preserving headroom for blending. / 정수와 부동 소수점 표본을 합성에 필요한 여유를 남겨 명목 값으로 바꾼다. */
+    private float[][] normalize(int[][] samples, JpegXlFrameHeader frame) throws MediaException {
+        float[][] planes = new float[samples.length][];
+        for (int channel = 0; channel < samples.length; channel++) {
+            if (channel >= color && frame.extraUpsampling[channel - color] != 1) {
+                throw unsupported("JPEG XL extra channel display upsampling");
+            }
+            JpegXlSampleFormat.Depth depth = channel < color ? image.samples.main : image.samples.channels.get(channel - color).depth;
+            int[] input = samples[channel];
+            float[] result = new float[input.length];
+            for (int index = 0; index < input.length; index++) {
+                result[index] = JpegXlSampleValue.value(input[index], depth);
+            }
+            planes[channel] = result;
+        }
+        return planes;
+    }
+
+    /** Composites this frame with the referenced canvas planes at the frame's signed position. / 부호 있는 프레임 위치에 참조 캔버스 평면과 함께 합성한다. */
+    private float[][] compose(float[][] foreground, JpegXlFrameHeader frame) throws MediaException {
+        int width = image.header.width;
+        int height = image.header.height;
+        boolean simple = frame.x == 0 && frame.y == 0 && frame.width == width && frame.height == height && frame.blend.mode == 0;
+        for (Blend blend : frame.extraBlends) {
+            simple &= blend.mode == 0;
+        }
+        if (simple) {
+            return foreground;
+        }
+        int firstX = Math.max(0, frame.x);
+        int firstY = Math.max(0, frame.y);
+        int endX = (int) Math.min(width, frame.x + (long) frame.width);
+        int endY = (int) Math.min(height, frame.y + (long) frame.height);
+        long count = (long) width * height;
+        if (count > Integer.MAX_VALUE) {
+            throw new MediaException(MediaException.Kind.TOO_LARGE, "JPEG XL canvas exceeds array size");
+        }
+        float[][] background = new float[foreground.length][];
+        float[][] output = new float[foreground.length][(int) count];
+        for (int plane = 0; plane < output.length; plane++) {
+            Blend blend = plane < color ? frame.blend : frame.extraBlends[plane - color];
+            float[][] previous = references[blend.source];
+            if (previous != null) {
+                background[plane] = previous[plane];
+                System.arraycopy(previous[plane], 0, output[plane], 0, (int) count);
+            }
+        }
+        for (int y = firstY; y < endY; y++) {
+            for (int x = firstX; x < endX; x++) {
+                int dst = y * width + x;
+                int src = (y - frame.y) * frame.width + x - frame.x;
+                for (int plane = color; plane < output.length; plane++) {
+                    // 각 보조 채널의 합성은 현재 프레임의 원래 알파를 본다.
+                    output[plane][dst] = blend(foreground, background, frame.extraBlends[plane - color], plane, src, dst);
+                }
+                for (int plane = 0; plane < color; plane++) {
+                    output[plane][dst] = blend(foreground, background, frame.blend, plane, src, dst);
+                }
+                if (frame.blend.mode == 2 && alpha >= 0) {
+                    int channel = color + frame.blend.alpha;
+                    float a = foreground[channel][src];
+                    output[channel][dst] = alphaOver(frame.blend.clamp ? clamp(a) : a, old(background[channel], dst));
+                }
+            }
+        }
+        return output;
+    }
+
+    /** Applies one blend operation to a color or auxiliary value. / 색 또는 보조 값 하나에 합성 연산을 적용한다. */
+    private float blend(float[][] foreground, float[][] background, Blend blend, int plane, int src, int dst) {
+        float top = foreground[plane][src];
+        float bottom = old(background[plane], dst);
+        switch (blend.mode) {
+        case 0: return top;
+        case 1: return bottom + top;
+        case 2:
+            if (alpha < 0) {
+                return top;
+            }
+            int channel = color + blend.alpha;
+            float a = foreground[channel][src];
+            if (plane < color ? blend.clamp : !blend.clamp) {
+                a = clamp(a);
+            }
+            float belowAlpha = old(background[channel], dst);
+            float outAlpha = alphaOver(a, belowAlpha);
+            if (plane == channel) {
+                return outAlpha;
+            }
+            if (image.samples.channels.get(blend.alpha).associated) {
+                return top + bottom * (1f - a);
+            }
+            return outAlpha > 0 ? (top * a + bottom * belowAlpha * (1f - a)) / outAlpha : 0;
+        case 3:
+            if (alpha < 0) {
+                return bottom + top;
+            }
+            int weighted = color + blend.alpha;
+            float weight = foreground[weighted][src];
+            return plane == weighted ? bottom : bottom + top * (blend.clamp ? clamp(weight) : weight);
+        default:
+            return bottom * (blend.clamp ? clamp(top) : top);
+        }
+    }
+
+    /** Computes composited opacity with floating-point arithmetic. / 부동 소수점 연산으로 합성 불투명도를 구한다. */
+    private static float alphaOver(float top, float bottom) {
+        return 1f - (1f - top) * (1f - bottom);
+    }
+
+    /** Returns a background sample, zero for an empty reference slot. / 이전 표본을 돌려준다. 참조 슬롯이 비면 0. */
+    private static float old(float[] plane, int index) {
+        return plane == null ? 0 : plane[index];
+    }
+
+    /** Converts a composited canvas to unassociated sRGB ARGB. / 합성한 캔버스를 사전 곱셈하지 않은 sRGB ARGB로 변환한다. */
+    private int[] pixels(float[][] planes, int count) {
+        int[] result = new int[count];
+        boolean associated = alpha >= 0 && image.samples.channels.get(alpha - color).associated;
+        for (int index = 0; index < count; index++) {
+            float opacity = alpha < 0 ? 1 : clamp(planes[alpha][index]);
+            float divisor = associated ? Math.max(1e-6f, opacity) : 1;
+            float red = planes[0][index] / divisor;
+            float green = color == 1 ? red : planes[1][index] / divisor;
+            float blue = color == 1 ? red : planes[2][index] / divisor;
+            result[index] = profile.convertEncoded(red, green, blue, (int) (opacity * 255 + 0.5f));
+        }
+        return result;
+    }
+
+    /** Limits a display or blend parameter to its nominal range. / 표시 또는 합성 매개변수를 명목 범위에 제한한다. */
+    private static float clamp(float value) {
+        return value > 0 ? Math.min(value, 1f) : 0;
+    }
+
+    /** Converts duration ticks to the public frame's millisecond unit. / 지속 시간 틱을 공개 프레임의 밀리초 단위로 바꾼다. */
+    private int delay(long ticks) {
+        JpegXlImageHeader.Animation animation = image.header.animation;
+        return animation == null ? 0 : (int) Math.min(Integer.MAX_VALUE,
+                (ticks * animation.denominator * 1000 + animation.numerator / 2) / animation.numerator);
+    }
+
+    /** Reports a frame format outside the implemented display stages. / 구현한 표시 단계 범위 밖의 프레임 형식을 알린다. */
+    private static MediaException unsupported(String detail) {
+        return new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, detail);
+    }
+}
