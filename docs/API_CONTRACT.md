@@ -881,6 +881,8 @@ HKDF·PBKDF2는 바이트 단위 `deriveBits`와 HMAC·AES `deriveKey`를 제공
 
 AES-128·192·256 키를 생성하거나 `raw`·`jwk`에서 가져온다. AES-CBC는 PKCS#7 패딩을 적용한다. AES-CTR은 지정한 카운터 비트만 증가시키며 한 입력에서 카운터가 재사용될 수 있는 길이는 거부한다. AES-GCM은 추가 인증 데이터와 길이가 32·64·96·104·112·120·128비트인 태그를 지원하며 태그를 확인한 뒤 복호화한다. `wrapKey`·`unwrapKey`는 AES-KW와 세 암복호 모드에서 대칭 키를 처리한다. AES-KW의 JWK 직렬화에는 필요한 경우 JSON 끝 공백을 붙인다. [NIST SP 800-38A](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38a.pdf) [NIST SP 800-38D](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf) [RFC 3394](https://www.rfc-editor.org/rfc/rfc3394)
 
+RSA 키는 `spki` 공개 키, `pkcs8` 개인 키와 두 종류의 `jwk`를 지원한다. 두 소인수의 RSA 키를 생성하거나 가져오며 생성 길이는 512~16,384비트다. RSASSA-PKCS1-v1_5와 RSA-PSS는 개인 키로 서명하고 공개 키로 검증한다. RSA-OAEP는 공개 키로 암호화하거나 키를 래핑하며 같은 쌍의 개인 키로 복호 또는 래핑을 해제한다. OAEP는 키에 지정된 해시를 라벨과 MGF1에 쓰며, 복호화에서 라벨과 패딩을 확인한다. [RFC 8017](https://www.rfc-editor.org/rfc/rfc8017) [RFC 7518 §6.3](https://www.rfc-editor.org/rfc/rfc7518#section-6.3) [RFC 9474 A.3 공개 검증 벡터](https://www.rfc-editor.org/rfc/rfc9474.html#appendix-A.3)
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

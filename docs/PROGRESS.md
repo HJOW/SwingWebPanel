@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-h4-a RSA 서명·암호화와 키 형식 (2026-12-15) ===
+현재 작업 번호: P63-07-h4-a 완료.
+완료한 내용: RSA-OAEP·PSS·PKCS1과 SPKI·PKCS#8·JWK 키를 구현했다. 공개 Java RSA 원시 연산과 소스 내 OAEP·PSS 인코딩을 사용한다. JRE 6u45의 SHA-512 OAEP 공급자가 MGF1의 마지막 부분에서 오류가 나는 것을 확인해 동일한 RFC 8017 MGF1 계산 경로를 적용했다.
+변경 파일: CryptoRsa, CryptoApi, CryptoKeyObject, RsaCryptoIntegrationTest, RFC 9474 공개 벡터, 계획·계약·구조·기능 표.
+검증 결과: RSA의 JRE 6u45 집중 시험 3건 통과(build/p63-07-h4a-rsa-only.log). PDF·비디오 Maven verify에서 실제 패키지의 RSA·대칭 암호 통합 11건과 데스크톱 실행 성공(build/p63-07-h4a-rsa-maven-fixed.log). 새 browser JAR에서 연결 힌트·세션 수명·정적 상태 검사 12건 통과(build/p63-07-worker-lifecycle-retest.log).
+미해결 사항: 타원 곡선과 실제 HTML5test 알고리즘별 검사는 P63-07-h4-b·c에 남아 있다.
+다음 작업 번호: P63-07-h4-b.
+
 === P63-07-f·h 회귀에서 확인한 작업자와 소켓 수명 (2026-12-15) ===
 현재 작업 번호: 사전 연결 타이머 수명 수정 및 암호 작업 큐 정적 상태 검사 등록.
 완료한 내용: 사전 연결 풀마다 예약이 있는 동안에만 만료 타이머를 유지하고 마지막 예약을 인수·취소·만료할 때 종료한다. 암호 작업 큐는 제한된 큐와 유휴 작업자 종료를 정적 상태 검사에 기록했다.

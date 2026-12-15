@@ -1,8 +1,13 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
+import java.math.BigInteger;
 import java.security.GeneralSecurityException;
+import java.security.Key;
+import java.security.KeyPair;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.security.interfaces.RSAKey;
+import java.security.interfaces.RSAPrivateCrtKey;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -17,6 +22,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.duckdns.hjow.swingwebpanel.js.IteratorRecord;
 import org.duckdns.hjow.swingwebpanel.js.Js;
+import org.duckdns.hjow.swingwebpanel.js.JsArray;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
@@ -256,10 +262,94 @@ final class CryptoApi {
             String algorithm = algorithmName(args[2]);
             boolean extractable = Ops.toBoolean(args[3]);
             List<String> usages = usages(args[4]);
-            return Promises.resolved(api.realm(), importSecret(format, args[1], algorithm, args[2], extractable, usages));
+            return Promises.resolved(api.realm(), importKeyValue(format, args[1], algorithm, args[2], extractable, usages));
         } catch (JsException error) {
             return rejected(error);
         }
+    }
+
+    /** Imports a key of the algorithm family selected by Web Crypto. / Web Crypto에서 선택한 계열의 키를 가져온다. */
+    private CryptoKeyObject importKeyValue(String format, JsValue source, String algorithm, JsValue parameters, boolean extractable, List<String> usages) {
+        if (CryptoRsa.supports(algorithm)) {
+            return importRsa(format, source, algorithm, parameters, extractable, usages);
+        }
+        return importSecret(format, source, algorithm, parameters, extractable, usages);
+    }
+
+    /** Imports RSA SPKI, PKCS#8 or JWK, enforcing usages for the key type. / 키 종류별 용도를 적용해 RSA SPKI, PKCS#8 또는 JWK를 가져온다. */
+    private CryptoKeyObject importRsa(String format, JsValue source, String algorithm, JsValue parameters, boolean extractable, List<String> usages) {
+        String hash = hashName(requiredMember(parameters, "hash"));
+        Key key;
+        try {
+            // 공개·개인 DER 형식과 JWK를 각 형식의 파서로 읽는다.
+            if ("spki".equals(format) || "pkcs8".equals(format)) {
+                key = CryptoRsa.importDer(bytes(source), "spki".equals(format));
+            } else if ("jwk".equals(format)) {
+                key = rsaFromJwk(source, algorithm, hash, extractable, usages);
+            } else {
+                throw api.domError("NotSupportedError", "RSA requires a DER or JWK key");
+            }
+        } catch (GeneralSecurityException error) {
+            throw api.domError("DataError", "Invalid RSA key encoding");
+        }
+        boolean publicKey = !(key instanceof RSAPrivateCrtKey);
+        List<String> allowed = rsaUsages(algorithm, publicKey);
+        if (usages.isEmpty() && !publicKey || !allowed.containsAll(usages)) {
+            throw api.domError("SyntaxError", "Invalid usage for this RSA key");
+        }
+        return new CryptoKeyObject(api.realm(), keyPrototype, algorithm, hash, extractable, usages, key);
+    }
+
+    /** Imports RSA integers from a JWK after validating algorithm and policy fields. / JWK 알고리즘·정책 필드를 검사한 다음 RSA 정수를 가져온다. */
+    private Key rsaFromJwk(JsValue source, String algorithm, String hash, boolean extractable, List<String> usages)
+            throws GeneralSecurityException {
+        if (!(source instanceof JsObject) || TypedArrays.bufferOf(source) != null) {
+            throw api.domError("DataError", "JWK requires a dictionary");
+        }
+        JsObject jwk = (JsObject) source;
+        String use = "RSA-OAEP".equals(algorithm) ? "enc" : "sig";
+        JsValue declaredUse = jwk.get("use");
+        if (!"RSA".equals(Ops.toString(jwk.get("kty"))) || !optionalString(jwk, "alg", rsaJwkAlgorithm(algorithm, hash))
+                || declaredUse != Js.UNDEFINED && !use.equals(Ops.toString(declaredUse))) {
+            throw api.domError("DataError", "Invalid RSA JWK metadata");
+        }
+        enforceJwkPermissions(jwk, extractable, usages, declaredUse == Js.UNDEFINED ? null : use);
+        BigInteger modulus = jwkInteger(jwk.get("n"));
+        BigInteger exponent = jwkInteger(jwk.get("e"));
+        JsValue d = jwk.get("d");
+        if (d == Js.UNDEFINED) {
+            return CryptoRsa.importPublic(modulus, exponent);
+        }
+        if (jwk.get("oth") != Js.UNDEFINED) {
+            throw api.domError("DataError", "Multi-prime RSA JWK is unsupported");
+        }
+        return CryptoRsa.importPrivate(modulus, exponent, jwkInteger(d), jwkInteger(jwk.get("p")), jwkInteger(jwk.get("q")),
+                jwkInteger(jwk.get("dp")), jwkInteger(jwk.get("dq")), jwkInteger(jwk.get("qi")));
+    }
+
+    /** Reads a minimal unsigned JWK integer. / 최소 길이로 인코딩된 JWK 부호 없는 정수를 읽는다. */
+    private BigInteger jwkInteger(JsValue value) {
+        byte[] bytes = decodeBase64Url(Ops.toString(value));
+        if (value == Js.UNDEFINED || bytes == null || bytes.length == 0 || bytes[0] == 0) {
+            throw api.domError("DataError", "Invalid RSA JWK integer");
+        }
+        return new BigInteger(1, bytes);
+    }
+
+    /** Selects the RSA key usage set for an algorithm and key type. / 알고리즘과 키 종류에 맞는 RSA 키 용도를 선택한다. */
+    private static List<String> rsaUsages(String name, boolean publicKey) {
+        if ("RSA-OAEP".equals(name)) {
+            return publicKey ? Arrays.asList("encrypt", "wrapKey") : Arrays.asList("decrypt", "unwrapKey");
+        }
+        return Arrays.asList(publicKey ? "verify" : "sign");
+    }
+
+    /** Returns the RSA algorithm name registered for a JWK hash. / JWK 해시에 대응하는 등록 RSA 알고리즘 이름을 반환한다. */
+    private static String rsaJwkAlgorithm(String name, String hash) {
+        if ("RSA-OAEP".equals(name)) {
+            return "SHA-1".equals(hash) ? name : name + hash.substring(3);
+        }
+        return (CryptoRsa.PKCS1.equals(name) ? "RS" : "PS") + hash.substring(4);
     }
 
     /** Validates the format and creates key material and its usage restrictions. / 형식을 검사하고 키의 자료와 용도 제약을 만든다. */
@@ -308,6 +398,9 @@ final class CryptoApi {
         try {
             requireSubtle(self, args, 3, "generateKey");
             final String algorithm = algorithmName(args[0]);
+            if (CryptoRsa.supports(algorithm)) {
+                return generateRsa(algorithm, args[0], Ops.toBoolean(args[1]), usages(args[2]));
+            }
             final boolean aes = CryptoAes.supports(algorithm);
             if (!aes) {
                 requireHmac(algorithm);
@@ -334,21 +427,62 @@ final class CryptoApi {
         }
     }
 
+    /** Validates RSA generation parameters and generates the pair on a worker. / RSA 생성 매개변수를 검사하고 작업자에서 키 쌍을 만든다. */
+    private JsValue generateRsa(final String algorithm, JsValue parameters, final boolean extractable, List<String> usages) {
+        final String hash = hashName(requiredMember(parameters, "hash"));
+        final long length = optionalUnsignedLong(parameters, "modulusLength", -1);
+        JsValue exponentValue = requiredMember(parameters, "publicExponent");
+        if (length < 0 || !(exponentValue instanceof TypedArrayObject)
+                || ((TypedArrayObject) exponentValue).getType() != ElementType.UINT8) {
+            throw JsException.typeError("RSA requires a modulus length and an unsigned Uint8Array public exponent");
+        }
+        byte[] exponentBytes = bytes(exponentValue);
+        final BigInteger exponent = new BigInteger(1, exponentBytes);
+        if (length < 512 || length > 16384 || exponent.bitLength() > length || exponent.compareTo(BigInteger.valueOf(3)) < 0 || !exponent.testBit(0)) {
+            throw api.domError("OperationError", "Invalid RSA modulus length or public exponent");
+        }
+        final List<String> publicUsages = new ArrayList<String>(usages);
+        publicUsages.retainAll(rsaUsages(algorithm, true));
+        final List<String> privateUsages = new ArrayList<String>(usages);
+        privateUsages.retainAll(rsaUsages(algorithm, false));
+        if (privateUsages.isEmpty() || publicUsages.size() + privateUsages.size() != usages.size()) {
+            throw api.domError("SyntaxError", "Invalid usages for an RSA key pair");
+        }
+        return submit(new Operation<KeyPair>() {
+            /** Generates the RSA pair through the JRE. / JRE로 RSA 키 쌍을 생성한다. */
+            public KeyPair run() throws GeneralSecurityException {
+                return CryptoRsa.generate((int) length, exponent, RANDOM);
+            }
+        }, new Result<KeyPair>() {
+            /** Returns distinct public and private CryptoKeys in a dictionary. / 사전에 별개의 공개·개인 CryptoKey를 넣어 반환한다. */
+            public JsValue convert(KeyPair pair) {
+                JsObject result = api.realm().newObject();
+                result.createDataProperty("publicKey", new CryptoKeyObject(api.realm(), keyPrototype, algorithm, hash, true, publicUsages, pair.getPublic()));
+                result.createDataProperty("privateKey",
+                        new CryptoKeyObject(api.realm(), keyPrototype, algorithm, hash, extractable, privateUsages, pair.getPrivate()));
+                return result;
+            }
+        });
+    }
+
     /** Exports a permitted key as raw bytes or a fresh JWK dictionary. / 내보내기를 허용한 키를 원시 바이트 또는 새 JWK 사전으로 내보낸다. */
     JsValue exportKey(JsValue self, JsValue[] args) {
         try {
             requireSubtle(self, args, 2, "exportKey");
             String format = keyFormat(args[0]);
             CryptoKeyObject key = CryptoKeyObject.require(args[1]);
-            return Promises.resolved(api.realm(), exportSecret(format, key));
+            return Promises.resolved(api.realm(), exportKeyValue(format, key));
         } catch (JsException error) {
             return rejected(error);
         }
     }
 
     /** Exports to fresh script values, keeping the internal material private. / 내부 키 자료를 비공개로 유지하며 새 스크립트 값으로 내보낸다. */
-    private JsValue exportSecret(String format, CryptoKeyObject key) {
+    private JsValue exportKeyValue(String format, CryptoKeyObject key) {
         requireExtractable(key);
+        if (key.asymmetric != null) {
+            return exportRsa(format, key);
+        }
         // 스크립트가 변경할 수 있는 결과는 키의 내부 저장소와 공유하지 않는다.
         if ("raw".equals(format)) {
             return asBuffer.convert(key.secret);
@@ -365,6 +499,44 @@ final class CryptoApi {
         throw api.domError("NotSupportedError", "Unsupported format for a symmetric key");
     }
 
+    /** Exports an RSA key using the appropriate DER container or JWK fields. / 대응하는 DER 컨테이너 또는 JWK 필드로 RSA 키를 내보낸다. */
+    private JsValue exportRsa(String format, CryptoKeyObject key) {
+        Key providerKey = key.asymmetric;
+        boolean privateKey = providerKey instanceof RSAPrivateCrtKey;
+        if ("spki".equals(format) || "pkcs8".equals(format)) {
+            if (privateKey != "pkcs8".equals(format)) {
+                throw api.domError("InvalidAccessError", "The key type cannot be exported in this format");
+            }
+            return asBuffer.convert(providerKey.getEncoded());
+        }
+        if (!"jwk".equals(format)) {
+            throw api.domError("NotSupportedError", "RSA requires a DER or JWK key format");
+        }
+        JsObject jwk = api.realm().newObject();
+        jwk.createDataProperty("kty", Js.str("RSA"));
+        jwk.createDataProperty("alg", Js.str(rsaJwkAlgorithm(key.name, key.hash)));
+        jwk.createDataProperty("n", jwkValue(((RSAKey) providerKey).getModulus()));
+        jwk.createDataProperty("e", jwkValue(CryptoRsa.publicExponent(providerKey)));
+        // 개인 키만 개인 지수와 CRT 성분을 내보낸다.
+        if (privateKey) {
+            RSAPrivateCrtKey rsa = (RSAPrivateCrtKey) providerKey;
+            jwk.createDataProperty("d", jwkValue(rsa.getPrivateExponent()));
+            jwk.createDataProperty("p", jwkValue(rsa.getPrimeP()));
+            jwk.createDataProperty("q", jwkValue(rsa.getPrimeQ()));
+            jwk.createDataProperty("dp", jwkValue(rsa.getPrimeExponentP()));
+            jwk.createDataProperty("dq", jwkValue(rsa.getPrimeExponentQ()));
+            jwk.createDataProperty("qi", jwkValue(rsa.getCrtCoefficient()));
+        }
+        jwk.createDataProperty("key_ops", key.usageArray(api.realm()));
+        jwk.createDataProperty("ext", Js.TRUE);
+        return jwk;
+    }
+
+    /** Converts an RSA integer to a Base64urlUInt string. / RSA 정수를 Base64urlUInt 문자열로 바꾼다. */
+    private static JsValue jwkValue(BigInteger value) {
+        return Js.str(base64Url(CryptoRsa.unsigned(value)));
+    }
+
     /** Enforces the extractable permission before an export or key wrap. / 키 내보내기나 래핑 전 추출 가능 권한을 확인한다. */
     private void requireExtractable(CryptoKeyObject key) {
         if (!key.extractable) {
@@ -372,16 +544,19 @@ final class CryptoApi {
         }
     }
 
-    /** Signs a message with the HMAC algorithm of the key. / 키의 HMAC 알고리즘으로 메시지를 서명한다. */
+    /** Signs a message with the selected HMAC or RSA algorithm. / 지정한 HMAC 또는 RSA 알고리즘으로 메시지를 서명한다. */
     JsValue sign(JsValue self, JsValue[] args) {
         try {
             requireSubtle(self, args, 3, "sign");
             final byte[] data = bytes(args[2]);
-            final CryptoKeyObject key = operationKey(args[0], args[1], "sign");
+            final String name = signatureAlgorithm(args[0]);
+            final CryptoKeyObject key = requireOperationKey(name, args[1], "sign");
+            final long saltLength = saltLength(name, args[0]);
             return submit(new Operation<byte[]>() {
                 /** Computes the authenticator off the script thread. / 스크립트 스레드 밖에서 인증값을 계산한다. */
                 public byte[] run() throws GeneralSecurityException {
-                    return hmac(key.hash, key.secret).doFinal(data);
+                    return key.asymmetric == null ? hmac(key.hash, key.secret).doFinal(data)
+                            : CryptoRsa.sign(name, key.asymmetric, key.hash, data, saltLength, RANDOM);
                 }
             }, asBuffer);
         } catch (JsException error) {
@@ -389,16 +564,21 @@ final class CryptoApi {
         }
     }
 
-    /** Verifies an HMAC with a fixed-time content comparison for a matching tag length. / 태그 길이가 맞으면 콘텐츠를 일정한 방식으로 대조해 HMAC을 검증한다. */
+    /** Verifies an HMAC or RSA authenticator. / HMAC 또는 RSA 인증값을 검증한다. */
     JsValue verify(JsValue self, JsValue[] args) {
         try {
             requireSubtle(self, args, 4, "verify");
             final byte[] signature = bytes(args[2]);
             final byte[] data = bytes(args[3]);
-            final CryptoKeyObject key = operationKey(args[0], args[1], "verify");
+            final String name = signatureAlgorithm(args[0]);
+            final CryptoKeyObject key = requireOperationKey(name, args[1], "verify");
+            final long saltLength = saltLength(name, args[0]);
             return submit(new Operation<Boolean>() {
                 /** Computes and compares the complete authenticator. / 전체 인증값을 계산해 대조한다. */
                 public Boolean run() throws GeneralSecurityException {
+                    if (key.asymmetric != null) {
+                        return Boolean.valueOf(CryptoRsa.verify(name, key.asymmetric, key.hash, data, signature, saltLength));
+                    }
                     byte[] expected = hmac(key.hash, key.secret).doFinal(data);
                     if (signature.length != expected.length) {
                         return Boolean.FALSE;
@@ -416,25 +596,46 @@ final class CryptoApi {
         }
     }
 
-    /** Encrypts bytes using the specified AES mode. / 지정한 AES 모드로 바이트를 암호화한다. */
+    /** Validates and reads the name of a registered signature operation. / 등록된 서명 연산의 이름을 읽고 검사한다. */
+    private String signatureAlgorithm(JsValue parameters) {
+        String name = algorithmName(parameters);
+        if (!"HMAC".equals(name) && !"RSA-PSS".equals(name) && !CryptoRsa.PKCS1.equals(name)) {
+            throw api.domError("NotSupportedError", "Unsupported signature algorithm");
+        }
+        return name;
+    }
+
+    /** Reads the required RSA-PSS salt length without truncating a large unsigned value. / 큰 부호 없는 값을 자르지 않고 RSA-PSS의 필수 salt 길이를 읽는다. */
+    private static long saltLength(String name, JsValue parameters) {
+        if (!"RSA-PSS".equals(name)) {
+            return 0;
+        }
+        long length = optionalUnsignedLong(parameters, "saltLength", -1);
+        if (length == -1) {
+            throw JsException.typeError("RSA-PSS requires a saltLength");
+        }
+        return length;
+    }
+
+    /** Encrypts bytes with the selected AES mode or RSA-OAEP. / 지정된 AES 모드 또는 RSA-OAEP로 바이트를 암호화한다. */
     JsValue encrypt(JsValue self, JsValue[] args) {
         return crypt(self, args, true);
     }
 
-    /** Decrypts bytes using the specified AES mode. / 지정한 AES 모드로 바이트를 복호화한다. */
+    /** Decrypts bytes with the selected AES mode or RSA-OAEP. / 지정된 AES 모드 또는 RSA-OAEP로 바이트를 복호화한다. */
     JsValue decrypt(JsValue self, JsValue[] args) {
         return crypt(self, args, false);
     }
 
-    /** Snapshots cipher inputs and checks the key before scheduling AES. / AES를 예약하기 전에 입력을 복사하고 키를 검사한다. */
+    /** Snapshots cipher inputs and checks the key before scheduling the operation. / 연산을 예약하기 전에 입력을 복사하고 키를 검사한다. */
     private JsValue crypt(JsValue self, JsValue[] args, boolean encrypt) {
         try {
             String usage = encrypt ? "encrypt" : "decrypt";
             requireSubtle(self, args, 3, usage);
             byte[] data = bytes(args[2]);
-            CryptoAes cipher = aesParameters(args[0], false);
-            CryptoKeyObject key = requireOperationKey(cipher.name, args[1], usage);
-            return submit(cipherOperation(cipher, key, data, encrypt), asBuffer);
+            String name = cipherName(args[0], false);
+            CryptoKeyObject key = requireOperationKey(name, args[1], usage);
+            return submit(cipherOperation(name, args[0], key, data, encrypt), asBuffer);
         } catch (JsException error) {
             return rejected(error);
         }
@@ -446,15 +647,11 @@ final class CryptoApi {
             requireSubtle(self, args, 4, "wrapKey");
             String format = keyFormat(args[0]);
             CryptoKeyObject content = CryptoKeyObject.require(args[1]);
-            CryptoAes cipher = aesParameters(args[3], true);
-            CryptoKeyObject wrapper = requireOperationKey(cipher.name, args[2], "wrapKey");
-            requireExtractable(content);
-            boolean raw = "raw".equals(format);
-            if (!raw && !"jwk".equals(format)) {
-                throw api.domError("NotSupportedError", "Unsupported format for a symmetric key");
-            }
-            byte[] data = raw ? content.secret : jwkBytes(content, "AES-KW".equals(cipher.name));
-            return submit(cipherOperation(cipher, wrapper, data, true), asBuffer);
+            String name = cipherName(args[3], true);
+            CryptoKeyObject wrapper = requireOperationKey(name, args[2], "wrapKey");
+            JsValue exported = exportKeyValue(format, content);
+            byte[] data = "jwk".equals(format) ? jwkBytes((JsObject) exported, "AES-KW".equals(name)) : bytes(exported);
+            return submit(cipherOperation(name, args[3], wrapper, data, true), asBuffer);
         } catch (JsException error) {
             return rejected(error);
         }
@@ -466,8 +663,8 @@ final class CryptoApi {
             requireSubtle(self, args, 7, "unwrapKey");
             final String format = keyFormat(args[0]);
             byte[] wrapped = bytes(args[1]);
-            CryptoAes cipher = aesParameters(args[3], true);
-            CryptoKeyObject wrapper = requireOperationKey(cipher.name, args[2], "unwrapKey");
+            String name = cipherName(args[3], true);
+            CryptoKeyObject wrapper = requireOperationKey(name, args[2], "unwrapKey");
             final String algorithm = algorithmName(args[4]);
             final JsObject parameters = new JsObject(null);
             // 비동기 연산을 시작하기 전에 알고리즘 객체의 전달값을 복사한다.
@@ -477,18 +674,17 @@ final class CryptoApi {
                 if (length != -1) {
                     parameters.createDataProperty("length", Js.num(length));
                 }
+            } else if (CryptoRsa.supports(algorithm)) {
+                parameters.createDataProperty("hash", Js.str(hashName(requiredMember(args[4], "hash"))));
             }
             final boolean extractable = Ops.toBoolean(args[5]);
             final List<String> usages = usages(args[6]);
-            if (!"raw".equals(format) && !"jwk".equals(format)) {
-                throw api.domError("NotSupportedError", "Unsupported format for a symmetric key");
-            }
-            return submit(cipherOperation(cipher, wrapper, wrapped, false), new Result<byte[]>() {
+            return submit(cipherOperation(name, args[3], wrapper, wrapped, false), new Result<byte[]>() {
                 /** Imports either the recovered bytes or their strictly parsed JWK. / 복원한 바이트 또는 엄격히 파싱한 JWK를 가져온다. */
                 public JsValue convert(byte[] data) {
                     try {
-                        JsValue source = "raw".equals(format) ? asBuffer.convert(data) : parseJwk(data);
-                        return importSecret(format, source, algorithm, parameters, extractable, usages);
+                        JsValue source = "jwk".equals(format) ? parseJwk(data) : asBuffer.convert(data);
+                        return importKeyValue(format, source, algorithm, parameters, extractable, usages);
                     } finally {
                         Arrays.fill(data, (byte) 0);
                     }
@@ -499,24 +695,44 @@ final class CryptoApi {
         }
     }
 
-    /** Serializes a symmetric JWK from internal values, padding JSON with spaces for RFC 3394 when needed. / 내부 값에서 대칭 JWK를 직렬화하고 RFC 3394에 맞춰 필요한 JSON 공백을 채운다. */
-    private static byte[] jwkBytes(CryptoKeyObject key, boolean aligned) {
+    /** Serializes the generated JWK without script callbacks, padding for RFC 3394 when needed. / 만든 JWK를 스크립트 콜백 없이 직렬화하고 RFC 3394의 공백을 필요시 채운다. */
+    private static byte[] jwkBytes(JsObject jwk, boolean aligned) {
         StringBuilder out = new StringBuilder();
-        out.append("{\"kty\":\"oct\",\"k\":\"").append(base64Url(key.secret)).append("\",\"alg\":\"")
-                .append(secretJwkAlgorithm(key.name, key.hash, key.length)).append("\",\"key_ops\":[");
+        out.append('{');
         // 내부 열거 값은 모두 ASCII이므로 JS 직렬화 훅을 호출하지 않고 쓴다.
-        for (int i = 0; i < key.usages.size(); i++) {
-            if (i > 0) {
+        for (Object name : jwk.ownKeys()) {
+            if (out.length() > 1) {
                 out.append(',');
             }
-            out.append('"').append(key.usages.get(i)).append('"');
+            out.append('"').append((String) name).append("\":");
+            JsValue value = jwk.get(name);
+            if (value instanceof JsArray) {
+                appendUsages(out, (JsArray) value);
+            } else if (value == Js.TRUE || value == Js.FALSE) {
+                out.append(value == Js.TRUE ? "true" : "false");
+            } else {
+                out.append('"').append(Ops.toString(value)).append('"');
+            }
         }
-        out.append("],\"ext\":true}");
+        out.append('}');
         // AES-KW는 8바이트 배수만 처리하므로 JSON 문서 뒤에 허용된 공백을 덧붙인다.
         while (aligned && (out.length() & 7) != 0) {
             out.append(' ');
         }
         return Encodings.utf8(out.toString());
+    }
+
+    /** Writes the generated array of KeyUsage strings. / 생성된 KeyUsage 문자열 배열을 기록한다. */
+    private static void appendUsages(StringBuilder out, JsArray usages) {
+        out.append('[');
+        // 내부에서 만든 배열은 빠진 인덱스나 접근자 없이 열거 문자열만 담는다.
+        for (long i = 0; i < usages.getLength(); i++) {
+            if (i > 0) {
+                out.append(',');
+            }
+            out.append('"').append(Ops.toString(usages.get(Long.toString(i)))).append('"');
+        }
+        out.append(']');
     }
 
     /** Parses recovered UTF-8 JSON without looking up script-replaceable JSON methods. / 스크립트가 바꿀 수 있는 JSON 메서드를 조회하지 않고 복원한 UTF-8 JSON을 파싱한다. */
@@ -528,12 +744,17 @@ final class CryptoApi {
         }
     }
 
-    /** Captures AES parameters and selects the algorithm for the requested operation. / AES 매개변수를 복사하고 요청한 연산의 알고리즘을 선택한다. */
-    private CryptoAes aesParameters(JsValue parameters, boolean wrapping) {
+    /** Selects an algorithm registered for encryption or wrapping. / 암호화 또는 래핑에 등록된 알고리즘을 선택한다. */
+    private String cipherName(JsValue parameters, boolean wrapping) {
         String name = algorithmName(parameters);
-        if (!CryptoAes.supports(name) || !wrapping && "AES-KW".equals(name)) {
+        if (!"RSA-OAEP".equals(name) && (!CryptoAes.supports(name) || !wrapping && "AES-KW".equals(name))) {
             throw api.domError("NotSupportedError", "Unsupported cipher algorithm for this operation");
         }
+        return name;
+    }
+
+    /** Captures AES parameters and selects the algorithm for the requested operation. / AES 매개변수를 복사하고 요청한 연산의 알고리즘을 선택한다. */
+    private CryptoAes aesParameters(String name, JsValue parameters) {
         if ("AES-KW".equals(name)) {
             return new CryptoAes(name, null, null, 0);
         }
@@ -556,7 +777,19 @@ final class CryptoApi {
     }
 
     /** Builds a cipher job from validated parameters, a key handle and message bytes. / 검증한 매개변수와 키 핸들 및 메시지 바이트로 암호 작업을 만든다. */
-    private static Operation<byte[]> cipherOperation(final CryptoAes cipher, final CryptoKeyObject key, final byte[] data, final boolean encrypt) {
+    private Operation<byte[]> cipherOperation(String name, JsValue parameters, final CryptoKeyObject key, final byte[] data,
+            final boolean encrypt) {
+        if ("RSA-OAEP".equals(name)) {
+            JsValue value = optionalMember(parameters, "label");
+            final byte[] label = value == Js.UNDEFINED ? new byte[0] : bytes(value);
+            return new Operation<byte[]>() {
+                /** Runs RSA-OAEP encryption or checked decoding. / RSA-OAEP의 암호화 또는 검증 복호를 실행한다. */
+                public byte[] run() throws GeneralSecurityException {
+                    return CryptoRsa.oaep(key.asymmetric, key.hash, data, label, encrypt, RANDOM);
+                }
+            };
+        }
+        final CryptoAes cipher = aesParameters(name, parameters);
         return new Operation<byte[]>() {
             /** Executes AES using owned input data off the JavaScript thread. / 자바스크립트 스레드 밖에서 소유한 입력 자료로 AES를 실행한다. */
             public byte[] run() throws GeneralSecurityException {
@@ -641,13 +874,6 @@ final class CryptoApi {
         };
     }
 
-    /** Rejects a recognized operation using an incompatible or unauthorized key. / 호환되지 않거나 용도 권한이 없는 키의 연산을 거부한다. */
-    private CryptoKeyObject operationKey(JsValue algorithm, JsValue value, String usage) {
-        String name = algorithmName(algorithm);
-        requireHmac(name);
-        return requireOperationKey(name, value, usage);
-    }
-
     /** Checks the key's algorithm and operation permission. / 키 알고리즘과 연산 권한을 확인한다. */
     private CryptoKeyObject requireOperationKey(String name, JsValue value, String usage) {
         CryptoKeyObject key = CryptoKeyObject.require(value);
@@ -664,6 +890,12 @@ final class CryptoApi {
         return (padding < 0 ? encoded : encoded.substring(0, padding)).replace('+', '-').replace('/', '_');
     }
 
+    /** Decodes canonical, unpadded Base64url or returns null. / 패딩 없는 표준 Base64url을 해독하거나 null을 반환한다. */
+    private static byte[] decodeBase64Url(String text) {
+        byte[] bytes = Encodings.base64Decode(text.replace('-', '+').replace('_', '/'));
+        return bytes != null && base64Url(bytes).equals(text) ? bytes : null;
+    }
+
     /** Reads and validates an octet JWK and its key policy. / 옥텟 JWK와 그 키 정책을 읽고 검사한다. */
     private byte[] jwkSecret(JsValue value, boolean extractable, List<String> usages, String algorithm, String hash) {
         if (!(value instanceof JsObject) || TypedArrays.bufferOf(value) != null) {
@@ -672,7 +904,7 @@ final class CryptoApi {
         JsObject jwk = (JsObject) value;
         JsValue material = jwk.get("k");
         String text = Ops.toString(material);
-        byte[] secret = Encodings.base64Decode(text.replace('-', '+').replace('_', '/'));
+        byte[] secret = decodeBase64Url(text);
         boolean hmac = hash != null;
         String use = hmac ? "sig" : "enc";
         JsValue useValue = jwk.get("use");
@@ -680,10 +912,16 @@ final class CryptoApi {
         // 서명 용도는 Web Crypto의 sign과 JWK의 sig를 모두 받아들인다.
         boolean validUse = declaredUse == null || use.equals(declaredUse) || "sig".equals(use) && "sign".equals(declaredUse);
         if (!"oct".equals(Ops.toString(jwk.get("kty"))) || material == Js.UNDEFINED
-                || secret == null || !base64Url(secret).equals(text)
+                || secret == null
                 || !optionalString(jwk, "alg", secretJwkAlgorithm(algorithm, hash, 8L * secret.length)) || !validUse) {
             throw api.domError("DataError", "Invalid symmetric JWK");
         }
+        enforceJwkPermissions(jwk, extractable, usages, declaredUse == null ? null : use);
+        return secret;
+    }
+
+    /** Validates JWK usage metadata independently of the backing key format. / 키의 실제 형식과 별개로 JWK 용도 메타데이터를 검사한다. */
+    private void enforceJwkPermissions(JsObject jwk, boolean extractable, List<String> usages, String use) {
         JsValue ext = jwk.get("ext");
         if (ext != Js.UNDEFINED && !Ops.toBoolean(ext) && extractable) {
             throw api.domError("DataError", "JWK is not extractable");
@@ -695,17 +933,16 @@ final class CryptoApi {
             if (distinct.size() != declared.size() || !distinct.containsAll(usages)) {
                 throw api.domError("DataError", "JWK key operations do not authorize the requested usages");
             }
-            if (declaredUse != null) {
+            if (use != null) {
                 // 알려진 JWK 작업은 선언된 서명 또는 암호화 용도와 일치해야 한다.
                 for (String operation : declared) {
                     boolean signature = "sign".equals(operation) || "verify".equals(operation);
-                    if (KEY_USAGES.contains(operation) && hmac != signature) {
+                    if (KEY_USAGES.contains(operation) && "sig".equals(use) != signature) {
                         throw api.domError("DataError", "JWK key operations conflict with its use");
                     }
                 }
             }
         }
-        return secret;
     }
 
     /** Checks the value of an optional JWK string member. / 선택적 JWK 문자열 멤버의 값을 확인한다. */

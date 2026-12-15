@@ -1,5 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
+import java.security.Key;
+import java.security.PrivateKey;
+import java.security.interfaces.RSAKey;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -8,6 +11,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrays;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredCloneException;
 
 /** CryptoKey object whose internal permissions and material are independent of script attributes. / 내부 권한과 키 자료가 스크립트 속성과 분리된 CryptoKey 객체. */
@@ -21,8 +25,12 @@ public final class CryptoKeyObject extends JsObject {
     final String hash;
     /** Effective key length in bits, or -1 if the algorithm exposes no length. / 비트 단위 유효 키 길이. 길이를 공개하지 않는 알고리즘이면 -1. */
     final long length;
-    /** Private key data owned by this handle. / 이 핸들이 소유하는 비공개 키 자료. */
+    /** Symmetric key data owned by this handle, or null for asymmetric keys. / 이 핸들이 소유하는 대칭 키 자료. 비대칭 키면 null. */
     final byte[] secret;
+    /** Provider key for asymmetric operations, or null for a secret key. / 비대칭 연산에 사용되는 공급자 키. 대칭 키면 null. */
+    final Key asymmetric;
+    /** Encoded RSA public exponent when relevant. / RSA 키의 인코딩된 공개 지수. */
+    private final byte[] publicExponent;
     /** Whether to allow importing the material elsewhere by exporting it here. / 여기서 자료를 내보내 다른 곳에서 사용할 수 있는지 여부. */
     final boolean extractable;
     /** Immutable internal usage permissions. / 변경할 수 없는 내부 키 용도 권한. */
@@ -46,6 +54,10 @@ public final class CryptoKeyObject extends JsObject {
         private final List<String> usages;
         /** Shared internal material, accessible only to crypto operations. / 암호 연산만 사용하는 공용 내부 키 자료. */
         private final byte[] secret;
+        /** Provider key held opaquely by the clone. / 복제 자료가 불투명하게 보관하는 공급자 키. */
+        private final Key asymmetric;
+        /** Encoded public exponent for an RSA key. / RSA 키의 인코딩된 공개 지수. */
+        private final byte[] publicExponent;
 
         /** Captures only the key's internal slots. / 키의 내부 슬롯만 수집한다. */
         private Snapshot(CryptoKeyObject key) {
@@ -55,11 +67,13 @@ public final class CryptoKeyObject extends JsObject {
             extractable = key.extractable;
             usages = key.usages;
             secret = key.secret;
+            asymmetric = key.asymmetric;
+            publicExponent = key.publicExponent;
         }
 
         /** Counts key material for the structured clone size limit. / 구조화 복제 크기 제한에 포함할 키 자료 길이를 반환한다. */
         public int byteLength() {
-            return secret.length;
+            return secret != null ? secret.length : (int) ((length + 7) / 8) * (asymmetric instanceof PrivateKey ? 5 : 1);
         }
 
         /** Creates a branded object in a receiving secure realm. / 수신하는 보안 렐름에서 브랜드가 붙은 객체를 만든다. */
@@ -68,24 +82,41 @@ public final class CryptoKeyObject extends JsObject {
             if (prototype == null) {
                 throw new StructuredCloneException("CryptoKey is unavailable in the receiving context.");
             }
-            return new CryptoKeyObject(realm, prototype, name, hash, length, extractable, usages, secret);
+            return new CryptoKeyObject(realm, prototype, name, hash, length, extractable, usages, secret, asymmetric, publicExponent);
         }
     }
 
     /** Creates a secret key and takes ownership of the material array. / 비밀 키를 만들고 자료 배열의 소유권을 넘겨받는다. */
     CryptoKeyObject(JsRealm realm, JsObject prototype, String name, String hash, long length, boolean extractable,
             List<String> usages, byte[] secret) {
+        this(realm, prototype, name, hash, length, extractable, usages, secret, null, null);
+    }
+
+    /** Creates a public or private RSA key wrapper. / RSA 공개 키 또는 개인 키의 래퍼를 만든다. */
+    CryptoKeyObject(JsRealm realm, JsObject prototype, String name, String hash, boolean extractable, List<String> usages, Key rsa) {
+        this(realm, prototype, name, hash, ((RSAKey) rsa).getModulus().bitLength(), extractable, usages, null,
+                rsa, CryptoRsa.unsigned(CryptoRsa.publicExponent(rsa)));
+    }
+
+    /** Creates a key view over either symmetric or asymmetric internal material. / 대칭 또는 비대칭 내부 자료의 키 조회 객체를 만든다. */
+    private CryptoKeyObject(JsRealm realm, JsObject prototype, String name, String hash, long length, boolean extractable,
+            List<String> usages, byte[] secret, Key asymmetric, byte[] publicExponent) {
         super(prototype);
         this.name = name;
         this.hash = hash;
         this.length = length;
         this.secret = secret;
+        this.asymmetric = asymmetric;
+        this.publicExponent = publicExponent;
         this.extractable = extractable;
         this.usages = Collections.unmodifiableList(new ArrayList<String>(usages));
         algorithmView = realm.newObject();
-        algorithmView.createDataProperty("name", Js.str(name));
-        // HMAC은 키 길이와 해시를 제공하고 KDF의 입력 키에는 알고리즘 이름만 있다.
-        if (length >= 0) {
+        algorithmView.createDataProperty("name", Js.str(CryptoRsa.PKCS1.equals(name) ? "RSASSA-PKCS1-v1_5" : name));
+        // RSA에는 모듈러스와 지수를, 대칭 암호에는 키 길이를 노출한다.
+        if (publicExponent != null) {
+            algorithmView.createDataProperty("modulusLength", Js.num(length));
+            algorithmView.createDataProperty("publicExponent", TypedArrays.newUint8Array(realm, publicExponent.clone()));
+        } else if (length >= 0) {
             algorithmView.createDataProperty("length", Js.num(length));
         }
         if (hash != null) {
@@ -106,7 +137,7 @@ public final class CryptoKeyObject extends JsObject {
 
     /** Returns the internal type of the key. / 키의 내부 타입을 반환한다. */
     String keyType() {
-        return "secret";
+        return asymmetric == null ? "secret" : asymmetric instanceof PrivateKey ? "private" : "public";
     }
 
     /** Returns the opaque structured-clone record for this key. / 키의 불투명 구조화 복제 기록을 반환한다. */
