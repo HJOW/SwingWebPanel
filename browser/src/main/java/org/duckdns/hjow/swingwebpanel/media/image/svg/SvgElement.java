@@ -5,6 +5,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.duckdns.hjow.swingwebpanel.dom.Node;
+
 /**
  * One element of the parsed SVG document tree (plan item P18-04). The parser builds the tree from XML, the style cascade stores the
  * declared properties of the element, and the renderer walks it. Elements of other XML namespaces are kept in the tree (so that the
@@ -49,6 +51,23 @@ final class SvgElement {
      * 문서 순서의 혼합 내용: {@link SvgElement} 자식과 {@link String} 텍스트 노드(문자 요소가 사용한다).
      */
     final List<Object> content = new ArrayList<Object>();
+
+    /** Text nodes of a live DOM snapshot keyed by their position in the mixed content. / 혼합 내용의 위치로 찾는 실시간 DOM 스냅샷의 텍스트 노드. */
+    private Map<Integer, Node> textSources;
+
+    /** Records the original DOM node and appends its string value. / 원본 DOM 노드를 기억하고 문자열 값을 추가한다. */
+    void addDomText(Node text) {
+        if (textSources == null) {
+            textSources = new HashMap<Integer, Node>();
+        }
+        textSources.put(Integer.valueOf(content.size()), text);
+        content.add(text.getNodeValue());
+    }
+
+    /** Gets the original text node of an indexed snapshot item. / 스냅샷 항목 인덱스에서 원본 텍스트 노드를 구한다. */
+    Node domTextAt(int index) {
+        return textSources == null ? null : textSources.get(Integer.valueOf(index));
+    }
 
     /**
      * The attributes: plain names for attributes without namespace, <code>xlink:href</code> and <code>xml:space</code> for the two well

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b1 SVG 부분 문자열 선택 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b1 완료, 상위 P63-10-c3-b3-b 진행 중.
+완료한 내용: selectSubString에서 주소 지정 가능한 문자를 원본 DOM 노드와 UTF-16 위치로 대응시켜 문서의 Selection 범위를 설정한다. 마지막 문자까지 선택할 수 있도록 SVG 1.1의 초과 개수 절단 동작을 채택했다.
+변경 파일: SvgDomTree, SvgElement, SvgText, SvgTextMetric, SvgTextQueries, DomBindingTest, 작업 계획과 기능 표.
+검증 결과: JRE 6u45 집중 시험 82건 통과(build/p63-10-c3-b3-b1-focus.log). SVG 1.1 §10.17.1(https://www.w3.org/TR/SVG11/text.html#InterfaceSVGTextContentElement)과 SVG 2 §11을 2026-12-16 tools/webfetch로 대조했다.
+미해결 사항: 선택 강조와 클립보드 복사에 SVG 글리프 배치를 연결한다.
+다음 작업 번호: P63-10-c3-b3-b2.
+
 === P63-10-c3-b3-a SVG 텍스트 길이 보정 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-a 완료, 상위 P63-10-c3-b3 진행 중.
 완료한 내용: 연속 가로 텍스트의 textLength를 간격과 글리프 배율에 적용하고 문자 위치·폭 및 부분 문자열 길이를 같은 배치에서 구한다. 중첩 tspan은 자손부터 보정한다.

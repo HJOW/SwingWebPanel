@@ -81,7 +81,7 @@ final class SvgDomTree {
             if (child instanceof Element) {
                 append(result, copy((Element) child, depth + 1));
             } else if (child.getNodeType() == Node.TEXT_NODE || child.getNodeType() == Node.CDATA_SECTION_NODE) {
-                result.content.add(child.getNodeValue());
+                result.addDomText(child);
             }
         }
         return result;

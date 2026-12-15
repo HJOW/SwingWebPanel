@@ -74,6 +74,28 @@ final class SvgTextQueries {
         method(p, "getEndPositionOfChar", 1, new CharacterQuery(1));
         method(p, "getExtentOfChar", 1, new CharacterQuery(2));
         method(p, "getRotationOfChar", 1, new CharacterQuery(3));
+        method(p, "selectSubString", 2, new Query(2) {
+            /** Selects the source DOM range corresponding to rendered UTF-16 units. / 렌더링한 UTF-16 단위에 해당하는 원본 DOM 범위를 선택한다. */
+            JsValue run(List<SvgTextMetric> metrics, JsValue[] arguments) {
+                int start = index(metrics, arguments[0]);
+                double count = Ops.toNumber(arguments[1]);
+                if (count < 0) {
+                    throw DomException.indexSize("SVG text character count must be nonnegative");
+                }
+                int end = (int) Math.min(metrics.size(), start + Ops.toUint32(Js.num(count)));
+                SvgTextMetric anchor = metrics.get(start);
+                if (anchor.source != null && anchor.source.isConnected()) {
+                    if (end == start) { // 길이 0은 시작 문자 앞에 접힌 선택을 만든다.
+                        anchor.source.getOwnerDocument().getSelection().collapse(anchor.source, anchor.sourceOffset);
+                    } else {
+                        SvgTextMetric focus = metrics.get(end - 1);
+                        anchor.source.getOwnerDocument().getSelection().setBaseAndExtent(anchor.source, anchor.sourceOffset,
+                                focus.source, focus.sourceOffset + 1);
+                    }
+                }
+                return Js.UNDEFINED;
+            }
+        });
         method(p, "getCharNumAtPosition", 0, new Query(0) {
             /** Finds the last character cell under a local point. / 로컬 점을 덮은 마지막 문자 셀을 찾는다. */
             JsValue run(List<SvgTextMetric> metrics, JsValue[] arguments) {

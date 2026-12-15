@@ -21,6 +21,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import org.duckdns.hjow.swingwebpanel.dom.Node;
+
 /**
  * Text drawing for SVG (plan item P18-04) with Java2D fonts: <code>text</code> with nested <code>tspan</code>, <code>a</code> and
  * <code>textPath</code>, the position lists <code>x</code>, <code>y</code>, <code>dx</code>, <code>dy</code>, <code>rotate</code>,
@@ -185,6 +187,12 @@ final class SvgText {
          * 문자(UTF-16 단위 하나 또는 둘).
          */
         String str;
+
+        /** Original DOM text node when measuring a live document. / 실시간 문서 측정에서의 원본 DOM 텍스트 노드. */
+        Node source;
+
+        /** UTF-16 offset of this code point in the source text. / 원본 텍스트 내 코드 포인트의 UTF-16 위치. */
+        int sourceOffset;
 
         /** Whether a surrounding length adjustment needs separate glyph clusters. / 조상 길이 보정에서 글리프 군집을 분리해야 하는지 여부. */
         boolean separate;
@@ -518,7 +526,8 @@ final class SvgText {
     /** Extracts the selected text element's local character data from the real glyph layout. / 실제 글리프 배치에서 선택 텍스트 요소의 로컬 문자 자료를 추출한다. */
     static List<SvgTextMetric> metrics(SvgRenderer renderer, SvgElement root, SvgStyle style, SvgElement selected) {
         List<SvgTextMetric> result = new ArrayList<SvgTextMetric>();
-        for (Run run : layout(renderer, root, style)) { // 선택 요소에 포함된 구간만 문서 순서대로 메트릭을 낸다.
+        Collector collected = new Collector();
+        for (Run run : layout(renderer, root, style, collected)) { // 선택 요소에 포함된 구간만 문서 순서대로 메트릭을 낸다.
             if (!inside(run.style.element, selected)) {
                 continue;
             }
@@ -527,7 +536,9 @@ final class SvgText {
             double angle = run.placement == null ? 0 : Math.toDegrees(Math.atan2(run.placement.getShearY(), run.placement.getScaleX()));
             double extra = spacing(run.style, "letter-spacing");
             double word = spacing(run.style, "word-spacing");
+            int characterIndex = run.first;
             for (int offset = 0; offset < run.text.length();) { // UTF-16 코드 포인트 하나를 실제 글리프 경계에 대응시킨다.
+                Ch input = collected.chars.get(characterIndex++);
                 int character = run.text.codePointAt(offset);
                 int units = Character.charCount(character);
                 double[] edges = glyphs.edges(offset, units);
@@ -538,19 +549,19 @@ final class SvgText {
                 SvgTextMetric metric;
                 if (run.placement == null) {
                     metric = new SvgTextMetric(new java.awt.geom.Point2D.Double(), new java.awt.geom.Point2D.Double(),
-                            new Rectangle2D.Double(), 0, 0, true, 0);
+                            new Rectangle2D.Double(), 0, 0, true, 0, input.source, input.sourceOffset);
                 } else {
                     java.awt.geom.Point2D start = run.placement.transform(new java.awt.geom.Point2D.Double(edges[0], 0), null);
                     java.awt.geom.Point2D end = run.placement.transform(new java.awt.geom.Point2D.Double(edges[1], 0), null);
                     Rectangle2D cell = new Rectangle2D.Double(Math.min(edges[0], edges[1]), -line.getAscent(),
                             Math.abs(edges[1] - edges[0]), line.getAscent() + line.getDescent());
                     metric = new SvgTextMetric(start, end, run.placement.createTransformedShape(cell).getBounds2D(), advance, angle, true,
-                            units == 1 ? gap : 0);
+                            units == 1 ? gap : 0, input.source, input.sourceOffset);
                 }
                 result.add(metric);
                 for (int unit = 1; unit < units; unit++) { // 보충 문자의 두 번째 주소 가능 단위에 같은 위치와 진행 거리 0을 부여한다.
                     result.add(new SvgTextMetric(metric.start, metric.end, metric.bounds, 0, metric.rotation, false,
-                            unit == units - 1 && run.placement != null ? gap : 0));
+                            unit == units - 1 && run.placement != null ? gap : 0, input.source, input.sourceOffset + unit));
                 }
                 offset += units;
             }
@@ -722,7 +733,7 @@ final class SvgText {
         for (int i = 0; i < el.content.size(); i++) {
             Object o = el.content.get(i);
             if (o instanceof String) {
-                addText(c, (String) o, st, keep);
+                addText(c, (String) o, st, keep, el.domTextAt(i));
             } else {
                 SvgElement child = (SvgElement) o;
                 if (!child.isSvg() || !(child.name.equals("tspan") || child.name.equals("a") || child.name.equals("textPath")
@@ -786,8 +797,9 @@ final class SvgText {
      * @param s        the text / 텍스트
      * @param st       the style of the containing element / 포함한 요소의 스타일
      * @param preserve true to keep white space / 공백을 보존하려면 true
+     * @param source original text node when supplied by a DOM snapshot / DOM 스냅샷에서 가져온 원본 텍스트 노드
      */
-    private static void addText(Collector c, String s, SvgStyle st, boolean preserve) {
+    private static void addText(Collector c, String s, SvgStyle st, boolean preserve, Node source) {
         if (!(st.fontSize > 0)) {
             // 글꼴 크기가 0 이하이면 문자가 보이지 않는다.
             return;
@@ -797,6 +809,7 @@ final class SvgText {
         int i = 0;
         // 코드 포인트마다 공백 규칙을 적용해 문자 목록에 더한다.
         while (i < s.length()) {
+            int sourceOffset = i;
             int cp = s.codePointAt(i);
             i += Character.charCount(cp);
             boolean lineBreak = preserve && (cp == '\n' || cp == '\r');
@@ -816,6 +829,8 @@ final class SvgText {
                 c.trimFrom = -1;
             }
             Ch ch = new Ch();
+            ch.source = source;
+            ch.sourceOffset = sourceOffset;
             ch.str = new String(Character.toChars(cp));
             ch.separate = separate;
             ch.lineBreak = lineBreak;
@@ -979,7 +994,11 @@ final class SvgText {
      * @return the runs / 구간
      */
     private static List<Run> layout(SvgRenderer r, SvgElement e, SvgStyle st) {
-        Collector c = new Collector();
+        return layout(r, e, st, new Collector());
+    }
+
+    /** Builds glyph runs and keeps their original character mapping in the supplied collector. / 글리프 구간을 만들고 수집기에 원본 문자 대응을 남긴다. */
+    private static List<Run> layout(SvgRenderer r, SvgElement e, SvgStyle st, Collector c) {
         collect(r, e, st, c, false);
         // 축약된 끝 공백을 제거한다.
         if (c.trimFrom >= 0 && c.trimFrom == c.chars.size() - 1 && c.lastSpace) {

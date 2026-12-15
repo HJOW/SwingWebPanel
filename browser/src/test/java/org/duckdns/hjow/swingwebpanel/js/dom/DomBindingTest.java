@@ -304,6 +304,20 @@ public class DomBindingTest {
                 "glyph scaling affects the geometry and parent spacing preserves the child width");
     }
 
+    /** Checks DOM selection endpoints through collapsed white space and nested SVG text. / 축약 공백 및 중첩 SVG 텍스트를 지나는 DOM 선택 끝점을 확인한다. */
+    public void testSvgSelectSubString() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg><text id='t'>  A  <tspan id='u'> B&#x1f600;C</tspan></text></svg>");
+        Check.equal("B😀|true|1|4|true", e.eval("var t=document.getElementById('t'),u=document.getElementById('u'),s=getSelection();"
+                + "t.selectSubString(2,3);[s.toString(),s.anchorNode===u.firstChild,s.anchorOffset,s.focusOffset,s.focusNode===u.firstChild].join('|')"),
+                "rendered character offsets select the matching original UTF-16 text range");
+        Check.equal("A |2|4|true|1|C|IndexSizeError|IndexSizeError", e.eval(
+                "t.selectSubString(0,2);var a=s.toString(),b=s.anchorOffset,c=s.focusOffset;"
+                + "u.selectSubString(0,0);var collapsed=s.isCollapsed,offset=s.anchorOffset;"
+                + "t.selectSubString(5,100);var x='',y='';try{t.selectSubString(6,1)}catch(e){x=e.name}"
+                + "try{t.selectSubString(1,-1)}catch(e){y=e.name}[a,b,c,collapsed,offset,s.toString(),x,y].join('|')"),
+                "collapsed selection, excessive length and invalid indexes use the SVG 1.1 selection contract");
+    }
+
     /** Checks live SVG position lists against the rendered text and polygon geometry. / 실시간 SVG 위치 목록을 텍스트 및 다각형 배치로 확인한다. */
     public void testSvgLengthAndPointLists() {
         DomTestEnv e = new DomTestEnv("<!doctype html><svg id='s' viewBox='0 0 200 100'>"
