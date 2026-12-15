@@ -313,24 +313,22 @@ public class SettingsTest extends WindowCase {
             public void run() {
                 boolean available = SwingWebPanel.isVideoModuleAvailable();
                 SwingWebPanel first = window.getPanel();
-                Check.isFalse(first.isVideoModuleEnabled(), "video is opt-in");
+                Check.equal(Boolean.valueOf(available), Boolean.valueOf(first.isVideoModuleEnabled()), "video defaults to availability");
                 SettingsDialog dialog = window.showSettings();
                 AbstractButton check = button(dialog, Settings.VIDEO_PLAYBACK);
                 Check.equal(Boolean.valueOf(available), Boolean.valueOf(check.isEnabled()), "checkbox follows provider availability");
-                dialog.setValue(Settings.VIDEO_PLAYBACK, "true");
+                Check.equal(Boolean.valueOf(available), Boolean.valueOf(check.isSelected()), "checkbox shows effective playback");
+                dialog.setValue(Settings.VIDEO_PLAYBACK, "false");
                 dialog.cancel();
-                Check.isFalse(first.isVideoModuleEnabled(), "Cancel leaves video disabled");
+                Check.equal(Boolean.valueOf(available), Boolean.valueOf(first.isVideoModuleEnabled()), "Cancel preserves the default");
                 dialog = window.showSettings();
-                dialog.setValue(Settings.VIDEO_PLAYBACK, "true");
-                dialog.accept();
-                Check.equal(Boolean.valueOf(available), Boolean.valueOf(first.isVideoModuleEnabled()), "setting applied to current tab");
-                Check.isTrue(restart().getSettings().getBoolean(Settings.VIDEO_PLAYBACK), "preference survives restart");
                 SwingWebPanel added = window.newTab(null, false).getPanel();
-                Check.equal(Boolean.valueOf(available), Boolean.valueOf(added.isVideoModuleEnabled()), "setting applied to new tab");
-                dialog = window.showSettings();
+                Check.equal(Boolean.valueOf(available), Boolean.valueOf(added.isVideoModuleEnabled()), "new tab uses default");
                 dialog.setValue(Settings.VIDEO_PLAYBACK, "false");
                 dialog.accept();
                 Check.isFalse(first.isVideoModuleEnabled() || added.isVideoModuleEnabled(), "both tabs disable new video loads");
+                Check.equal(Boolean.valueOf(!available), Boolean.valueOf(restart().getSettings().getBoolean(Settings.VIDEO_PLAYBACK)),
+                        "disabled controls preserve the preference and explicit changes survive restart");
             }
         });
     }

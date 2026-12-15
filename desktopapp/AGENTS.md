@@ -62,7 +62,7 @@ SwingWebPanel 로 만든 Swing 웹 브라우저 응용 프로그램이다(저장
 | 실행 | `desktopapp/run.sh [주소]`, 또는 `java -jar desktopapp/target/swingwebpanel-desktopapp.jar [주소]` |
 
 - 산출물: `desktopapp/target/swingwebpanel-desktopapp.jar`(실행 JAR), `desktopapp/target/swingwebpanel-desktopapp-<판>.jar`(앱 클래스만).
-- 선택 비디오 프로필의 실행 JAR은 `desktopapp/target/swingwebpanel-desktopapp-video.jar`다. `media.videoPlayback`은 기본 false이며 `BrowserTab.applySettings`가 이 프로필의 사용 가능 여부와 함께 판단한다.
+- 선택 비디오 프로필의 실행 JAR은 `desktopapp/target/swingwebpanel-desktopapp-video.jar`다. `media.videoPlayback`은 기본 true이며 `BrowserTab.applySettings`가 모듈의 사용 가능 여부와 함께 판단한다. 기존 파일의 저장 값은 유지한다.
 - `desktop-pdf`는 실행 JAR 이름을 바꾸지 않으므로 동일한 이름의 기본 빌드를 덮어쓴다. `desktop-video`와 함께 사용하면 비디오 실행 JAR에 PDF도 들어간다.
 - `content.pdfViewing`은 기본 true다. PDF 공급자를 사용할 수 있을 때 기존 탭·팝업과 새 탭에 적용하며, 선택 모듈이 없는 빌드에서는 설정을 보존하고 공급자를 활성화하지 않는다.
 - 종료 코드(`--smoke`): 0 성공, 1 실패.

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-02 데스크톱 비디오 기본값 (2026-12-15) ===
+현재 작업 번호: P63-02 완료.
+완료한 내용: 선택 비디오 모듈이 있는 데스크톱 앱에서 재생을 기본으로 켠다. 이전 설정 파일은 자동 저장한 false와 직접 고른 false를 구별할 수 없어 저장된 값을 보존한다. 모듈이 없는 실행 JAR에서 체크 상자는 해제·비활성화되고 다른 설정을 저장해도 기존 비디오 값은 유지된다.
+변경 파일: 데스크톱 Settings·SettingsDialog, SettingsStoreTest·SettingsTest, 앱·배포 안내, AGENTS.md, docs/progress/desktopapp.md·dist.md 및 이 문서.
+검증 결과: mvn -B -o -pl desktopapp -am -Dtest.filter=desktopapp verify를 기본 및 -Pdesktop-video 구성에서 실행했다. JRE 6u45 데스크톱 시험이 각각 75건 통과했고 2건(독립 TLS 서버 미설정)을 건너뛰었다. 두 실행 JAR 모두 Java 6 smoke가 통과했다. 새 설정 경로의 tools/html5test --mode desktop에서 video.codecs.webm.vp8 및 video.codecs.webm.av1이 Yes였다. build/p63-02-basic.log, build/p63-02-video.log, build/p63-02-html5test/report.tsv.
+미해결 사항: HTML5test의 MSE 스트리밍 행은 P63-08-b에서 구현한다.
+다음 작업 번호: P63-03-a.
+
 === 버전 0.5.0 변경 (2026-12-15) ===
 현재 작업 번호: 사용자 요청 버전 변경 완료.
 완료한 내용: 루트와 일곱 모듈 POM의 버전을 0.5.0으로 변경하고 현재 체크아웃 좌표와 User-Agent 예시를 갱신했다. README 두 파일의 Maven XML 예제는 Maven Central 배포 전이므로 0.4.0을 유지했다. 버전 변경 절차에 PDF 모듈을 추가했다.

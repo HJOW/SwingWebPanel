@@ -274,7 +274,9 @@ final class SettingsDialog extends JDialog {
         JCheckBox video = check(Settings.VIDEO_PLAYBACK, Texts.of("Enable video playback", "비디오 재생 사용"));
         video.setEnabled(SwingWebPanel.isVideoModuleAvailable());
         rows.add("", video);
+        // 공급자가 없으면 꺼진 상태로 표시하고 저장할 때 기존 환경 설정을 보존한다.
         if (!video.isEnabled()) {
+            fields.remove(Settings.VIDEO_PLAYBACK);
             rows.add("", new JLabel(Texts.of("Requires the desktop build with the optional video module.",
                     "선택 비디오 모듈이 포함된 데스크톱 빌드가 필요합니다.")));
         }
@@ -503,7 +505,7 @@ final class SettingsDialog extends JDialog {
      * @param text the text of the check box / 체크 상자의 글
      * @return the check box / 체크 상자
      */
-    private JCheckBox check(String key, String text) {
+    private JCheckBox check(final String key, String text) {
         final JCheckBox box = new JCheckBox(text);
         box.setName(key);
         fields.put(key, new Field() {
@@ -514,7 +516,12 @@ final class SettingsDialog extends JDialog {
 
             /** Shows the value. / 값을 보인다. */
             public void set(String value) {
-                box.setSelected("true".equalsIgnoreCase(value.trim()));
+                String choice = value.trim();
+                // 불완전한 설정 파일의 값은 모델과 같은 기본값으로 표시한다.
+                if (!"true".equalsIgnoreCase(choice) && !"false".equalsIgnoreCase(choice)) {
+                    choice = Settings.defaultOf(key);
+                }
+                box.setSelected("true".equalsIgnoreCase(choice));
             }
         });
         return box;

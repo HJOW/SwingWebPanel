@@ -206,7 +206,7 @@ public final class Settings {
         DEFAULTS.put(FONT_SIZE, "16");
         DEFAULTS.put(FONT_MONOSPACE_SIZE, "13");
         DEFAULTS.put(JAVASCRIPT, "true");
-        DEFAULTS.put(VIDEO_PLAYBACK, "false");
+        DEFAULTS.put(VIDEO_PLAYBACK, "true");
         DEFAULTS.put(PDF_VIEWING, "true");
         DEFAULTS.put(CONTENT_SECURITY_POLICY, "");
         DEFAULTS.put(SCRIPT_EXECUTION_MODE, Mode.DEFAULT.name());

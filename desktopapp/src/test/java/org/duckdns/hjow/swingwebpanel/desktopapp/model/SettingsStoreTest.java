@@ -120,8 +120,24 @@ public class SettingsStoreTest {
         Check.isFalse(partial.toMap().containsKey("future.key"), "unknown keys are ignored");
         Check.equal(16, partial.getInt(Settings.FONT_SIZE, 6, 72), "a value that cannot be understood gives the default when it is used");
         Check.equal("true", partial.get(Settings.JAVASCRIPT), "keys that the file lacks keep their default");
-        Check.isFalse(partial.getBoolean(Settings.VIDEO_PLAYBACK), "older settings keep video disabled");
+        Check.isTrue(partial.getBoolean(Settings.VIDEO_PLAYBACK), "missing video keys use the new default");
         Check.isTrue(partial.getBoolean(Settings.PDF_VIEWING), "older settings enable PDF viewing when available");
+    }
+
+    /** Preserves both stored legacy video choices across a save. / 저장된 이전 비디오 값의 참·거짓을 저장 후에도 유지한다. */
+    public void testLegacyVideoPreferences() throws Exception {
+        SettingsStore store = new SettingsStore(dir);
+        // 이전 파일은 사용자가 값을 고른 것과 기본값을 자동 저장한 것을 구별할 수 없다.
+        for (String value : new String[] { "false", "true" }) {
+            TextFiles.write(store.getFile(), "settings.version=1\nmedia.videoPlayback=" + value + "\n");
+            Settings settings = new Settings();
+            Check.isTrue(store.load(settings), "legacy file loads");
+            Check.equal(value, settings.get(Settings.VIDEO_PLAYBACK), "legacy value is preserved");
+            store.save(settings);
+            Settings restarted = new Settings();
+            Check.isTrue(store.load(restarted), "saved file loads");
+            Check.equal(value, restarted.get(Settings.VIDEO_PLAYBACK), "restarted app preserves the value");
+        }
     }
 
     /** Restores saved security settings and handles invalid values at startup.

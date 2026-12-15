@@ -3,6 +3,10 @@
 SwingWebPanel 로 만드는 Swing 웹 브라우저 서브 프로젝트 `desktopapp` 의 범위, 구조, SwingWebPanel 보완 목록을 기록한다.
 계획은 `AGENTS.md` 의 P31, 공개 API 계약은 `docs/API_CONTRACT.md`, 기능 판정은 `docs/FEATURE_MATRIX.md` 를 따른다.
 
+## P63-02 비디오 재생 기본값 (2026-12-15)
+
+설정 파일이 없거나 `media.videoPlayback` 키가 비어 있거나 없으면 모듈이 있는 앱에서 기본으로 켠다. 이전 형식은 사용자가 설정한 `false`와 이전 앱이 자동으로 저장한 기본값 `false`를 같은 줄로 기록했으므로 두 경우 모두 저장된 값을 적용한다. 모듈이 없으면 선택 상자를 해제하고 비활성화하며, 다른 설정을 바꾸어도 비디오 설정을 보존한다.
+
 ## P62-04-a 선택 PDF 실행 JAR (2026-12-13)
 
 `desktop-pdf` 프로필은 PDF 모듈을 런타임 의존성으로 더하고 실행 JAR에 공급자와 CMap·글리프 자료 및 고지를 포함한다. 기본 빌드에는 PDF 모듈이 없다. 프로필은 실행 JAR 이름을 바꾸지 않으며 `desktop-video`와 함께 사용할 수 있다.
@@ -17,7 +21,7 @@ View의 Developer Tools와 F12는 활성 탭의 조사 창을 연다. 팝업이�
 
 ## P55-04-c3-c1 선택 비디오 빌드 (2026-12-12)
 
-Maven의 `desktop-video` 프로필은 선택 비디오 모듈을 포함한 `swingwebpanel-desktopapp-video.jar`를 만든다. 콘텐츠 탭의 **비디오 재생 사용**(`media.videoPlayback`)은 기본 해제 상태다. 이전 파일에서 이 설정이 빠져도 기본 해제 상태를 유지한다. 모듈이 있을 때만 활성화하며 기존 탭, 다음 탭, 팝업에서 새로 선택하는 미디어에 적용한다.
+Maven의 `desktop-video` 프로필은 선택 비디오 모듈을 포함한 `swingwebpanel-desktopapp-video.jar`를 만든다. 이 단계에서는 콘텐츠 탭의 **비디오 재생 사용**(`media.videoPlayback`)을 기본 해제로 구현했다. 모듈이 있을 때만 활성화하며 기존 탭, 다음 탭, 팝업에서 새로 선택하는 미디어에 적용한다. 이후 P63-02에서 기본값을 바꿨다.
 
 Java 6u45에서 기본 앱과 비디오 포함 앱의 데스크톱 회귀 시험이 각각 72건 통과했고 두 실행 JAR을 smoke로 확인했다. 비디오 공급자는 선택 빌드에 포함된다. 독립 WebRTC 브라우저의 영상 연결은 P55-04-c3-c2로 추적한다.
 
