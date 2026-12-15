@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b7-a SVG Unicode 글자 군집 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b7-a 완료.
+완료한 내용: 새 Unicode 18 확장 군집 계산을 SVG textLength 및 양방향 재배열에 연결했다. ZWJ 이모지와 결합 문자의 내부에는 간격을 더하지 않으며 원래 DOM 위치를 유지한다.
+변경 파일: SvgText, DomBindingTest, 작업 계획과 진행 문서.
+검증 결과: JDK 6u45 직접 컴파일 후 JRE 6u45 SvgTextLength 4건 통과(build/p63-svg-unicode-clusters-focus.log). ZWJ 이모지의 내부 상대 좌표, 군집 바깥쪽 간격 및 전체 너비를 대조했다. 히브리어 및 절대 좌표 회귀도 통과했다.
+미해결 사항: SVG 1.1 레거시 애니메이션과 복합 경로·상대 이동 검사.
+다음 작업 번호: P63-10-c3-b3-b7.
+
 === P63-13-g3-e Intl.Segmenter와 Unicode 18 경계 (2026-12-16) ===
 현재 작업 번호: P63-13-g3-e 완료.
 완료한 내용: UAX #29 개정 49의 글자·단어·문장 기본 분할을 구현했다. Intl.Segmenter 생성·조회, Segments 포함 조회와 독립 반복자 및 단어형 여부를 UTF-16 위치에 연결한다.

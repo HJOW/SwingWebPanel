@@ -332,6 +332,19 @@ public class DomBindingTest {
                 "spacing keeps the combining mark with its base and positions logical Hebrew glyphs from right to left");
     }
 
+    /** Checks that adjusted SVG spacing preserves a modern extended grapheme cluster. / SVG 간격 보정에서 최신 확장 글자 군집을 유지하는지 확인한다. */
+    public void testSvgTextLengthEmojiCluster() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg viewBox='0 0 300 100'>"
+                + "<text id='plain' x='10' y='20'>A👩‍🚀B</text>"
+                + "<text id='spaced' x='10' y='40' textLength='190'>A👩‍🚀B</text></svg>");
+        Check.equal("7,190,true,true,200", e.eval(
+                "var p=document.getElementById('plain'),s=document.getElementById('spaced');"
+                + "function d(t){return t.getStartPositionOfChar(4).x-t.getStartPositionOfChar(1).x;}"
+                + "[s.getNumberOfChars(),Math.round(s.getComputedTextLength()),Math.abs(d(p)-d(s))<0.02,"
+                + "s.getStartPositionOfChar(1).x>p.getStartPositionOfChar(1).x,Math.round(s.getEndPositionOfChar(6).x)].join()"),
+                "spacing moves the whole ZWJ cluster together without altering its internal spacing");
+    }
+
     /** Checks DOM selection endpoints through collapsed white space and nested SVG text. / 축약 공백 및 중첩 SVG 텍스트를 지나는 DOM 선택 끝점을 확인한다. */
     public void testSvgSelectSubString() {
         DomTestEnv e = new DomTestEnv("<!doctype html><svg><text id='t'>  A  <tspan id='u'> B&#x1f600;C</tspan></text></svg>");

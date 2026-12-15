@@ -14,7 +14,6 @@ import java.awt.geom.GeneralPath;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Rectangle2D;
 import java.text.Bidi;
-import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -22,6 +21,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.js.text.TextBoundaries;
 
 /**
  * Text drawing for SVG (plan item P18-04) with Java2D fonts: <code>text</code> with nested <code>tspan</code>, <code>a</code> and
@@ -142,26 +142,20 @@ final class SvgText {
             return text;
         }
         Bidi bidi = new Bidi(text, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT);
-        BreakIterator boundaries = BreakIterator.getCharacterInstance(Locale.ROOT);
-        boundaries.setText(text);
-        List<Integer> clusters = new ArrayList<Integer>();
-        byte[] levels = new byte[text.length()];
-        // 결합 문자와 보충 문자를 한 군집에 두고 첫 문자의 방향 수준을 기록한다.
-        for (int start = boundaries.first(), end = boundaries.next(); end != BreakIterator.DONE; start = end, end = boundaries.next()) {
-            levels[clusters.size()] = (byte) bidi.getLevelAt(start);
-            clusters.add(Integer.valueOf(start));
-        }
-        Integer[] visual = new Integer[clusters.size()];
+        int[] boundaries = TextBoundaries.find(text, "grapheme");
+        Integer[] visual = new Integer[boundaries.length - 1];
+        byte[] levels = new byte[visual.length];
         for (int i = 0; i < visual.length; i++) { // 군집의 논리 순번을 재배열할 배열에 기록한다.
             visual[i] = Integer.valueOf(i);
+            levels[i] = (byte) bidi.getLevelAt(boundaries[i]);
         }
         Bidi.reorderVisually(levels, 0, visual, 0, visual.length);
         StringBuilder out = new StringBuilder(text.length());
         // 시각 순서로 재배열한 군집을 하나의 글리프 구간으로 이어 붙인다.
         for (Integer entry : visual) {
             int logical = entry.intValue();
-            int start = clusters.get(logical).intValue();
-            int end = logical + 1 < clusters.size() ? clusters.get(logical + 1).intValue() : text.length();
+            int start = boundaries[logical];
+            int end = boundaries[logical + 1];
             if (map != null) {
                 boolean rtl = (bidi.getLevelAt(start) & 1) != 0;
                 for (int i = start; i < end; i++) { // 보충 문자와 결합 문자도 같은 군집의 시각 순서에 놓는다.
@@ -196,6 +190,9 @@ final class SvgText {
 
         /** Whether a surrounding length adjustment needs separate glyph clusters. / 조상 길이 보정에서 글리프 군집을 분리해야 하는지 여부. */
         boolean separate;
+
+        /** Whether the character continues a preceding extended grapheme cluster. / 앞쪽 확장 글자 군집을 이어 가는 문자인지 여부. */
+        boolean clusterTail;
 
         /** Whether the input contains a preserved line break at this position. / 이 위치에 보존된 줄바꿈이 있는지 여부. */
         boolean lineBreak;
@@ -806,10 +803,16 @@ final class SvgText {
         }
         // 수평 길이 보정에서는 군집을 나누고, 경로의 양방향 글리프 구간은 한 덩어리로 유지한다.
         boolean separate = c.separate && (c.path == null || !Bidi.requiresBidi(s.toCharArray(), 0, s.length()));
+        int[] boundaries = separate ? TextBoundaries.find(s, "grapheme") : null;
+        int nextBoundary = 0;
         int i = 0;
         // 코드 포인트마다 공백 규칙을 적용해 문자 목록에 더한다.
         while (i < s.length()) {
             int sourceOffset = i;
+            boolean clusterTail = boundaries != null && sourceOffset != boundaries[nextBoundary];
+            if (boundaries != null && !clusterTail) {
+                nextBoundary++;
+            }
             int cp = s.codePointAt(i);
             i += Character.charCount(cp);
             boolean lineBreak = preserve && (cp == '\n' || cp == '\r');
@@ -833,6 +836,7 @@ final class SvgText {
             ch.sourceOffset = sourceOffset;
             ch.str = new String(Character.toChars(cp));
             ch.separate = separate;
+            ch.clusterTail = clusterTail;
             ch.lineBreak = lineBreak;
             ch.style = st;
             ch.path = c.path;
@@ -1015,7 +1019,7 @@ final class SvgText {
             boolean spaced = hasSpacing(first.style);
             if (!spaced && first.path == null && Double.isNaN(first.rot)) {
                 // 합칠 수 있는 문자가 이어지는 동안 구간을 늘린다.
-                while (j < n && mergeable(first, chars.get(j)) && (!first.separate || combining(chars.get(j)))) {
+                while (j < n && mergeable(first, chars.get(j)) && (!first.separate || chars.get(j).clusterTail)) {
                     j++;
                 }
             }
@@ -1042,12 +1046,6 @@ final class SvgText {
             build(runs.get(k), chars);
         }
         return runs;
-    }
-
-    /** Keeps combining marks with the preceding base when spacing is adjusted. / 간격 보정 시 결합 문자를 앞 글자와 같은 군집에 둔다. */
-    private static boolean combining(Ch character) {
-        int kind = Character.getType(character.str.codePointAt(0));
-        return kind == Character.NON_SPACING_MARK || kind == Character.COMBINING_SPACING_MARK || kind == Character.ENCLOSING_MARK;
     }
 
     /** Resolves the requested lengths before placing and anchoring the runs. / 구간의 배치와 앵커 적용 전에 요청 길이를 보정한다. */
