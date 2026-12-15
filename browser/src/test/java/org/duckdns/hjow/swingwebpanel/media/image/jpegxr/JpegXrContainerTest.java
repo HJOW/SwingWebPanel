@@ -67,11 +67,20 @@ public final class JpegXrContainerTest {
      * @return original encoded bytes / 원본 부호화 바이트
      * @throws Exception if the data is missing or truncated / 자료가 없거나 잘리면 발생 */
     static byte[] fixture() throws Exception {
-        InputStream resource = JpegXrContainerTest.class.getResourceAsStream("/media/image/jpegxr/wic-bgra-lossless.wdp");
+        return fixture("wic-bgra-lossless.wdp", 661);
+    }
+
+    /** Reads a named independent JPEG XR fixture. / 이름을 지정한 독립 JPEG XR 검증 자료를 읽는다.
+     * @param name file name in the JPEG XR resource directory / JPEG XR 리소스 디렉터리의 파일 이름
+     * @param length expected file length / 기대 파일 길이
+     * @return the original file data / 원본 파일 자료
+     * @throws Exception if the resource cannot be read / 리소스를 읽을 수 없으면 발생 */
+    static byte[] fixture(String name, int length) throws Exception {
+        InputStream resource = JpegXrContainerTest.class.getResourceAsStream("/media/image/jpegxr/" + name);
         Check.isTrue(resource != null, "JPEG XR fixture is available");
         DataInputStream input = new DataInputStream(resource);
         try {
-            byte[] data = new byte[661];
+            byte[] data = new byte[length];
             input.readFully(data);
             Check.equal(-1, input.read(), "fixture length");
             return data;
