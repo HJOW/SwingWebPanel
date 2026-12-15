@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-e2 미국 영어 형식 음성 합성 (2026-12-16) ===
+현재 작업 번호: P63-13-e2 완료.
+완료한 내용: CMUdict에서 음소와 강세를 읽고 주기·잡음 여기 및 세 포먼트 공진으로 22,050 Hz 모노 PCM을 순차 생성한다. 발화의 UTF-16 위치를 PCM 프레임 경계와 연결하고 속도, 높이와 음량을 독립적으로 적용한다.
+변경 파일: EnglishPronunciation, SpeechPhone, EnglishSpeech, EnglishSpeechTest, CMUdict 자료 및 고지, 작업 계획.
+검증 결과: JRE 6u45 Maven EnglishSpeech 집중 시험 3건 통과(build/p63-13-e2-focus.log). 발음 사전, 발화 경계, 블록 크기 독립성, 두 모음의 다른 주파수 분포와 무음 등을 확인했다.
+미해결 사항: Web Speech 인터페이스와 재생 큐·이벤트·장치 경로, CSS Speech 재판정.
+다음 작업 번호: P63-13-e3.
+
 === P63-13-e1·f1 Web Speech 규격과 음향 자료 (2026-12-16) ===
 현재 작업 번호: P63-13-e1·f1 완료.
 완료한 내용: Web Speech API 편집자 초안과 합성용 CMU 발음 사전, 인식용 Speech Commands 자료의 출처와 이용 조건을 확인했다. 미국 영어 합성부터 구현하며, 인식에서 먼저 대조할 음성은 영어 명령 여덟 단어이다.

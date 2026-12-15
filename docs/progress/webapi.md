@@ -93,4 +93,6 @@
 
 합성의 첫 음성은 미국 영어(`en-US`)다. 발음 기호와 강세는 CMUdict의 `74790861f652b15e4ac49015a90074ad62a27690` 원본 3,618,488바이트를 사용한다. Carnegie Mellon University 고지는 원본이나 수정본의 재배포에서 저작권·조건·면책문 보존을 요구한다. 발음 사전은 읽을 기호를 선택하며 음성 파형은 프로젝트의 순수 Java 포먼트 합성 코드가 생성한다. [CMUdict 원본](https://github.com/cmusphinx/cmudict/tree/74790861f652b15e4ac49015a90074ad62a27690) [이용 조건](https://github.com/cmusphinx/cmudict/blob/74790861f652b15e4ac49015a90074ad62a27690/LICENSE)
 
+제품은 압축 사전 원본과 `META-INF/LICENSE-cmudict.txt`를 포함한다. 압축 해제한 사전의 SHA-256은 `81917843C7F44CE2B094AC63873C2C7A4CF802040792C455BA3CA406891C3D22`이다. `EnglishSpeechTest`에서 CMUdict의 발음 기호, 22,050 Hz PCM의 단어 경계, 모음별 주파수 분포 및 음높이·속도·음량을 검증했다. 사전에 없는 단어와 숫자는 영어 문자·숫자 이름으로 읽는다.
+
 인식의 첫 독립 검증 자료는 Pete Warden과 Google의 Speech Commands에서 TensorFlow 튜토리얼용으로 발췌한 영어 `down`, `go`, `left`, `no`, `right`, `stop`, `up`, `yes` 녹음이다. 원본 ZIP에서 각 단어에 1,000개 음성이 있다. ZIP은 182,082,353바이트이며 SHA-256은 `49650F2341B26D886B46B3F4FB8FED59E30300B17550F1EE4A768B3106CF93A0`이다. Google의 자료는 CC BY 4.0으로 제공된다. 원본 음성을 배포 JAR에 넣을 필요 없이, 입력을 분석해 얻은 모델과 귀속 표시를 배포하도록 구현하고 모델의 분류 성능은 화자별로 분리한 자료로 잰다. [TensorFlow 튜토리얼](https://www.tensorflow.org/tutorials/audio/simple_audio) [Speech Commands 논문](https://arxiv.org/abs/1804.03209) [원본 ZIP](https://storage.googleapis.com/download.tensorflow.org/data/mini_speech_commands.zip)

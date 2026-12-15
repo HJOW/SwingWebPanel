@@ -2990,7 +2990,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [x] P63-13-d. 장치·외부 서비스 API 제외를 기능 표 EXC-17에 기록했다(2026-12-14). HTML5test의 `location.*`, `sensors.*`, `hardware.*`, `input.getGamepads`, `payments.payments`, `offline.pushMessages`는 No로 남는다.
   - [ ] P63-13-e. Web Speech API 음성 합성(`speechSynthesis`, `SpeechSynthesisUtterance`, 음성 목록과 `voiceschanged`, 이벤트·일시정지·취소). 외부 라이브러리 없이 순수 Java 합성기(예: 포먼트 합성)와 음성 자료를 만든다. 자료의 출처·이용 조건과 지원 언어를 먼저 기록하고, Java Sound로 출력하며 장치가 없는 경로도 처리한다. 완료 뒤 EXC-09의 CSS Speech를 다시 판정한다.
     - [x] P63-13-e1. Web Speech 판본과 미국 영어 발음 사전의 출처·크기 및 재배포 조건을 검증한다.
-    - [ ] P63-13-e2. 미국 영어 발음과 합성 포먼트로 음성 PCM을 만드는 순수 Java 구현을 검증한다.
+    - [x] P63-13-e2. 미국 영어 발음과 합성 포먼트로 음성 PCM을 만드는 순수 Java 구현을 검증한다.
     - [ ] P63-13-e3. Swing의 Web Speech 합성 객체와 Java Sound 출력, 큐·이벤트·장치 오류를 검증하고 CSS Speech의 예외를 다시 판정한다.
   - [ ] P63-13-f. Web Speech API 음성 인식(`SpeechRecognition`, 권한, 결과·오류 이벤트). 순수 Java 인식기와 음향·언어 모델의 출처·이용 조건·규모를 먼저 조사해 기록한다. 입력 장치는 Java Sound 캡처(P55-05와 같은 권한 경계)를 사용한다.
     - [x] P63-13-f1. 음향 학습 자료의 이용 조건, 원본 크기 및 발음 범위를 확인한다.
