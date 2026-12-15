@@ -16,10 +16,10 @@ import org.duckdns.hjow.swingwebpanel.media.image.webp.WebpLosslessEncoder;
 
 /**
  * Serializes canvas pixels to a file for <code>toDataURL()</code> and <code>toBlob()</code> with the public <code>javax.imageio</code> API:
- * PNG (default and fallback), JPEG (transparent pixels become black, quality 0 to 1) and lossless WebP via the pure Java VP8L encoder.
+ * PNG (default and fallback), JPEG (transparent pixels become black, quality 0 to 1), lossless WebP and Java JPEG XR.
  * <p>
  * <code>toDataURL()</code> 과 <code>toBlob()</code> 을 위해 공개 <code>javax.imageio</code> API 로 캔버스 화소를 파일로 직렬화한다: PNG(기본이며 다른 모든
- * 형식의 대체), JPEG(투명 화소는 검정, 품질은 0~1), 순수 Java VP8L 인코더를 통한 무손실 WebP.
+ * 형식의 대체), JPEG(투명 화소는 검정, 품질은 0~1), 무손실 WebP 및 순수 Java JPEG XR.
  */
 public final class CanvasEncoder {
 
@@ -97,9 +97,9 @@ public final class CanvasEncoder {
                 double effort = quality >= 0 && quality <= 1 ? quality : 0.8;
                 return new Encoded("image/webp", WebpLosslessEncoder.encode(image.getWidth(), image.getHeight(), image.getPixels(), effort));
             }
-            // JPEG XR은 원래 색과 알파를 유지하며 요청한 MIME 이름을 사용한다.
+            // JPEG XR에 요청 품질을 전달하고 알파와 MIME 이름을 유지한다.
             if ("image/vnd.ms-photo".equals(t) || "image/jxr".equals(t)) {
-                byte[] encoded = JpegXrEncoder.encode(image.getWidth(), image.getHeight(), image.getPixels());
+                byte[] encoded = JpegXrEncoder.encode(image.getWidth(), image.getHeight(), image.getPixels(), quality);
                 return new Encoded(t, encoded);
             }
             BufferedImage bi = image.toBufferedImage();

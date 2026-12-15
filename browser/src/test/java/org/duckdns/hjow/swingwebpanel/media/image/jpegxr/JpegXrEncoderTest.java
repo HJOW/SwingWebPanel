@@ -158,6 +158,32 @@ public final class JpegXrEncoderTest {
         }
     }
 
+    /** Checks requested quantization, default quality and unchanged original opacity.
+     * 요청한 양자화, 기본 품질 및 원래대로 유지되는 알파를 확인한다.
+     * @throws Exception if the file cannot be encoded or decoded / 파일을 인코딩 또는 복호할 수 없으면 발생 */
+    public void testQualityAffectsColorWithLosslessAlpha() throws Exception {
+        int[] pixels = new int[41 * 35];
+        Random random = new Random(20261215);
+        // 모든 색과 알파의 8비트 영역을 활용하는 비균일 시험 영상이다.
+        for (int i = 0; i < pixels.length; i++) {
+            pixels[i] = random.nextInt();
+        }
+        byte[] lossless = JpegXrEncoder.encode(41, 35, pixels, 1);
+        byte[] low = JpegXrEncoder.encode(41, 35, pixels, 0.25);
+        Check.isTrue(low.length < lossless.length, "color quantization makes the sample file smaller");
+        Check.isTrue(Arrays.equals(lossless, JpegXrEncoder.encode(41, 35, pixels)), "the default preserves lossless quality");
+        Check.isTrue(Arrays.equals(lossless, JpegXrEncoder.encode(41, 35, pixels, 1.25)), "out-of-range quality uses the default");
+        JpegXrContainer container = JpegXrContainer.parse(low, DecodeLimits.DEFAULT);
+        Check.equal(95, new JpegXrCodestream(low, container.image, DecodeLimits.DEFAULT).primary.dc[0], "the color header carries the requested QP");
+        Check.equal(0, new JpegXrCodestream(low, container.alpha, DecodeLimits.DEFAULT).primary.dc[0], "opacity stays lossless");
+        int[] decoded = new JpegXrDecoder().decode(low, DecodeLimits.DEFAULT).getFrames().get(0).getArgb();
+        Check.isTrue(!Arrays.equals(pixels, decoded), "lossy output changes colors");
+        // 색 양자화가 별도 평면의 알파에 영향을 주지 않는다.
+        for (int i = 0; i < pixels.length; i++) {
+            Check.equal(pixels[i] >>> 24, decoded[i] >>> 24, "opacity at pixel " + i);
+        }
+    }
+
     /** Checks both MIME names and all three canvas encoding entry points in a Swing page.
      * Swing 페이지에서 두 MIME 이름과 세 캔버스 인코딩 진입점을 확인한다.
      * @throws Exception on loading or verification failure / 로드 또는 검증 실패 시 발생 */

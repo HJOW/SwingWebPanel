@@ -23,6 +23,18 @@ public final class JpegXrEncoder {
      * @return lossless JPEG XR file / 무손실 JPEG XR 파일
      * @throws IOException if encoding is interrupted / 인코딩이 중단되면 발생 */
     public static byte[] encode(int width, int height, int[] pixels) throws IOException {
+        return encode(width, height, pixels, Double.NaN);
+    }
+
+    /** Encodes straight ARGB at the supplied color quality and retains lossless alpha.
+     * 지정한 색 품질로 사전 곱셈 없는 ARGB를 저장하며 알파는 무손실로 보존한다.
+     * @param width image width in pixels / 화소 단위 영상 너비
+     * @param height image height in pixels / 화소 단위 영상 높이
+     * @param pixels straight ARGB pixels in row order / 사전 곱셈 없는 행 우선 ARGB 화소
+     * @param quality color quality from zero through one, or NaN for lossless / 0부터 1까지의 색 품질. 무손실 기본값은 NaN.
+     * @return tagged JPEG XR file / 태그 기반 JPEG XR 파일
+     * @throws IOException if encoding is interrupted / 인코딩이 중단되면 발생 */
+    public static byte[] encode(int width, int height, int[] pixels, double quality) throws IOException {
         if (width <= 0 || height <= 0 || width > 65536 || height > 65536 || pixels == null || (long) width * height != pixels.length) {
             throw new IllegalArgumentException("invalid JPEG XR dimensions or pixel data");
         }
@@ -38,8 +50,9 @@ public final class JpegXrEncoder {
                 break;
             }
         }
-        byte[] color = codestream(width, height, columns, rows, uniform ? blocks : pixels, false, uniform);
-        byte[] opacity = alpha ? codestream(width, height, columns, rows, uniform ? blocks : pixels, true, uniform) : null;
+        int qp = quality >= 0 && quality < 1 ? (int) Math.round((1 - quality) * 127) : 0;
+        byte[] color = codestream(width, height, columns, rows, uniform ? blocks : pixels, false, uniform, qp);
+        byte[] opacity = alpha ? codestream(width, height, columns, rows, uniform ? blocks : pixels, true, uniform, 0) : null;
         return taggedImage(width, height, color, opacity);
     }
 
@@ -85,9 +98,11 @@ public final class JpegXrEncoder {
      * @param data full pixels or one representative value per uniform macroblock / 전체 화소 또는 균일한 매크로블록의 대표 값
      * @param alpha whether the stream encodes only opacity / 별도 알파의 스트림인지 여부
      * @param dcOnly whether the data contains only macroblock values / 자료가 매크로블록별 대표값만 포함하는지 여부
+     * @param qp uniform quantizer index / 공용 양자화 지수
      * @return padded coded image / 여백이 있는 부호화 영상
      * @throws IOException if encoding is interrupted / 인코딩이 중단되면 발생 */
-    private static byte[] codestream(int width, int height, int columns, int rows, int[] data, boolean alpha, boolean dcOnly) throws IOException {
+    private static byte[] codestream(int width, int height, int columns, int rows, int[] data, boolean alpha, boolean dcOnly, int qp)
+            throws IOException {
         int components = alpha ? 1 : 3;
         int color = alpha ? 0 : 3;
         JpegXrBitWriter bits = new JpegXrBitWriter();
@@ -97,26 +112,27 @@ public final class JpegXrEncoder {
         bits.write(0x1100C001 | (alpha ? 0 : 0x70), 32);
         bits.write(width - 1, 16);
         bits.write(height - 1, 16);
-        // 영상 공용 QP 0을 적용한다. 균일 블록만 있으면 DC, 나머지는 모든 대역을 쓴다.
+        // 영상 공용 QP를 적용한다. 균일 블록만 있으면 DC, 나머지는 모든 대역을 쓴다.
         bits.write(color << 5 | (dcOnly ? 3 : 0), 8);
         if (!alpha) {
             bits.write(0, 8);
         }
-        writeUniformQuantizer(bits, alpha);
+        writeUniformQuantizer(bits, alpha, qp);
         if (!dcOnly) {
             bits.write(0, 1);
-            writeUniformQuantizer(bits, alpha);
+            writeUniformQuantizer(bits, alpha, qp);
             bits.write(0, 1);
-            writeUniformQuantizer(bits, alpha);
+            writeUniformQuantizer(bits, alpha, qp);
         }
         bits.align();
         bits.write(0, 16);
         bits.write(0x00000100, 32);
+        int step = JpegXrTransform.quantizer(qp, false, 0);
         try {
             if (dcOnly) {
-                writeDc(bits, data, columns, rows, components, color);
+                writeDc(bits, data, columns, rows, components, color, step);
             } else {
-                writeAll(bits, width, height, data, columns, rows, components, color);
+                writeAll(bits, width, height, data, columns, rows, components, color, step);
             }
         } catch (MediaException invalid) {
             throw new IOException(invalid);
@@ -124,15 +140,16 @@ public final class JpegXrEncoder {
         return bits.toByteArray();
     }
 
-    /** Writes an image-wide lossless quantizer shared by every component. / 모든 성분이 공유하는 무손실 영상 양자화 지수를 쓴다.
+    /** Writes an image-wide quantizer shared by every component. / 모든 성분이 공유하는 영상 양자화 지수를 쓴다.
      * @param bits plane header output / 평면 헤더 출력
-     * @param alpha true for a plane with just one component / 성분이 하나인 알파 평면이면 true */
-    private static void writeUniformQuantizer(JpegXrBitWriter bits, boolean alpha) {
+     * @param alpha true for a plane with just one component / 성분이 하나인 알파 평면이면 true
+     * @param qp uniform quantizer index / 공용 양자화 지수 */
+    private static void writeUniformQuantizer(JpegXrBitWriter bits, boolean alpha, int qp) {
         bits.write(1, 1);
         if (!alpha) {
             bits.write(0, 2);
         }
-        bits.write(0, 8);
+        bits.write(qp, 8);
     }
 
     /** Writes predicted DC residuals in raster macroblock order. / 행 우선 매크로블록 순서로 DC 예측 잔차를 쓴다.
@@ -142,9 +159,10 @@ public final class JpegXrEncoder {
      * @param rows number of macroblock rows / 매크로블록 행 개수
      * @param components number of coded components / 부호화 성분 수
      * @param color internal color format / 내부 색 형식
+     * @param step quantization step / 양자화 간격
      * @throws MediaException when the component count is unsupported / 성분 개수를 지원하지 않으면 발생
      * @throws IOException if encoding is interrupted / 인코딩이 중단되면 발생 */
-    private static void writeDc(JpegXrBitWriter bits, int[] blocks, int columns, int rows, int components, int color)
+    private static void writeDc(JpegXrBitWriter bits, int[] blocks, int columns, int rows, int components, int color, int step)
             throws MediaException, IOException {
         DcState dc = new DcState(columns, components, color);
         int[] current = new int[components];
@@ -154,6 +172,7 @@ public final class JpegXrEncoder {
             // 같은 행의 왼쪽 블록과 앞 행의 현재 열에서 DC를 예측한다.
             for (int x = 0; x < columns; x++) {
                 dcCoefficients(blocks[y * columns + x], current);
+                quantize(current, step);
                 dc.write(bits, current, x, y);
             }
         }
@@ -216,9 +235,10 @@ public final class JpegXrEncoder {
      * @param rows macroblock row count / 매크로블록 행 개수
      * @param components coded components / 부호화 성분 수
      * @param color internal color type / 내부 색 종류
+     * @param step quantization step / 양자화 간격
      * @throws MediaException on coefficient overflow / 계수 범위를 넘으면 발생
      * @throws IOException if encoding is interrupted / 인코딩이 중단되면 발생 */
-    private static void writeAll(JpegXrBitWriter bits, int width, int height, int[] pixels, int columns, int rows, int components, int color)
+    private static void writeAll(JpegXrBitWriter bits, int width, int height, int[] pixels, int columns, int rows, int components, int color, int step)
             throws MediaException, IOException {
         DcState dc = new DcState(columns, components, color);
         JpegXrLowpassCoding lowpass = new JpegXrLowpassCoding(columns, components, color);
@@ -237,6 +257,8 @@ public final class JpegXrEncoder {
                 transformMacroblock(pixels, width, height, x * MACROBLOCK, y * MACROBLOCK, lp, hp, work, scratch);
                 // 둘째 변환의 첫 계수는 DC 밴드에서 처리한다.
                 for (int c = 0; c < components; c++) {
+                    quantize(lp[c], step);
+                    quantize(hp[c], step);
                     dcValues[c] = lp[c][0];
                 }
                 int dcDirection = dc.write(bits, dcValues, x, y);
@@ -244,6 +266,22 @@ public final class JpegXrEncoder {
                 lowpass.writeMacroblock(bits, lp, x, dcDirection);
                 highpass.write(bits, x, y, hpDirection, hp, patternResidual);
             }
+        }
+    }
+
+    /** Applies symmetric rounding when quantizing signed transform coefficients.
+     * 부호 있는 변환 계수를 양자화할 때 크기에 대칭인 반올림을 적용한다.
+     * @param coefficients coefficients to quantize / 양자화할 계수
+     * @param step quantization step, one for lossless output / 양자화 간격. 무손실 출력은 1. */
+    private static void quantize(int[] coefficients, int step) {
+        if (step == 1) {
+            return;
+        }
+        // 절댓값을 반올림한 뒤 원래 부호를 돌려준다.
+        for (int i = 0; i < coefficients.length; i++) {
+            int value = coefficients[i];
+            int magnitude = (Math.abs(value) + step / 2) / step;
+            coefficients[i] = value < 0 ? -magnitude : magnitude;
         }
     }
 
