@@ -220,6 +220,14 @@ public final class SvgImage {
         return new SvgRenderer(document, probe).objectBounds(snapshot.selected);
     }
 
+    /** Reads the renderer's local shape or stroked outline for an SVG geometry element. / SVG 기하 요소의 렌더러 로컬 도형 또는 선 윤곽을 읽는다. */
+    public static java.awt.Shape geometryOf(Element target, boolean stroke) throws MediaException {
+        SvgDomTree snapshot = new SvgDomTree(target);
+        SvgImage document = new SvgImage(snapshot.build(), DecodeLimits.DEFAULT);
+        BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB_PRE);
+        return new SvgRenderer(document, probe).localGeometry(snapshot.selected, stroke);
+    }
+
     /**
      * Records the ids of an element and its descendants.
      * <p>

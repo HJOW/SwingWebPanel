@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c2-a SVG 로컬 기하 질의 (2026-12-16) ===
+현재 작업 번호: P63-10-c2-a 완료.
+완료한 내용: 렌더러의 로컬 윤곽으로 getTotalLength·getPointAtLength·isPointInFill·isPointInStroke를 계산한다. 반영 속성 pathLength, 분리 경로 구간 및 채움 규칙을 검증했다.
+변경 파일: SvgGeometryQueries, SvgDomBindings, SvgImage, SvgRenderer, DomBindingTest, 계획과 기능 표.
+검증 결과: JRE 6u45 집중 시험 57건 통과(build/p63-10-c2-a-focus.log). SVG 2 §4.4.3(https://www.w3.org/TR/SVG2/types.html#InterfaceSVGGeometryElement)을 2026-12-16 조회했다.
+미해결 사항: 곡선 길이는 로컬 사용자 단위에서 평탄화해 계산한다. 좌표 변환과 변환 목록은 P63-10-c2-b에서 이어서 구현한다.
+다음 작업 번호: P63-10-c2-b.
+
 === P63-10-c1 SVG 요소 프로토타입 및 기하 반영 (2026-12-16) ===
 현재 작업 번호: P63-10-c1 완료.
 완료한 내용: SVG 1.1과 SVG 2의 요소별 프로토타입을 추가했다. 도형, 그래디언트와 마스크 등 정의 요소, 링크·이미지 및 뷰포트의 길이·문자열·열거·뷰박스 반영을 연결했다.
@@ -9046,6 +9054,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P63-10-c2-a | SVG 기본 도형의 길이·위치·히트 검사 | JRE 6u45 집중 시험 57건
 
 - 2026-12-16 | P63-10-c1 | SVG 추가 요소 계층과 기하 반영 | JRE 6u45 집중 시험 56건
 

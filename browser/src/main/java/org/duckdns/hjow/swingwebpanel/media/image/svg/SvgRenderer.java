@@ -264,6 +264,16 @@ final class SvgRenderer {
      * @throws MediaException if the renderer's measurement budget is exhausted / 렌더러의 측정 한도를 넘으면
      */
     Rectangle2D objectBounds(SvgElement target) throws MediaException {
+        SvgStyle style = resolveLocalStyle(target);
+        try {
+            return SvgBounds.bbox(this, target, style);
+        } catch (Abort abort) {
+            throw abort.media;
+        }
+    }
+
+    /** Resolves the inherited style and viewport used by element geometry queries. / 요소 기하 질의에 쓰는 상속 스타일과 뷰포트를 계산한다. */
+    private SvgStyle resolveLocalStyle(SvgElement target) {
         vpW = doc.viewBox == null ? doc.getNaturalWidth() : doc.viewBox[2];
         vpH = doc.viewBox == null ? doc.getNaturalHeight() : doc.viewBox[3];
         List<SvgElement> ancestors = new ArrayList<SvgElement>();
@@ -285,8 +295,27 @@ final class SvgRenderer {
                 vpH = view == null ? height : view[3];
             }
         }
+        return style;
+    }
+
+    /** Returns the actual fill outline or stroked outline of the selected element. / 선택 요소의 실제 채움 윤곽 또는 선 윤곽을 반환한다. */
+    Shape localGeometry(SvgElement target, boolean stroke) throws MediaException {
+        SvgStyle style = resolveLocalStyle(target);
         try {
-            return SvgBounds.bbox(this, target, style);
+            Shape shape = target.is("path") ? pathOf(target, style).shape : basicShape(target, style);
+            if (shape == null) {
+                return null;
+            }
+            if (stroke) {
+                BasicStroke pen = strokeOf(style);
+                return pen == null ? null : pen.createStrokedShape(shape);
+            }
+            if ("evenodd".equals(style.keyword("fill-rule"))) {
+                Path2D.Double evenOdd = new Path2D.Double(Path2D.WIND_EVEN_ODD);
+                evenOdd.append(shape, false);
+                return evenOdd;
+            }
+            return shape;
         } catch (Abort abort) {
             throw abort.media;
         }

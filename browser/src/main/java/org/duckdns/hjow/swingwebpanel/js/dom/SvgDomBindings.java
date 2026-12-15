@@ -143,6 +143,7 @@ final class SvgDomBindings {
         }
         new SvgFilterBindings(bridge, env).install();
         new SvgMoreElements(bridge, env).install();
+        new SvgGeometryQueries(bridge).install();
         element.defineAccessor("ownerSVGElement", realm.newFunction("get ownerSVGElement", 0, new NativeFunction.Call() {
             /**
              * Returns the nearest ancestor SVG root. 가장 가까운 조상 SVG 루트를 반환한다.

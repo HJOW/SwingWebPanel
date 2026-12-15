@@ -204,6 +204,24 @@ public class DomBindingTest {
                 + "d.createElementNS(ns,'symbol') instanceof SVGSymbolElement].join()"), "XML and detached native interfaces");
     }
 
+    /** Verifies local geometry with disconnected paths, closed contours, and style-aware hit tests. / 분리 경로·닫힌 윤곽 및 스타일 기반 히트 검사에서 로컬 기하를 검증한다. */
+    public void testSvgGeometryQueries() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg><path id='p' d='M0 0 L3 4 M20 10 L26 18 M50 50' pathLength='50'/>"
+                + "<rect id='r' x='3' y='4' width='6' height='8'/><path id='h' fill-rule='evenodd' "
+                + "d='M0 0 H20 V20 H0 Z M5 5 H15 V15 H5 Z' stroke='red' stroke-width='2'/></svg>");
+        Check.equal("15,50,3,4,23,14,26,18,28", e.eval(
+                "var p=document.getElementById('p'),r=document.getElementById('r');"
+                + "var a=p.getPointAtLength(5),b=p.getPointAtLength(10),c=p.getPointAtLength(80);"
+                + "[p.getTotalLength(),p.pathLength.baseVal.valueOf(),a.x,a.y,b.x,b.y,c.x,c.y,r.getTotalLength()].join()"),
+                "geometric length and clamped points skip move commands");
+        Check.equal("true,false,true,false,5,0,InvalidStateError", e.eval(
+                "var h=document.getElementById('h');p.pathLength.baseVal=5;p.setAttribute('d','');var err='';"
+                + "try{p.getPointAtLength(0)}catch(e){err=e.name;}"
+                + "[h.isPointInFill({x:2,y:2}),h.isPointInFill({x:10,y:10}),h.isPointInStroke({x:5,y:10}),"
+                + "h.isPointInStroke({x:3,y:10}),p.getAttribute('pathLength')*1,p.getTotalLength(),err].join()"),
+                "fill rule, stroke, reflected pathLength and empty path");
+    }
+
     /**
      * Checks renderer-backed boxes of shape, group, reference and detached SVG elements.
      * 도형·그룹·참조·분리 SVG 요소의 렌더러 경계 상자를 확인한다.
