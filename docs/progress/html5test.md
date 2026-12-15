@@ -61,6 +61,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 2026-12-16에 libjxl v0.11.1의 접두 부호 비트 배치를 tools/webfetch와 JRE 25로 조회했다. `JpegXlHuffman`은 고정 길이 부호표와 기호 순서를 사용하며, 길이별 정준 범위에서 실제 소비 비트 수만 읽는다. JRE 6u45에서 별도 비트열의 단일 기호·네 잎 트리·연속 반복과 손상을 대조했다. 사용한 표의 BSD 고지는 브라우저 JAR의 `META-INF/LICENSE-libjxl.txt`에 들어 있다. [libjxl dec_huffman.cc](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/dec_huffman.cc) [libjxl BSD 라이선스](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/LICENSE)
 
+같은 날 ANS 빈도 비트 배치와 정밀도, 별칭 슬롯 배치 순서를 tools/webfetch·JRE 25로 확인했다. JRE 6u45에서 독립 비트열의 단일·이중·균일·가변 빈도 분포, 32비트 상태의 정규화와 16비트 보충, 불완전한 입력을 검증했다. [libjxl dec_ans.cc](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/dec_ans.cc) [libjxl ans_common.cc](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/ans_common.cc)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)
