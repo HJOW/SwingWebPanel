@@ -2996,7 +2996,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P63-13-g2-a. 고정 CLDR의 별칭·likelySubtags 및 확장 키·값을 Java 6 변환기로 생성하고 엔진 JAR의 자료와 이용 조건을 확인한다.
       - [x] P63-13-g2-b. 언어·지역·문자 체계·변형의 별칭과 확장 키 정규화, likelySubtags 최대화·최소화를 검증한다.
       - [ ] P63-13-g2-c. `Intl.getCanonicalLocales`와 `Intl.Locale`을 노출하고 인수, 옵션, 로케일 변환·정보를 검증한다.
-        - [ ] P63-13-g2-c1. 로케일 목록 처리, `Intl.Locale` 생성자·부분 태그와 키워드 옵션, 내부 슬롯, 변환 및 하위 클래스를 검증한다.
+        - [x] P63-13-g2-c1. 로케일 목록 처리, `Intl.Locale` 생성자·부분 태그와 키워드 옵션, 내부 슬롯, 변환 및 하위 클래스를 검증한다.
         - [ ] P63-13-g2-c2. 달력·정렬·시각·숫자 체계·시간대·문자 방향·주간 정보의 로케일별 자료 및 조회 메서드를 검증한다.
     - [ ] P63-13-g3. 지역별 수치·날짜·비교·언어 자료를 명세 알고리즘에 연결하고 나머지 `Intl` 객체와 기존 프로토타입 지역화 연산을 검증한다.
   - [x] P63-13-h. 캔버스 히트 영역(W3C HTML Canvas 2D Context REC 2015의 `addHitRegion`, `removeHitRegion`, `clearHitRegions`, `MouseEvent.region`)과 포인터 입력 연결. EXC-08을 해제했다. JRE 6 Swing 클릭 및 HTML5test `canvas.hittest`를 검증했다.

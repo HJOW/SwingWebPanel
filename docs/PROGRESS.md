@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g2-c1 Intl 로케일 목록과 Locale 생성·변환 (2026-12-16) ===
+현재 작업 번호: P63-13-g2-c1 완료.
+완료한 내용: 엔진 렐름에 Intl.getCanonicalLocales와 Intl.Locale을 설치했다. 유사 배열 접근 순서, 옵션·프로퍼티 슬롯, 명시적 태그의 확장과 변형, 클래스 상속, maximize와 minimize를 연결했다.
+변경 파일: StandardBuiltins, IntlInstaller, LocaleBuiltins, LocaleIdentifier, IntlLocaleTest, LocaleFallbackTest, 계획 및 사용자·지원 문서.
+검증 결과: Maven IntlLocale 집중 시험 3건 통과(build/p63-13-g2-c1-focus.log). JRE 6u45 TestRunner의 Locale 회귀 14건 통과(build/p63-13-g2-c1-locale.log).
+미해결 사항: Locale의 지역별 정보 조회, Intl 서식·정렬 등의 서비스 및 toLocaleString 계열 연동.
+다음 작업 번호: P63-13-g2-c2.
+
 === P63-13-g2-b 로케일 정규화와 최대화·최소화 (2026-12-16) ===
 현재 작업 번호: P63-13-g2-b 완료.
 완료한 내용: CLDR 48의 복합·단일 부분 태그 별칭, 지역 후보, 확장 및 하위 행정 구역 별칭을 적용했다. 로케일 변형·확장 순서를 정규화하고 언어·문자 체계·지역의 likelySubtags 최대화와 최소화를 지원한다.

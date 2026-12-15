@@ -1,0 +1,83 @@
+package org.duckdns.hjow.swingwebpanel.js.builtins.intl;
+
+import java.util.LinkedHashSet;
+import java.util.Set;
+import org.duckdns.hjow.swingwebpanel.js.BuiltinInstaller;
+import org.duckdns.hjow.swingwebpanel.js.Js;
+import org.duckdns.hjow.swingwebpanel.js.JsException;
+import org.duckdns.hjow.swingwebpanel.js.JsObject;
+import org.duckdns.hjow.swingwebpanel.js.JsRealm;
+import org.duckdns.hjow.swingwebpanel.js.JsString;
+import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
+import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
+
+/** Installs the realm's internationalization namespace and language tag operations. / 렐름의 국제화 이름 공간과 언어 태그 연산을 설치한다. */
+public final class IntlInstaller implements BuiltinInstaller {
+    /** Creates the installer for StandardBuiltins. / StandardBuiltins가 사용할 설치기를 만든다. */
+    public IntlInstaller() {
+    }
+
+    /** Creates Intl and installs its verified locale operations. / Intl을 만들고 검증한 로케일 연산을 설치한다. */
+    public void install(JsRealm realm) {
+        JsObject intl = realm.newObject();
+        intl.defineData(WellKnownSymbols.TO_STRING_TAG, Js.str("Intl"), false, false, true);
+        realm.getGlobalObject().defineBuiltin("Intl", intl);
+        realm.setIntrinsic("%Intl%", intl);
+        realm.method(intl, "getCanonicalLocales", 1, new NativeFunction.Call() {
+            /** Returns a fresh array of canonical locale tags. / 정준 로케일 태그를 새 배열에 담아 반환한다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                Set<String> tags = canonicalList(r, Js.arg(args, 0));
+                JsValue[] values = new JsValue[tags.size()];
+                int index = 0;
+                for (String tag : tags) { // 언어 우선순위 목록의 첫 등장 순서를 유지한다.
+                    values[index++] = Js.str(tag);
+                }
+                return r.newArray(values);
+            }
+        });
+        LocaleBuiltins.install(realm, intl);
+    }
+
+    /** Reads a tag from a String or an initialized Locale or converts another Object to String. / 문자열이나 초기화된 Locale에서 태그를 읽거나 다른 객체를 문자열로 바꾼다. */
+    static String tagValue(JsValue value) {
+        if (value instanceof LocaleBuiltins.LocaleObject) {
+            return ((LocaleBuiltins.LocaleObject) value).tag;
+        }
+        if (!(value instanceof JsString) && !(value instanceof JsObject)) {
+            throw JsException.typeError("A locale identifier must be a string or an object");
+        }
+        return Ops.toString(value);
+    }
+
+    /** Performs CanonicalizeLocaleList with observable array-like property access. / 유사 배열의 관찰 가능한 프로퍼티 접근과 함께 CanonicalizeLocaleList를 수행한다. */
+    static Set<String> canonicalList(JsRealm realm, JsValue value) {
+        Set<String> list = new LinkedHashSet<String>();
+        if (value.isUndefined()) {
+            return list;
+        }
+        if (value instanceof JsString || value instanceof LocaleBuiltins.LocaleObject) {
+            list.add(canonical(tagValue(value)));
+            return list;
+        }
+        JsObject items = Ops.toObject(realm, value);
+        long length = (long) Ops.lengthOf(items);
+        for (long index = 0; index < length; index++) { // 존재 확인 뒤에 값을 읽고 매우 큰 목록도 실행 한도를 적용한다.
+            realm.getLimits().tick();
+            String name = Long.toString(index);
+            if (items.hasProperty(name)) {
+                list.add(canonical(tagValue(items.get(name))));
+            }
+        }
+        return list;
+    }
+
+    /** Validates locale syntax and returns the canonical locale ID. / 로케일 문법을 검사하고 정준 로케일 ID를 반환한다. */
+    static String canonical(String tag) {
+        if (!LocaleIdentifier.isWellFormed(tag)) {
+            throw JsException.rangeError("Invalid locale identifier: " + tag);
+        }
+        return LocaleIdentifier.canonicalize(tag);
+    }
+}

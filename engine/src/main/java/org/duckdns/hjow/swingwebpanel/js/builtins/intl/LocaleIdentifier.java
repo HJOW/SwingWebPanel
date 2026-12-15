@@ -63,6 +63,79 @@ final class LocaleIdentifier {
         return updated.tag() + (core == parts.length ? "" : "-" + join(parts, core, parts.length));
     }
 
+    /** Reads the Unicode extension of a canonical tag and the span to replace when adding options. / 정준 태그의 유니코드 확장과 옵션을 적용할 때 바꿀 범위를 읽는다. */
+    static UnicodeKeywords unicodeKeywords(String canonical) {
+        return new UnicodeKeywords(canonical);
+    }
+
+    /** A canonical tag's Unicode attributes and keywords, editable by the Intl.Locale constructor. / 정준 태그에서 Intl.Locale 생성자가 편집할 수 있는 유니코드 속성과 키워드. */
+    static final class UnicodeKeywords {
+        /** Keywords in canonical key order. / 정준 키 순서의 키워드. */
+        final Map<String, String> values = new TreeMap<String, String>();
+        /** Unicode attributes preceding the first keyword. / 첫 키워드 앞에 있는 유니코드 속성. */
+        private final List<String> attributes = new ArrayList<String>();
+        /** Tag with the Unicode extension removed. / 유니코드 확장을 제거한 태그. */
+        private final String withoutUnicode;
+
+        /** Removes only the real Unicode extension, even if private use mentions the letter u. / 사설 확장에 문자 u가 있어도 실제 유니코드 확장만 제거한다. */
+        UnicodeKeywords(String tag) {
+            String[] parts = tag.split("-");
+            int next = 0;
+            while (next < parts.length && !"u".equals(parts[next]) && !"x".equals(parts[next])) { // 사설 사용 시작 이후는 탐색하지 않는다.
+                next++;
+            }
+            if (next == parts.length || !"u".equals(parts[next])) {
+                withoutUnicode = tag;
+                return;
+            }
+            int start = next++;
+            int end = next;
+            while (end < parts.length && parts[end].length() > 1) { // 유니코드 확장의 마지막 부분 태그를 찾는다.
+                end++;
+            }
+            withoutUnicode = join(parts, 0, start) + (end == parts.length ? "" : "-" + join(parts, end, parts.length));
+            while (next < end && parts[next].length() >= 3) { // 첫 키 전의 속성을 유지한다.
+                attributes.add(parts[next++]);
+            }
+            while (next < end) { // 두 글자 키마다 값 전체를 연결한다.
+                String key = parts[next++];
+                int from = next;
+                while (next < end && parts[next].length() >= 3) { // 다음 키를 만날 때까지 값을 읽는다.
+                    next++;
+                }
+                values.put(key, join(parts, from, next));
+            }
+        }
+
+        /** Replaces a keyword with its canonical value. / 키워드를 정준 값으로 교체한다. */
+        void put(String key, String value) {
+            if (value != null) {
+                String type = canonicalType(key, lowerAscii(value));
+                values.put(key, "true".equals(type) ? "" : type);
+            }
+        }
+
+        /** Restores the Unicode extension outside private use and canonicalizes the whole tag. / 사설 사용의 앞쪽에 유니코드 확장을 삽입하고 전체 태그를 정규화한다. */
+        String tag() {
+            if (attributes.isEmpty() && values.isEmpty()) {
+                return canonicalize(withoutUnicode);
+            }
+            StringBuilder result = new StringBuilder("u");
+            for (String attribute : attributes) { // 기존 속성을 유지한다.
+                append(result, attribute);
+            }
+            for (Map.Entry<String, String> keyword : values.entrySet()) { // 값이 빈 경우 키만 넣는다.
+                append(result, keyword.getKey());
+                append(result, keyword.getValue());
+            }
+            int privateUse = withoutUnicode.indexOf("-x-");
+            if (privateUse < 0) {
+                return canonicalize(withoutUnicode + "-" + result);
+            }
+            return canonicalize(withoutUnicode.substring(0, privateUse) + "-" + result + withoutUnicode.substring(privateUse));
+        }
+    }
+
     /** Orders attributes and Unicode keywords, keeps their first occurrence and applies aliases. / 속성과 유니코드 키워드를 정렬하고 첫 등장과 별칭을 적용한다. */
     private static String canonicalUnicode(String[] parts, int start, int end) {
         Set<String> attributes = new TreeSet<String>();

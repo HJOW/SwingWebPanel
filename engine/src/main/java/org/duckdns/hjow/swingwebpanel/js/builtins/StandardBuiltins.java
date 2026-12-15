@@ -39,6 +39,7 @@ public final class StandardBuiltins {
         "org.duckdns.hjow.swingwebpanel.js.builtins.datajson.DataLibInstaller",
         "org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedLibInstaller",
         "org.duckdns.hjow.swingwebpanel.js.builtins.meta.MetaLibInstaller",
+        "org.duckdns.hjow.swingwebpanel.js.builtins.intl.IntlInstaller",
     };
 
     /**

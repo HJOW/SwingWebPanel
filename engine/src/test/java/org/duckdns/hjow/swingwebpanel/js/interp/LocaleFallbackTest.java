@@ -19,13 +19,13 @@ public final class LocaleFallbackTest {
      * Unicode 18의 정준 동치와 비교 전 피연산자 변환 순서를 검증한다.
      */
     public void testStringComparison() {
-        Check.equal("undefined|left,right|true|true|true|true|TypeError|stop", Scripts.eval(
+        Check.equal("left,right|true|true|true|true|TypeError|stop", Scripts.eval(
                 "var log=[], out=[], compare=String.prototype.localeCompare;"
                 + "var spare={toString(){throw 'reserved';}};"
                 + "var a='\\u{11938}', b='\\u{11935}\\u{11930}';"
                 + "var order=compare.call({toString(){log.push('left');return a;}},"
                 + "{toString(){log.push('right');return b;}},spare,spare);"
-                + "out.push(typeof Intl,log.join(),Object.is(order,0),Object.is(b.localeCompare(a),0),"
+                + "out.push(log.join(),Object.is(order,0),Object.is(b.localeCompare(a),0),"
                 + "Object.is(('\\ud800'+a).localeCompare('\\ud800'+b),0),'a'.localeCompare('b')<0);"
                 + "try{compare.call(null,{toString(){throw 'right';}});}catch(e){out.push(e.name);}"
                 + "try{compare.call({toString(){throw 'stop';}},{toString(){throw 'right';}});}catch(e){out.push(e);}"
