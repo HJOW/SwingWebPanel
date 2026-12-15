@@ -895,6 +895,14 @@ ECDSA와 ECDH는 P-256·384·521을 지원한다. ECDSA 서명의 두 정수는 
 
 공유 표시의 중지 버튼, 마지막 트랙 정지, 모니터 분리 또는 화면 배치 변경, 문서 이동 및 컴포넌트 폐기가 입력을 닫는다. 공유 중지 버튼은 복제 트랙도 함께 종료한다. [W3C Screen Capture WD 2026-08-27](https://www.w3.org/TR/2026/WD-screen-capture-20260827/)
 
+### 5.58 캡처 장치 열거 (P63-07-j)
+
+보안 Window의 `navigator.mediaDevices.enumerateDevices()`는 `InputDeviceInfo` 배열을 비동기로 반환한다. 재생·녹음 장치를 열지 않는다. 기본 공급자는 Java Sound의 캡처 가능한 마이크를 보고하고, 호스트가 `MediaCaptureProvider.Catalog`를 구현하면 해당 목록에서 마이크와 카메라를 가져온다. 종류마다 기본 입력을 먼저 나열한다. 공급자가 장치 목록을 제공하지 않으면 빈 목록을 사용한다. 출력 장치 선택 API는 이 구현 범위에 포함되지 않는다.
+
+Permissions-Policy에서 금지한 종류는 제외한다. 문서의 첫 카메라·마이크 캡처 전에는 종류마다 항목 하나까지 공개하며 `deviceId`·`label`·`groupId`는 빈 문자열이다. 캡처 이후에도 허가가 있는 종류만 레이블과 식별자를 공개한다. 장치 ID는 컴포넌트와 오리진에 묶고 물리 장치 그룹 ID는 문서에서만 공유한다. 화면 공유만으로 카메라와 마이크의 정보가 공개되지는 않는다.
+
+미승인 문서가 숨겨져 있으면 열거 요청은 문서가 보일 때까지 대기한다. 리스너 등록 중에는 공개 목록을 주기적으로 비교하고 변경되면 `DeviceChangeEvent`에 불변 목록을 제공한다. Java Sound와 호스트의 목록 조회로는 물리적인 삽입 동작을 판별할 수 없어 `userInsertedDevices`는 빈 배열이다. 문서가 교체·폐기되면 진행 중인 장치 탐색을 중단한다. [W3C Media Capture and Streams CRD 2026-12-10 §9](https://www.w3.org/TR/2026/CRD-mediacapture-streams-20261210/#enumerating-devices)
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

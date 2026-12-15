@@ -585,6 +585,8 @@ P63-07-h에서는 `js.host.web.CryptoApi`가 `WebApis`를 통해 창과 워커�
 
 P63-07-i의 `MediaDevicesApi`는 활성 문서에서 화면 선택을 시작하며 `PageRuntime`과 `CrossOriginPolicy`가 포커스·활성화와 프레임 권한을 적용한다. `DisplayCaptureRequest`가 EDT 선택과 문서 수명 사이의 취소·승인 경합을 처리한다. 기본 `SwingDisplayCapture`는 승인 후에만 모니터의 `DisplayVideoInput`을 열고 활성 공유를 표시한다. `CaptureFeed`가 장치에서 화면을 읽어 스트림으로 전달하며 마지막 복제 트랙까지 종료하면 장치를 닫는다.
 
+P63-07-j의 `MediaDeviceEnumeration`은 문서마다 한 개의 작업으로 공급자 목록을 조회한다. `JavaSoundCapture`와 선택형 `MediaCaptureProvider.Catalog`가 원본 스냅샷을 공급한다. 문서 작업에서 프레임 정책, 가시성, 실제 캡처와 호스트 권한을 적용한 뒤 장치 레코드를 만든다. 장치 ID에 컴포넌트와 오리진을 사용하고, 그룹 ID에는 해당 문서만의 salt를 사용한다. 변경 감시는 공개한 스냅샷을 비교하며 문서 폐기 또는 리스너 해제 후 새 탐색을 예약하지 않는다.
+
 ## CSS-I, 캔버스 확장, 서버 전송 이벤트·포인터·페이지 수명의 구성 (P10-08, P20-05-b, P20-13, 2026-11-17)
 
 - **CSS(CSS-I, `docs/progress/cssg.md` 19~29절)**: `css.cascade.PageStyles` 가 `@page` 쪽 문맥의 계단식을 계산한다(쪽 상자는 배치하지 않는다). 그리기 컨텍스트(`PaintContext.surface`)가 그려지는 이미지를 알며,

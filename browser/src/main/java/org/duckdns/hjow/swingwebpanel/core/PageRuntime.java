@@ -1498,6 +1498,18 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 && session.allowsMediaCapture(Origin.of(pageUrl), camera, microphone);
     }
 
+    /** Applies frame and response permissions to device enumeration. / 프레임 및 응답 권한을 장치 열거에 적용한다. */
+    @Override
+    public boolean allowsMediaDeviceEnumeration(boolean camera) {
+        return allowsCaptureFeature(camera);
+    }
+
+    /** Returns the session's private device ID salt. / 세션의 비공개 장치 ID salt를 반환한다. */
+    @Override
+    public String getMediaDeviceIdSalt() {
+        return session.mediaDeviceIdSalt();
+    }
+
     /** Returns the current input provider while this document lives. / 이 문서가 살아 있는 동안 현재 입력 공급자를 반환한다.
      * @return owning component's provider or null if closed / 소유 컴포넌트 공급자, 닫혔으면 null */
     @Override

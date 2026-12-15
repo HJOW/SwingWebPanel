@@ -2,9 +2,13 @@ package org.duckdns.hjow.swingwebpanel.js.host.web;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.sound.sampled.AudioFormat;
 import org.duckdns.hjow.swingwebpanel.DisplayCaptureRequest;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
@@ -17,6 +21,118 @@ import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 public final class MediaDevicesApiTest {
     /** Creates the browser API suite. / 브라우저 API 시험 모음을 만든다. */
     public MediaDevicesApiTest() {
+    }
+
+    /** Checks anonymity, type branding, policy filtering, and change delivery after capture. / 익명 정보, 타입 브랜드, 권한 정책과 캡처 후 변경 통지를 확인한다. */
+    public void testCaptureDeviceEnumerationAndChange() throws Exception {
+        WebFixture fixture = new WebFixture("https://example.test/", "<p>Devices</p>");
+        CatalogProvider catalog = new CatalogProvider(new SyntheticCamera());
+        catalog.devices = Arrays.asList(new MediaCaptureProvider.Device(true, "video", "paired", "Test camera"),
+                new MediaCaptureProvider.Device(false, "mic", "paired", "Test mic"),
+                new MediaCaptureProvider.Device(true, "other", null, "Other camera"));
+        fixture.env.captureProvider = catalog;
+        fixture.env.allowCamera = true;
+        fixture.env.visible = false;
+        try {
+            fixture.js("var d=navigator.mediaDevices,state='pending',infos,changes=0;"
+                    + "var read=()=>{state='pending';d.enumerateDevices().then(xs=>{infos=xs;state='done'},e=>state=e.name)};read()");
+            fixture.advance(2000);
+            Check.equal(0, catalog.scans.get(), "hidden document did not poll");
+            Check.equal("pending", fixture.js("state"), "hidden call awaits visibility");
+            fixture.env.visible = true;
+            awaitScript(fixture, "state", "done");
+            Check.equal("audioinput:0:0:0,videoinput:0:0:0", fixture.js("infos.map(d=>[d.kind,d.label.length,"
+                    + "d.deviceId.length,d.groupId.length].join(':')).join(',')"), "pre-capture list is anonymous despite host grant");
+            Check.equal("true,true,true", fixture.js("[infos[0] instanceof InputDeviceInfo,infos[0] instanceof MediaDeviceInfo,"
+                    + "infos[0].getCapabilities().deviceId===undefined].join(',')"), "anonymous results have the standard brands");
+            fixture.env.listCameras = false;
+            fixture.js("read()");
+            awaitScript(fixture, "state", "done");
+            Check.equal("audioinput", fixture.js("infos.map(d=>d.kind).join(',')"), "camera policy omits camera entries");
+            fixture.env.listCameras = true;
+            fixture.js("d.getUserMedia({video:true}).then(s=>{s.getTracks()[0].stop();read()},e=>state=e.name);state='pending'");
+            awaitScript(fixture, "state", "done");
+            Check.equal("Test mic,Test camera,Other camera,true,true", fixture.js("var firstId=infos[1].deviceId;"
+                    + "[infos.map(d=>d.label).join(','),firstId!==''&&firstId!=='video',"
+                    + "infos[0].groupId===infos[1].groupId&&JSON.parse(JSON.stringify(infos[1])).deviceId===firstId].join(',')"),
+                    "capture exposes permitted devices, groups and opaque IDs");
+            fixture.js("var change;d.ondevicechange=e=>{if(e.isTrusted){changes++;change=e}};read()");
+            awaitScript(fixture, "state", "done");
+            Check.equal("true", fixture.js("String(firstId===infos[1].deviceId)"), "device IDs persist for repeat queries");
+            catalog.devices = Collections.singletonList(catalog.devices.get(1));
+            awaitScript(fixture, "String(changes)", "1");
+            Check.equal("true,true,true,Test mic,0", fixture.js("[change instanceof DeviceChangeEvent,Object.isFrozen(change.devices),"
+                    + "change.devices===change.devices,change.devices.map(d=>d.label).join(','),change.userInsertedDevices.length].join(',')"),
+                    "change event exposes only its frozen device snapshot");
+            Check.equal("true,true,Test mic", fixture.js("var evt=new DeviceChangeEvent('manual',{devices:change.devices,bubbles:true});"
+                    + "[evt.bubbles,!evt.isTrusted,evt.devices[0].label].join(',')"), "constructor copies the device list");
+            fixture.advance(3000);
+            fixture.run();
+            Check.equal("1", fixture.js("String(changes)"), "same exposed snapshot does not dispatch another event");
+        } finally {
+            fixture.scripts.dispose();
+        }
+    }
+
+    /** Checks the response policy and cancellation of real page discovery on navigation. / 응답 정책과 실제 문서가 이동할 때 탐색을 취소하는지 확인한다. */
+    public void testCaptureEnumerationPolicyAndNavigation() throws Exception {
+        TestHttpServer site = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(400, 300);
+        final AtomicBoolean delay = new AtomicBoolean();
+        final CountDownLatch entered = new CountDownLatch(1);
+        final CountDownLatch released = new CountDownLatch(1);
+        final CountDownLatch interrupted = new CountDownLatch(1);
+        CatalogProvider catalog = new CatalogProvider(null) {
+            /** Holds the second enumeration until navigation interrupts it. / 문서 이동이 중단할 때까지 두 번째 열거를 대기한다. */
+            @Override
+            public List<Device> listDevices() {
+                if (delay.get()) {
+                    entered.countDown();
+                    try {
+                        released.await();
+                    } catch (InterruptedException cancelled) {
+                        interrupted.countDown();
+                    }
+                }
+                return super.listDevices();
+            }
+        };
+        catalog.devices = Arrays.asList(new MediaCaptureProvider.Device(false, "audio", null, "Microphone"),
+                new MediaCaptureProvider.Device(true, "video", null, "Camera"));
+        try {
+            String html = "<script>navigator.mediaDevices.enumerateDevices().then(xs=>"
+                    + "sessionStorage.setItem('devices',xs.map(d=>d.kind).join(',')));</script>";
+            site.routeFixed("/policy", TestHttpServer.Response.html(html).header("Permissions-Policy", "camera=()"));
+            site.routeFixed("/pending", TestHttpServer.Response.html(html));
+            site.start();
+            panel.setMediaCaptureProvider(catalog);
+            panel.setPage(site.url("/policy"));
+            FrameTestSupport.awaitStored(panel, "devices", "audioinput");
+            delay.set(true);
+            panel.setPage(site.url("/pending"));
+            Check.isTrue(entered.await(8, TimeUnit.SECONDS), "page began device discovery");
+            panel.setPage("about:blank");
+            Check.isTrue(interrupted.await(8, TimeUnit.SECONDS), "navigation interrupted device discovery");
+        } finally {
+            released.countDown();
+            panel.dispose();
+            site.stop();
+        }
+    }
+
+    /** Drives the manual document loop while waiting for device-worker delivery. / 장치 작업 결과를 기다리며 수동 문서 루프를 진행한다. */
+    private static void awaitScript(WebFixture fixture, String expression, String expected) throws Exception {
+        long deadline = System.currentTimeMillis() + 5000L;
+        String current;
+        do { // 작업자 결과가 도착하고 프라미스 반응이 실행되기까지 문서 큐를 진행한다.
+            fixture.advance(50);
+            current = fixture.js(expression);
+            if (expected.equals(current)) {
+                return;
+            }
+            Thread.sleep(15L);
+        } while (System.currentTimeMillis() < deadline);
+        Check.equal(expected, current, expression);
     }
 
     /** Checks secure exposure, receiver branding and the shape of validation failures. / 보안 노출, 수신 객체 브랜드와 검증 실패 형태를 확인한다. */
@@ -254,6 +370,25 @@ public final class MediaDevicesApiTest {
          * @throws IOException if the fixture implementation cannot open the camera / 시험 구현이 카메라를 열 수 없을 때 */
         public Video openVideo() throws IOException {
             return video;
+        }
+    }
+
+    /** Supplies a mutable discovery snapshot independently of the fixture camera. / 시험 카메라와 독립적인 변경 가능 탐색 스냅샷을 제공한다. */
+    private static class CatalogProvider extends FixtureProvider implements MediaCaptureProvider.Catalog {
+        /** Latest discovery snapshot. / 최신 탐색 스냅샷. */
+        volatile List<Device> devices = Collections.emptyList();
+        /** Number of actual worker queries. / 실제 작업자 조회 수. */
+        final AtomicInteger scans = new AtomicInteger();
+
+        /** Provides one fixture camera. / 시험 카메라 하나를 제공한다. */
+        CatalogProvider(Video video) {
+            super(null, video);
+        }
+
+        /** Returns the current snapshot without opening a camera. / 카메라를 열지 않고 현재 스냅샷을 반환한다. */
+        public List<Device> listDevices() {
+            scans.incrementAndGet();
+            return devices;
         }
     }
 

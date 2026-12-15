@@ -136,7 +136,7 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 | `streams.writeable` | Yes | 검증 완료(2026-12-15) | JRE 6 Streams·Fetch 집중 22건, 실제 HTML5test 두 구성 확인. Fetch 업로드 범위는 계약 5.50 참조 | P63-07-e |
 | `rtc.objectrtc` | No | 미구현 | RTCIceTransport·RTCDtlsTransport·RTCSctpTransport, pc.sctp 없음(WebRTC 1.0의 전송 인터페이스) | P63-07-k |
 | `media.getDisplayMedia` | Yes | 모니터 공유 | Swing 선택·승인, Java 6 Robot 화면 트랙 및 트랙 수명 | P63-07-i |
-| `media.enumerateDevices` | No | 미구현 | enumerateDevices 없음 | P63-07-j |
+| `media.enumerateDevices` | Yes | 캡처 장치 열거 | Java Sound 마이크와 호스트 카메라, 캡처 전 익명화, 장치 변경 이벤트 | P63-07-j |
 | `rtc.recorder` | No | 미구현 | MediaRecorder 없음 | P63-08-e |
 | `interaction.dragdrop.attributes` | No | 오판(구현됨) | API·이벤트 존재 확인. 사이트가 UA를 데스크톱으로 판정하지 못해 UNCONFIRMED 블랙리스트 적용. 플랫폼 표기 UA로 통과 확인 | P63-13-a |
 | `interaction.dragdrop.attributes.draggable` | No | 오판(구현됨) | API·이벤트 존재 확인. 사이트가 UA를 데스크톱으로 판정하지 못해 UNCONFIRMED 블랙리스트 적용. 플랫폼 표기 UA로 통과 확인 | P63-13-a |
@@ -382,3 +382,7 @@ AAC 관련 다섯 행은 두 구성 모두 No였다. 일반 재생의 `audio.cod
 ## 화면 공유 (P63-07-i, 2026-12-15)
 
 JRE 6u45 실제 컴포넌트와 데스크톱에서 `media.getDisplayMedia`가 Yes였고 두 총점은 453/588이었다. 두 사이트 문서에서 직접 호출한 사용자 활성화 없는 요청은 모두 `InvalidStateError`로 거절됐다. 원본은 `build/p63-07-i2-html5test-component/`와 `build/p63-07-i2-html5test-desktop/`에 있다. 별도 Swing 시험은 실제 선택 창의 취소와 시험이 그린 영역을 Robot으로 읽은 영상 화소, 트랙 설정 및 문서 이동 후 장치 종료를 확인했다.
+
+## 캡처 장치 열거 (P63-07-j, 2026-12-15)
+
+JRE 6u45 실제 컴포넌트·데스크톱 모두 `media.enumerateDevices`가 Yes이고 두 총점이 456/588이었다. 두 사이트의 실제 문서에서 API와 `DeviceChangeEvent`를 확인하고 캡처 전 호출 결과의 레이블과 ID가 비어 있는지 검사했다. 별도 시험은 마이크·카메라 두 종류의 모의 입력으로 권한별 메타데이터와 장치 유실 이벤트를 검증했다. 원본은 `build/p63-07-j2-html5test-component/`와 `build/p63-07-j2-html5test-desktop/`에 있다.

@@ -38,12 +38,22 @@ public final class MediaDevicesApi {
         private Devices(MediaDevicesApi owner) {
             this.owner = owner;
         }
+
+        /** Begins watching while a devicechange listener is registered. / 장치 변경 리스너가 등록되면 감시를 시작한다. */
+        @Override
+        protected void listenerAdded(String type) {
+            if ("devicechange".equals(type)) {
+                owner.enumeration.watch();
+            }
+        }
     }
 
     /** Document that owns this object's grants and jobs. / 객체의 권한과 작업을 소유하는 문서. */
     private final PageScripts page;
     /** Web APIs used to schedule work and settle promises. / 작업 예약과 프라미스 확정에 쓰는 웹 API. */
     private final WebApis api;
+    /** Device discovery and document-local information exposure. / 장치 탐색과 문서 단위 정보 공개. */
+    private final MediaDeviceEnumeration enumeration;
 
     /** Installs the branded object in the secure navigator. / 보안 navigator에 브랜드가 있는 객체를 설치한다.
      * @param page owning document / 소유 문서
@@ -52,6 +62,8 @@ public final class MediaDevicesApi {
     MediaDevicesApi(PageScripts page, WebApis api, JsObject navigator) {
         this.page = page;
         this.api = api;
+        Devices devices = new Devices(this);
+        enumeration = new MediaDeviceEnumeration(page, api, devices);
         DomBridge bridge = api.bridge();
         bridge.addClassifier(new DomBridge.Classifier() {
             /** Finds the script brand of the capture service. / 캡처 서비스의 스크립트 브랜드를 판별한다.
@@ -64,7 +76,18 @@ public final class MediaDevicesApi {
         JsObject prototype = bridge.defineInterface("MediaDevices", "EventTarget", Devices.class, new String[0]).getPrototype();
         Natives.method(api.realm(), prototype, "getUserMedia", 0, this, "getUserMedia");
         Natives.method(api.realm(), prototype, "getDisplayMedia", 0, this, "getDisplayMedia");
-        navigator.defineData("mediaDevices", bridge.wrap(new Devices(this)), false, true, true);
+        Natives.method(api.realm(), prototype, "enumerateDevices", 0, this, "enumerateDevices");
+        bridge.getEventHandlers().define(prototype, Devices.class, new String[] { "devicechange" });
+        navigator.defineData("mediaDevices", bridge.wrap(devices), false, true, true);
+    }
+
+    /** Starts enumeration for the receiver and settles the result in the calling realm. / 수신 객체의 장치를 열거하고 호출 렐름에서 결과를 확정한다. */
+    JsValue enumerateDevices(JsValue self, JsValue[] args) {
+        Object receiver = self instanceof HostObject ? ((HostObject) self).getTarget() : null;
+        if (!(receiver instanceof Devices)) {
+            return Promises.rejected(api.realm(), JsException.typeError("Illegal invocation").getValue(api.realm()));
+        }
+        return ((Devices) receiver).owner.enumeration.enumerate(api);
     }
 
     /** Validates the capture request and returns its promise. / 캡처 요청을 검증하고 프라미스를 반환한다.
@@ -438,7 +461,9 @@ public final class MediaDevicesApi {
                         reject("NotFoundError", "No matching capture source is available");
                     } else {
                         try {
-                            result.resolve(api.bridge().wrap(api.mediaStreams.capture(inputs)));
+                            MediaStreamApi.Stream stream = api.mediaStreams.capture(inputs);
+                            enumeration.captured(camera, microphone);
+                            result.resolve(api.bridge().wrap(stream));
                             return;
                         } catch (RuntimeException failed) {
                             reject("NotReadableError", "The capture source failed");

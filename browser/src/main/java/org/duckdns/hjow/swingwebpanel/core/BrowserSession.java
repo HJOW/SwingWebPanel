@@ -336,6 +336,8 @@ public final class BrowserSession implements FormSubmitSink {
     private final Map<Origin, Integer> mediaCaptureGrants = new HashMap<Origin, Integer>();
     /** Component provider for newly opened capture devices. / 새로 여는 캡처 장치의 컴포넌트 공급자. */
     private volatile MediaCaptureProvider mediaCaptureProvider = JavaSoundCapture.INSTANCE;
+    /** Private component salt used by origin-scoped device identifiers. / 오리진별 장치 식별자에 쓰는 컴포넌트 비공개 salt. */
+    private final String mediaDeviceIdSalt = java.util.UUID.randomUUID().toString();
 
     /**
      * The request number of the navigation that produced the confirmed page. While it is still the current request number nothing else is
@@ -1426,6 +1428,11 @@ public final class BrowserSession implements FormSubmitSink {
      * @return provider used for new requests / 새 요청에 사용할 공급자 */
     MediaCaptureProvider mediaCaptureProvider() {
         return mediaCaptureProvider;
+    }
+
+    /** Gets the private salt used by this component's documents. / 이 컴포넌트의 문서에서 쓰는 비공개 salt를 가져온다. */
+    String mediaDeviceIdSalt() {
+        return mediaDeviceIdSalt;
     }
 
     /** Checks that the request fits a current per-origin host grant. / 요청이 현재 오리진의 호스트 권한에 맞는지 확인한다.

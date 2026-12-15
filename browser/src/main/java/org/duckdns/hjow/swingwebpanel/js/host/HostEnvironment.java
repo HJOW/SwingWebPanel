@@ -354,6 +354,19 @@ public abstract class HostEnvironment {
         return false;
     }
 
+    /** Checks whether a media kind is allowed by the document's embedding policy. / 문서의 삽입 권한 정책에서 미디어 종류를 허용하는지 확인한다.
+     * @param camera true for camera, false for microphone / 카메라는 true, 마이크는 false
+     * @return true if the kind can be listed / 해당 종류를 열거할 수 있으면 true */
+    public boolean allowsMediaDeviceEnumeration(boolean camera) {
+        return true;
+    }
+
+    /** Gives a private component salt for stable device IDs, if available. / 제공할 수 있다면 장치 ID에 사용하는 컴포넌트의 비공개 salt를 반환한다.
+     * @return private component salt or null for document-local IDs / 비공개 컴포넌트 salt. 문서 단위 ID는 null */
+    public String getMediaDeviceIdSalt() {
+        return null;
+    }
+
     /** Gets a provider for a separately authorized capture request. / 별도로 권한을 확인한 캡처 요청에 사용할 공급자를 가져온다.
      * @return provider or null if no input is supplied / 공급자, 입력을 제공하지 않으면 null */
     public MediaCaptureProvider getMediaCaptureProvider() {

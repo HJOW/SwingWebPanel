@@ -2873,9 +2873,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [x] P63-07-i. `getDisplayMedia`(권한 확인 뒤 `java.awt.Robot` 화면 캡처, 트랙 수명). JRE 6u45 실제 Swing에서 모니터 선택 취소, 제한 영역의 화면, 복제 트랙과 이동 시 해제를 검증했다. 실제 두 HTML5test에서 화면 공유가 Yes였다(2026-12-15).
     - [x] P63-07-i1. 보안 Window의 `getDisplayMedia`, 순간 사용자 활성화·창 포커스·`display-capture` 권한 정책과 요청 수명을 구현했다. 미허용·비활성·잘못된 제약과 문서 이동 중 취소를 포함한 JRE 6u45 집중 회귀 16건이 통과했다(2026-12-15).
     - [x] P63-07-i2. 요청별 모니터 선택, Java 6 Robot 입력, 공유 중지와 트랙 설정을 구현했다. JRE 6u45에서 실제 색상 프레임과 이동 시 입력 해제를 검증하고 두 HTML5test 구성의 453/588을 확인했다(2026-12-15).
-  - [ ] P63-07-j. `enumerateDevices`(Java Sound 장치와 호스트 영상 공급자, 권한 전 레이블 숨김, `devicechange`).
+  - [x] P63-07-j. `enumerateDevices`(Java Sound 장치와 호스트 영상 공급자, 권한 전 레이블 숨김, `devicechange`). JRE 6u45 집중 회귀와 두 실제 HTML5test 구성에서 확인했다(2026-12-15).
     - [x] P63-07-j1. `MediaCaptureProvider`의 선택적 장치 목록과 Java Sound 입력 탐색을 추가했다. 기본 믹서를 우선하고 JRE 6u45 시험에서 장치를 열지 않는 탐색과 장치 키를 검증했다(2026-12-15).
-    - [ ] P63-07-j2. 보안 문서에 `enumerateDevices`와 `devicechange`를 연결한다. 카메라·마이크 정책, 캡처 전 정보 제한, 숨김·이동, 장치 추가·삭제와 두 실제 HTML5test 구성을 검증한다.
+    - [x] P63-07-j2. 보안 문서의 `enumerateDevices`와 `devicechange`를 연결했다. 카메라·마이크 정책, 캡처 전 정보 제한, 숨김·이동 및 변경 스냅샷을 검증했다. 실제 두 HTML5test에서 장치 열거가 Yes이며 총점은 456/588이다(2026-12-15).
   - [ ] P63-07-k. WebRTC 1.0 전송 인터페이스: `RTCIceTransport`, `RTCDtlsTransport`, `RTCSctpTransport`, `RTCCertificate`(`generateCertificate`), `pc.sctp`, `addTransceiver`와 `sender.transport`.
   - [ ] P63-07-l. Credential Management(`navigator.credentials`, `PasswordCredential`, `FederatedCredential`, 호스트 자격 증명 저장소). WebAuthn의 인증 장치(`PublicKeyCredential`)는 EXC-17로 제외한다.
 - [ ] P63-08. 미디어 요소와 스트리밍.

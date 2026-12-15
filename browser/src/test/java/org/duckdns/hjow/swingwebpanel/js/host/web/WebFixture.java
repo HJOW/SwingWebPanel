@@ -138,6 +138,10 @@ final class WebFixture {
         MediaCaptureProvider captureProvider;
         /** Whether this fixture grants its origin a synthetic camera. / 시험 오리진에 합성 카메라를 허용할지 여부. */
         boolean allowCamera;
+        /** Whether the document is visible to the user. / 문서가 사용자에게 보이는지 여부. */
+        boolean visible = true;
+        /** Whether the document's policy permits listing cameras. / 문서 권한 정책이 카메라 열거를 허용하는지 여부. */
+        boolean listCameras = true;
         /** Whether the document has transient activation for screen selection. / 문서에 화면 선택용 일시적 활성화가 있는지 여부. */
         boolean displayActivation;
         /** Whether the test display window is focused. / 시험 화면 창에 포커스가 있는지 여부. */
@@ -173,6 +177,16 @@ final class WebFixture {
          * @return true if the fixture grants the kinds requested / 시험이 요청한 종류를 허용하면 true */
         public boolean allowsMediaCapture(boolean camera, boolean microphone) {
             return captureProvider != null && (!camera || allowCamera) && (camera || microphone);
+        }
+
+        /** Returns the document visibility flag. / 문서의 가시성 표시를 반환한다. */
+        public boolean isDocumentVisible() {
+            return visible;
+        }
+
+        /** Returns the selected fixture permission for camera enumeration. / 지정한 카메라 열거 시험 권한을 반환한다. */
+        public boolean allowsMediaDeviceEnumeration(boolean camera) {
+            return !camera || listCameras;
         }
 
         /** Returns the current synthetic device provider. / 현재 합성 장치 공급자를 반환한다.
