@@ -224,3 +224,9 @@ HEVC Advance는 소프트웨어에 들어 있는 HEVC 디코더도 라이선스 
 일단 P63-05-b는 보류한다. 재개 판단에는 정지영상 전용 복호와 무료 바이너리 배포, 배포 지역, 제3자의 재배포 범위에 맞는 라이선스 확인이 필요하다. HEIF는 컨테이너이며 프로젝트에서 검증한 AVIF는 그 안에 AV1 이미지를 담는다. 이번 보류는 HEVC로 부호화한 이미지 대상이다. `canvas.heic`는 No로 추적한다. [AOM AVIF v1.2.0](https://aomediacodec.github.io/av1-avif/v1.2.0.html)
 
 위의 ITU와 Access Advance 공개 페이지는 `tools/webfetch`를 JRE 25로 실행해 2026-12-15에 확인했다.
+
+## 10. JPEG XR 태그 기반 파일 구조(2026-12-15)
+
+ITU-T T.832 (06/2019) 부속서 A의 첫 이미지 디렉터리를 Java로 해석했다. 기본·별도 알파 스트림의 범위와 파일 표지를 검사한다. 파일 크기와 화면 치수에 기존 복호 한도를 적용한다. Microsoft Community Promise는 T.832 등을 대상 규격에 포함한다. 규격과 적용 약속을 `tools/webfetch` 및 JRE 25로 조회했고 구현은 규격으로부터 작성했다. [ITU-T T.832](https://www.itu.int/rec/T-REC-T.832-201906-I/en) [Microsoft Community Promise](https://learn.microsoft.com/en-us/openspecs/dev_center/ms-devcentlp/8b8d1b7a-a10a-4667-9558-6d9c43adf60d)
+
+`browser/src/test/resources/media/image/jpegxr/wic-bgra-lossless.wdp`는 Windows Imaging Component의 `WmpBitmapEncoder`가 2026-12-15에 생성한 2×2 무손실 32비트 BGRA 자료이다. 원본 화소는 좌상단부터 빨강·녹색·파랑·흰색이며 흰색의 알파는 127이다. 원본 JXR 바이트 661개의 SHA-256은 `40d30c036a76e20b6c65d9f151532e4dcb45213352a124854249feed1a3a92e6`이다. 제품과 시험 실행은 해당 인코더에 의존하지 않는다. ITU의 적합성 자료 안내는 새 테스트 신호 앱으로 연결된다. [ITU-T T.834](https://www.itu.int/rec/T-REC-T.834-201410-I/en)
