@@ -456,3 +456,23 @@ MPEG-H 3D Audio는 ISO/IEC 23008-3:2026(4판)으로 추적한다. MPEG 공개 �
 ### 상용 코덱 범위 (2026-12-16)
 
 사용자 결정으로 H.265 기반 HEIC, AAC, E-AC-3와 결합된 Dolby Digital 경로, AC-4 및 MPEG-H 3D Audio를 제품의 구현 범위에서 제외한다. HEVC·AC-4·MPEG-H의 공식 라이선스 프로그램과 Dolby Digital·Dolby Digital Plus의 제품 라이선스 설명을 확인했다. 기존 AAC-LC 복호와 AC-3·E-AC-3 공용 헤더 파서는 `commercialCodecs`에 보관한다. 소스 조사에서 HEVC·AC-4·MPEG-H 전용 복호 구현은 발견되지 않았다. 독립 AC-3에 적용되는 국가별 권리 범위와 계약은 현재 자료로 검증하지 않았다. [HEVC Advance](https://accessadvance.com/hevc-advance-patent-pool-general-pool-terms/) [Dolby AC-4 및 Dolby Digital Plus 제품 정보](https://professional.dolby.com/en-gb/technologies/ac-4/) [MPEG-H 3D Audio 라이선스 프로그램](https://www.via-la.com/licensing-programs/mpeg-h/)
+
+## P63-14 네 구성의 HTML5test (2026-12-16)
+
+Windows 10의 JRE 6u45에서 비디오·PDF 프로필로 만든 패키지의 복사본을 사용해 HTML5test 판 9를 다시 열었다. 네 화면 모두 사이트가 표시한 점수는 518/588이었다. 실제 구성 차이는 개별 행을 비교해 확인했다. [HTML5test](https://html5test.co/)
+
+| 구성 | No 행 개수 | FileSystem 두 행 | WebM VP8·VP9·AV1의 재생 및 MSE |
+| --- | ---: | --- | --- |
+| 기본 SwingWebPanel | 59 | No | No |
+| 선택 비디오 모듈 활성 SwingWebPanel | 52 | No | Yes |
+| FileSystem 호스트 활성 SwingWebPanel | 57 | Yes | No |
+| 별도 사용자 홈의 데스크톱 앱 기본 설정 | 52 | No | Yes |
+
+FileSystem 활성 구성에서 페이지가 가상 파일을 생성하고 `P63 FileSystem`을 쓴 뒤 읽어 삭제했다. 기본 구성에서는 `requestFileSystem`과 `navigator.getFileSystem`이 없었다. Web SQL은 네 구성 모두 No이고 `openDatabase`가 없었다. IndexedDB 기본·Blob·ArrayBuffer, Cache/Service Worker, 음성 인식·합성 및 SVG foreignObject·filter 행은 모두 Yes다.
+
+- 모든 구성에서 No인 위치·방향·동작, 센서, Bluetooth·USB·NFC, 게임패드, 결제 및 푸시는 EXC-17의 사용자 결정에 따른다.
+- WebGL·WebGPU, WebVR·WebXR와 OffscreenCanvas의 3D 행은 3D 미지원 정책에 대응한다. Web SQL과 FileSystem은 EXC-18 및 P63-13-k의 정책과 일치한다.
+- 비디오 미지원 목록은 선택 모듈의 VP8·VP9·AV1 범위와 일치한다. H.265·AAC·Dolby 계열·MPEG-H 및 HEIC는 위 상용 기술 범위에 대응한다.
+- WebAssembly는 사용자 지시로 이번 목표에서 제외한 P63-12다. JPEG XL은 구현 중이며 `canvas.jxl`은 네 구성 모두 No다. JPEG XR의 사이트 판정은 Yes이며, 좁은 하드 타일 적합성의 한계는 P63-05-c와 기능 표 IMG-14에서 추적한다.
+
+원본은 `build/p63-14-component`, `build/p63-14-video`, `build/p63-14-filesystem`, `build/p63-14-desktop`에 있다. 첫 패키지는 코드 리비전 `4d1700a2`의 네 JAR을 사용했다. 이어진 구현 변경사항은 P63-14-b에서 다시 검사한다.

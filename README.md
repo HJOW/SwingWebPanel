@@ -354,7 +354,7 @@ This direct connection has no component HTTP fallback. With TLS 1.3, the module 
 
 ### Standalone JavaScript and JSR 223
 
-Put `swingwebpanel-js.jar` on the classpath to embed the engine without Swing. Tested features include JSON modules and import attributes, resizable and shared buffers, `Atomics.waitAsync`, `Float16Array`, `Uint8Array` Base64 and hex methods, iterator helpers, regex `/v` and Unicode 18 normalization. `Intl.getCanonicalLocales` and the tag operations of `Intl.Locale` use CLDR 48 locale data. The engine uses ECMA-262 defaults for `localeCompare` and `toLocaleString`. [ECMAScript feature coverage](docs/FEATURE_MATRIX.md)
+Put `swingwebpanel-js.jar` on the classpath to embed the engine without Swing. Tested features include JSON modules and import attributes, resizable and shared buffers, `Atomics.waitAsync`, `Float16Array`, `Uint8Array` Base64 and hex methods, iterator helpers, regex `/v` and Unicode 18 normalization. `Intl.getCanonicalLocales` and `Intl.Locale` use CLDR 48, with IANA tzdb 2026c for locale time-zone lookups. The engine uses ECMA-262 defaults for `localeCompare` and `toLocaleString`. [ECMAScript feature coverage](docs/FEATURE_MATRIX.md)
 
 ```java
 import org.duckdns.hjow.swingwebpanel.js.embed.*;
@@ -389,6 +389,8 @@ The provider also registers `swingwebpanel-javascript`, the `swjs` extension and
 `sessionStorage` is in memory per component and origin. `localStorage` is shared within the JVM, separated by origin and stored in a process-specific temporary file. A missing storage file starts empty and an invalid file is reset. `clean()` clears shared local storage across components in that process.
 
 Call `setFileSystemApiEnabled(true)` before loading a page to enable the legacy FileSystem API. It is disabled by default. A component keeps its origin-private virtual files in memory until `clean()` or `dispose()`. [FileSystem API contract](docs/API_CONTRACT.md)
+
+The December 16, 2026 HTML5test runs confirmed that the FileSystem entries appear with the host option enabled and that the same page can write, read and remove a file. Web SQL is disabled by project policy. [HTML5test results by configuration](docs/progress/html5test.md#p63-14-네-구성의-html5test-2026-12-16)
 
 ## Documentation
 

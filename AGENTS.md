@@ -3040,6 +3040,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P63-13-k3-c. Worker의 동기 요청, EntrySync 계열, FileWriterSync와 FileReaderSync를 연결하고 권한 해제 후 오류를 JRE 6에서 검증했다.
     - [x] P63-13-k4. 실제 JRE 6 HTML5test의 컴포넌트 기본·데스크톱 기본에서 `files.fileSystem`·`files.getFileSystem`은 No, `--file-system` 활성 구성에서 두 행이 Yes이고 실제 파일 생성·읽기·삭제를 확인했다.
 - [ ] P63-14. 최종 재검사. JRE 6에서 `tools/html5test`로 컴포넌트 기본 구성, 비디오 모듈 활성 구성, FileSystem API 호스트 활성 구성, 데스크톱 앱 기본 설정을 다시 실행한다. Web SQL의 No와 FileSystem API 기본 구성의 No를 사용자 정책으로 기록하고 활성 구성의 FileSystem 두 행과 실제 읽기·쓰기를 확인한다. 나머지 No는 사용자 명시 미지원이나 기록된 Java 한계·사용자 결정 예외인지 대조한다. 기능 표, 계약, README와 Maven 전체 회귀를 갱신·확인한 뒤 P63을 완료 처리한다.
+  - [x] P63-14-a. 네 구성을 JRE 6u45 실제 HTML5test로 실행해 항목별 No와 구성 차이를 대조했다. FileSystem 활성 구성에서만 두 행의 Yes 및 실제 파일 쓰기·읽기·삭제를 확인했다.
+  - [ ] P63-14-b. 범위 내 잔여 구현을 반영한 재실행과 전체 Maven 회귀 결과를 기록한다.
 
 ## 중간 실행 목표와 다음 작업 선택
 
