@@ -134,6 +134,7 @@ final class SvgDomBindings {
         installInterfaces(bridge, "SVGGeometryElement", SHAPES);
         JsObject root = bridge.getInterface("SVGSVGElement").getPrototype();
         installBounds(bridge, graphics);
+        new SvgCoordinateQueries(bridge, env).install(graphics);
         installClassName(bridge, element);
         installViewBox(bridge, root);
         installLengths(bridge, root, env);
@@ -227,7 +228,7 @@ final class SvgDomBindings {
     }
 
     /** Identifies the SVG graphical elements by their native element type. / SVG 그래픽 요소를 네이티브 요소 타입으로 판별한다. */
-    private static boolean isGraphics(String name) {
+    static boolean isGraphics(String name) {
         for (String[] entry : GRAPHICS) { // 그래픽 기본 인터페이스의 대상인지 확인한다.
             if (entry[0].equals(name)) {
                 return true;

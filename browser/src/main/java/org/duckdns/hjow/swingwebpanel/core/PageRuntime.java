@@ -752,6 +752,31 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 presentation.isParsing() ? new java.awt.Point() : frame != null ? frame.scrollPosition() : view.viewportPosition());
     }
 
+    /** Maps the replaced SVG content box to page viewport coordinates with CSS transforms and scroll. / 치환 SVG 콘텐츠 상자를 CSS 변환과 스크롤을 적용한 페이지 뷰포트에 대응시킨다. */
+    public double[] getSvgViewport(Element element) {
+        org.duckdns.hjow.swingwebpanel.layout.LayoutBox box = presentation.renderedSvgBox(element, getViewportWidth(), getViewportHeight());
+        if (box == null) {
+            return null;
+        }
+        java.awt.Point scroll = presentation.isParsing() ? new java.awt.Point() : frame != null ? frame.scrollPosition() : view.viewportPosition();
+        for (org.duckdns.hjow.swingwebpanel.layout.LayoutBox ancestor = box; ancestor != null; ancestor = ancestor.getParent()) {
+            // 고정 위치 상자는 이미 뷰포트 좌표에 있으므로 스크롤 차이를 적용하지 않는다.
+            if (ancestor.isFixedPosition()) {
+                scroll = new java.awt.Point();
+                break;
+            }
+        }
+        java.awt.geom.AffineTransform viewport = java.awt.geom.AffineTransform.getTranslateInstance(-scroll.x, -scroll.y);
+        java.awt.geom.AffineTransform css = box.getFullTransform();
+        if (css != null) {
+            viewport.concatenate(css);
+        }
+        viewport.translate(box.getContentX(), box.getContentY());
+        double[] matrix = new double[6];
+        viewport.getMatrix(matrix);
+        return new double[] {box.getContentWidth(), box.getContentHeight(), matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5]};
+    }
+
     /** Reads one dimension of the image's content box before transforms. / 변환 전 이미지 콘텐츠 상자의 한 치수를 읽는다.
      * @param element image element / 이미지 요소
      * @param horizontal true for width, false for height / 너비이면 true, 높이이면 false

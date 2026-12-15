@@ -871,6 +871,11 @@ public abstract class HostEnvironment {
         return new double[4];
     }
 
+    /** Returns SVG content dimensions followed by its six viewport transform components, or null. / SVG 콘텐츠 치수와 뷰포트 변환 성분 여섯 개를 이어서 반환한다. 없으면 null. */
+    public double[] getSvgViewport(Element element) {
+        return null;
+    }
+
     /** Reads one dimension of an image's rendered content box in CSS pixels. / 이미지에 배치된 콘텐츠 상자의 한 치수를 CSS 픽셀로 읽는다.
      * @param element image element / 이미지 요소
      * @param horizontal true for width, false for height / 너비이면 true, 높이이면 false

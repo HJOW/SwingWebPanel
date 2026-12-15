@@ -336,6 +336,19 @@ public class MixedDocumentsIntegrationTest {
         awaitPixel(24, 4, 0xff0000, "filtered pixels move to the new location");
     }
 
+    /** Compares a screen CTM with the Swing painting of an embedded SVG. / 삽입 SVG의 화면 CTM을 Swing 그림과 대조한다. */
+    public void testSvgScreenMatrixIncludesHtmlTransform() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><div "
+                + "style='position:absolute;left:10px;top:8px;transform:translate(7px,3px)'>"
+                + "<svg width='80' height='40' viewBox='0 0 40 20'><g transform='translate(3 4)'>"
+                + "<rect id='r' width='10' height='8' fill='red'/></g></svg></div>" + REPORT
+                + "<script>window.onload=function(){var r=document.getElementById('r'),s=r.getScreenCTM(),l=r.getCTM();"
+                + "put('mat',[l.a,l.d,l.e,l.f,s.a,s.d,s.e,s.f].join(','));};</script>";
+        open("/svg-screen-matrix", "text/html; charset=UTF-8", html);
+        Check.equal("2,2,6,8,2,2,23,19", await("mat"), "viewport and screen coordinate matrices");
+        awaitPixel(27, 23, 0xff0000, "SVG content paints where the screen matrix places it");
+    }
+
     /**
      * Checks SVG element style, data, focus and event handling on a published page.
      * 게시된 페이지에서 SVG 요소의 스타일, 데이터, 포커스와 이벤트를 확인한다.

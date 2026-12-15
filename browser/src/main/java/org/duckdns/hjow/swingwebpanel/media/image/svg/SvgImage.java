@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.media.image.svg;
 
+import java.awt.geom.AffineTransform;
+
 import java.awt.Graphics2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
@@ -226,6 +228,14 @@ public final class SvgImage {
         SvgImage document = new SvgImage(snapshot.build(), DecodeLimits.DEFAULT);
         BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB_PRE);
         return new SvgRenderer(document, probe).localGeometry(snapshot.selected, stroke);
+    }
+
+    /** Returns the logical coordinate matrix to a containing SVG viewport. / 포함한 SVG 뷰포트까지의 논리 좌표 행렬을 반환한다. */
+    public static AffineTransform matrixOf(Element target, double width, double height, boolean outer) throws MediaException {
+        SvgDomTree snapshot = new SvgDomTree(target);
+        SvgImage document = new SvgImage(snapshot.build(), DecodeLimits.DEFAULT);
+        BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB_PRE);
+        return new SvgRenderer(document, probe).viewportTransform(snapshot.selected, width, height, outer);
     }
 
     /**

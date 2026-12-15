@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c2-b1 SVG 뷰포트 행렬 (2026-12-16) ===
+현재 작업 번호: P63-10-c2-b1 완료.
+완료한 내용: getCTM·getScreenCTM·getTransformToElement를 SVG 렌더러의 중첩 뷰박스 변환과 인라인 SVG 상자의 HTML 뷰포트 위치·CSS 변환에 연결했다.
+변경 파일: SvgCoordinateQueries, SvgDomBindings, SvgImage, SvgRenderer, HostEnvironment, PageRuntime, PagePresentation, DomBindingTest, MixedDocumentsIntegrationTest, 계획과 기능 표.
+검증 결과: JRE 6u45 집중 시험 59건 통과(build/p63-10-c2-b1-focus.log). 중첩 SVG와 각 요소 상대 행렬, CSS 변환을 포함한 화면 행렬 및 실제 Swing 화소를 검증했다. SVG 2 §4.4.2(https://www.w3.org/TR/SVG2/types.html#InterfaceSVGGraphicsElement)를 2026-12-16 조회했다.
+미해결 사항: SVGTransform 객체와 목록, 루트 기본 생성 메서드는 P63-10-c2-b2에서 연결한다.
+다음 작업 번호: P63-10-c2-b2.
+
 === P63-10-c2-a SVG 로컬 기하 질의 (2026-12-16) ===
 현재 작업 번호: P63-10-c2-a 완료.
 완료한 내용: 렌더러의 로컬 윤곽으로 getTotalLength·getPointAtLength·isPointInFill·isPointInStroke를 계산한다. 반영 속성 pathLength, 분리 경로 구간 및 채움 규칙을 검증했다.
@@ -9054,6 +9062,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P63-10-c2-b1 | SVG 중첩 뷰포트·화면·상대 행렬 | JRE 6u45 집중 시험 59건
 
 - 2026-12-16 | P63-10-c2-a | SVG 기본 도형의 길이·위치·히트 검사 | JRE 6u45 집중 시험 57건
 

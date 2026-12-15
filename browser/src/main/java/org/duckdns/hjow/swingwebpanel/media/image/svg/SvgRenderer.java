@@ -321,6 +321,59 @@ final class SvgRenderer {
         }
     }
 
+    /** Composes the renderer's local transforms into the nearest or outer SVG viewport. / 렌더러의 로컬 변환을 가장 가까운 또는 바깥 SVG 뷰포트까지 합성한다. */
+    AffineTransform viewportTransform(SvgElement target, double width, double height, boolean outer) throws MediaException {
+        List<SvgElement> path = new ArrayList<SvgElement>();
+        SvgElement closest = null;
+        for (SvgElement current = target; current != null; current = current.parent) { // 대상부터 SVG 루트까지 경로와 가까운 뷰포트를 찾는다.
+            path.add(current);
+            if (current != target && closest == null && current.is("svg")) {
+                closest = current;
+            }
+        }
+        SvgElement root = doc.root;
+        double[] view = doc.viewBox;
+        double w = width > 0 ? width : doc.getNaturalWidth();
+        double h = height > 0 ? height : doc.getNaturalHeight();
+        vpW = view == null ? doc.getNaturalWidth() : view[2];
+        vpH = view == null ? doc.getNaturalHeight() : view[3];
+        AffineTransform matrix = viewBoxTransform(view == null ? 0 : view[0], view == null ? 0 : view[1],
+                vpW, vpH, root.attr("preserveAspectRatio"), w, h);
+        SvgStyle style = new SvgStyle(vpW, vpH);
+        try {
+            for (int i = path.size() - 1; i >= 0; i--) { // 그리기와 같은 순서로 뷰박스·좌표 변환 및 스타일을 적용한다.
+                SvgElement node = path.get(i);
+                style = new SvgStyle(style, node, vpW, vpH);
+                if (node != root && !outer && node == closest) {
+                    matrix.setToIdentity();
+                }
+                AffineTransform transform = transformOf(node, style);
+                if (transform == null) {
+                    return null;
+                }
+                matrix.concatenate(transform);
+                if (node != root && node.is("svg")) {
+                    double vw = lengthAttr(node, "width", style, vpW, 0);
+                    double vh = lengthAttr(node, "height", style, vpH, 1);
+                    if (!(vw > 0) || !(vh > 0)) {
+                        return null;
+                    }
+                    matrix.translate(lengthAttr(node, "x", style, 0, 0), lengthAttr(node, "y", style, 0, 1));
+                    double[] nested = SvgImage.parseViewBoxValues(node.attr("viewBox"));
+                    if (nested != null) {
+                        matrix.concatenate(viewBoxTransform(nested[0], nested[1], nested[2], nested[3],
+                                node.attr("preserveAspectRatio"), vw, vh));
+                    }
+                    vpW = nested == null ? vw : nested[2];
+                    vpH = nested == null ? vh : nested[3];
+                }
+            }
+            return matrix;
+        } catch (Abort abort) {
+            throw abort.media;
+        }
+    }
+
     /**
      * Returns the limits of the run.
      * <p>

@@ -222,6 +222,19 @@ public class DomBindingTest {
                 "fill rule, stroke, reflected pathLength and empty path");
     }
 
+    /** Checks nested SVG coordinate spaces and element-relative matrices. / 중첩 SVG 좌표계와 요소 상대 행렬을 검증한다. */
+    public void testSvgViewportMatrices() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg width='200' height='100' viewBox='0 0 100 50'>"
+                + "<svg x='10' y='5' width='40' height='20' viewBox='0 0 20 10'>"
+                + "<g id='g' transform='translate(3 4)'><rect id='r' width='6' height='7' transform='translate(1 2)'/>"
+                + "</g></svg></svg>");
+        Check.equal("true,2,2,18,17,4,4,36,34,1,2,true", e.eval(
+                "var g=document.getElementById('g'),r=document.getElementById('r'),"
+                + "l=r.getCTM(),s=r.getScreenCTM(),d=r.getTransformToElement(g);"
+                + "var detached=r.cloneNode();[l instanceof DOMMatrix,l.a,l.d,l.e,l.f,s.a,s.d,s.e,s.f,d.e,d.f,"
+                + "detached.getCTM()===null].join()"), "nested viewport, outside viewport, relative offset and detached receiver");
+    }
+
     /**
      * Checks renderer-backed boxes of shape, group, reference and detached SVG elements.
      * 도형·그룹·참조·분리 SVG 요소의 렌더러 경계 상자를 확인한다.

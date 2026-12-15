@@ -956,6 +956,16 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
      * @param height viewport height / 뷰포트 높이
      * @return its box or null / 이미지 상자 또는 null */
     synchronized LayoutBox renderedImageBox(Element element, int width, int height) {
+        return replacedBox(element, width, height, true);
+    }
+
+    /** Finds the layout box of inline SVG, whose content is painted by the SVG renderer. / SVG 렌더러가 콘텐츠를 그리는 인라인 SVG의 배치 상자를 찾는다. */
+    synchronized LayoutBox renderedSvgBox(Element element, int width, int height) {
+        return replacedBox(element, width, height, false);
+    }
+
+    /** Finds a replaced box with the requested content requirement. / 콘텐츠 요건에 맞는 치환 상자를 찾는다. */
+    private LayoutBox replacedBox(Element element, int width, int height, boolean requireLoadedContent) {
         // 분리된 이미지의 치수 조회는 현재 문서의 배치를 강제하지 않는다.
         if (element.getOwnerDocument() != document || !element.isConnected()) {
             return null;
@@ -963,8 +973,8 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         RenderedPage page = render(width, height);
         // 대체 문구가 있더라도 실제 이미지의 콘텐츠 상자만 반환한다.
         if (page != null) {
-            for (LayoutBox box : page.getLayout().getBoxes(element)) {
-                if (box.getReplacedContent() != null) {
+            for (LayoutBox box : page.getLayout().getBoxes(element)) { // 이미지와 인라인 SVG에 맞는 치환 상자를 선택한다.
+                if (box.getReplacedContent() != null || !requireLoadedContent && box.getType() == LayoutBox.Type.REPLACED) {
                     return box;
                 }
             }
