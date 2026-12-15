@@ -64,6 +64,10 @@ public final class JpegXrDecoder implements ImageDecoder {
     private static final int CMYK_DIRECT8_ALPHA = 0x56;
     /** 80bppCMYKDIRECTAlpha pixel format selector. / 80bppCMYKDIRECTAlpha 픽셀 형식 번호. */
     private static final int CMYK_DIRECT16_ALPHA = 0x43;
+    /** Depths of the consecutive raw YCC formats 0x44 through 0x53. / 연속된 원시 YCC 형식 0x44~0x53의 깊이. */
+    private static final int[] YCC_DEPTH = { 1, 1, 9, 2, 1, 9, 2, 3, 1, 1, 9, 2, 1, 9, 2, 3 };
+    /** Color formats of the YCC groups, in UUID order. / UUID 순서의 YCC 모음별 색 형식. */
+    private static final int[] YCC_COLOR = { 1, 2, 2, 2, 3, 3, 3, 3 };
     /** Corresponding TIFF orientations for the eight T.832 transforms. / T.832 변환 여덟 개에 대응하는 TIFF 방향. */
     private static final int[] TIFF_ORIENTATION = { 1, 4, 2, 3, 6, 7, 5, 8 };
 
@@ -102,7 +106,12 @@ public final class JpegXrDecoder implements ImageDecoder {
         int format = pixelFormat(container.pixelFormat);
         int componentBase = componentFormatBase(format);
         int components = componentBase == 0 ? 0 : format - componentBase + 3;
+        int yccIndex = format - 0x44;
+        boolean rawYcc = yccIndex >= 0 && yccIndex < YCC_DEPTH.length;
         int depth = componentBase == 0 ? expectedDepth(format) : (componentBase == 0x20 || componentBase == 0x2E ? 1 : 2);
+        if (rawYcc) {
+            depth = YCC_DEPTH[yccIndex];
+        }
         boolean gray = format == MONO || format == GRAY8 || format == GRAY16 || format == GRAY_FIXED16
                 || format == GRAY_FIXED32 || format == GRAY_HALF || format == GRAY_FLOAT;
         boolean premultiplied = format == PBGRA || format == PRGBA16 || format == PRGBA_FLOAT;
@@ -110,15 +119,18 @@ public final class JpegXrDecoder implements ImageDecoder {
         boolean cmykDirectAlpha = format == CMYK_DIRECT8_ALPHA || format == CMYK_DIRECT16_ALPHA;
         boolean alphaFormat = premultiplied || format == BGRA || format == RGBA16 || format == RGBA_FIXED16
                 || format == RGBA_FIXED32 || format == RGBA_HALF || format == RGBA_FLOAT || cmykAlpha || cmykDirectAlpha
-                || componentBase >= 0x2E;
+                || componentBase >= 0x2E || rawYcc && yccIndex >= 8;
         boolean cmykDirect = format == CMYK_DIRECT8 || format == CMYK_DIRECT16 || cmykDirectAlpha;
         boolean cmyk = format == CMYK8 || format == CMYK16 || cmykAlpha || cmykDirect;
         int internal = stream.primary.color;
         boolean subsampled = (internal == 1 || internal == 2) && supportsChromaOverlap(header);
+        int yccColor = rawYcc ? YCC_COLOR[yccIndex & 7] : 0;
         boolean validColor = gray ? header.outputColor == 0 && internal == 0
                 : format == RGBE ? header.outputColor == 8 && internal == 3
                 : cmyk ? header.outputColor == (cmykDirect ? 5 : 4) && internal == 4
                 : components != 0 ? header.outputColor == 6 && internal == 6 && stream.primary.components == components
+                : rawYcc ? header.outputColor == yccColor && (yccColor == 3 ? internal == 0 || internal == 3 || subsampled
+                        : yccColor == internal && subsampled)
                 : header.outputColor == 7 && (internal == 0 || internal == 3 || subsampled);
         if (!validColor || header.outputDepth != depth && !(format == MONO && header.outputDepth == 15)) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: unsupported image plane or pixel format");
@@ -152,7 +164,8 @@ public final class JpegXrDecoder implements ImageDecoder {
                 throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: CMYK display profile is unavailable");
             }
         }
-        int[] pixels = formatPixels(planes, stream, alphaSamples, alpha, premultiplied, cmykProfile);
+        JpegXrYcc ycc = rawYcc ? new JpegXrYcc(depth, container.colorInfo) : null;
+        int[] pixels = formatPixels(planes, stream, alphaSamples, alpha, premultiplied, cmykProfile, ycc);
         DecodedImage decoded = new DecodedImage(header.width, header.height, pixels);
         return ExifOrientation.apply(decoded, TIFF_ORIENTATION[container.orientation]);
     }
@@ -399,10 +412,11 @@ public final class JpegXrDecoder implements ImageDecoder {
      * @param alpha separate alpha stream, or null / 별도 알파 스트림. 없으면 null.
      * @param premultiplied whether the color channels already contain the alpha multiplication / 색 채널에 알파가 미리 곱해졌는지 여부
      * @param cmyk successful CMYK conversion, or null for other color formats / 선택한 CMYK 변환. 다른 색 형식이면 null.
+     * @param ycc native YCC display transform, or null for other colors / 원래 YCC 색의 표시 변환. 다른 색이면 null.
      * @return visible ARGB pixels / 표시 영역의 ARGB 화소
      * @throws MediaException if interrupted / 취소되면 발생 */
     private static int[] formatPixels(int[][] samples, JpegXrCodestream stream, int[] opacity, JpegXrCodestream alpha, boolean premultiplied,
-            CmykColorProfile cmyk) throws MediaException {
+            CmykColorProfile cmyk, JpegXrYcc ycc) throws MediaException {
         JpegXrImageHeader header = stream.image;
         int stride = header.width + header.leftMargin + header.rightMargin;
         JpegXrSampleFormat colorFormat = new JpegXrSampleFormat(header.outputDepth, stream.primary);
@@ -446,9 +460,9 @@ public final class JpegXrDecoder implements ImageDecoder {
                     red = samples[0][location];
                     green = samples[1][location];
                     blue = samples[2][location];
-                } else if (stream.primary.components == 3) {
-                    long u;
-                    long v;
+                } else if (stream.primary.components == 3 || ycc != null) {
+                    long u = 0;
+                    long v = 0;
                     if (expandChromaX) {
                         int sx = header.leftMargin + x;
                         int sy = header.topMargin + y;
@@ -456,9 +470,17 @@ public final class JpegXrDecoder implements ImageDecoder {
                         int sitingY = stream.primary.chromaY;
                         u = JpegXrChroma.sample(samples[1], stride / 2, sx, sy, expandChromaY, sitingX, sitingY);
                         v = JpegXrChroma.sample(samples[2], stride / 2, sx, sy, expandChromaY, sitingX, sitingY);
-                    } else {
+                    } else if (stream.primary.components == 3) {
                         u = samples[1][location];
                         v = samples[2][location];
+                    }
+                    // 원시 YCC 파일에는 JPEG XR의 내부 역색변환 대신 메타데이터 행렬을 적용한다.
+                    if (ycc != null) {
+                        int a = opacity == null ? 255 : alphaFormat.linearOutput()
+                                ? JpegXrSampleFormat.linearOpacity(alphaFormat.linear(opacity[alphaOffset + x]))
+                                : alphaFormat.display(opacity[alphaOffset + x], false);
+                        pixels[y * header.width + x] = ycc.convert(colorFormat.ycc(green), colorFormat.ycc(u), colorFormat.ycc(v), a);
+                        continue;
                     }
                     long t = -u;
                     green -= t >> 1;

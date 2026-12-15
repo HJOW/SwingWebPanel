@@ -232,6 +232,21 @@ final class JpegXrSampleFormat {
         return clip((value + (32768 >>> shift)) << shift, 65535);
     }
 
+    /** Restores a native unsigned or fixed-point YCC sample before display scaling.
+     * 표시 배율 적용 전에 부호 없는 YCC 표본 또는 고정 소수점 YCC 표본을 복원한다.
+     * @param sample reconstructed sample / 복원한 표본
+     * @return native signed or unsigned YCC value / 원래 부호 표현의 YCC 값 */
+    int ycc(long sample) {
+        if (depth == 2) {
+            return unsigned16(sample);
+        }
+        long value = scaled ? (sample + 3) >> 3 : sample;
+        if (depth == 3) {
+            return (int) Math.max(-32768, Math.min(32767, value << shift));
+        }
+        return depth == 9 ? clip(value + 512, 1023) : clip(value + 128, 255);
+    }
+
     /** Maps an unsigned packed-channel range to the display range. / 포장 채널의 부호 없는 범위를 표시 범위에 대응시킨다.
      * @param value channel sample including bias / 바이어스를 더한 채널 표본
      * @param max maximum representable value / 채널로 나타낼 수 있는 최대 값

@@ -398,6 +398,18 @@ public final class JpegXrDecoderTest {
         compareNativeComponents("wic-ncomponent-2b", 8544, 8, 2);
     }
 
+    /** Checks raw YCC formats, full and limited ranges, matrix selection and a separate opacity image.
+     * 원래 YCC 형식, 전체·제한 신호 범위, 행렬 선택 및 별도 알파 영상을 확인한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testRawYccColorMetadataAndOpacity() throws Exception {
+        compareLinear("jpegxr-ycc420-ycgco", 162, 18, 17, 1, "jpegxr-ycc420-ycgco.raw", 1);
+        compareLinear("jpegxr-ycc422-bt709", 162, 18, 17, 1, "jpegxr-ycc422-bt709.raw", 2);
+        compareLinear("jpegxr-ycc444-bt601-alpha", 3956, 35, 33, 1, "jpegxr-ycc444-bt601-alpha.raw", 0);
+        compareLinear("jpegxr-ycc444-bt601-10", 2198, 19, 17, 9, "jpegxr-ycc444-bt601-10.raw", 0);
+        compareLinear("jpegxr-ycc444-bt601-16", 2259, 19, 17, 2, "jpegxr-ycc444-bt601-16.raw", 0);
+        compareLinear("jpegxr-ycc444-bt709-fixed16", 2259, 19, 17, 3, "jpegxr-ycc444-bt709-fixed16.raw", 0);
+    }
+
     /** Compares the original component values including unreproduced spot inks and opacity.
      * 화면에서 생략한 별색과 알파를 포함한 원래 성분 값을 대조한다.
      * @param name fixture basename / 시험 자료 이름

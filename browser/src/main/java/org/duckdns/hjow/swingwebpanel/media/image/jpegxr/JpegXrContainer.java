@@ -13,6 +13,8 @@ final class JpegXrContainer {
     private static final int PIXEL_FORMAT = 0xBC01;
     /** Field that selects the primary spatial transformation. / 기본 공간 변환을 정하는 필드. */
     private static final int ORIENTATION = 0xBC02;
+    /** Optional unsigned primaries, transfer, matrix and range tuple. / 선택 원색·전달·행렬·신호 범위 정보. */
+    private static final int COLOR_INFO = 0xBC05;
     /** Field that carries the displayed image width. / 표시 영상의 너비를 담는 필드. */
     private static final int WIDTH = 0xBC80;
     /** Field that carries the displayed image height. / 표시 영상의 높이를 담는 필드. */
@@ -44,6 +46,8 @@ final class JpegXrContainer {
     final Stream alpha;
     /** Location of an embedded ICC profile, or null. / 내장 ICC 프로파일 위치. 없으면 null. */
     final Stream icc;
+    /** Packed PTM color bytes in file order, or zero for the unspecified defaults. / 파일 순서인 PTM 색 바이트. 미지정 기본값은 0. */
+    final int colorInfo;
 
     /** Refers to a validated range in the original file. / 원본 파일의 검증한 범위를 가리킨다. */
     static final class Stream {
@@ -68,8 +72,9 @@ final class JpegXrContainer {
      * @param pixelFormat pixel format bytes / 픽셀 형식 바이트
      * @param image primary stream / 기본 스트림
      * @param alpha separate alpha stream or null / 별도 알파 스트림 또는 null
-     * @param icc embedded ICC profile or null / 내장 ICC 프로파일 또는 null */
-    private JpegXrContainer(int width, int height, int orientation, byte[] pixelFormat, Stream image, Stream alpha, Stream icc) {
+     * @param icc embedded ICC profile or null / 내장 ICC 프로파일 또는 null
+     * @param colorInfo packed PTM color metadata / 포장한 PTM 색 메타데이터 */
+    private JpegXrContainer(int width, int height, int orientation, byte[] pixelFormat, Stream image, Stream alpha, Stream icc, int colorInfo) {
         this.width = width;
         this.height = height;
         this.orientation = orientation;
@@ -77,6 +82,7 @@ final class JpegXrContainer {
         this.image = image;
         this.alpha = alpha;
         this.icc = icc;
+        this.colorInfo = colorInfo;
     }
 
     /** Validates the directory and finds the coded image ranges. / 디렉터리를 검증하고 부호화 영상 범위를 찾는다.
@@ -113,6 +119,7 @@ final class JpegXrContainer {
         long alphaCount = -1;
         byte[] pixelFormat = null;
         Stream icc = null;
+        int colorInfo = 0;
         int lastTag = -1;
         // 각 항목은 번호 순서로 읽고 디코딩에 필요한 태그의 타입과 개수를 검증한다.
         for (int i = 0; i < count; i++) {
@@ -148,6 +155,12 @@ final class JpegXrContainer {
             case ORIENTATION:
                 orientation = integerTag(data, entry);
                 break;
+            case COLOR_INFO:
+                // PTM 색 정보는 4바이트여서 IFD 항목에 직접 저장된다.
+                if (u16(data, entry + 2) == 1 && u32(data, entry + 4) == 4) {
+                    colorInfo = (int) u32(data, entry + 8);
+                }
+                break;
             case IMAGE_OFFSET:
                 imageOffset = integerTag(data, entry);
                 break;
@@ -177,7 +190,7 @@ final class JpegXrContainer {
         if (alpha != null && image.offset < alpha.offset + alpha.length && alpha.offset < image.offset + image.length) {
             throw corrupt("image and alpha stream ranges overlap");
         }
-        return new JpegXrContainer((int) width, (int) height, orientation <= 7 ? (int) orientation : 0, pixelFormat, image, alpha, icc);
+        return new JpegXrContainer((int) width, (int) height, orientation <= 7 ? (int) orientation : 0, pixelFormat, image, alpha, icc, colorInfo);
     }
 
     /** Reads one inline unsigned integer from a directory entry. / 디렉터리 항목에 담긴 부호 없는 정수 하나를 읽는다.
