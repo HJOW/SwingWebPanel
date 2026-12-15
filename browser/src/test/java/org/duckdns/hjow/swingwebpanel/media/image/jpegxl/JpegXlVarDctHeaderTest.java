@@ -42,6 +42,25 @@ public final class JpegXlVarDctHeaderTest {
         Check.equal(Long.valueOf(98), Long.valueOf(bits.position()), "custom header boundary");
     }
 
+    /** Reads all non-raw custom table selectors, band signs and the following field. / 원시 표 외의 모든 사용자 표 선택값, 대역 부호와 다음 필드를 읽는다. */
+    public void testCustomAcQuantization() throws MediaException {
+        JpegXlBits bits = bits("2c003c00b80034004000b80034004200b8003401e001c001c0010002c001c0011002c001c011000f000e000e000e000e000e0010000e000e000e000e000e8010000e000e000e000e00ce"
+                + "007800700080007000840070048007001780060008001780064008001780060040001e0020002101e001c005a0010002c005a0011002c005a029000f000e000e000e000e000e000e000e000e001"
+                + "0000e000e000e000e000e000e000e000e8010000e000e000e000e000e000e000e008e00f000e002d0000001e002d0000801e002d008000f002e000d0010002e000d8010002e000d000035");
+        JpegXlVarDctQuantization quant = new JpegXlVarDctQuantization(bits, null, 4, DecodeLimits.DEFAULT);
+        int[] modes = {6, 1, 2, 3, 0, 0, 0, 0, 0, 4, 5, 0, 0, 0, 0, 0, 0};
+        for (int i = 0; i < modes.length; i++) { // 각 표가 지정된 구문을 읽었는지 확인한다.
+            Check.equal(modes[i], quant.tables[i].mode, "table mode");
+        }
+        Check.equal(Float.valueOf(192f), Float.valueOf(quant.tables[0].bands[2][0]), "third distance seed");
+        Check.equal(Float.valueOf(-0.5f), Float.valueOf(quant.tables[3].bands[0][1]), "negative band change");
+        Check.equal(Float.valueOf(2f), Float.valueOf(quant.tables[9].parameters[1][0]), "unscaled DCT4×8 multiplier");
+        Check.equal(Float.valueOf(32f), Float.valueOf(quant.tables[10].parameters[0][5]), "scaled AFV seed");
+        Check.equal(Float.valueOf(0.25f), Float.valueOf(quant.tables[10].cornerBands[2][2]), "AFV corner increase");
+        Check.equal(Long.valueOf(1800), Long.valueOf(bits.position()), "end of the AC quantization fields");
+        Check.equal(53, (int) bits.read(6), "following test marker");
+    }
+
     /** Checks the coefficient and strategy metadata boundaries of an independent one-block frame. / 독립 단일 블록 프레임의 계수와 변환 메타데이터 경계를 확인한다. */
     public void testIndependentDcAndBlockMetadata() throws MediaException {
         JpegXlBits bits = bits("ff0a4106002548001802736a1100800a9551c60d5ecef57cf9a1c362dac67586b6dab6b084b1d95e"
@@ -58,7 +77,7 @@ public final class JpegXlVarDctHeaderTest {
         Check.equal(0, (int) data.dcBin[0], "default DC bin");
         Check.isTrue(Math.abs(0.503f - data.dc[1][0]) < 0.0001, "dequantized luma");
         Check.equal(Long.valueOf(437), Long.valueOf(data.acGlobal.position()), "beginning of AC table");
-        JpegXlVarDctAc ac = new JpegXlVarDctAc(data, frame.passShifts.length);
+        JpegXlVarDctAc ac = new JpegXlVarDctAc(data, frame.passShifts.length, DecodeLimits.DEFAULT);
         Check.equal(Long.valueOf(540), Long.valueOf(data.acGlobal.position()), "beginning of the combined AC tile");
         final int[] count = {0, 0};
         ac.read(bits, groups, frame, new JpegXlVarDctAc.BlockSink() {

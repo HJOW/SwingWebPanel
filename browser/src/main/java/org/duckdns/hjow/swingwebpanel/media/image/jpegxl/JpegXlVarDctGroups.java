@@ -30,6 +30,8 @@ final class JpegXlVarDctGroups {
 
     /** Frame-wide VarDCT quantizer and context model. / 전체 프레임의 VarDCT 양자화기와 문맥 모델. */
     final JpegXlVarDctHeader global;
+    /** Shared Modular model for DC and custom quantizers. / DC 및 사용자 양자화표에서 공유하는 Modular 모델. */
+    final Model modularModel;
     /** Full block dimensions and tile geometry. / 전체 블록 치수와 타일 배치. */
     final Layout layout;
     /** Chroma downsampling shifts for each component. / 각 성분의 색차 축소 시프트. */
@@ -54,9 +56,10 @@ final class JpegXlVarDctGroups {
     final JpegXlBits acGlobal;
 
     /** Initializes frame-wide buffers, determines shifts and records the AC-global stream. / 프레임 버퍼를 초기화하고 시프트를 구하며 전역 AC 스트림을 준비한다. */
-    private JpegXlVarDctGroups(JpegXlVarDctHeader global, Layout layout, JpegXlFrameHeader frame, JpegXlBits acGlobal,
+    private JpegXlVarDctGroups(JpegXlVarDctHeader global, Model modularModel, Layout layout, JpegXlFrameHeader frame, JpegXlBits acGlobal,
             DecodeLimits limits) throws MediaException {
         this.global = global;
+        this.modularModel = modularModel;
         this.layout = layout;
         this.acGlobal = acGlobal;
         limits.checkImageSize(layout.blocksX, layout.blocksY);
@@ -104,7 +107,7 @@ final class JpegXlVarDctGroups {
         }
         int dcCount = (int) layout.dcGroups;
         JpegXlBits ac = combined ? dcGlobal : JpegXlModularGroup.region(bits, groups, 1 + dcCount);
-        JpegXlVarDctGroups result = new JpegXlVarDctGroups(header, layout, frame, ac, limits);
+        JpegXlVarDctGroups result = new JpegXlVarDctGroups(header, globalTree, layout, frame, ac, limits);
         int depth = image.samples.main.bits;
         for (int index = 0; index < dcCount; index++) {
             JpegXlBits group = combined ? dcGlobal : JpegXlModularGroup.region(bits, groups, 1 + index);

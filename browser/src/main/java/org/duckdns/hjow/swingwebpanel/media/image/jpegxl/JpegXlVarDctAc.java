@@ -4,6 +4,7 @@ package org.duckdns.hjow.swingwebpanel.media.image.jpegxl;
 // See META-INF/LICENSE-libjxl.txt for the BSD license.
 
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.image.jpegxl.JpegXlFrameGroups.Layout;
 
 /**
@@ -40,6 +41,8 @@ final class JpegXlVarDctAc {
 
     /** Source block and context metadata. / 원본 블록 및 문맥 메타데이터. */
     private final JpegXlVarDctGroups data;
+    /** Quantization encodings by table index. / 표 인덱스별 양자화 부호. */
+    final JpegXlVarDctQuantization quantization;
     /** Width in bits of a group's histogram selector. / 그룹의 히스토그램 선택 비트 폭. */
     private final int histogramBits;
     /** Number of available histogram sets in every pass. / 패스마다 사용 가능한 히스토그램 집합 수. */
@@ -57,13 +60,11 @@ final class JpegXlVarDctAc {
         void block(int x, int y, int strategy, int[][] coefficients) throws MediaException;
     }
 
-    /** Reads the default quantization selector and the entropy tables of every pass. / 기본 양자화 선택과 각 패스의 엔트로피 표를 읽는다. */
-    JpegXlVarDctAc(JpegXlVarDctGroups data, int passes) throws MediaException {
+    /** Reads quantization encodings and the entropy tables of every pass. / 양자화 부호와 각 패스의 엔트로피 표를 읽는다. */
+    JpegXlVarDctAc(JpegXlVarDctGroups data, int passes, DecodeLimits limits) throws MediaException {
         this.data = data;
         JpegXlBits bits = data.acGlobal;
-        if (bits.read(1) == 0) {
-            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL custom VarDCT quantization tables");
-        }
+        quantization = new JpegXlVarDctQuantization(bits, data.modularModel, (int) (1 + 3 * data.layout.dcGroups), limits);
         histograms = 1 + (int) bits.read(bitWidth((int) data.layout.acGroups - 1));
         histogramBits = bitWidth(histograms - 1);
         contexts = data.global.blockContexts * (COUNT_CONTEXTS + COEFFICIENT_CONTEXTS);

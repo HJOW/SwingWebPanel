@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-d3-c1-b JPEG XL VarDCT 사용자 양자화 표 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-d3-c1 완료.
+완료한 내용: VarDCT의 17개 양자화 표를 읽는다. 기본표 참조, ID·DCT2·DCT4·DCT4×8·AFV·일반 DCT 대역과 승수, 공유 Modular 모델을 적용한 원시 표를 계수 복호에 연결했다.
+변경 파일: JpegXlVarDctQuantization, JpegXlVarDctAc, JpegXlVarDctGroups, JpegXlVarDctHeaderTest 및 작업 문서.
+검증 결과: JDK 6u45와 JRE 6u45 JPEG XL 시험 57건 통과(build/p63-jxl-vardct-quant-focus.log). 합성 입력의 부호 있는 대역·승수와 다음 비트 1800을 확인했다. 공개 cafe와 bench_oriented_brg의 원시 8×8 표 및 각각 32,000개, 4,788개 블록의 계수 경계와 엔트로피 종료 상태를 확인했다(build/p63-jxl-vardct-quant-probe.log).
+미해결 사항: 표를 역양자화 행렬로 펼치고 블록을 화소로 복원한 뒤 독립 참조와 대조한다.
+다음 작업 번호: P63-05-a3-d3-c2.
+
 === P63-05-a3-d3-c1-a JPEG XL VarDCT AC 계수 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-d3-c1-a 완료.
 완료한 내용: 기본 양자화 선택의 직사각형 주사와 고정 저주파 접두부의 치환, 패스별 히스토그램, 그룹별 밀도 문맥과 부호 있는 AC 계수를 읽는다.
