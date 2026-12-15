@@ -1,8 +1,14 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
+import java.awt.GraphicsEnvironment;
+import java.awt.Window;
 import java.util.Collections;
 import java.util.List;
 import java.util.ArrayList;
+import javax.swing.JButton;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.NotificationRequest;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
@@ -59,26 +65,83 @@ public final class NotificationIntegrationTest {
             awaitContains(panel, "denied");
             Check.isTrue(panel.getTitle().contains("denied:function"), "surface: " + panel.getTitle());
             panel.setNotificationsEnabled(true);
-            panel.setContent("<!doctype html><script>var log=[],n,d={x:1};"
-                    + "Notification.requestPermission().then(function(p){log.push(p);"
+            panel.setContent("<!doctype html><script>var log=[],n,d={x:1},sync=true;"
+                    + "function note(s){log.push(s);document.title=log.join('|')}"
+                    + "Notification.requestPermission(function(p){note('callback:'+p+':'+sync)}).then(function(p){note(p);"
                     + "n=new Notification('제목',{body:'본문',tag:'tag',dir:'ltr',lang:'ko',data:d});d.x=2;"
-                    + "n.onshow=function(){log.push('show:'+n.title+n.body+n.tag+n.dir+n.lang+n.data.x)};"
-                    + "n.onclick=function(){log.push('click')};n.onclose=function(){log.push('close')};"
-                    + "document.title=log.join('|')});</script>", "text/html");
-            awaitContains(panel, "granted");
+                    + "n.onshow=function(e){note('show:'+this.title+n.body+n.tag+n.dir+n.lang+n.data.x+':'+e.isTrusted)};"
+                    + "n.onclick=function(){note('click')};n.onclose=function(){note('close')};"
+                    + "});sync=false;</script>", "text/html");
+            String shown = "callback:granted:false|granted|show:제목본문tagltrko1:true";
+            awaitTitle(panel, shown);
             awaitCount(panel, 1);
             NotificationRequest request = panel.requests.get(0);
             Check.equal("제목", request.getTitle(), "title");
             Check.equal("본문", request.getBody(), "body");
-            request.clicked();
-            awaitContains(panel, "|click");
             request.shown();
-            awaitContains(panel, "|show:제목본문tagltrko1");
+            request.clicked();
+            awaitTitle(panel, shown + "|click");
             request.close();
-            awaitContains(panel, "|close");
+            awaitTitle(panel, shown + "|click|close");
             Check.equal(1, panel.requests.size(), "one notification");
         } finally {
             panel.dispose();
+        }
+    }
+
+    /** Verifies that the default Swing dialog is displayed and closed by script. / 기본 Swing 대화상자가 표시되고 스크립트로 닫히는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testDefaultSwingDialog() throws Exception {
+        if (GraphicsEnvironment.isHeadless()) {
+            Check.skip("A display is required for the default notification dialog");
+        }
+        final SwingWebPanel panel = panelPlain();
+        final JFrame[] frame = new JFrame[1];
+        final JDialog[] dialog = new JDialog[1];
+        try {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Shows the notification owner. / 알림 소유 창을 표시한다. */
+                public void run() {
+                    frame[0] = new JFrame("Notification API test");
+                    frame[0].add(panel);
+                    frame[0].setSize(360, 180);
+                    frame[0].setVisible(true);
+                }
+            });
+            panel.setNotificationsEnabled(true);
+            panel.setContent("<script>var n=new Notification('실제 알림',{body:'<html>알림'});"
+                    + "n.onshow=function(){document.title='shown'};n.onclick=function(){n.close()};"
+                    + "n.onclose=function(){document.title='closed'}</script>", "text/html");
+            awaitTitle(panel, "shown");
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Inspects the owned dialog. / 소유 대화상자를 확인한다. */
+                public void run() {
+                    Window[] windows = frame[0].getOwnedWindows();
+                    Check.equal(1, windows.length, "owned dialog count");
+                    dialog[0] = (JDialog) windows[0];
+                    Check.equal("실제 알림", dialog[0].getTitle(), "dialog title");
+                    Check.isTrue(dialog[0].isShowing() && !dialog[0].isModal(), "visible non-modal notification");
+                    JPanel buttons = (JPanel) dialog[0].getContentPane().getComponent(1);
+                    ((JButton) buttons.getComponent(0)).doClick(0);
+                }
+            });
+            awaitTitle(panel, "closed");
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Checks the dialog was disposed. / 대화상자가 해제되었는지 확인한다. */
+                public void run() {
+                    Check.isFalse(dialog[0].isDisplayable(), "closed dialog is disposed");
+                }
+            });
+        } finally {
+            panel.dispose();
+            SwingUtilities.invokeAndWait(new Runnable() {
+                /** Disposes the test frame. / 시험 창을 해제한다. */
+                public void run() {
+                    if (frame[0] != null) {
+                        frame[0].dispose();
+                    }
+                }
+            });
         }
     }
 
@@ -134,6 +197,7 @@ public final class NotificationIntegrationTest {
     /** Waits for the exact title. / 정확한 제목을 기다린다. */
     private static void awaitTitle(SwingWebPanel panel, String expected) throws Exception {
         long end = System.currentTimeMillis() + 15000;
+        // 비동기 스크립트가 기대한 제목을 설정할 때까지 반복한다.
         while (System.currentTimeMillis() < end) {
             if (expected.equals(panel.getTitle())) return;
             Thread.sleep(10);
@@ -144,6 +208,7 @@ public final class NotificationIntegrationTest {
     /** Waits for a title fragment. / 제목 일부를 기다린다. */
     private static void awaitContains(SwingWebPanel panel, String part) throws Exception {
         long end = System.currentTimeMillis() + 15000;
+        // 제목에 기대한 문자열이 나타날 때까지 반복한다.
         while (System.currentTimeMillis() < end) {
             if (panel.getTitle().indexOf(part) >= 0) return;
             Thread.sleep(10);
@@ -154,6 +219,7 @@ public final class NotificationIntegrationTest {
     /** Waits for the host request count. / 호스트 요청 수를 기다린다. */
     private static void awaitCount(RecordingPanel panel, int count) throws Exception {
         long end = System.currentTimeMillis() + 15000;
+        // EDT가 요청을 기록할 때까지 반복한다.
         while (System.currentTimeMillis() < end) {
             if (panel.requests.size() == count) return;
             Thread.sleep(10);

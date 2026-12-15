@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-c Notifications 이벤트 및 실제 창 (2026-12-15) ===
+현재 작업 번호: P63-07-c 완료.
+완료한 내용: JavaScript 래퍼에서 알림 대상을 꺼내 속성과 close를 동작시킨다. 권한 콜백과 신뢰 이벤트는 문서 큐에 올린다. 알림 표시·종료를 한 번만 보고하며 기본 Swing 대화상자의 본문은 평문으로 표시한다.
+변경 파일: NotificationApi, NotificationRequest, SwingWebPanel, NotificationIntegrationTest, 계획·기능 표·계약·HTML5test 기록.
+검증 결과: JDK 6u45 컴파일, JRE 6u45의 전용 시험 3건 통과. 실제 Swing 알림 창이 표시되고 Open 단추가 JavaScript close를 실행했다. 실제 HTML5test의 output.notifications는 컴포넌트와 데스크톱 모두 Yes(432/588).
+미해결 사항: 기본 Swing 표시는 평문 제목·본문과 Open 단추를 제공한다. 세부 지원 범위는 계약 5.48 참조.
+다음 작업 번호: P63-07-d.
+
 === P63-07-b Pointer Lock 실제 창 검증 (2026-12-15) ===
 현재 작업 번호: P63-07-b 완료.
 완료한 내용: 스크롤 가능한 실제 컴포넌트의 뷰포트 중앙 재배치, 이동량, 투명 커서와 Esc 해제를 확인했다. 잠금 동안 이동을 합치지 않고 대상에 전달하며 누름·뗌과 클릭도 대상에 전달한다. 샌드박스 제한과 원시 이동량 요청의 거부를 적용했다.

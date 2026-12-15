@@ -833,7 +833,7 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 
 호스트 권한은 생성 직후 거부(`Notification.permission === "denied"`)이다. `setNotificationsEnabled(true)`는 이 컴포넌트의 모든 오리진과 이 컴포넌트에 속한 새 문서에 알림을 허용한다. `Notification.requestPermission()`은 페이지가 권한을 새로 올리는 대신 현재 Java 호스트 설정을 반환하므로, 기본 상태에서는 `"denied"`, 설정을 켠 뒤에는 `"granted"`다. 설정은 `clean()`에서 유지하고, `dispose()` 뒤 변경은 `IllegalStateException`을 던진다. 속성 변경 이름은 `PROPERTY_NOTIFICATIONS_ENABLED`=`"notificationsEnabled"`다.
 
-허용된 생성은 EDT의 `protected void showNotification(NotificationRequest request)` 확장점에 전달된다. 기본 구현은 컴포넌트가 속한 창의 비모달 `JDialog`로 제목·본문과 Open 단추를 표시한다. Open은 `click` 이벤트를 보낸다. 윈도우 X와 스크립트 `close()`는 한 번만 `close` 이벤트를 낸다. 호스트는 설정에 따라 `SystemTray`·외부 알림 서비스·시험용 기록기로 메서드를 재정의할 수 있다. `NotificationRequest`는 읽기 전용 문자열과 오리진, `shown()`·`clicked()`·`closed()`·`error()` 콜백 및 `setCloseAction(Runnable)`을 제공한다. 페이지 이동·`clean()`·`dispose()`는 열린 기본 대화상자를 닫고 오래된 페이지의 이벤트를 보내지 않는다.
+허용된 생성은 EDT의 `protected void showNotification(NotificationRequest request)` 확장점에 전달된다. 기본 구현은 컴포넌트가 속한 창의 비모달 `JDialog`로 제목·본문을 평문으로 표시하고 Open 단추를 둔다. Open은 `click` 이벤트를 보낸다. 윈도우 X와 스크립트 `close()`는 한 번만 `close` 이벤트를 낸다. 호스트는 `SystemTray`·외부 알림 서비스·시험용 기록기로 메서드를 재정의할 수 있다. `NotificationRequest`는 읽기 전용 문자열과 오리진, `isClosed()`, `shown()`·`clicked()`·`closed()`·`error()` 콜백 및 `setCloseAction(Runnable)`을 제공한다. 이벤트와 권한 요청 콜백은 문서 작업 큐로 전달된다. 페이지 이동·`clean()`·`dispose()`는 열린 기본 대화상자를 닫고 오래된 페이지의 이벤트를 보내지 않는다.
 
 ### 5.49 Beacon (P63-07-d)
 

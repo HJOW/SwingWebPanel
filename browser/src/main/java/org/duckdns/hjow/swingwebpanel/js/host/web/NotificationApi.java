@@ -36,17 +36,17 @@ public final class NotificationApi {
 
     /** Java event target behind a script Notification. / 스크립트 Notification 뒤의 Java 이벤트 대상. */
     static final class Target extends EventTarget {
-        /** Title. / 제목. */
+        /** Notification title. / 알림 제목. */
         final String title;
-        /** Direction. / 방향. */
+        /** Text direction. / 글 방향. */
         final String dir;
-        /** Language. / 언어. */
+        /** Language tag. / 언어 태그. */
         final String lang;
-        /** Body. / 본문. */
+        /** Notification body. / 알림 본문. */
         final String body;
-        /** Tag. / 태그. */
+        /** Notification tag. / 알림 태그. */
         final String tag;
-        /** Icon. / 아이콘. */
+        /** Icon address. / 아이콘 주소. */
         final String icon;
         /** Structured-cloned data. / 구조화 복제한 자료. */
         final ClonedValue data;
@@ -153,16 +153,25 @@ public final class NotificationApi {
         ctor.defineBuiltin("requestPermission", realm.newFunction("requestPermission", 0, new NativeFunction.Call() {
             /** Requests the host permission (configured by Java, never by the page). / 페이지가 아니라 Java 로 구성한 호스트 권한을 요청한다. */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                String result = permission();
-                JsValue callback = Js.arg(args, 0);
+                final JsValue result = Js.str(permission());
+                final JsValue callback = Js.arg(args, 0);
                 if (!callback.isUndefined() && !callback.isCallable()) {
                     throw JsException.typeError("Notification.requestPermission callback must be callable");
                 }
-                if (callback.isCallable()) {
-                    Ops.call(callback, Js.UNDEFINED, new JsValue[] { Js.str(result) });
-                }
-                PromiseCapability promise = PromiseInterop.newCapability(r);
-                promise.resolve(Js.str(result));
+                final PromiseCapability promise = PromiseInterop.newCapability(r);
+                final JsRealm realm = r;
+                r.enqueueExternalJob(new Runnable() {
+                    /** Delivers the permission asynchronously. / 권한을 비동기로 전달한다. */
+                    public void run() {
+                        try {
+                            if (callback.isCallable()) {
+                                Ops.call(callback, Js.UNDEFINED, new JsValue[] { result });
+                            }
+                        } finally {
+                            promise.resolve(result);
+                        }
+                    }
+                });
                 return promise.getPromise();
             }
         }));
@@ -174,7 +183,7 @@ public final class NotificationApi {
             prototype.defineAccessor(name, realm.newFunction("get " + name, 0, new NativeFunction.Call() {
                 /** Returns an option. / 옵션을 반환한다. */
                 public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                    Target target = Natives.self(self, Target.class);
+                    Target target = notificationTarget(self);
                     // 옵션의 읽기 위치에 따라 원래 형식의 값을 돌려준다.
                     switch (index) {
                         case 0: return Js.str(target.title);
@@ -225,11 +234,22 @@ public final class NotificationApi {
 
     /** Implements Notification.close(). / Notification.close() 를 구현한다. */
     JsValue close(JsValue self, JsValue[] args) {
-        Target target = Natives.self(self, Target.class);
+        Target target = notificationTarget(self);
         if (target.request != null) {
             target.request.close();
         }
         return Js.UNDEFINED;
+    }
+
+    /** Unwraps the DOM host object for an instance member. / 인스턴스 멤버의 DOM 호스트 객체에서 알림 대상을 꺼낸다.
+     * @param self JavaScript receiver / JavaScript 수신자
+     * @return notification target / 알림 대상 */
+    private static Target notificationTarget(JsValue self) {
+        Target target = (Target) DomBridge.targetOf(self, Target.class);
+        if (target == null) {
+            throw JsException.typeError("Illegal invocation");
+        }
+        return target;
     }
 
     /** Closes host displays when the page is replaced or disposed. / 페이지를 교체하거나 폐기할 때 호스트 표시를 닫는다. */
@@ -250,15 +270,10 @@ public final class NotificationApi {
         if (page.isDisposed()) {
             return;
         }
-        page.runTask(new Runnable() {
+        page.getRealm().enqueueExternalJob(new Runnable() {
             /** Dispatches the event once. / 이벤트를 한 번 보낸다. */
             public void run() {
-                if (page.isDisposed()) {
-                    return;
-                }
-                Event event = new Event(type, false, false);
-                event.setTrusted(true);
-                target.dispatchEvent(event);
+                target.dispatchTrustedEvent(new Event(type, false, false));
             }
         });
     }

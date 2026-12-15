@@ -117,7 +117,7 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 | `hardware.usb` | No | Java 한계(제외) | Bluetooth·USB·NFC 장치 API가 JRE 6에 없고 네이티브 코드 금지 | EXC-17 |
 | `hardware.nfc` | No | Java 한계(제외) | Bluetooth·USB·NFC 장치 API가 JRE 6에 없고 네이티브 코드 금지 | EXC-17 |
 | `output.requestFullScreen` | No | 구현 완료(P63-07-a) | requestFullscreen 없음 → 구현. 2026-12-15 컴포넌트·데스크톱 모두 Yes, 점수 420/588 | P63-07-a |
-| `output.notifications` | No | 구현 중(P63-07-c, 2026-12-15 중지) | 생성자·권한·표시 확장점은 추가했으나 `show` 이벤트 시험 1건 실패 | P63-07-c |
+| `output.notifications` | Yes | 검증 완료(2026-12-15) | JRE 6 집중 3건, 기본 Swing 표시·Open·스크립트 닫기, 실제 HTML5test 두 구성 확인 | P63-07-c |
 | `input.getGamepads` | No | Java 한계(제외) | getGamepads 없음. 게임패드는 JRE 6에서 접근 불가 | EXC-17 |
 | `input.pointerLock` | Yes | 검증 완료(2026-12-15) | JRE 6 집중 4건과 실제 Swing 창의 Robot 재배치·상대 이동·Esc, 실제 HTML5test 두 구성 확인 | P63-07-b |
 | `communication.beacon` | No | 구현 중(P63-07-d, 2026-12-15 중지) | 공통 요청·keepalive 연결 완료, Beacon 통합 시험 미실행 | P63-07-d |

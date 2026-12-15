@@ -39,7 +39,9 @@ public final class NotificationRequest {
     /** Script callback actions. / 스크립트 콜백 동작. */
     private final Action action;
     /** Host close operation. / 호스트 닫기 동작. */
-    private volatile Runnable closeAction;
+    private Runnable closeAction;
+    /** Whether the host reported that the notification was shown. / 호스트가 알림 표시를 보고했으면 true. */
+    private boolean shown;
     /** Whether the host or script closed the request. / 호스트나 스크립트가 요청을 닫았으면 true. */
     private volatile boolean closed;
 
@@ -85,11 +87,19 @@ public final class NotificationRequest {
      * @return language / 언어 */
     public String getLang() { return lang; }
 
-    /** Tells the page that the host displayed the notification. / 호스트가 알림을 표시했음을 페이지에 알린다. */
+    /** Returns whether the request has ended. / 요청이 끝났는지 반환한다.
+     * @return true if closed or failed / 닫혔거나 실패했으면 true */
+    public boolean isClosed() { return closed; }
+
+    /** Tells the page once that the host displayed the notification. / 호스트가 알림을 표시했음을 페이지에 한 번 알린다. */
     public void shown() {
-        if (!closed) {
-            action.shown();
+        synchronized (this) {
+            if (closed || shown) {
+                return;
+            }
+            shown = true;
         }
+        action.shown();
     }
 
     /** Tells the page that the user clicked the notification. / 사용자가 알림을 눌렀음을 페이지에 알린다. */
@@ -101,40 +111,58 @@ public final class NotificationRequest {
 
     /** Tells the page that display failed. / 표시가 실패했음을 페이지에 알린다. */
     public void error() {
-        if (!closed) {
-            closed = true;
-            action.error();
-        }
+        finish(true, true);
     }
 
     /** Tells the page that the host closed the notification. / 호스트가 알림을 닫았음을 페이지에 알린다. */
     public void closed() {
-        if (!closed) {
-            closed = true;
-            action.closed();
-        }
+        finish(false, false);
     }
 
     /** Sets how JavaScript <code>Notification.close()</code> closes the host display. / JavaScript 의 <code>Notification.close()</code>
      * 가 호스트 표시를 닫는 방법을 지정한다.
      * @param close Java close operation / Java 닫기 동작 */
     public void setCloseAction(Runnable close) {
-        closeAction = close;
-        if (closed && close != null) {
+        synchronized (this) {
+            if (!closed) {
+                closeAction = close;
+                return;
+            }
+        }
+        if (close != null) {
             close.run();
         }
     }
 
     /** Closes the host display and sends the close event once. / 호스트 표시를 닫고 close 이벤트를 한 번 보낸다. */
     public void close() {
-        if (closed) {
-            return;
+        finish(true, false);
+    }
+
+    /** Ends the request once and calls the host outside the lock. / 요청을 한 번 끝내고 잠금 밖에서 호스트를 호출한다.
+     * @param closeDisplay whether to close the host display / 호스트 표시를 닫을지 여부
+     * @param failed whether display failed / 표시 실패 여부 */
+    private void finish(boolean closeDisplay, boolean failed) {
+        Runnable close;
+        synchronized (this) {
+            // 호스트와 스크립트가 동시에 종료하더라도 먼저 도착한 쪽만 결과를 보낸다.
+            if (closed) {
+                return;
+            }
+            closed = true;
+            close = closeDisplay ? closeAction : null;
+            closeAction = null;
         }
-        closed = true;
-        Runnable close = closeAction;
-        if (close != null) {
-            close.run();
+        try {
+            if (close != null) {
+                close.run();
+            }
+        } finally {
+            if (failed) {
+                action.error();
+            } else {
+                action.closed();
+            }
         }
-        action.closed();
     }
 }

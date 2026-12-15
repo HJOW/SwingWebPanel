@@ -861,10 +861,17 @@ public class SwingWebPanel extends JPanel implements Scrollable {
                 SwingUtilities.invokeLater(new Runnable() {
                     /** Displays the request on the EDT. / EDT에서 요청을 표시한다. */
                     public void run() {
-                        if (!disposed) {
-                            showNotification(request);
-                        } else {
+                        if (request.isClosed()) {
+                            return;
+                        }
+                        if (disposed || !session.isNotificationsEnabled()) {
                             request.error();
+                        } else {
+                            try {
+                                showNotification(request);
+                            } catch (RuntimeException e) {
+                                request.error();
+                            }
                         }
                     }
                 });
@@ -1931,7 +1938,10 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         javax.swing.JPanel body = new javax.swing.JPanel(new java.awt.BorderLayout(10, 10));
         body.setBorder(javax.swing.BorderFactory.createEmptyBorder(10, 12, 10, 12));
         String text = request.getBody();
-        javax.swing.JLabel message = new javax.swing.JLabel(text == null || text.length() == 0 ? request.getTitle() : text);
+        javax.swing.JLabel message = new javax.swing.JLabel();
+        // Swing 라벨에 페이지가 지정한 문자열을 평문으로 넣는다.
+        message.putClientProperty("html.disable", Boolean.TRUE);
+        message.setText(text == null || text.length() == 0 ? request.getTitle() : text);
         body.add(message, java.awt.BorderLayout.CENTER);
         javax.swing.JButton activate = new javax.swing.JButton("Open");
         activate.addActionListener(new java.awt.event.ActionListener() {
@@ -1944,6 +1954,7 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         buttons.add(activate);
         body.add(buttons, java.awt.BorderLayout.SOUTH);
         dialog.setContentPane(body);
+        dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
         dialog.pack();
         dialog.setLocationRelativeTo(owner == null ? this : owner);
         dialog.addWindowListener(new WindowAdapter() {
@@ -1967,7 +1978,9 @@ public class SwingWebPanel extends JPanel implements Scrollable {
                 }
             }
         });
-        dialog.setVisible(true);
+        if (!request.isClosed()) {
+            dialog.setVisible(true);
+        }
         SwingUtilities.invokeLater(new Runnable() {
             /** Reports show after the first EDT display has completed. / 첫 EDT 표시가 끝난 뒤 show 를 알린다. */
             public void run() {
