@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-d2-b JPEG XL Modular XYB 및 YCbCr 변환 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-d2-b 완료.
+완료한 내용: Modular 전역 DC 배율을 유지하고 Y·X·B-Y 표본을 역옵신 행렬 및 밝기 배율을 거쳐 변환한다. 전체 해상도 JFIF YCbCr의 중심값과 색 행렬을 적용한다.
+변경 파일: JpegXlSourceColor, JpegXlModularGroup, JpegXlModularImage, JpegXlDisplayColor, JPEG XL 시험 및 작업 문서.
+검증 결과: JDK 6u45 및 JRE 6u45 JPEG XL 시험 53건 통과(build/p63-jxl-source-color-focus.log). 독립 libjxl 32×19 Modular XYB 608화소를 FFmpeg libjxl 참조와 비교했고 최대 RGBA 차이는 1·1·1·0이다(build/p63-jxl-xyb-modular-compare.log). 사용자 옵신 항등 행렬과 전체 해상도 JFIF의 검정 및 포화 빨강을 별도로 확인했다.
+미해결 사항: YCbCr 서브샘플링, 전체 및 보조 채널 확대, 화면 필터와 톤 매핑.
+다음 작업 번호: P63-05-a3-d2-c 및 P63-05-a3-d3.
+
 === P63-05-a3-d2-a JPEG XL 화면 원색과 ICC·별색 표시 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-d2-a 완료.
 완료한 내용: 색도, 별도 백색점, 부호화 감마와 전달 함수를 공통 색 변환에 연결했다. ICC 행렬·TRC 또는 조회 변환을 사용하고 CMYK의 검정 평면과 반전 잉크 값을 복원한다. 별색의 농도와 강도를 색에 합성한다.

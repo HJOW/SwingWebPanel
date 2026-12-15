@@ -1,0 +1,94 @@
+package org.duckdns.hjow.swingwebpanel.media.image.jpegxl;
+
+// Format constants from libjxl v0.11.1. Copyright (c) the JPEG XL Project Authors.
+// See META-INF/LICENSE-libjxl.txt for the BSD license.
+
+/**
+ * Inverts the JPEG XL channel color transforms before frame presentation.
+ * <p>
+ * 프레임 표시 전에 JPEG XL 채널 색 변환을 역으로 계산한다.
+ */
+final class JpegXlSourceColor {
+
+    /** Frozen inverse opsin absorption matrix in row-major order. / 행 우선 순서의 고정 옵신 흡수 역행렬. */
+    private static final double[] DEFAULT_MATRIX = {
+        11.031566901960783, -9.866943921568629, -0.16462299647058826,
+        -3.254147380392157, 4.418770392156863, -0.16462299647058826,
+        -3.6588512862745097, 2.7129230470588235, 1.9459282392156863
+    };
+    /** Negative absorption bias in the default opsin transform. / 기본 옵신 변환의 음의 흡수 바이어스. */
+    private static final double DEFAULT_BIAS = -0.0037930732552754493;
+
+    /** Inverse opsin matrix. / 옵신 역행렬. */
+    private final double[] matrix;
+    /** Three negative absorption bias values. / 음의 흡수 바이어스 값 세 개. */
+    private final double[] bias = new double[3];
+    /** Cube roots of the absorption biases. / 흡수 바이어스의 세제곱근. */
+    private final double[] root = new double[3];
+    /** Scale from the codestream intensity target to nominal sRGB. / 코드스트림 밝기 목표에서 명목 sRGB로의 배율. */
+    private final double intensity;
+
+    /** Precomputes the inverse opsin transform for this image. / 이 이미지의 옵신 역변환을 준비한다. */
+    JpegXlSourceColor(JpegXlTransformData transform, float maxNits) {
+        float[] custom = transform.opsin;
+        if (custom == null) {
+            matrix = DEFAULT_MATRIX;
+        } else {
+            matrix = new double[9];
+            for (int index = 0; index < matrix.length; index++) {
+                matrix[index] = custom[index];
+            }
+        }
+        for (int index = 0; index < bias.length; index++) {
+            bias[index] = custom == null ? DEFAULT_BIAS : custom[9 + index];
+            root[index] = Math.cbrt(bias[index]);
+        }
+        intensity = 255.0 / maxNits;
+    }
+
+    /** Converts Y, X, and B-minus-Y Modular samples to encoded nominal sRGB. / Modular의 Y, X, B-Y 표본을 명목 부호화 sRGB로 변환한다. */
+    void modularXyb(int[][] samples, float[][] output, float[] dc) {
+        for (int index = 0; index < output[0].length; index++) {
+            double x = samples[1][index] * (double) dc[0];
+            double y = samples[0][index] * (double) dc[1];
+            double b = (samples[2][index] + (long) samples[0][index]) * dc[2];
+            xyb(x, y, b, output, index);
+        }
+    }
+
+    /** Inverts the XYB mixing and cube-root transfer for one sample. / 표본 하나의 XYB 혼합과 세제곱근 전달을 역으로 계산한다. */
+    void xyb(double x, double y, double b, float[][] output, int index) {
+        double mixed0 = cube(y + x - root[0]) + bias[0];
+        double mixed1 = cube(y - x - root[1]) + bias[1];
+        double mixed2 = cube(b - root[2]) + bias[2];
+        for (int channel = 0; channel < 3; channel++) {
+            int offset = channel * 3;
+            double light = (matrix[offset] * mixed0 + matrix[offset + 1] * mixed1 + matrix[offset + 2] * mixed2) * intensity;
+            output[channel][index] = (float) encode(light);
+        }
+    }
+
+    /** Converts full-range centered JFIF YCbCr, in internal Cb, Y, Cr order. / 내부 Cb, Y, Cr 순서의 전체 범위 중심화 JFIF YCbCr을 변환한다. */
+    static void ycbcr(float[][] planes) {
+        for (int index = 0; index < planes[0].length; index++) {
+            float luma = planes[1][index] + 128f / 255f;
+            float cb = planes[0][index];
+            float cr = planes[2][index];
+            planes[0][index] = luma + 1.402f * cr;
+            planes[1][index] = luma - (0.114f * 1.772f / 0.587f) * cb - (0.299f * 1.402f / 0.587f) * cr;
+            planes[2][index] = luma + 1.772f * cb;
+        }
+    }
+
+    /** Computes the cube of a signed transfer value. / 부호가 있는 전달 값의 세제곱을 구한다. */
+    private static double cube(double value) {
+        return value * value * value;
+    }
+
+    /** Encodes extended linear sRGB without clipping out-of-gamut values before blending. / 합성 전에 색역 밖의 값을 제한하지 않고 확장 선형 sRGB를 부호화한다. */
+    private static double encode(double linear) {
+        double magnitude = Math.abs(linear);
+        double value = magnitude <= 0.0031308 ? 12.92 * magnitude : 1.055 * Math.pow(magnitude, 1.0 / 2.4) - 0.055;
+        return Math.copySign(value, linear);
+    }
+}

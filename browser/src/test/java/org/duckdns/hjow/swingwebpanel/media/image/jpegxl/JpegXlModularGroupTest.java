@@ -33,7 +33,7 @@ public final class JpegXlModularGroupTest {
         JpegXlFrameHeader frame = JpegXlFrameHeader.read(header, file.image, false, DecodeLimits.DEFAULT);
         JpegXlBits bits = bits("00200089fcb1c901e00f21");
         JpegXlFrameGroups groups = JpegXlFrameGroups.read(bits, 1);
-        int[][] planes = JpegXlModularGroup.read(bits, file.image, frame, groups, DecodeLimits.DEFAULT);
+        int[][] planes = JpegXlModularGroup.read(bits, file.image, frame, groups, DecodeLimits.DEFAULT).samples;
         for (int[] plane : planes) { // 비트 없는 지역 잎과 잔차 부호는 모든 표본에 1을 준다.
             for (int value : plane) {
                 Check.equal(1, value, "local constant residual");
@@ -52,7 +52,7 @@ public final class JpegXlModularGroupTest {
         JpegXlBits bits = bits("00040000000000000002200009227f6c7200f84308227f6c7200f88520");
         JpegXlFrameGroups groups = JpegXlFrameGroups.read(bits, frame);
         Check.equal(7, groups.sizes.length, "global DC and AC entries, one DC group and four AC groups");
-        int[][] planes = JpegXlModularGroup.read(bits, file.image, frame, groups, DecodeLimits.DEFAULT);
+        int[][] planes = JpegXlModularGroup.read(bits, file.image, frame, groups, DecodeLimits.DEFAULT).samples;
         for (int[] plane : planes) {
             Check.equal(514, plane.length, "two rows of the original width");
             for (int index = 0; index < plane.length; index++) {
@@ -102,7 +102,7 @@ public final class JpegXlModularGroupTest {
         file.readProfile(bits, DecodeLimits.DEFAULT);
         JpegXlFrameHeader frame = JpegXlFrameHeader.read(bits, file.image, false, DecodeLimits.DEFAULT);
         JpegXlFrameGroups groups = JpegXlFrameGroups.read(bits, frame);
-        return JpegXlModularGroup.read(bits, file.image, frame, groups, DecodeLimits.DEFAULT);
+        return JpegXlModularGroup.read(bits, file.image, frame, groups, DecodeLimits.DEFAULT).samples;
     }
 
     /** Converts hex test data into a JPEG XL bit reader. / 16진 시험 데이터를 JPEG XL 비트 판독기로 바꾼다. */

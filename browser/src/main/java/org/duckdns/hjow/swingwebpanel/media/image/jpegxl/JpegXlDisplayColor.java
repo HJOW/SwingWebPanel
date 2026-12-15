@@ -41,11 +41,12 @@ final class JpegXlDisplayColor {
     JpegXlDisplayColor(JpegXlImageMetadata image, int color, byte[] embedded) throws MediaException {
         this.image = image;
         this.color = color;
-        boolean cmyk = embedded != null && embedded.length >= 20
+        boolean cmyk = !image.xyb && embedded != null && embedded.length >= 20
                 && embedded[16] == 'C' && embedded[17] == 'M' && embedded[18] == 'Y' && embedded[19] == 'K';
         black = cmyk ? findBlack(image, color) : -1;
         int size = cmyk ? 4 : color;
-        ColorProfile conversion = cmyk ? null : embedded != null ? ColorProfile.fromIcc(embedded) : fromEncoding(image.color);
+        ColorProfile conversion = image.xyb ? ColorProfile.SRGB
+                : cmyk ? null : embedded != null ? ColorProfile.fromIcc(embedded) : fromEncoding(image.color);
         IccLookupProfile table = conversion == null ? IccLookupProfile.fromIcc(embedded, size) : null;
         if (conversion == null && table == null) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL display profile cannot be converted");

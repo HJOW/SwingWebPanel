@@ -23,18 +23,20 @@ final class JpegXlModularGroup {
     private static final int[] TRANSFORM_BITS = {0, 0, 4, 8};
     /** Number of slots reserved for VarDCT quantization streams in the per-frame stream numbering. / 프레임 스트림 번호에서 VarDCT 양자화 스트림을 위해 예약한 슬롯 수. */
     private static final int QUANTIZATION_STREAMS = 17;
+    /** Default DC quants for XYB dequantization in X, Y, and B order. / X, Y, B 순서의 기본 XYB DC 역양자화 배율. */
+    private static final float[] DEFAULT_DC = {1f / 4096f, 1f / 512f, 1f / 256f};
 
     /** Prevents construction of the group decoder. / 그룹 디코더의 인스턴스 생성을 막는다. */
     private JpegXlModularGroup() {
     }
 
     /** Reconstructs Modular frame planes from combined or separate DC and AC groups. / 결합 또는 분리된 DC 및 AC 그룹에서 Modular 프레임 평면을 복원한다. */
-    static int[][] read(JpegXlBits stream, JpegXlImageMetadata image, JpegXlFrameHeader frame,
+    static Result read(JpegXlBits stream, JpegXlImageMetadata image, JpegXlFrameHeader frame,
             JpegXlFrameGroups groups, DecodeLimits limits) throws MediaException {
-        if (!frame.modular || (frame.flags & (1 | 2 | 16 | 32)) != 0 || frame.upsampling != 1 || frame.ycbcr || frame.dcLevel != 0) {
+        if (!frame.modular || (frame.flags & (1 | 2 | 16 | 32)) != 0 || frame.upsampling != 1 || frame.dcLevel != 0) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL frame needs additional color or image processing");
         }
-        int color = !image.xyb && image.color.space == 1 ? 1 : 3;
+        int color = !image.xyb && !frame.ycbcr && image.color.space == 1 ? 1 : 3;
         int channels = color + frame.extraUpsampling.length;
         int depth = image.samples.main.bits;
         Planes planes = new Planes();
@@ -43,6 +45,9 @@ final class JpegXlModularGroup {
             // 주 성분은 전체 크기이고 추가 성분에는 개별 확대 배율이 적용된다.
             int scale = channel < color ? 1 : frame.extraUpsampling[channel - color];
             int shift = Integer.numberOfTrailingZeros(scale);
+            if (frame.ycbcr && channel < color && frame.chroma[channel] != frame.chroma[0]) {
+                throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL chroma upsampling");
+            }
             int width = (int) ((frame.width + (long) scale - 1) / scale);
             int height = (int) ((frame.height + (long) scale - 1) / scale);
             planes.items.add(new Plane(width, height, shift, shift));
@@ -50,7 +55,7 @@ final class JpegXlModularGroup {
         planes.checkSize(limits.getMaxTotalPixels());
         Layout layout = new Layout(frame);
         JpegXlBits bits = region(stream, groups, 0);
-        readDcQuantization(bits);
+        float[] quantization = readDcQuantization(bits);
         Model global = bits.read(1) == 0 ? null : Model.read(bits, (int) Math.min(1 << 22, 1024 + samples(planes) / 16));
         Section header = section(bits, planes, depth, 0, layout.side, limits, global);
         checkEnd(bits);
@@ -62,7 +67,7 @@ final class JpegXlModularGroup {
         for (int index = 0; index < channels; index++) {
             result[index] = planes.items.get(index).samples;
         }
-        return result;
+        return new Result(result, quantization, color);
     }
 
     /** Reads a shared or local tree plus the header and samples for one coded section. / 공유 또는 지역 트리와 한 부호화 절의 헤더 및 표본을 읽는다. */
@@ -242,14 +247,34 @@ final class JpegXlModularGroup {
     }
 
     /** Reads the DC quantization prefix shared by Modular and VarDCT groups. / Modular와 VarDCT 그룹의 공통 DC 양자화 접두부를 읽는다. */
-    private static void readDcQuantization(JpegXlBits bits) throws MediaException {
+    static float[] readDcQuantization(JpegXlBits bits) throws MediaException {
         if (bits.read(1) != 0) {
-            return;
+            return DEFAULT_DC;
         }
+        float[] coefficients = new float[3];
         for (int channel = 0; channel < 3; channel++) {
-            if (JpegXlSampleFormat.readFiniteHalf(bits) / 128f < 1e-8f) {
+            coefficients[channel] = JpegXlSampleFormat.readFiniteHalf(bits) / 128f;
+            if (coefficients[channel] < 1e-8f) {
                 throw JpegXlFrameHeader.invalid("invalid DC quantization value");
             }
+        }
+        return coefficients;
+    }
+
+    /** Modular source samples with their color plane count and per-frame dequantization settings. / 색 평면 수와 프레임별 역양자화 설정이 붙은 Modular 원본 표본. */
+    static final class Result {
+        /** Decoded source planes in codestream channel order. / 코드스트림 채널 순서의 복호 원본 평면. */
+        final int[][] samples;
+        /** XYB dequantization coefficients in X, Y, B order. / X, Y, B 순서의 XYB 역양자화 계수. */
+        final float[] dc;
+        /** Number of color planes before the extra channels. / 보조 채널 앞의 색 평면 개수. */
+        final int colors;
+
+        /** Stores the frame planes together with their numeric layout. / 프레임 평면과 그 수치 배치를 함께 보관한다. */
+        Result(int[][] samples, float[] dc, int colors) {
+            this.samples = samples;
+            this.dc = dc;
+            this.colors = colors;
         }
     }
 

@@ -25,13 +25,15 @@ final class JpegXlModularImage {
     private final int alpha;
     /** Color profile used for pixels delivered to the browser. / 브라우저로 보내는 화소의 색 프로파일. */
     private final JpegXlDisplayColor displayColor;
+    /** Source transform for XYB samples, or null when color is already encoded. / XYB 표본의 원본 색 변환. 이미 부호화한 색이면 null. */
+    private final JpegXlSourceColor sourceColor;
     /** Reference canvases saved by previous frames. / 이전 프레임이 저장한 참조 캔버스. */
     private final float[][][] references = new float[4][][];
 
     /** Initializes the color plane count, alpha channel and output profile. / 색 평면 수, 알파 채널과 출력 프로파일을 준비한다. */
-    private JpegXlModularImage(JpegXlImageMetadata image, byte[] embedded) throws MediaException {
+    private JpegXlModularImage(JpegXlImageMetadata image, JpegXlTransformData transform, byte[] embedded) throws MediaException {
         this.image = image;
-        color = image.color.space == 1 ? 1 : 3;
+        color = !image.xyb && image.color.space == 1 ? 1 : 3;
         int firstAlpha = -1;
         for (int index = 0; index < image.samples.channels.size(); index++) {
             if (image.samples.channels.get(index).type == JpegXlSampleFormat.ALPHA) {
@@ -41,6 +43,7 @@ final class JpegXlModularImage {
         }
         alpha = firstAlpha;
         displayColor = new JpegXlDisplayColor(image, color, embedded);
+        sourceColor = image.xyb ? new JpegXlSourceColor(transform, image.tone.maxNits) : null;
     }
 
     /** Reads a Modular image or animation, including its displayed frame delays and orientation. / 표시 프레임 지연과 방향을 포함한 Modular 이미지 또는 애니메이션을 읽는다. */
@@ -50,10 +53,7 @@ final class JpegXlModularImage {
         JpegXlCodestreamHeader header = JpegXlCodestreamHeader.read(bits, container.level, limits);
         byte[] embedded = header.readProfile(bits, limits);
         header.skipPreview(bits, limits);
-        if (header.image.xyb) {
-            throw unsupported("JPEG XL XYB display conversion");
-        }
-        return new JpegXlModularImage(header.image, embedded).frames(bits, limits);
+        return new JpegXlModularImage(header.image, header.transform, embedded).frames(bits, limits);
     }
 
     /** Reads frame sections in codestream order and retains only displayed frames. / 코드스트림 순서로 프레임 절을 읽고 표시 프레임만 보관한다. */
@@ -76,7 +76,7 @@ final class JpegXlModularImage {
             if (display && pixelCount > limits.getMaxTotalPixels() / (decoded.size() + 1)) {
                 throw new MediaException(MediaException.Kind.TOO_LARGE, "JPEG XL displayed pixel count exceeds limit");
             }
-            int[][] samples = JpegXlModularGroup.read(bits, image, frame, groups, limits);
+            JpegXlModularGroup.Result samples = JpegXlModularGroup.read(bits, image, frame, groups, limits);
             float[][] source = normalize(samples, frame);
             float[][] composed = compose(source, frame);
             if (!frame.last && (frame.duration == 0 || frame.reference != 0)) {
@@ -97,7 +97,11 @@ final class JpegXlModularImage {
     }
 
     /** Converts integer and floating samples to nominal values, preserving headroom for blending. / 정수와 부동 소수점 표본을 합성에 필요한 여유를 남겨 명목 값으로 바꾼다. */
-    private float[][] normalize(int[][] samples, JpegXlFrameHeader frame) throws MediaException {
+    private float[][] normalize(JpegXlModularGroup.Result decoded, JpegXlFrameHeader frame) throws MediaException {
+        int[][] samples = decoded.samples;
+        if (decoded.colors != color || image.xyb && frame.blend.mode == 4) {
+            throw unsupported("JPEG XL frame uses another color model for blending");
+        }
         float[][] planes = new float[samples.length][];
         for (int channel = 0; channel < samples.length; channel++) {
             if (channel >= color && frame.extraUpsampling[channel - color] != 1) {
@@ -106,10 +110,17 @@ final class JpegXlModularImage {
             JpegXlSampleFormat.Depth depth = channel < color ? image.samples.main : image.samples.channels.get(channel - color).depth;
             int[] input = samples[channel];
             float[] result = new float[input.length];
-            for (int index = 0; index < input.length; index++) {
-                result[index] = JpegXlSampleValue.value(input[index], depth);
+            if (!image.xyb || channel >= color) {
+                for (int index = 0; index < input.length; index++) {
+                    result[index] = JpegXlSampleValue.value(input[index], depth);
+                }
             }
             planes[channel] = result;
+        }
+        if (sourceColor != null) {
+            sourceColor.modularXyb(samples, planes, decoded.dc);
+        } else if (frame.ycbcr && frame.blend.mode != 4) {
+            JpegXlSourceColor.ycbcr(planes);
         }
         return planes;
     }
