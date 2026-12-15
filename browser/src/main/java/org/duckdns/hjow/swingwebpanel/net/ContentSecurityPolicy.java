@@ -806,6 +806,7 @@ public final class ContentSecurityPolicy {
             return "script-src-elem";
         case WORKER_SCRIPT:
         case WORKER_MODULE:
+        case SERVICE_WORKER_SCRIPT:
             return "worker-src";
         case STYLESHEET:
         case STYLESHEET_CORS:

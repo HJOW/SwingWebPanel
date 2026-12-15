@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-b2-a Service Worker 진입 및 스코프 정책 (2026-12-16) ===
+현재 작업 번호: P63-11-b2-a 완료.
+완료한 내용: Service Workers CRD 2026-12-11의 Register·Update·Match Registration 알고리즘을 기준으로 HTTP(S) 등록 URL과 스코프를 검증한다. 같은 오리진·보안 문맥, 인코딩한 경로 구분자, 기본 디렉터리 상한과 Service-Worker-Allowed 헤더를 처리한다. 요청에는 Service-Worker: script와 worker-src 정책을 적용할 경로를 마련했다.
+변경 파일: ServiceWorkerScopePolicy, ScriptSource, ScriptText, PageRuntime, RequestPurpose, ContentSecurityPolicy, HttpFetcher, ServiceWorkerScopePolicyTest.
+검증 결과: JRE 6u45에서 Maven ServiceWorkerScopePolicy 집중 시험 3건 통과(build/p63-11-b2-a-recheck.log). 로컬 HTTP의 Service Worker 진입 리디렉션 차단과 일반 Worker의 리디렉션 동작을 비교했다.
+미해결 사항: navigator 등록 API와 Worker 수명 주기 연결, 실제 통합 및 가로채기.
+다음 작업 번호: P63-11-b2-b.
+
 === P63-11-b1 CacheStorage와 Cache (2026-12-16) ===
 현재 작업 번호: P63-11-b1 완료.
 완료한 내용: 보안 Window와 Worker의 이름 있는 캐시에 Fetch 요청·응답의 헤더와 본문을 저장한다. Vary를 적용하고, addAll을 한 번에 반영하며, 컴포넌트 clean에서 프로세스 캐시를 지운다. Service Workers CRD 2026-12-11 §5를 2026-12-16 tools/webfetch 및 JRE 25로 조회했다(https://www.w3.org/TR/2026/CRD-service-workers-20261211/).

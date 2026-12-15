@@ -35,6 +35,8 @@ public final class ScriptText {
     private final ContentSecurityPolicy workerPolicy;
     /** Status of the HTTP response, or zero for other sources. / HTTP 응답 상태. 다른 원문에는 0이다. */
     private final int httpStatus;
+    /** Optional maximum scope from a Service Worker entry response. / Service Worker 진입 응답의 선택 최대 스코프. */
+    private final String serviceWorkerAllowed;
 
     /**
      * Creates the value.
@@ -89,6 +91,12 @@ public final class ScriptText {
      * @param httpStatus HTTP status or zero / HTTP 상태 또는 0 */
     public ScriptText(String text, String url, CrossOriginPolicy policy, String referrerPolicy, ContentSecurityPolicy workerPolicy,
             int httpStatus) {
+        this(text, url, policy, referrerPolicy, workerPolicy, httpStatus, null);
+    }
+
+    /** Stores the response policies, status and optional Service Worker maximum scope. / 응답 정책과 상태 및 선택 Service Worker 최대 스코프를 저장한다. */
+    public ScriptText(String text, String url, CrossOriginPolicy policy, String referrerPolicy, ContentSecurityPolicy workerPolicy,
+            int httpStatus, String serviceWorkerAllowed) {
         if (text == null || url == null) {
             throw new IllegalArgumentException("text and url must not be null");
         }
@@ -98,6 +106,7 @@ public final class ScriptText {
         this.referrerPolicy = referrerPolicy;
         this.workerPolicy = workerPolicy;
         this.httpStatus = httpStatus;
+        this.serviceWorkerAllowed = serviceWorkerAllowed;
     }
 
     /**
@@ -149,5 +158,10 @@ public final class ScriptText {
      * @return HTTP status or zero if unavailable / HTTP 상태. 확인할 수 없으면 0 */
     public int getHttpStatus() {
         return httpStatus;
+    }
+
+    /** Returns the service worker's maximum scope header or null. / Service Worker의 최대 스코프 헤더 또는 null을 반환한다. */
+    public String getServiceWorkerAllowed() {
+        return serviceWorkerAllowed;
     }
 }

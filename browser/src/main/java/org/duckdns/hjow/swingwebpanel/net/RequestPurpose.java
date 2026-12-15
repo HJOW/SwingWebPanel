@@ -43,6 +43,8 @@ public enum RequestPurpose {
     WORKER_SCRIPT,
     /** Same-origin entry module of a worker. / 동일 오리진에서 가져오는 worker 진입 모듈. */
     WORKER_MODULE,
+    /** Entry script fetched for a Service Worker registration. / Service Worker 등록을 위해 요청하는 진입 스크립트. */
+    SERVICE_WORKER_SCRIPT,
     /**
      * A style sheet.
      * <p>
@@ -113,6 +115,6 @@ public enum RequestPurpose {
     /** Distinguishes the two same-origin worker entries. / 두 종류의 동일 오리진 워커 진입 요청을 구분한다.
      * @return true for a worker entry / 워커 진입 요청이면 true */
     boolean isWorkerEntry() {
-        return this == WORKER_SCRIPT || this == WORKER_MODULE;
+        return this == WORKER_SCRIPT || this == WORKER_MODULE || this == SERVICE_WORKER_SCRIPT;
     }
 }

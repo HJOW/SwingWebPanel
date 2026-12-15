@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.core;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
@@ -65,7 +66,7 @@ import org.duckdns.hjow.swingwebpanel.storage.SessionStorage;
  * JavaScript를 다시 켜도 새 페이지가 필요하다. 이동 요청·이력 스냅샷을 보관하지 않고 해제 작업자만 실행 중인 스크립트 잠금을 기다린다.
  */
 final class PageRuntime extends HostEnvironment implements ModuleScriptSource.WithFetchOptions, ModuleScriptSource.WithWorkerPolicy,
-        ScriptSource.WithElementMetadata, ScriptSource.WithWorkerPolicy, CancelToken.Hook {
+        ScriptSource.WithElementMetadata, ScriptSource.WithServiceWorkerEntry, CancelToken.Hook {
     /** Owning component state. / 소유 컴포넌트 상태. */
     private final BrowserSession session;
     /** Component view with document-queue query hooks. / 문서 큐 조회 훅이 있는 컴포넌트 뷰. */
@@ -1932,6 +1933,21 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         return readClassicScript(request, false);
     }
 
+    /** Fetches and validates a same-origin Service Worker entry response without following redirects. / 리디렉션을 따르지 않으며 같은 오리진 Service Worker 진입 응답을 가져와 검증한다. */
+    public ScriptText fetchServiceWorkerEntry(String url, ModuleFetchOptions options, boolean forceReload) throws IOException {
+        ResourceRequest request = scriptRequest(url, null, options.getReferrerPolicy(), options.getPolicy(), true, null)
+                .setPurpose(RequestPurpose.SERVICE_WORKER_SCRIPT).setEmbedderPolicy(getEmbedderPolicy()).setSameOriginCredentialsOnly(true)
+                .setRequestSource("SERVICE_WORKER_SCRIPT");
+        // 호스트 추가 헤더가 Service-Worker 요청을 다른 종류로 바꿀 수 없도록 규격 헤더를 별도로 적용한다.
+        org.duckdns.hjow.swingwebpanel.net.RequestHeaders headers = context.headers().copy();
+        headers.addAll(Collections.singletonMap("Service-Worker", "script"));
+        request.setExtraHeaders(headers);
+        if (forceReload) {
+            request.setCacheMode(ResourceRequest.CacheMode.FORCE_RELOAD);
+        }
+        return readClassicScript(request, false);
+    }
+
     /** Fetches a classic script and consumes matching document preloads when allowed. / 일반 스크립트를 가져오고 허용되면 일치하는 문서 선행 응답을 소비한다.
      * @param url absolute script URL / 절대 스크립트 URL
      * @param policy embedding policy / 삽입 정책
@@ -1968,6 +1984,11 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         if (response.isError()) {
             throw new IOException(response.getStatus() + " " + response.getFailureMessage());
         }
+        boolean serviceWorker = request.getPurpose() == RequestPurpose.SERVICE_WORKER_SCRIPT;
+        if (serviceWorker && (response.getStatus() < 200 || response.getStatus() > 299 || !response.getRedirects().isEmpty()
+                || !PageScripts.isJavaScriptMimeType(response.getMimeType()))) {
+            throw new IOException("Invalid Service Worker HTTP status, redirect or script MIME type");
+        }
         String finalUrl = response.getFinalUrl() == null ? request.getUrl() : response.getFinalUrl();
         Origin initiator = request.getInitiator();
         boolean cors = request.getPurpose() == RequestPurpose.SCRIPT_CORS;
@@ -1980,9 +2001,11 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         if (!SubresourceIntegrity.parse(request.getIntegrity()).matchesResponse(response, initiator, cors)) {
             throw new IOException("script integrity verification failed: " + finalUrl);
         }
-        String text = decode(response.getBody(), response.getCharset(), scripts.getDocument().getCharacterSet());
+        String text = serviceWorker ? decode(response.getBody(), "UTF-8", "UTF-8")
+                : decode(response.getBody(), response.getCharset(), scripts.getDocument().getCharacterSet());
         return new ScriptText(text, finalUrl, CrossOriginPolicy.from(response), ReferrerPolicy.fromHeaders(response.getHeaders("Referrer-Policy")),
-                documentRequest ? null : workerResponsePolicy(response, finalUrl), scriptHttpStatus(response, finalUrl));
+                documentRequest ? null : workerResponsePolicy(response, finalUrl), scriptHttpStatus(response, finalUrl),
+                serviceWorker ? response.getHeader("Service-Worker-Allowed") : null);
     }
 
     /** Builds the common request for scripts, modules and workers. / 스크립트·모듈·워커의 공통 요청을 구성한다.

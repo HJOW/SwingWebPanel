@@ -98,6 +98,12 @@ public interface ScriptSource {
                 throws IOException;
     }
 
+    /** Supplies a Service Worker entry script with stricter MIME, redirect and response-scope checks. / 더 엄격한 MIME, 리디렉션 및 응답 스코프 검사로 Service Worker 진입 스크립트를 제공한다. */
+    interface WithServiceWorkerEntry extends WithWorkerPolicy {
+        /** Reads a worker entry using the Service-Worker request header and the creator's policy. / Service-Worker 요청 헤더와 생성자 정책으로 워커 진입 스크립트를 읽는다. */
+        ScriptText fetchServiceWorkerEntry(String url, ModuleFetchOptions options, boolean forceReload) throws IOException;
+    }
+
     /**
      * Fetches the text of a script.
      * <p>

@@ -581,6 +581,9 @@ public class HttpFetcher {
                 if (st.req.getPurpose() == RequestPurpose.CSP_REPORT) {
                     return fail(st, FailureKind.BLOCKED_SCHEME, "CSP reporting does not follow legacy report redirects");
                 }
+                if (st.req.getPurpose() == RequestPurpose.SERVICE_WORKER_SCRIPT) {
+                    return fail(st, FailureKind.BLOCKED_SCHEME, "Service Worker entry scripts do not follow redirects");
+                }
                 if (st.req.getPurpose() == RequestPurpose.CSP_REPORT_CORS && !reportRedirectAllowed(st, headers)) {
                     return fail(st, FailureKind.CORS, "Reporting API redirect was not shared with its origin");
                 }
@@ -1090,6 +1093,7 @@ public class HttpFetcher {
         case MODULE:
         case WORKER_SCRIPT:
         case WORKER_MODULE:
+        case SERVICE_WORKER_SCRIPT:
         case SCRIPT:
             return "*/*";
         default:
