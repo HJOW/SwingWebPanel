@@ -253,6 +253,14 @@ public final class SvgImage {
         return new SvgRenderer(document, probe).viewportTransform(snapshot.selected, width, height, outer);
     }
 
+    /** Returns local SVG character metrics using the renderer's glyph placement. / 렌더러의 글리프 위치를 써서 로컬 SVG 문자 메트릭을 반환한다. */
+    public static java.util.List<SvgTextMetric> textMetricsOf(Element target) throws MediaException {
+        SvgDomTree snapshot = new SvgDomTree(target);
+        SvgImage document = new SvgImage(snapshot.build(), DecodeLimits.DEFAULT);
+        BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB_PRE);
+        return new SvgRenderer(document, probe).textMetrics(snapshot.selected);
+    }
+
     /** Parses the transform attribute as individual functions for a DOM list. / DOM 목록으로 쓰도록 변환 속성을 개별 함수로 해석한다. */
     public static String[] parseTransformItems(String source) {
         java.util.List<String> expressions = new java.util.ArrayList<String>();

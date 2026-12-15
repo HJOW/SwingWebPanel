@@ -8,6 +8,7 @@ import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
 import java.awt.font.LineMetrics;
 import java.awt.font.TextLayout;
+import java.awt.font.TextHitInfo;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.GeneralPath;
 import java.awt.geom.PathIterator;
@@ -63,6 +64,8 @@ final class SvgText {
         private final TextLayout layout;
         /** Glyph mapping without contextual shaping on JRE 6. JRE 6에서 문맥에 따른 조판을 거치지 않은 글리프. */
         private final GlyphVector glyphs;
+        /** Logical-to-visual offsets of the JRE 6 glyph inputs, when requested for measurement. / 측정 요청 시 JRE 6 글리프 입력의 논리·시각 오프셋 대응. */
+        private final int[] visualIndices;
 
         /**
          * Creates the glyph layout for an SVG run. SVG 텍스트 구간의 글리프 배치를 만든다.
@@ -70,14 +73,35 @@ final class SvgText {
          * @param font the selected font / 선택한 글꼴
          */
         GlyphRun(String text, Font font) {
+            this(text, font, false);
+        }
+
+        /** Creates a glyph layout and optionally preserves logical indexes for measurement. / 글리프를 배치하고 측정이 필요하면 논리 인덱스를 보존한다. */
+        GlyphRun(String text, Font font, boolean mapIndices) {
+            visualIndices = USE_SIMPLE_GLYPHS && mapIndices ? new int[text.length()] : null;
             if (USE_SIMPLE_GLYPHS) {
                 // JRE 6의 TextLayout은 단순 텍스트에서도 fontmanager.dll 접근 위반으로 프로세스를 끝낼 수 있다.
                 layout = null;
-                glyphs = font.createGlyphVector(FRC, visualOrder(text));
+                glyphs = font.createGlyphVector(FRC, visualOrder(text, visualIndices));
             } else {
                 layout = new TextLayout(text, font, FRC);
                 glyphs = null;
             }
+        }
+
+        /** Reads the edges of one logical character using the same visual glyph order as painting. / 그리기와 같은 시각 글리프 순서로 논리 문자 하나의 양 끝을 읽는다. */
+        double[] edges(int offset, int units) {
+            if (layout != null) {
+                return new double[] {layout.getCaretInfo(TextHitInfo.leading(offset))[0],
+                    layout.getCaretInfo(TextHitInfo.trailing(offset + units - 1))[0]};
+            }
+            int visual = visualIndices[offset];
+            boolean rtl = visual < 0;
+            int start = rtl ? -1 - visual : visual;
+            int end = Math.min(start + units, glyphs.getNumGlyphs());
+            double first = glyphs.getGlyphPosition(Math.min(start, end)).getX();
+            double last = glyphs.getGlyphPosition(end).getX();
+            return rtl ? new double[] {last, first} : new double[] {first, last};
         }
 
         /**
@@ -105,28 +129,45 @@ final class SvgText {
      * Reorders graphemes into display order before unshaped glyph mapping.
      * 문맥 조판 없이 글리프를 얻기 전에 문자 군집을 표시 순서로 재배열한다.
      * @param text the logical text / 논리 순서의 텍스트
+     * @param map optional logical-to-visual indexes / 선택 사항인 논리·시각 인덱스 대응
      * @return the display text / 표시 순서의 텍스트
      */
-    private static String visualOrder(String text) {
+    private static String visualOrder(String text, int[] map) {
         if (!Bidi.requiresBidi(text.toCharArray(), 0, text.length())) {
+            for (int i = 0; map != null && i < map.length; i++) { // 시각 순서가 그대로이면 원래 위치를 기록한다.
+                map[i] = i;
+            }
             return text;
         }
         Bidi bidi = new Bidi(text, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT);
         BreakIterator boundaries = BreakIterator.getCharacterInstance(Locale.ROOT);
         boundaries.setText(text);
-        List<String> clusters = new ArrayList<String>();
+        List<Integer> clusters = new ArrayList<Integer>();
         byte[] levels = new byte[text.length()];
         // 결합 문자와 보충 문자를 한 군집에 두고 첫 문자의 방향 수준을 기록한다.
         for (int start = boundaries.first(), end = boundaries.next(); end != BreakIterator.DONE; start = end, end = boundaries.next()) {
             levels[clusters.size()] = (byte) bidi.getLevelAt(start);
-            clusters.add(text.substring(start, end));
+            clusters.add(Integer.valueOf(start));
         }
-        String[] visual = clusters.toArray(new String[clusters.size()]);
+        Integer[] visual = new Integer[clusters.size()];
+        for (int i = 0; i < visual.length; i++) { // 군집의 논리 순번을 재배열할 배열에 기록한다.
+            visual[i] = Integer.valueOf(i);
+        }
         Bidi.reorderVisually(levels, 0, visual, 0, visual.length);
         StringBuilder out = new StringBuilder(text.length());
         // 시각 순서로 재배열한 군집을 하나의 글리프 구간으로 이어 붙인다.
-        for (String cluster : visual) {
-            out.append(cluster);
+        for (Integer entry : visual) {
+            int logical = entry.intValue();
+            int start = clusters.get(logical).intValue();
+            int end = logical + 1 < clusters.size() ? clusters.get(logical + 1).intValue() : text.length();
+            if (map != null) {
+                boolean rtl = (bidi.getLevelAt(start) & 1) != 0;
+                for (int i = start; i < end; i++) { // 보충 문자와 결합 문자도 같은 군집의 시각 순서에 놓는다.
+                    int visualIndex = out.length() + i - start;
+                    map[i] = rtl ? -1 - visualIndex : visualIndex;
+                }
+            }
+            out.append(text, start, end);
         }
         return out.toString();
     }
@@ -349,6 +390,9 @@ final class SvgText {
          * 경계 상자에 쓰는 구간의 상자.
          */
         Rectangle2D cell;
+
+        /** Final glyph transform used to place individual character measurements. / 개별 문자 측정값 배치에 쓰는 최종 글리프 변환. */
+        AffineTransform placement;
     }
 
     /**
@@ -454,6 +498,54 @@ final class SvgText {
     static Rectangle2D bounds(SvgRenderer r, SvgElement e, SvgStyle st) {
         List<Run> runs = layout(r, e, st);
         return runs.isEmpty() ? null : unionBounds(runs);
+    }
+
+    /** Extracts the selected text element's local character data from the real glyph layout. / 실제 글리프 배치에서 선택 텍스트 요소의 로컬 문자 자료를 추출한다. */
+    static List<SvgTextMetric> metrics(SvgRenderer renderer, SvgElement root, SvgStyle style, SvgElement selected) {
+        List<SvgTextMetric> result = new ArrayList<SvgTextMetric>();
+        for (Run run : layout(renderer, root, style)) { // 선택 요소에 포함된 구간만 문서 순서대로 메트릭을 낸다.
+            if (!inside(run.style.element, selected)) {
+                continue;
+            }
+            GlyphRun glyphs = new GlyphRun(run.text, run.font, true);
+            LineMetrics line = run.font.getLineMetrics(run.text, FRC);
+            double angle = run.placement == null ? 0 : Math.toDegrees(Math.atan2(run.placement.getShearY(), run.placement.getScaleX()));
+            double extra = spacing(run.style, "letter-spacing");
+            double word = spacing(run.style, "word-spacing");
+            for (int offset = 0; offset < run.text.length();) { // UTF-16 코드 포인트 하나를 실제 글리프 경계에 대응시킨다.
+                int character = run.text.codePointAt(offset);
+                int units = Character.charCount(character);
+                double[] edges = glyphs.edges(offset, units);
+                double advance = Math.abs(edges[1] - edges[0]) + extra + (character == ' ' ? word : 0);
+                SvgTextMetric metric;
+                if (run.placement == null) {
+                    metric = new SvgTextMetric(new java.awt.geom.Point2D.Double(), new java.awt.geom.Point2D.Double(),
+                            new Rectangle2D.Double(), 0, 0, true);
+                } else {
+                    java.awt.geom.Point2D start = run.placement.transform(new java.awt.geom.Point2D.Double(edges[0], 0), null);
+                    java.awt.geom.Point2D end = run.placement.transform(new java.awt.geom.Point2D.Double(edges[1], 0), null);
+                    Rectangle2D cell = new Rectangle2D.Double(Math.min(edges[0], edges[1]), -line.getAscent(),
+                            Math.abs(edges[1] - edges[0]), line.getAscent() + line.getDescent());
+                    metric = new SvgTextMetric(start, end, run.placement.createTransformedShape(cell).getBounds2D(), advance, angle, true);
+                }
+                result.add(metric);
+                for (int unit = 1; unit < units; unit++) { // 보충 문자의 두 번째 주소 가능 단위에 같은 위치와 진행 거리 0을 부여한다.
+                    result.add(new SvgTextMetric(metric.start, metric.end, metric.bounds, 0, metric.rotation, false));
+                }
+                offset += units;
+            }
+        }
+        return result;
+    }
+
+    /** Tells whether a painted text run belongs to the selected subtree. / 그려진 텍스트 구간이 선택한 하위 트리에 속하는지 확인한다. */
+    private static boolean inside(SvgElement owner, SvgElement selected) {
+        for (SvgElement element = owner; element != null; element = element.parent) { // tspan과 textPath 등 텍스트 조상을 따라간다.
+            if (element == selected) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1145,6 +1237,7 @@ final class SvgText {
             }
         }
         run.outline = t.createTransformedShape(glyphs);
+        run.placement = t;
         double asc = lm.getAscent();
         double desc = lm.getDescent();
         Rectangle2D cellLocal = new Rectangle2D.Double(0, -asc, run.advance, asc + desc);

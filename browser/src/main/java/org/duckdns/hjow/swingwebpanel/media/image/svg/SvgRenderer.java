@@ -17,6 +17,7 @@ import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -316,6 +317,23 @@ final class SvgRenderer {
                 return evenOdd;
             }
             return shape;
+        } catch (Abort abort) {
+            throw abort.media;
+        }
+    }
+
+    /** Returns character geometry from the enclosing SVG text layout. / 포함한 SVG 텍스트 배치에서 문자 기하를 반환한다. */
+    List<SvgTextMetric> textMetrics(SvgElement selected) throws MediaException {
+        SvgElement root = selected;
+        for (SvgElement current = selected; current != null; current = current.parent) { // tspan과 textPath는 상위 text의 배치에 참여한다.
+            if (current.is("text")) {
+                root = current;
+                break;
+            }
+        }
+        SvgStyle style = resolveLocalStyle(root);
+        try {
+            return style.displayed() ? SvgText.metrics(this, root, style, selected) : Collections.<SvgTextMetric>emptyList();
         } catch (Abort abort) {
             throw abort.media;
         }

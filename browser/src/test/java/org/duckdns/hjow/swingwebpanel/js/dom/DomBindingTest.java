@@ -272,6 +272,22 @@ public class DomBindingTest {
                 "converted angles, reflection and read-only animation state");
     }
 
+    /** Checks renderer-backed SVG substring sizes and character placement. / 렌더러 기반 SVG 부분 문자열 길이와 문자 위치를 확인한다. */
+    public void testSvgTextMeasurement() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg><text id='t' x='10' y='20'>AB<tspan id='u' dx='2'>CD</tspan></text>"
+                + "<text id='rot' x='5' y='5' rotate='30'>Z</text><text id='emoji'>&#x1f600;</text></svg>");
+        Check.equal("4,2,10,20,true,true,true,2,-1,30,2", e.eval("var d=document,t=d.getElementById('t'),u=d.getElementById('u'),"
+                + "r=d.getElementById('rot'),e=d.getElementById('emoji'),a=t.getStartPositionOfChar(0),z=t.getEndPositionOfChar(0),"
+                + "c=t.getExtentOfChar(2),length=t.getComputedTextLength();"
+                + "[t.getNumberOfChars(),u.getNumberOfChars(),a.x,a.y,z.x>a.x,u.getSubStringLength(0,2)>0,"
+                + "length>0&&t.textLength.baseVal.value===length,t.getCharNumAtPosition({x:c.x+c.width/2,y:c.y+c.height/2}),"
+                + "t.getCharNumAtPosition({x:120,y:80}),Math.round(r.getRotationOfChar(0)),e.getNumberOfChars()].join()"),
+                "measured text geometry and addressable UTF-16 units");
+        Check.equal("45,IndexSizeError,IndexSizeError", e.eval("r.rotate.baseVal[0].value=45;var a='',b='';"
+                + "try{t.getStartPositionOfChar(4)}catch(err){a=err.name}try{u.getSubStringLength(99,2)}catch(err){b=err.name}"
+                + "[Math.round(r.getRotationOfChar(0)),a,b].join()"), "rotation mutation and character index bounds");
+    }
+
     /**
      * Checks renderer-backed boxes of shape, group, reference and detached SVG elements.
      * 도형·그룹·참조·분리 SVG 요소의 렌더러 경계 상자를 확인한다.

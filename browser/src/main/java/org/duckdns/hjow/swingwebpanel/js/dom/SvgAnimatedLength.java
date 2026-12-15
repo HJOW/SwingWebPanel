@@ -82,6 +82,13 @@ final class SvgAnimatedLength {
         if (length == null && "radialGradient".equals(owner.getLocalName()) && ("fx".equals(attribute) || "fy".equals(attribute))) {
             length = SvgLength.parse(owner.getAttributeNS(null, "fx".equals(attribute) ? "cx" : "cy"));
         }
+        if (length == null && "textLength".equals(attribute)) {
+            try {
+                length = SvgLength.parse(Double.toString(SvgTextQueries.measuredLength(owner)));
+            } catch (org.duckdns.hjow.swingwebpanel.media.MediaException unavailable) {
+                return initial;
+            }
+        }
         return length == null ? initial : length;
     }
 

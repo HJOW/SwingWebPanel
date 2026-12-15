@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b1 SVG 텍스트 문자 측정 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b1 완료.
+완료한 내용: 실제 글리프 배치에서 문자 수·길이·시작·끝·경계·회전과 점에 해당하는 문자 인덱스를 반환한다. 하위 tspan, rotate 목록 반영 및 textLength의 계산 기본값을 연결했다.
+변경 파일: SvgTextQueries, SvgTextMetric, SvgText, SvgImage, SvgRenderer, SvgAnimatedLength, SvgDomBindings, DomBindingTest, 계획과 기능 표.
+검증 결과: JRE 6u45 집중 시험 77건 통과(build/p63-10-c3-b-focus.log), sourcecheck 위반 0건. SVG 2 텍스트 장(https://www.w3.org/TR/SVG2/text.html)을 2026-12-16 tools/webfetch로 조회했다.
+미해결 사항: 길이 목록과 점 목록, 명시적 textLength의 그리기 보정, 텍스트 선택과 남은 SVG 1.1 레거시 멤버를 계속 추적한다.
+다음 작업 번호: P63-10-c3-b2.
+
 === P63-10-c3-a SVG 마커 방향과 각도 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-a 완료.
 완료한 내용: SVGAngle과 SVGAnimatedAngle, 방향 유형 및 orient·orientAngle 반영, createSVGAngle·setOrientToAngle·setOrientToAuto를 연결했다. 각도 단위 변환과 실제 마커 다시 그리기를 검증했다.
@@ -9078,6 +9086,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P63-10-c3-b1 | SVG 텍스트 문자 기하와 길이 조회 | JRE 6u45 집중 시험 77건
 
 - 2026-12-16 | P63-10-c3-a | SVG 각도와 마커 방향 반영 | JRE 6u45 집중 시험 76건
 

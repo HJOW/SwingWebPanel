@@ -147,6 +147,7 @@ final class SvgDomBindings {
         SvgAnimatedAngle.install(bridge);
         new SvgGeometryQueries(bridge).install();
         SvgTransformBindings.install(bridge);
+        new SvgTextQueries(bridge).install(env);
         element.defineAccessor("ownerSVGElement", realm.newFunction("get ownerSVGElement", 0, new NativeFunction.Call() {
             /**
              * Returns the nearest ancestor SVG root. 가장 가까운 조상 SVG 루트를 반환한다.
