@@ -57,6 +57,8 @@ Part 3이 가리키는 공식 전자 첨부 파일과 공개 libjxl의 레벨별
 
 Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_triangles`의 9비트 주 채널과 알파, `cmyk_layers`의 8비트 검정 채널과 알파가 독립 manifest와 일치했다. 합성 표본은 16비트 부동 소수점, 별색 RGBA, 이름, 기본 알파, 잘린 필드와 다음 비트 위치를 확인한다. libjxl v0.11.1의 필드 분포를 2026-12-16 도구로 조회했다. [libjxl image_metadata.cc](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/image_metadata.cc) [적합성 자료](https://github.com/libjxl/conformance)
 
+2026-12-16에 libjxl v0.11.1의 변환 필드와 ICC 스트림 머리를 대조했다. JRE 6u45 시험에서 사용자 지정 옵신 행렬·바이어스와 2·4·8배 가중치의 마스크, 잘림·유한값·0 정렬 비트를 확인했다. ICC가 없는 3×2 샘플은 변환 뒤 바이트 경계에 도달했고, 적합성 모음의 CMYK 샘플은 U64 예측 기호 수 뒤의 ICC 엔트로피 시작 위치에 도달했다. ICC 엔트로피와 미리보기 프레임의 복호가 뒤에 필요하다. [libjxl icc_codec.cc](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/icc_codec.cc)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)

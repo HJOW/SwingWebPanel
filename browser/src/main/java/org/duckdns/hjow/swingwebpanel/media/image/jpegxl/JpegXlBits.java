@@ -93,6 +93,19 @@ final class JpegXlBits {
         return result;
     }
 
+    /** Returns the consumed bit count without rounding to bytes. / 바이트로 반올림하지 않고 소비한 비트 수를 반환한다. */
+    long position() {
+        return offset * 8L - buffered;
+    }
+
+    /** Advances to the next byte boundary and checks the required zero padding. / 다음 바이트 경계까지 나아가며 필수 0 패딩을 검사한다. */
+    void alignZero() throws MediaException {
+        int padding = (int) (-position() & 7);
+        if (read(padding) != 0) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "nonzero JPEG XL alignment bits");
+        }
+    }
+
     /** Advances over a checked unsigned bit length without reading the skipped fields. / 검증한 부호 없는 비트 길이만큼 내용을 읽지 않고 건너뛴다. */
     void skip(long size) throws MediaException {
         if (size < 0 || size > ((long) data.length - offset) * 8 + buffered) {

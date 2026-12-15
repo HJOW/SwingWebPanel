@@ -164,6 +164,79 @@ public final class JpegXlImageHeaderTest {
         Check.isTrue(cmykImage.color.icc && cmykImage.tone.maxNits == 255, "cmyk_layers retains a color profile indicator and intensity");
     }
 
+    /** Reads a custom opsin matrix and upsampling kernels without crossing the first frame boundary. / 사용자 지정 옵신 행렬과 커널을 첫 프레임 경계를 넘지 않고 읽는다. */
+    public void testCustomTransformsAndFrameBoundary() throws MediaException {
+        Fields fields = defaultImage();
+        fields.put(0, 1);
+        fields.put(0, 1);
+        for (int i = 0; i < 16; i++) { // 옵신 행렬 9계수와 바이어스 7계수 중 첫 값만 1이다.
+            fields.put(i == 0 ? 0x3c00 : 0, 16);
+        }
+        fields.put(5, 3);
+        for (int i = 0; i < 225; i++) { // 2배와 8배 커널 두 개에 서로 다른 값을 쓴다.
+            fields.put(i < 15 ? 0x3800 : 0xbc00, 16);
+        }
+        fields.put(0, 1);
+        fields.put(0x69, 8);
+        byte[] encoded = fields.bytes();
+        JpegXlBits bits = new JpegXlBits(encoded);
+        JpegXlCodestreamHeader header = JpegXlCodestreamHeader.read(bits, JpegXlLevel.LEVEL_5, DecodeLimits.DEFAULT);
+        Check.equal(3888L, header.nextBit, "the first frame starts after the binary16 fields and zero padding");
+        Check.equal(0x69, (int) bits.read(8), "the first frame byte is available to the caller");
+        Check.isTrue(header.transform.opsin[0] == 1 && header.transform.opsin[15] == 0, "matrix and bias fields remain in wire order");
+        Check.equal(15, header.transform.weights[0].length, "2x kernel coefficient count");
+        Check.isNull(header.transform.weights[1], "4x kernel uses defaults");
+        Check.equal(210, header.transform.weights[2].length, "8x kernel coefficient count");
+        Check.isTrue(header.transform.weights[0][14] == 0.5f && header.transform.weights[2][209] == -1,
+                "both kernel families retain finite coefficients");
+        verifyCorruptTransform(Arrays.copyOf(encoded, encoded.length - 4));
+    }
+
+    /** Checks independent default transform and ICC-bearing samples. / 독립 기본 변환 및 ICC 포함 표본을 확인한다. */
+    public void testReferenceTransformAndIccHeaders() throws MediaException {
+        JpegXlBits pattern = new JpegXlBits(bytes("ff0a0840100908000100a4004b12c582852496d09d2425002954eedb"));
+        JpegXlCodestreamHeader plain = JpegXlCodestreamHeader.read(pattern, JpegXlLevel.LEVEL_5, DecodeLimits.DEFAULT);
+        Check.equal(0L, plain.iccSymbols, "the independent 3x2 image uses its enumerated color encoding");
+        Check.isNull(plain.transform.opsin, "the independent sample uses default opsin values");
+        Check.equal(0L, plain.nextBit % 8, "the independent sample reaches a byte-aligned frame header");
+        JpegXlBits cmyk = new JpegXlBits(bytes("ff0af81f50a00012ae02110d50a113ef1cc4cc1e4858206a82932476103d65140f6c933ec9fba629b88a000880000830318"));
+        JpegXlCodestreamHeader profile = JpegXlCodestreamHeader.read(cmyk, JpegXlLevel.LEVEL_10, DecodeLimits.DEFAULT);
+        Check.isTrue(profile.image.color.icc && profile.iccSymbols > 128 && profile.nextBit == cmyk.position(),
+                "the CMYK stream exposes an ICC symbol count followed by entropy data");
+    }
+
+    /** Rejects invalid padding and nonfinite custom coefficients. / 잘못된 패딩과 유한하지 않은 사용자 지정 계수를 거부한다. */
+    public void testBadTransformAndAlignment() throws MediaException {
+        Fields badPadding = defaultImage();
+        badPadding.put(1, 1);
+        badPadding.put(1, 5);
+        verifyCorruptTransform(badPadding.bytes());
+        Fields nonfinite = defaultImage();
+        nonfinite.put(0, 2);
+        nonfinite.put(0x7c00, 16);
+        verifyCorruptTransform(nonfinite.bytes());
+    }
+
+    /** Starts a square image with default image metadata and no transform bit yet. / 이미지 메타데이터가 기본값인 정사각형 스트림을 변환 비트 앞까지 만든다. */
+    private static Fields defaultImage() {
+        Fields fields = new Fields();
+        fields.put(1, 1);
+        fields.put(0, 5);
+        fields.put(1, 3);
+        fields.put(1, 1);
+        return fields;
+    }
+
+    /** Checks that malformed transform fields fail in the bit reader. / 잘못된 변환 필드가 비트 판독기에서 거부되는지 확인한다. */
+    private static void verifyCorruptTransform(byte[] data) throws MediaException {
+        try {
+            JpegXlCodestreamHeader.read(new JpegXlBits(data), JpegXlLevel.LEVEL_5, DecodeLimits.DEFAULT);
+            throw new AssertionError("Invalid JPEG XL transform was accepted");
+        } catch (MediaException expected) {
+            Check.equal(MediaException.Kind.CORRUPT, expected.getKind(), "invalid transform code stream");
+        }
+    }
+
     /**
      * Checks the seven ratios, both explicit size representations, and all eight orientations.
      * <p>
