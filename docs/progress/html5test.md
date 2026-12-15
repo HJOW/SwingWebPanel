@@ -20,6 +20,14 @@ Part 2 9.3에 따라 `jxll`은 파일 유형 바로 다음에 놓일 수 있으�
 
 Part 1 D.3.3~D.3.4의 선택 표시 치수, 미리보기와 애니메이션 헤더를 읽는다. `animation_newtons_cradle`은 JRE 6u45와 libjxl 기반 ffprobe에서 모두 480×360, 프레임 시계 단위 1/100초였다. 합성 헤더는 권장 128×64, 미리보기 128×72, 24000/1001 틱, 32비트 반복 횟수 및 선택 필드 이후 비트 위치를 검증했다. JPEG XL 전용 11건이 통과했다. Part 1의 공개 PDF 미리보기는 14쪽이며 공개 색인이 추가 구절을 제공한다. 참조 적합성 목록과 입력을 확보했고 Part 1과 Part 3 전체 판본 확인은 P63-05-a2-b3에 기록했다. [D.3.3~D.3.4 공개 색인](https://previewnorm.com/iso/ISO%20IEC%2018181-1-2024%20PDF.pdf#page=26) [적합성 모음](https://github.com/libjxl/conformance)
 
+### JPEG XL 적합성 자료
+
+2026-12-15에 Part 1과 Part 3 2판의 전체 본문이 IEC 판매 목록에 있음을 확인했다. Part 3의 6쪽짜리 공개 미리보기로 4~6절의 시험 구조를 확인했다. 코어 적합성은 레벨별 목록의 모든 입력에서 기준 화소와 지정 오차를 대조하며, 확장 적합성에는 메타데이터 및 JPEG 비트스트림 복원이 추가된다. 레벨 10 비교에는 16비트 PNG를 넘어서는 표본 정밀도가 필요하다. 두 판본 전체 본문 확인은 P63-05-a2-b3에 남아 있다. [IEC Part 1](https://webstore.iec.ch/en/publication/98695) [IEC Part 3](https://webstore.iec.ch/en/publication/105206) [Part 3 공개 미리보기](https://cdn.standards.iteh.ai/samples/87633/ca656a5e61be465e94a17a585ff95970/ISO-IEC-18181-3-2025.pdf)
+
+Part 3이 가리키는 공식 전자 첨부 파일과 공개 libjxl의 레벨별 목록을 확인했다. 공개 모음의 사례별 `test.json`은 프레임과 RMS·최대 절대 오차, 색 프로파일, 채널 설명과 기준 파일의 해시를 제공한다. `alpha_triangles`의 `reference_image.npy`는 `tools/webfetch`·JRE 25로 받아 SHA-256이 manifest의 `1d8471e3b7f0768f408b5e5bf5fee0de49ad6886d846712b1aaa702379722e2b`와 일치하는 것을 확인했다. [ISO 전자 첨부](https://standards.iso.org/iso-iec/18181/-3/ed-2/en/) [공개 적합성 모음](https://github.com/libjxl/conformance) [alpha_triangles manifest](https://raw.githubusercontent.com/libjxl/conformance/master/testcases/alpha_triangles/test.json)
+
+공식 ZIP은 ISO 목록에 171,814,078바이트로 표시된다. 첫 요청은 도구의 기본 32 MiB 한도에 걸렸으며, `--max-bytes 180000000`으로 다시 요청한 전송은 일시 중지에 맞춰 종료했다. 공식 ZIP의 해시와 내부 목록 대조가 남아 있다.
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)
