@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-h3-b Web Crypto AES 네 모드와 키 래핑 (2026-12-15) ===
+현재 작업 번호: P63-07-h3-b 및 P63-07-h3 완료.
+완료한 내용: AES-CBC·CTR·GCM 암복호, AES-KW 및 암복호 모드의 키 래핑·해제, AES-128·192·256 키 생성과 raw·JWK 입출력, 파생 AES 키를 연결했다. GCM 태그와 KW 무결성 실패에서 복호 결과로 키를 만들지 않는다.
+변경 파일: crypto/AesModes, CryptoAes, CryptoApi, AesCryptoIntegrationTest, 계획·기능 표·계약.
+검증 결과: JDK 6u45 컴파일, JRE 6u45 루프백 페이지의 SP 800-38A, SP 800-38D, RFC 3394와 Java 25 JCA 참고 벡터 및 Web Crypto·구조화 복제·워커 집중 회귀 57건 통과(build/p63-07-h3b-crypto-focus.log), sourcecheck 위반 0건.
+미해결 사항: AES 다음의 RSA·EC 키와 서명, SPKI·PKCS#8 및 실제 HTML5test 대조가 남아 있다.
+다음 작업 번호: P63-07-h4.
+
 === P63-07-h3-a 공용 AES·GHASH와 블록 복호 (2026-12-15) ===
 현재 작업 번호: P63-07-h3-a 완료.
 완료한 내용: 기존 AES와 GHASH를 Java 6 공용 crypto 모듈로 이관했다. AES-128·192·256 복호가 기존 비트 평면과 S-box 회로를 이용한다. 브라우저 모듈 JAR와 선택 TLS JAR에 동일한 공용 클래스를 포함한다.
