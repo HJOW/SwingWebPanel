@@ -130,6 +130,36 @@ public final class MediaBuffer {
         visible = remaining;
     }
 
+    /** Evicts played adaptive segments, retaining the nearest predecessor for prediction. / 재생을 마친 적응형 세그먼트를 비우되 최근 예측 참조 하나를 남긴다. */
+    void discardBefore(double time, boolean keepPredecessor) {
+        int discard = 0;
+        int behind = keepPredecessor ? 1 : 0;
+        while (discard + behind < pieces.size()) { // 확정 재생 시각보다 앞서 끝나는 조각만 제거 후보로 고른다.
+            Piece next = pieces.get(discard + behind);
+            if (next.encoded.endTimestamp + next.offset > time) {
+                break;
+            }
+            discard++;
+        }
+        if (discard > 0) {
+            pieces.subList(0, discard).clear();
+            MediaRanges ranges = MediaRanges.EMPTY;
+            java.util.Set<Segment> headers = new java.util.HashSet<Segment>();
+            headers.add(initialization);
+            bytes = initialization == null ? 0 : initialization.length();
+            for (Piece piece : pieces) { // 남은 조각과 각 초기화의 실제 메모리 범위를 다시 계산한다.
+                bytes += piece.encoded.length();
+                if (piece.initialization != null && headers.add(piece.initialization)) {
+                    bytes += piece.initialization.length();
+                }
+                for (int i = 0; i < piece.ranges.size(); i++) { // 남은 구간의 표시 시간축을 다시 만든다.
+                    ranges = ranges.add(piece.ranges.start(i), piece.ranges.end(i));
+                }
+            }
+            visible = ranges;
+        }
+    }
+
     /** Drops the reference to all retained bytes. / 보관한 모든 바이트의 참조를 버린다. */
     public void clear() {
         initialization = null;

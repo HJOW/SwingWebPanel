@@ -54,6 +54,8 @@ public final class StreamingInput {
 
     /** Current atomic snapshot. / 현재 원자적 스냅샷. */
     private volatile State state = new State(Collections.<Buffer>emptyList(), MediaRanges.EMPTY, Double.NaN, false);
+    /** Most recent read or seek position on the consumer clock. / 소비 시계의 최근 읽기 또는 탐색 위치. */
+    private volatile double playhead;
 
     /** Publishes a new set of encoded bytes and presentation ranges. / 인코딩 바이트와 표시 구간의 새 상태를 공개한다.
      * @param buffers accepted source buffer snapshots / 받아들인 소스 버퍼 스냅샷
@@ -68,5 +70,30 @@ public final class StreamingInput {
      * @return current state / 현재 상태 */
     State state() {
         return state;
+    }
+
+    /** Returns the current playable encoded intervals. / 현재 재생할 수 있는 인코딩 구간을 반환한다. */
+    public MediaRanges buffered() {
+        return state.ranges;
+    }
+
+    /** Returns the latest duration of the presentation. / 프레젠테이션의 최근 길이를 반환한다. */
+    public double duration() {
+        return state.duration;
+    }
+
+    /** Reports whether the stream ended normally. / 스트림의 정상 종료 여부를 반환한다. */
+    public boolean isEnded() {
+        return state.ended;
+    }
+
+    /** Records what the decoder consumed or sought. / 복호기가 소비하거나 탐색한 위치를 기록한다. */
+    void consumed(double seconds) {
+        playhead = seconds;
+    }
+
+    /** Returns the decoder's latest position for adaptive buffer retirement. / 적응형 버퍼 정리에 쓰는 복호기의 최근 위치를 반환한다. */
+    double playhead() {
+        return playhead;
     }
 }

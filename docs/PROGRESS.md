@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-08-d2 적응형 미디어의 분할 입력 재생 (2026-12-16) ===
+현재 작업 번호: P63-08-d2 완료.
+완료한 내용: 적응형 입력 판독기가 지원하는 변형·표현만 선택하고 초기화·바이트 범위·조각을 MediaSource와 같은 StreamingInput으로 전달한다. HLS AES-128 identity 키와 초기화 벡터, 순번 기반 라이브 목록 갱신, DASH 표현의 시간축과 재요청 생략, 읽은 구간의 메모리 회수를 연결했다.
+변경 파일: AdaptiveFormat, AdaptiveStream, DashManifest, MediaBuffer·StreamingInput·StreamingPlayback, AdaptiveStreamTest, 계획·진행 문서.
+검증 결과: JDK/JRE 6u45 집중 시험 90건 통과(build/p63-08-d2-focus.log), sourcecheck 위반 0건. HLS 범위와 AAC 변형 생략, 독립 JRE AES 암호 조각·라이브 갱신, DASH 템플릿, 패킹 MP3 및 취소를 확인했다. 8kHz FLAC이 공통 48kHz PCM 재생 시간축에 원래 620Hz 신호로 전달됐다.
+미해결 사항: 일반 HTTP·독립 미디어 문서, 선택 영상, canPlayType과 HTML5test는 P63-08-d3에서 검증한다.
+다음 작업 번호: P63-08-d3.
+
 === P63-08-d1 HLS와 DASH 매니페스트 판독 (2026-12-15) ===
 현재 작업 번호: P63-08-d1 완료.
 완료한 내용: HLS 마스터·미디어 재생 목록의 변형, 대체 오디오, 세그먼트·초기화 바이트 범위, 시퀀스 및 AES-128 설정을 구분한다. DASH MPD의 Period·AdaptationSet·Representation, BaseURL 상속과 SegmentTemplate·SegmentList·SegmentBase, SegmentTimeline의 제한된 음수 반복과 실시간 창을 해석한다.
@@ -8974,6 +8982,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P63-08-d2 | 적응형 미디어의 분할 입력·HLS AES-128·라이브 갱신 | JRE 6u45 집중 시험 90건 통과
 
 - 2026-12-15 | P63-08-d1 | HLS·DASH 매니페스트와 시간축 판독 | JRE 6u45 집중 시험 85건 통과
 

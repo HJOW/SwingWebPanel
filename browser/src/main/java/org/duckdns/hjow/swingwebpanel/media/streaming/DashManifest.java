@@ -64,6 +64,8 @@ final class DashManifest {
         final long bandwidth;
         /** Media-time translation onto the shared presentation timeline. / 미디어 시간에서 공통 프레젠테이션 시간축으로의 이동 값. */
         final double offset;
+        /** Number of media ticks per second. / 초당 미디어 틱 수. */
+        final long timescale;
         /** Initialization resource for fragmented streams. / 조각화 스트림의 초기화 리소스. */
         final SegmentResource initialization;
         /** Direct media resource for single-segment presentations. / 단일 세그먼트 프레젠테이션의 직접 미디어 리소스. */
@@ -72,7 +74,7 @@ final class DashManifest {
         final List<Segment> segments;
 
         /** Stores the representation and resolved segment addresses. / 표현과 해석한 세그먼트 주소를 보관한다. */
-        Representation(String id, String kind, String mime, String codecs, long bandwidth, double offset,
+        Representation(String id, String kind, String mime, String codecs, long bandwidth, double offset, long timescale,
                 SegmentResource initialization, SegmentResource complete, List<Segment> segments) {
             this.id = id;
             this.kind = kind;
@@ -80,6 +82,7 @@ final class DashManifest {
             this.codecs = codecs;
             this.bandwidth = bandwidth;
             this.offset = offset;
+            this.timescale = timescale;
             this.initialization = initialization;
             this.complete = complete;
             this.segments = Collections.unmodifiableList(segments);
@@ -279,7 +282,7 @@ final class DashManifest {
                     timeline.addRuns(children(timing, "S"));
                 }
             }
-            return new Representation(id, kind, mime, codecs, bandwidth, offset, initialization, whole, segments);
+            return new Representation(id, kind, mime, codecs, bandwidth, offset, timescale, initialization, whole, segments);
         }
 
         /** Returns the closest effective attribute from representation, adaptation and period. / 표현·적응 세트·구간에서 가장 가까운 유효 속성을 반환한다. */

@@ -187,6 +187,7 @@ public final class StreamingPlayback implements VideoSource, BufferedPcmSource {
     public void seekToFrame(long frame) {
         long total = getFrameCount();
         position = Math.max(0, total < 0 ? frame : Math.min(total, frame));
+        inputs.consumed((double) position / RATE);
     }
 
     /** Returns the contiguous buffered end at the current position. / 현재 위치부터 연속해서 보관한 프레임의 끝을 반환한다.
@@ -248,6 +249,7 @@ public final class StreamingPlayback implements VideoSource, BufferedPcmSource {
             target[offset++] = (byte) (sample >> 8);
         }
         position += count;
+        inputs.consumed((double) position / RATE);
         return count * 4;
     }
 
