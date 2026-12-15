@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.media.image.jpegxr;
 
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
+
 /** Tracks the refinement width of one component group within a JPEG XR band (T.832 §8.12).
  * T.832 8.12절에 따라 JPEG XR 밴드 하나에서 성분 그룹의 보정 비트 너비를 추적한다. */
 final class JpegXrCoefficientModel {
@@ -36,5 +38,39 @@ final class JpegXrCoefficientModel {
                 bits = Math.min(15, bits + 1);
             }
         }
+    }
+
+    /** Adds refinement bits and their signs to the coefficients of one block.
+     * 블록 하나의 계수에 보정 비트와 부호를 더한다.
+     * @param input refinement packet or null if omitted / 보정 패킷. 생략한 경우 null.
+     * @param values block data with prefix-coded high values / 접두 부호로 읽은 상위 값이 있는 블록 자료
+     * @param offset first index of the block / 블록의 첫 인덱스
+     * @param width model width before trimming / 절삭하기 전 모델 비트 너비
+     * @param trim number of discarded low bits / 없앤 하위 비트 개수
+     * @throws MediaException if input is truncated or a coefficient would overflow / 입력이 잘리거나 계수 범위를 넘으면 발생 */
+    static void refine(JpegXrBits input, int[] values, int offset, int width, int trim) throws MediaException {
+        if (width == 0) {
+            return;
+        }
+        int active = input == null ? 0 : Math.max(0, width - trim);
+        // 보정 비트는 DC를 건너뛰고 열 우선 순서로 적용한다.
+        for (int k = 1; k < 16; k++) {
+            int index = offset + (((k & 3) << 2) | (k >>> 2));
+            int extra = active == 0 ? 0 : input.read(active) << trim;
+            long high = (long) values[index] << width;
+            boolean negative = high < 0 || high == 0 && extra != 0 && input.flag();
+            values[index] = checked(high + (negative ? -extra : extra));
+        }
+    }
+
+    /** Checks the signed range of a decoded or predicted coefficient. / 복호하거나 예측한 계수의 부호 있는 정수 범위를 확인한다.
+     * @param value reconstructed coefficient / 복원한 계수
+     * @return signed coefficient / 부호 있는 계수
+     * @throws MediaException on coefficient overflow / 계수 범위를 넘으면 발생 */
+    static int checked(long value) throws MediaException {
+        if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
+            throw new MediaException(MediaException.Kind.CORRUPT, "JPEG XR: coefficient overflow");
+        }
+        return (int) value;
     }
 }
