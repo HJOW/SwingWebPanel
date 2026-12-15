@@ -72,6 +72,15 @@ public final class FlatTree {
         return null;
     }
 
+    /** Returns the shadow tree containing a node, or null in the light tree. / 노드가 속한 섀도 트리를 반환하며 일반 트리라면 null을 반환한다. */
+    public static ShadowRoot shadowRoot(Node node) {
+        if (!node.document().hasShadowTrees()) {
+            return null;
+        }
+        Node root = node.getRootNode();
+        return root instanceof ShadowRoot ? (ShadowRoot) root : null;
+    }
+
     /** Supplies an iterator over a normal sibling chain without copying it. / 일반 형제 연결을 복사 없이 순회한다. */
     private static final class Children implements Iterable<Node> {
         /** First item in the chain. / 형제 연결의 첫 항목. */

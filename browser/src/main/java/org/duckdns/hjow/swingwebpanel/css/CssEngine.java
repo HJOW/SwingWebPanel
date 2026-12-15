@@ -15,6 +15,8 @@ import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.css.selector.CssSelectorEngine;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.FlatTree;
+import org.duckdns.hjow.swingwebpanel.dom.ShadowRoot;
 
 /**
  * The CSS engine of one document, wired together: it installs the selector engine (<code>querySelector</code> and friends), collects the style sheets of the
@@ -46,6 +48,9 @@ public final class CssEngine {
 
     /** The style sheets of the document collected last, in document order (what <code>document.styleSheets</code> lists). / 마지막으로 모은 문서의 스타일 시트(문서 순서. <code>document.styleSheets</code> 가 나열하는 것). */
     private List<StyleSheet> sheets;
+
+    /** Associated author sheets whose owners are in shadow trees. / 섀도 트리에 속하는 작성자 스타일 시트. */
+    private List<StyleSheet> shadowSheets = Collections.emptyList();
 
     /** The constructed style sheets that the document adopted (<code>document.adoptedStyleSheets</code>), applied after the sheets of the document. / 문서가 채택한 생성 스타일 시트(<code>document.adoptedStyleSheets</code>). 문서의 시트 다음에 적용된다. */
     private List<StyleSheet> adopted = new ArrayList<StyleSheet>();
@@ -102,23 +107,37 @@ public final class CssEngine {
      * 문서의 스타일 시트를 모아 리졸버에 준다. 로더에서 막힐 수 있으므로 로딩 스레드에서 호출한다.
      */
     public void loadStyleSheets() {
-        List<StyleSheet> fresh = DocumentStyleSheets.collect(document, loader, diagnostics, owned);
+        List<StyleSheet> fresh = DocumentStyleSheets.collect(document, loader, diagnostics, owned, true);
         // 문서에서 빠진 시트는 더 이상 엔진에 변경을 알리지 않는다.
         for (int i = 0; sheets != null && i < sheets.size(); i++) {
             if (!containsSheet(fresh, sheets.get(i))) {
                 sheets.get(i).setChangeListener(null);
             }
         }
+        // 제거된 섀도 시트도 엔진 구독을 해제한다.
+        for (StyleSheet sheet : shadowSheets) {
+            if (!containsSheet(fresh, sheet)) {
+                sheet.setChangeListener(null);
+            }
+        }
         owned.clear();
+        List<StyleSheet> visible = new ArrayList<StyleSheet>();
+        List<StyleSheet> scoped = new ArrayList<StyleSheet>();
         // 새 목록의 시트를 소유 요소와 연결하고 변경 통지를 건다.
         for (int i = 0; i < fresh.size(); i++) {
             StyleSheet s = fresh.get(i);
             if (s.getOwner() instanceof Element) {
                 owned.put((Element) s.getOwner(), s);
             }
+            if (s.getOwner() instanceof Element && FlatTree.shadowRoot((Element) s.getOwner()) != null) {
+                scoped.add(s);
+            } else {
+                visible.add(s);
+            }
             s.setChangeListener(sheetListener);
         }
-        sheets = Collections.unmodifiableList(fresh);
+        sheets = Collections.unmodifiableList(visible);
+        shadowSheets = scoped;
         applySheets();
         resolver.consumeSheetSourceChange();
     }
@@ -151,7 +170,9 @@ public final class CssEngine {
         List<StyleSheet> all = new ArrayList<StyleSheet>(sheets == null ? Collections.<StyleSheet>emptyList() : sheets);
         all.addAll(adopted);
         combined = Collections.unmodifiableList(all);
-        resolver.setStyleSheets(all);
+        List<StyleSheet> styled = new ArrayList<StyleSheet>(all);
+        styled.addAll(shadowSheets);
+        resolver.setStyleSheets(styled);
     }
 
     /**
@@ -299,6 +320,23 @@ public final class CssEngine {
         return sheets;
     }
 
+    /** Returns the sheets associated with one shadow root in tree order. / 한 섀도 루트에 연결된 시트를 트리 순서대로 반환한다. */
+    public List<StyleSheet> getShadowStyleSheets(ShadowRoot root) {
+        List<StyleSheet> result = new ArrayList<StyleSheet>();
+        // 요청받은 루트가 소유하는 시트만 원래 순서로 모은다.
+        for (StyleSheet sheet : shadowSheets) {
+            if (FlatTree.shadowRoot((Element) sheet.getOwner()) == root) {
+                result.add(sheet);
+            }
+        }
+        return result;
+    }
+
+    /** Returns the associated sheet for an owner in any tree. / 모든 트리에서 소유 요소에 연결된 시트를 반환한다. */
+    public StyleSheet getOwnedStyleSheet(Element owner) {
+        return owned.get(owner);
+    }
+
     /**
      * Releases the resolver (it stops listening to the document). The selector engine stays installed on the document.
      * <p>
@@ -309,6 +347,10 @@ public final class CssEngine {
         // 쓰던 시트가 더 이상 엔진을 붙잡지 않도록 통지를 끊는다.
         for (int i = 0; combined != null && i < combined.size(); i++) {
             combined.get(i).setChangeListener(null);
+        }
+        // 섀도 시트가 더 이상 엔진을 참조하지 않도록 한다.
+        for (StyleSheet sheet : shadowSheets) {
+            sheet.setChangeListener(null);
         }
         owned.clear();
         changeListener = null;

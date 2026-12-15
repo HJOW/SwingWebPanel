@@ -156,4 +156,21 @@ public final class ShadowDomIntegrationTest {
                 + "log.push(document.activeElement===document.body,root.activeElement===null);document.title=log.join('|');</script>",
                 "true|true|true|auto|true|first|true|true");
     }
+
+    /** Tests scope isolation and live changes of owned style sheets. / 시트 범위 격리와 시트 변경의 즉시 적용을 검증한다. */
+    public void testScopedStyleSheets() throws Exception {
+        CustomElementsIntegrationTest.verify("<style>.paint{color:red} .outside{color:orange}</style>"
+                + "<div id=host></div><div id=outside class='paint outside'></div><script>"
+                + "var host=document.getElementById('host'),root=host.attachShadow({mode:'open'});"
+                + "root.innerHTML='<style>.paint{color:lime} .only{color:blue}</style><b class=paint></b><i class=outside></i>';"
+                + "var second=document.body.appendChild(document.createElement('div')).attachShadow({mode:'open'});"
+                + "second.innerHTML='<b class=paint></b>';"
+                + "function color(node){return getComputedStyle(node).color}"
+                + "var outside=document.getElementById('outside'),inside=root.querySelector('.paint');"
+                + "var log=[color(outside),color(inside),color(root.querySelector('.outside')),"
+                + "color(second.firstChild),document.styleSheets.length,root.styleSheets.length,root.styleSheets[0]===root.firstChild.sheet];"
+                + "root.firstChild.textContent='.paint{color:purple}';"
+                + "log.push(color(inside),color(outside),document.styleSheets.length);document.title=log.join('|');</script>",
+                "rgb(255, 165, 0)|rgb(0, 255, 0)|rgb(0, 0, 0)|rgb(0, 0, 0)|1|1|true|rgb(128, 0, 128)|rgb(255, 165, 0)|1");
+    }
 }

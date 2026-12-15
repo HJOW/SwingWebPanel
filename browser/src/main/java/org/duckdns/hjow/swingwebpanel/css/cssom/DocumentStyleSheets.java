@@ -8,6 +8,7 @@ import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.css.CssDiagnostics;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.FlatTree;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.ProcessingInstruction;
@@ -65,13 +66,19 @@ public final class DocumentStyleSheets {
      * @return the sheets in document order / 문서 순서의 시트
      */
     public static List<StyleSheet> collect(Document doc, StyleSheetLoader loader, CssDiagnostics diag, Map<Element, StyleSheet> previous) {
+        return collect(doc, loader, diag, previous, false);
+    }
+
+    /** Collects associated sheets with optional descent into shadow roots. / 선택적으로 섀도 루트까지 내려가 연결된 시트를 모은다. */
+    public static List<StyleSheet> collect(Document doc, StyleSheetLoader loader, CssDiagnostics diag, Map<Element, StyleSheet> previous,
+            boolean includeShadowRoots) {
         List<StyleSheet> out = new ArrayList<StyleSheet>();
         String oldPreferred = doc.getPreferredStyleSheetSetName();
         String base = doc.getBaseUri() != null && doc.getBaseUri().length() > 0 ? doc.getBaseUri() : doc.getUrl();
         // 호환 모드 문서의 스타일 시트는 호환 모드로 파싱한다(단위 없는 길이, # 없는 16진수 색).
         boolean quirks = doc.getCompatibilityMode() == Document.QUIRKS_MODE;
-        // 문서의 요소를 트리 순서로 훑으며 style 과 link 요소를 찾는다.
-        for (Node n = Node.nextInTree(doc, doc); n != null; n = Node.nextInTree(n, doc)) {
+        // 문서 요소에서 style과 link를 찾고 요청한 경우 섀도 트리도 함께 순회한다.
+        for (Node n = doc.getFirstChild(); n != null; n = includeShadowRoots ? Node.nextInShadowIncludingTree(n, doc) : Node.nextInTree(n, doc)) {
             if (n instanceof ProcessingInstruction && n.getParentNode() == doc && !doc.isHtmlDocument()
                     && "xml-stylesheet".equals(((ProcessingInstruction) n).getTarget())) {
                 // XML 문서(XHTML)의 머리말에 있는 xml-stylesheet 처리 명령은 style 요소처럼 스타일 시트를 연결한다.
@@ -253,6 +260,9 @@ public final class DocumentStyleSheets {
                 || (title == null ? oldTitle != null : !title.equals(oldTitle));
         s.applyOwnerAttributes(e.getAttribute("media"), title, disabled);
         s.setOwner(e);
+        if (FlatTree.shadowRoot(e) != null) {
+            return;
+        }
         // 시트를 다시 모으기만 할 때는 스크립트가 직접 바꾼 disabled 플래그를 유지한다.
         if (associationChanged && !disabled) {
             String preferred = doc.getPreferredStyleSheetSetName();
@@ -276,7 +286,8 @@ public final class DocumentStyleSheets {
         // 이름 있는 시트만 세트에 속한다. 작성자가 disabled 속성으로 끈 시트는 적용하지 않는다.
         for (StyleSheet sheet : sheets) {
             String title = sheet.getTitle();
-            if (title != null && title.length() > 0 && !sheet.hadOwnerDisabledAttribute()) {
+            if (title != null && title.length() > 0 && !sheet.hadOwnerDisabledAttribute()
+                    && (!(sheet.getOwner() instanceof Node) || FlatTree.shadowRoot((Node) sheet.getOwner()) == null)) {
                 sheet.setDisabled(!name.equals(title));
             }
         }

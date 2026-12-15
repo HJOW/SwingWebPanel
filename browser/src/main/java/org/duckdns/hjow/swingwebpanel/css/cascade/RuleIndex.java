@@ -24,6 +24,9 @@ import org.duckdns.hjow.swingwebpanel.css.selector.CompoundSelector;
 import org.duckdns.hjow.swingwebpanel.css.selector.PseudoClasses;
 import org.duckdns.hjow.swingwebpanel.css.selector.SelectorList;
 import org.duckdns.hjow.swingwebpanel.css.selector.SimpleSelector;
+import org.duckdns.hjow.swingwebpanel.dom.FlatTree;
+import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.ShadowRoot;
 
 /**
  * The index of all the style rules that apply in a media environment, flattened from the style sheets in cascade order: groups and imports are
@@ -51,6 +54,8 @@ final class RuleIndex {
         final int order;
         /** Origin of the sheet. / 시트의 출처. */
         final int origin;
+        /** Shadow context of the sheet or null for document scope. / 시트의 섀도 문맥 또는 문서 범위의 null. */
+        final ShadowRoot treeScope;
         /** The declarations. / 선언. */
         final CssStyleDeclaration style;
         /** Pseudo-element the selector targets, or null. / 선택자가 가리키는 의사 요소. 없으면 null. */
@@ -79,7 +84,8 @@ final class RuleIndex {
          * @param cq       the container conditions or null / 컨테이너 조건. 없으면 null
          * @param sq       the scopes or null / 범위. 없으면 null
          */
-        Entry(ComplexSelector selector, int order, int origin, CssStyleDeclaration style, String layer, ContainerCondition[] cq, ScopeSpec[] sq) {
+        Entry(ComplexSelector selector, int order, int origin, CssStyleDeclaration style, String layer, ContainerCondition[] cq, ScopeSpec[] sq,
+                ShadowRoot treeScope) {
             this.layer = layer;
             this.containers = cq;
             this.scopes = sq;
@@ -88,6 +94,7 @@ final class RuleIndex {
             this.specificity = selector.getSpecificity();
             this.order = order;
             this.origin = origin;
+            this.treeScope = treeScope;
             this.style = style;
             this.pseudo = selector.getPseudoElement();
         }
@@ -113,6 +120,9 @@ final class RuleIndex {
 
     /** Next cascade order. / 다음 캐스케이드 순서. */
     private int nextOrder;
+
+    /** Scope shared by a sheet and its recursively imported sheets. / 시트와 하위에서 가져온 시트가 공유하는 범위. */
+    private ShadowRoot addingScope;
 
     /** The layer paths in the order of their first appearance. 레이어 경로(처음 나온 순서). */
     private final List<String> layerOrder = new ArrayList<String>();
@@ -241,7 +251,14 @@ final class RuleIndex {
      * @param sheet the sheet / 시트
      */
     void addSheet(StyleSheet sheet) {
-        addSheet(sheet, null);
+        ShadowRoot previous = addingScope;
+        Object owner = sheet.getOwner();
+        addingScope = owner instanceof Node ? FlatTree.shadowRoot((Node) owner) : null;
+        try {
+            addSheet(sheet, null);
+        } finally {
+            addingScope = previous;
+        }
     }
 
     /**
@@ -275,20 +292,28 @@ final class RuleIndex {
                 addStyleRule((StyleRule) r, origin, layer);
             } else if (r instanceof CounterStyleRule) {
                 // @counter-style 은 문서 전체의 카운터 스타일을 정의하며 같은 이름은 나중 정의가 이긴다.
-                counterStyles.put(((CounterStyleRule) r).getName(), (CounterStyleRule) r);
+                if (addingScope == null) {
+                    counterStyles.put(((CounterStyleRule) r).getName(), (CounterStyleRule) r);
+                }
             } else if (r instanceof org.duckdns.hjow.swingwebpanel.css.cssom.FontFeatureValuesRule) {
                 // @font-feature-values 는 패밀리별 기능 값의 이름을 정의하며 문서 순서로 모은다(같은 이름은 나중 정의가 이긴다).
-                featureValues.add((org.duckdns.hjow.swingwebpanel.css.cssom.FontFeatureValuesRule) r);
+                if (addingScope == null) {
+                    featureValues.add((org.duckdns.hjow.swingwebpanel.css.cssom.FontFeatureValuesRule) r);
+                }
             } else if (r instanceof PositionTryRule) {
                 // @position-try 는 @keyframes 처럼 같은 이름이면 나중 규칙이 이긴다.
-                positionTries.put(((PositionTryRule) r).getName(), (PositionTryRule) r);
+                if (addingScope == null) {
+                    positionTries.put(((PositionTryRule) r).getName(), (PositionTryRule) r);
+                }
             } else if (r instanceof PageRule) {
                 // @page 는 쪽 상자의 서술자이며 요소의 스타일에는 영향이 없다. 쪽 스타일 계산(PageStyles)을 위해 소스 순서로 모은다.
-                pages.add((PageRule) r);
+                if (addingScope == null) {
+                    pages.add((PageRule) r);
+                }
             } else if (r instanceof PropertyRule) {
                 // @property 는 문서 전체에 사용자 정의 속성을 등록하며 나중 등록이 앞의 것을 대체한다. 초기값이 맥락에 의존하면 등록하지 않는다.
                 RegisteredProperty rp = RegisteredProperty.of((PropertyRule) r);
-                if (rp != null) {
+                if (rp != null && addingScope == null) {
                     registrations.put(rp.name, rp);
                 }
             } else if (r instanceof GroupRule && ((GroupRule) r).getType() == CssRule.LAYER_RULE) {
@@ -533,7 +558,7 @@ final class RuleIndex {
         List<ComplexSelector> sels = rule.getSelectors().getSelectors();
         // 규칙의 복합 선택자마다 항목을 만들어 버킷에 넣는다.
         for (int i = 0; i < sels.size(); i++) {
-            Entry e = new Entry(sels.get(i), order, origin, rule.getStyle(), layer, cq, sq);
+            Entry e = new Entry(sels.get(i), order, origin, rule.getStyle(), layer, cq, sq, addingScope);
             e.starting = inStarting;
             scan(sels.get(i));
             CompoundSelector subject = sels.get(i).getSubject();

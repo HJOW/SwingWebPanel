@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-06-d3-a 섀도 스타일 시트 격리 (2026-12-15) ===
+현재 작업 번호: P63-06-d3-a 완료.
+완료한 내용: 작성자 시트와 가져온 하위 시트는 소유 요소가 속하는 트리의 규칙이 된다. 문서와 섀도 루트의 styleSheets를 분리하고 섀도 트리의 style.sheet를 연결했다. 루트 간 일반 선택자 격리, 시트 본문 변경의 재계산과 문서의 기존 CSP 판정을 확인했다.
+변경 파일: DocumentStyleSheets, CssEngine, RuleIndex, StyleResolver, FlatTree, PagePresentation, CssomBindings, ShadowDomIntegrationTest, 계획과 기능 표.
+검증 결과: JDK 6u45 컴파일 및 JRE 6u45 CSSOM·CSP·DOM·섀도 통합 52건 통과(build/p63-06-style-scope-focus.log).
+미해결 사항: :host·::slotted·::part의 트리 교차 매칭, 시트의 섀도 이름 범위 및 생성 시트 채택은 이 검증에 포함하지 않았다.
+다음 작업 번호: P63-06-d3-b.
+
 === P63-06-d2 섀도 합성 트리 표시와 입력 (2026-12-15) ===
 현재 작업 번호: P63-06-d2 완료.
 완료한 내용: 호스트의 섀도 자식, 슬롯의 배정·대체 노드를 일반 흐름·플렉스·그리드·표 상자 모델과 스타일 상속에 연결했다. 실제 입력은 내부 표시 상자를 선택하고 문서 히트 조회는 호스트로 대상이 바뀐다. 수동 배정 뒤 재배치를 요청하며 포커스 위임과 루트별 activeElement를 연결했다.

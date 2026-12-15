@@ -1110,7 +1110,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
             } else if (record.getType() == MutationRecord.CHILD_LIST) {
                 // 새 하위 트리의 리소스는 나중에 배치나 작업자가 실행되기 전에 연결 당시 정책을 확보한다.
                 for (Node root : record.getAddedNodes()) {
-                    for (Node node = root; node != null; node = Node.nextInTree(node, root)) {
+                    for (Node node = root; node != null; node = Node.nextInShadowIncludingTree(node, root)) {
                         if (node instanceof Element) {
                             prepareResourceOwner((Element) node);
                         }

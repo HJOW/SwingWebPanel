@@ -1,7 +1,10 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 import org.duckdns.hjow.swingwebpanel.css.CssEngine;
 import org.duckdns.hjow.swingwebpanel.css.cssom.CssStyleDeclaration;
@@ -10,6 +13,7 @@ import org.duckdns.hjow.swingwebpanel.css.media.MediaQueryList;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.ShadowRoot;
 import org.duckdns.hjow.swingwebpanel.js.IteratorHelper;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsArray;
@@ -57,6 +61,8 @@ final class CssomBindings {
     public static final class SheetList {
         /** The bindings of the page that know where the sheets are. / 시트가 어디 있는지 아는 페이지의 바인딩. */
         private final CssomBindings owner;
+        /** Shadow scope or null for the document. / 섀도 범위 또는 문서의 null. */
+        private final ShadowRoot scope;
 
         /**
          * Creates the list.
@@ -65,8 +71,9 @@ final class CssomBindings {
          *
          * @param owner the bindings of the page / 페이지의 바인딩
          */
-        SheetList(CssomBindings owner) {
+        SheetList(CssomBindings owner, ShadowRoot scope) {
             this.owner = owner;
+            this.scope = scope;
         }
 
         /**
@@ -77,7 +84,7 @@ final class CssomBindings {
          * @return the count / 개수
          */
         public int getLength() {
-            return owner.documentSheets().size();
+            return owner.sheetsIn(scope).size();
         }
 
         /**
@@ -89,7 +96,7 @@ final class CssomBindings {
          * @return the sheet, or null if the index is out of range / 시트. 위치가 범위를 벗어나면 null
          */
         public StyleSheet item(int index) {
-            List<StyleSheet> l = owner.documentSheets();
+            List<StyleSheet> l = owner.sheetsIn(scope);
             return index >= 0 && index < l.size() ? l.get(index) : null;
         }
     }
@@ -202,7 +209,10 @@ final class CssomBindings {
     private final PageScripts page;
 
     /** The target of <code>document.styleSheets</code>. / <code>document.styleSheets</code> 의 대상. */
-    private final SheetList sheetList = new SheetList(this);
+    private final SheetList sheetList = new SheetList(this, null);
+
+    /** Cached list wrappers that do not keep detached roots alive. / 분리된 루트를 붙잡지 않는 시트 목록 캐시. */
+    private final Map<ShadowRoot, WeakReference<SheetList>> shadowLists = new WeakHashMap<ShadowRoot, WeakReference<SheetList>>();
 
     /** The array of <code>document.adoptedStyleSheets</code>, created when the interfaces are installed. / <code>document.adoptedStyleSheets</code> 의 배열. 인터페이스를 설치할 때 만든다. */
     private ObservableSheets adoptedArray;
@@ -248,6 +258,15 @@ final class CssomBindings {
         return l == null ? new ArrayList<StyleSheet>() : l;
     }
 
+    /** Gets the current associated sheets of the requested tree. / 지정한 트리에 현재 연결된 시트를 얻는다. */
+    private List<StyleSheet> sheetsIn(ShadowRoot scope) {
+        if (scope == null) {
+            return documentSheets();
+        }
+        CssEngine e = engine();
+        return e == null ? new ArrayList<StyleSheet>() : e.getShadowStyleSheets(scope);
+    }
+
     /**
      * Returns the sheet that an element owns (<code>style.sheet</code>, <code>link.sheet</code>), or null while it has none.
      * <p>
@@ -257,14 +276,8 @@ final class CssomBindings {
      * @return the sheet or null / 시트 또는 null
      */
     private StyleSheet sheetOf(Element owner) {
-        List<StyleSheet> l = documentSheets();
-        // 문서의 시트 중 이 요소가 소유한 것을 찾는다.
-        for (int i = 0; i < l.size(); i++) {
-            if (l.get(i).getOwner() == owner) {
-                return l.get(i);
-            }
-        }
-        return null;
+        CssEngine e = engine();
+        return e == null ? null : e.getOwnedStyleSheet(owner);
     }
 
     /**
@@ -387,6 +400,19 @@ final class CssomBindings {
             /** Returns the list of the style sheets of the document. / 문서의 스타일 시트 목록을 반환한다. */
             public JsValue run(DomBridge b, Object target, JsValue[] args) {
                 return b.toJs(sheetList);
+            }
+        }, null);
+        CssomMembers.accessor(bridge, bridge.getInterface("ShadowRoot"), "styleSheets", new CssomMembers.Op() {
+            /** Returns the live list of styles in the shadow root. / 섀도 루트의 라이브 스타일 목록을 반환한다. */
+            public JsValue run(DomBridge b, Object target, JsValue[] args) {
+                ShadowRoot root = (ShadowRoot) target;
+                WeakReference<SheetList> reference = shadowLists.get(root);
+                SheetList list = reference == null ? null : reference.get();
+                if (list == null) {
+                    list = new SheetList(CssomBindings.this, root);
+                    shadowLists.put(root, new WeakReference<SheetList>(list));
+                }
+                return b.toJs(list);
             }
         }, null);
     }

@@ -31,6 +31,7 @@ import org.duckdns.hjow.swingwebpanel.dom.FlatTree;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.ShadowRoot;
 import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
 
 /**
@@ -1270,11 +1271,16 @@ public final class StyleResolver implements DomMutationListener {
         ensureIndex();
         List<RuleIndex.Entry> cands = new ArrayList<RuleIndex.Entry>();
         String local = el.getLocalName();
+        ShadowRoot treeScope = FlatTree.shadowRoot(el);
         index.candidates(local.toLowerCase(), el.getId(), el.getAttributeNS(null, "class"), cands);
         List<App> apps = new ArrayList<App>();
         // 후보 선택자를 하나씩 시험해 일치하는 것의 선언을 적용 목록에 넣는다.
         for (int i = 0; i < cands.size(); i++) {
             RuleIndex.Entry c = cands.get(i);
+            // 작성자 선택자는 해당 시트가 속한 트리의 요소에만 적용한다.
+            if (c.origin == StyleSheet.ORIGIN_AUTHOR && c.treeScope != treeScope) {
+                continue;
+            }
             if ((c.pseudo == null) != (pseudo == null) || (pseudo != null && !pseudo.equals(c.pseudo))) {
                 continue;
             }
@@ -1632,7 +1638,7 @@ public final class StyleResolver implements DomMutationListener {
             return;
         }
         // 서브트리의 모든 요소를 캐시에서 지운다.
-        for (Node n = root; n != null; n = Node.nextInTree(n, root)) {
+        for (Node n = root; n != null; n = Node.nextInShadowIncludingTree(n, root)) {
             if (n instanceof Element) {
                 cache.remove(n);
                 dynamic.remove(n);
@@ -1789,7 +1795,7 @@ public final class StyleResolver implements DomMutationListener {
      */
     private void noteTree(Node n) {
         // 노드의 서브트리를 훑으며 요소의 캐시를 지우고 시트 출처를 기록한다.
-        for (Node c = n; c != null; c = Node.nextInTree(c, n)) {
+        for (Node c = n; c != null; c = Node.nextInShadowIncludingTree(c, n)) {
             if (c instanceof Element) {
                 cache.remove(c);
                 dynamic.remove(c);
