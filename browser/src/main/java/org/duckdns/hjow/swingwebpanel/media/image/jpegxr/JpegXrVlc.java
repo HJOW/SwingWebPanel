@@ -9,6 +9,8 @@ final class JpegXrVlc {
     private final int depth;
     /** Binary prefix tree with symbol-plus-one at each leaf. / 잎에 기호 값에 1을 더해 저장하는 이진 접두 트리. */
     private final int[] leaves;
+    /** Prefix encoded with a leading length marker, by symbol. / 기호마다 길이 표지를 앞에 넣은 접두 코드. */
+    private final int[] prefixes;
 
     /** Builds a prefix table from bit strings ordered by the decoded symbol. / 해석할 기호 순서로 놓인 비트 문자열에서 접두 표를 만든다.
      * @param codes binary prefix for each symbol / 기호마다 배정한 이진 접두 코드 */
@@ -20,10 +22,13 @@ final class JpegXrVlc {
         }
         depth = max;
         leaves = new int[1 << (depth + 1)];
+        prefixes = new int[codes.length];
         // 첫 비트 앞에 1을 붙여 길이가 다른 접두 코드의 위치를 구분한다.
         for (int symbol = 0; symbol < codes.length; symbol++) {
             String code = codes[symbol];
-            leaves[(1 << code.length()) | Integer.parseInt(code, 2)] = symbol + 1;
+            int prefix = (1 << code.length()) | Integer.parseInt(code, 2);
+            leaves[prefix] = symbol + 1;
+            prefixes[symbol] = prefix;
         }
     }
 
@@ -41,6 +46,14 @@ final class JpegXrVlc {
             }
         }
         throw new MediaException(MediaException.Kind.CORRUPT, "JPEG XR: unknown variable-length prefix");
+    }
+
+    /** Writes a code using this table's prefix for the symbol. / 표에서 기호의 접두 부호를 찾아 쓴다.
+     * @param bits output packet / 출력 패킷
+     * @param symbol symbol to encode / 부호화할 기호 */
+    void write(JpegXrBitWriter bits, int symbol) {
+        int prefix = prefixes[symbol];
+        bits.write(prefix, 31 - Integer.numberOfLeadingZeros(prefix));
     }
 
     /** A mutable symbol context with two or more candidate tables. / 후보 표 두 개 이상을 가진 가변 기호 문맥. */
@@ -71,9 +84,23 @@ final class JpegXrVlc {
          * @throws MediaException for malformed packet input / 패킷 입력이 손상되면 발생 */
         int read(JpegXrBits bits) throws MediaException {
             int symbol = tables[table].read(bits);
+            record(symbol);
+            return symbol;
+        }
+
+        /** Writes a symbol and accumulates the table selection statistics. / 기호 하나를 쓰고 표 선택 통계를 누적한다.
+         * @param bits packet output / 패킷 출력
+         * @param symbol symbol to encode / 부호화할 기호 */
+        void write(JpegXrBitWriter bits, int symbol) {
+            tables[table].write(bits, symbol);
+            record(symbol);
+        }
+
+        /** Updates the discrimination statistics shared by the reader and writer. / 읽기와 쓰기가 공유하는 판별 통계를 갱신한다.
+         * @param symbol coded symbol / 부호화 기호 */
+        private void record(int symbol) {
             lower += deltas[Math.max(0, table - 1)][symbol];
             higher += deltas[Math.min(deltas.length - 1, table)][symbol];
-            return symbol;
         }
 
         /** Selects the table for the next adaptation interval. / 다음 적응 구간에서 사용할 표를 선택한다. */
@@ -132,6 +159,33 @@ final class JpegXrVlc {
                 }
             }
             return 2 + (1 << width) + bits.read(width);
+        }
+
+        /** Writes a coefficient magnitude including the syntax bias. / 구문의 편향을 포함한 계수 크기를 쓴다.
+         * @param bits packet output / 패킷 출력
+         * @param value magnitude including the syntax bias / 편향이 포함된 크기 */
+        void write(JpegXrBitWriter bits, int value) {
+            // 짧은 일반 수준의 구간으로 나타낼 수 있는 값에는 접두 부호와 나머지 비트만 쓴다.
+            for (int i = 0; i < BASE.length; i++) {
+                int residual = value - BASE[i];
+                if (residual >= 0 && residual < (1 << EXTRAS[i])) {
+                    symbols.write(bits, i);
+                    bits.write(residual, EXTRAS[i]);
+                    return;
+                }
+            }
+            symbols.write(bits, BASE.length);
+            int residual = value - 2;
+            int width = 31 - Integer.numberOfLeadingZeros(residual);
+            bits.write(Math.min(width, 19) - 4, 4);
+            // 네 비트 길이 표지가 최대값이면 길이를 연장한다.
+            if (width >= 19) {
+                bits.write(Math.min(width, 22) - 19, 2);
+                if (width >= 22) {
+                    bits.write(width - 22, 3);
+                }
+            }
+            bits.write(residual, width);
         }
 
         /** Updates the absolute-level table at an adaptation boundary. / 적응 경계에서 절대 수준 표를 갱신한다. */

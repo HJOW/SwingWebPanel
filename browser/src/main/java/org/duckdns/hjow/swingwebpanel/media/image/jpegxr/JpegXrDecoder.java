@@ -211,6 +211,15 @@ public final class JpegXrDecoder implements ImageDecoder {
         return uuid[PIXEL_FORMAT_PREFIX.length] & 255;
     }
 
+    /** Constructs one of the standard tagged-file pixel format UUIDs. / 태그 기반 파일의 표준 픽셀 형식 UUID를 만든다.
+     * @param format last byte selecting the pixel format / 픽셀 형식을 고르는 마지막 바이트
+     * @return TIFF-ordered UUID bytes / TIFF 순서의 UUID 바이트 */
+    static byte[] pixelFormatUuid(int format) {
+        byte[] uuid = Arrays.copyOf(PIXEL_FORMAT_PREFIX, 16);
+        uuid[15] = (byte) format;
+        return uuid;
+    }
+
     /** Returns the first UUID selector in one eight- or sixteen-bit NCOMPONENT group.
      * 8비트 또는 16비트 다성분 형식 모음의 첫 UUID 번호를 반환한다.
      * @param format pixel format selector / 픽셀 형식 번호

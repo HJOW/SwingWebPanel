@@ -290,3 +290,5 @@ WIC의 23×21 다성분 파일 세 개는 `0x20`의 3채널 8비트, `0x30`의 5
 `jpegxr-icc-gray16.wdp`는 선형 회색 곡선, `jpegxr-icc-rgba64.wdp`와 `jpegxr-icc-ycc444-alpha.wdp`는 D50에 맞춘 Adobe RGB 원색과 선형 곡선을 갖는 검증용 ICC를 넣었다. 원래 WIC 표본 또는 원시 YCC의 행렬을 거쳐 복원한 RGB에 ICC 곡선·색 행렬과 Bradford 백색점 변환을 독립적으로 계산해 기준 BGRA를 작성했다. JRE 6u45의 알파는 일치했고 1,801화소의 색 채널은 허용 편차 1 이내였다.
 
 `jpegxr-icc-rgb-lookup.wdp`는 RGBA64에 3축 LUT16을 넣었고 `jpegxr-icc-5-spot.wdp`와 `jpegxr-icc-8-spot.wdp`는 WIC 다성분 파일에 각각 5축·8축 mAB를 넣었다. 마지막 별색 축에 독립 가중치를 주어 표에 명시된 별색이 화면의 밝기를 바꾸는지 검증했다. ICC의 축 가중합·Lab 중립색을 수식으로 계산한 표시 기준에 1,289개 화소가 허용 차이 1 이내로 일치했으며 알파는 원래 표본과 일치했다.
+
+`JpegXrEncoder`는 매크로블록 내 색과 알파가 균일한 입력을 무손실 JPEG XR로 내보낸다. 273×35 불투명 영상과 별도 알파 영상에서 블록별 RGB를 바꿔 16열 적응 경계와 잘린 우하단을 검증했다. Java 6으로 생성한 389·504바이트 WDP를 JxrDecApp `-c 9`와 `-c 22 -a 2`로 복호해 입력 화소 19,110개와 정확히 대조했다. Swing 페이지에서는 `toDataURL('image/vnd.ms-photo')`, `toBlob(..., 'image/jxr')`, `OffscreenCanvas.convertToBlob({type:'image/vnd.ms-photo'})`의 MIME과 화소를 확인했다. 일반 입력은 저역·고역 인코더가 완성될 때까지 PNG로 대체한다.

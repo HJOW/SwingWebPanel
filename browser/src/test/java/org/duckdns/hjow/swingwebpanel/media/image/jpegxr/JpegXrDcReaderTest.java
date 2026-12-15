@@ -19,7 +19,7 @@ public final class JpegXrDcReaderTest {
         Check.equal(1, stream.primary.bands, "DC-only frequency stream");
         JpegXrBits packet = stream.packet(0);
         JpegXrTileHeader.read(packet, stream, JpegXrTileHeader.DC);
-        JpegXrDcReader reader = new JpegXrDcReader(stream.primary);
+        JpegXrDcCoding reader = new JpegXrDcCoding(stream.primary.components, stream.primary.color);
         int[][] rows = { { 0 }, { 0 }, { 0 }, { 0 } };
         int[] residuals = new int[rows.length];
         // 2×2 타일의 DC 비트를 매크로블록 순서로 읽는다.
@@ -42,12 +42,12 @@ public final class JpegXrDcReaderTest {
      * @throws Exception on loading or parsing failure / 로드 또는 해석 실패 시 발생 */
     public void testEscapedResidualAndAdaptivePrefix() throws Exception {
         JpegXrPlaneHeader plane = grayDc().primary;
-        JpegXrDcReader reader = new JpegXrDcReader(plane);
+        JpegXrDcCoding reader = new JpegXrDcCoding(plane.components, plane.color);
         int[] value = { 0 };
         reader.readMacroblock(bits("10000100000010000000111"), value, 0, 1);
         Check.equal(-4867, value[0], "escape magnitude, refinement and negative sign");
 
-        reader = new JpegXrDcReader(plane);
+        reader = new JpegXrDcCoding(plane.components, plane.color);
         StringBuilder input = new StringBuilder();
         // 아홉 양의 계수로 표 전환 임계값을 넘고 열 번째 계수에는 두 번째 표의 접두 부호를 쓴다.
         for (int i = 0; i < 10; i++) {
@@ -74,7 +74,7 @@ public final class JpegXrDcReaderTest {
         JpegXrContainer container = JpegXrContainer.parse(file, DecodeLimits.DEFAULT);
         JpegXrPlaneHeader rgb = new JpegXrCodestream(file, container.image, DecodeLimits.DEFAULT).primary;
         int[] values = { 0, 0, 0 };
-        new JpegXrDcReader(rgb).readMacroblock(bits("0100100000001000000001101000001011"), values, 0, 1);
+        new JpegXrDcCoding(rgb.components, rgb.color).readMacroblock(bits("0100100000001000000001101000001011"), values, 0, 1);
         Check.isTrue(Arrays.equals(new int[] { 257, -1, -261 }, values), "joint flags select only Y and V level VLCs");
         int[] residual = { 0, 0, 0 };
         int[] left = { 3, -2, 0 };

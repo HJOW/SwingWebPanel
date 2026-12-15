@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-c3-a JPEG XR DC 무손실 캔버스 출력 (2026-12-15) ===
+현재 작업 번호: P63-05-c3-a 완료.
+완료한 내용: 16×16 매크로블록 안에서 값이 일정한 RGB·알파를 QP 0의 DC 공간 순서 JPEG XR로 인코딩한다. HTMLCanvas·OffscreenCanvas의 이미지 저장 시 두 MIME을 선택할 수 있다. 고역이 필요한 입력은 PNG로 대체한다.
+변경 파일: JpegXrEncoder·JpegXrBitWriter·JpegXrDcCoding(이전 JpegXrDcReader)·JpegXrDcPrediction·JpegXrVlc, CanvasEncoder, 무손실 인코딩과 Swing 페이지 시험, 계획·기능 표·형식 기록.
+검증 결과: JDK 6u45 컴파일과 JRE 6u45 JPEG XR 71건 통과(build/p63-05-c3-a-retry.log). Swing에서 toBlob·convertToBlob·toDataURL의 MIME과 createImageBitmap의 화소를 확인했다. 불투명 및 별도 알파의 273×35 WDP를 JxrDecApp으로 복호해 원래 19,110개 화소와 정확히 대조했다.
+미해결 사항: 일반 입력의 순방향 변환·저역·고역·품질 인수와 HTML5test 결과, 폭 한 매크로블록의 하드 타일 겹침 모드 2.
+다음 작업 번호: P63-05-c3-b.
+
 === P63-05-c2-c2-d3-c2 T.834 하드 타일 적합성 자료 재검토 (2026-12-15) ===
 현재 작업 번호: P63-05-c2-c2-d3-c2 미완료.
 완료한 내용: ITU의 공개 2014 적합성 묶음을 내려받아 전체 파일에서 모드 2 YUV420·YUV422 하드 타일의 열 너비를 검사했다. 해당하는 8개 파일의 하드 타일 너비는 모두 매크로블록 2개였다.

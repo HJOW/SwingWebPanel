@@ -11,6 +11,7 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageOutputStream;
+import org.duckdns.hjow.swingwebpanel.media.image.jpegxr.JpegXrEncoder;
 import org.duckdns.hjow.swingwebpanel.media.image.webp.WebpLosslessEncoder;
 
 /**
@@ -95,6 +96,13 @@ public final class CanvasEncoder {
             if ("image/webp".equals(t)) {
                 double effort = quality >= 0 && quality <= 1 ? quality : 0.8;
                 return new Encoded("image/webp", WebpLosslessEncoder.encode(image.getWidth(), image.getHeight(), image.getPixels(), effort));
+            }
+            // 현재 JPEG XR의 DC 모드에서 원래 화소를 표현할 수 있으면 요청 MIME으로 돌려준다.
+            if ("image/vnd.ms-photo".equals(t) || "image/jxr".equals(t)) {
+                byte[] encoded = JpegXrEncoder.encode(image.getWidth(), image.getHeight(), image.getPixels());
+                if (encoded != null) {
+                    return new Encoded(t, encoded);
+                }
             }
             BufferedImage bi = image.toBufferedImage();
             if (jpeg) {

@@ -13,7 +13,7 @@ final class JpegXrTileDecoder {
     /** The selected plane's tile-level quantizers. / 선택한 평면의 타일 양자화 지수. */
     private final JpegXrTileHeader.PlaneQuantizers quantizers;
     /** Adaptive DC context for this plane. / 현재 평면의 적응 DC 문맥. */
-    private final JpegXrDcReader dcReader;
+    private final JpegXrDcCoding dcReader;
     /** Adaptive low-pass context, absent for DC-only planes. / 적응 저역 문맥. DC 전용 평면이면 없음. */
     private final JpegXrLowpassReader lowpass;
     /** Adaptive high-pass context, absent if the plane omits high-pass. / 적응 고역 문맥. 평면이 고역을 생략하면 없음. */
@@ -66,7 +66,7 @@ final class JpegXrTileDecoder {
         tileY = stream.image.tileRows[row];
         int width = stream.image.tileColumns[column + 1] - tileX;
         int components = plane.components;
-        dcReader = new JpegXrDcReader(plane);
+        dcReader = new JpegXrDcCoding(plane.components, plane.color);
         lowpass = quantizers.lowpass == null ? null : new JpegXrLowpassReader(width, plane);
         highpass = quantizers.highpass == null ? null : new JpegXrHighpassReader(width, components, plane.color);
         lp = lowpass == null ? null : new int[components][];

@@ -2,9 +2,9 @@ package org.duckdns.hjow.swingwebpanel.media.image.jpegxr;
 
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
-/** Reads DC residuals while adapting the coefficient model within one JPEG XR tile plane.
- * JPEG XR 타일 평면 하나에서 계수 모델을 적응시키며 DC 잔차를 읽는다. */
-final class JpegXrDcReader {
+/** Codes DC residuals while adapting the coefficient model within one JPEG XR tile plane.
+ * JPEG XR 타일 평면 하나에서 계수 모델을 적응시키며 DC 잔차를 읽거나 쓴다. */
+final class JpegXrDcCoding {
     /** Prefix codes of the jointly signalled YUV presence flags, indexed by flag value. / YUV 성분 존재 값으로 조회하는 접두 코드. */
     private static final JpegXrVlc YUV_PRESENCE = new JpegXrVlc("10", "001", "00001", "0001", "11", "010", "00000", "011");
 
@@ -18,15 +18,16 @@ final class JpegXrDcReader {
     private final JpegXrVlc.Levels[] levels = { new JpegXrVlc.Levels(), new JpegXrVlc.Levels() };
 
     /** Starts the DC state for one image plane at a tile boundary. / 타일 경계에서 영상 평면 하나의 DC 상태를 시작한다.
-     * @param plane plane settings / 평면 설정
+     * @param components number of plane components / 평면 성분 개수
+     * @param color internal color format / 내부 색 형식
      * @throws MediaException if the component count exceeds the DC model table / 성분 수가 DC 모델 표의 범위를 넘으면 발생 */
-    JpegXrDcReader(JpegXrPlaneHeader plane) throws MediaException {
-        components = plane.components;
+    JpegXrDcCoding(int components, int color) throws MediaException {
         if (components < 1 || components > 16) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: unsupported DC component count");
         }
-        yuv = plane.color >= 1 && plane.color <= 3;
-        models = new JpegXrCoefficientModel[] { new JpegXrCoefficientModel(8, 240), JpegXrCoefficientModel.secondary(0, plane.color, components) };
+        this.components = components;
+        yuv = color >= 1 && color <= 3;
+        models = new JpegXrCoefficientModel[] { new JpegXrCoefficientModel(8, 240), JpegXrCoefficientModel.secondary(0, color, components) };
     }
 
     /** Reads a macroblock of DC residuals into a caller's component array. / 매크로블록 하나의 DC 잔차를 호출자의 성분 배열에 읽는다.
@@ -51,6 +52,58 @@ final class JpegXrDcReader {
             JpegXrVlc.Levels level = levels[yuv ? model : 0];
             values[component] = residual(bits, present ? level.read(bits) - 1L : 0L, models[model].bits);
         }
+        update(primaryCount, secondaryCount, block, blockCount);
+    }
+
+    /** Writes one macroblock's DC residuals in component order. / 매크로블록의 DC 잔차를 성분 순서로 쓴다.
+     * @param bits output tile packet / 출력 타일 패킷
+     * @param values residuals by component / 성분별 잔차
+     * @param block macroblock column within the tile / 타일 내 매크로블록 열
+     * @param blockCount number of macroblock columns in the tile / 타일 매크로블록의 열 개수 */
+    void writeMacroblock(JpegXrBitWriter bits, int[] values, int block, int blockCount) {
+        if (yuv) {
+            int combined = 0;
+            // YUV는 성분별 상위 잔차의 존재 여부를 접두 코드 하나로 쓴다.
+            for (int i = 0; i < components; i++) {
+                if ((Math.abs(values[i]) >>> models[i == 0 ? 0 : 1].bits) != 0) {
+                    combined |= 4 >>> i;
+                }
+            }
+            YUV_PRESENCE.write(bits, combined);
+        }
+        int primaryCount = 0;
+        int secondaryCount = 0;
+        // 평면 종류에 맞게 존재 비트, 계수 크기 및 부호를 기록한다.
+        for (int component = 0; component < components; component++) {
+            int model = component == 0 ? 0 : 1;
+            int lowBits = models[model].bits;
+            int magnitude = Math.abs(values[component]);
+            int high = magnitude >>> lowBits;
+            if (!yuv) {
+                bits.write(high == 0 ? 0 : 1, 1);
+            }
+            if (high != 0) {
+                levels[yuv ? model : 0].write(bits, high + 1);
+                if (model == 0) {
+                    primaryCount++;
+                } else {
+                    secondaryCount++;
+                }
+            }
+            bits.write(magnitude, lowBits);
+            if (magnitude != 0) {
+                bits.write(values[component] < 0 ? 1 : 0, 1);
+            }
+        }
+        update(primaryCount, secondaryCount, block, blockCount);
+    }
+
+    /** Adapts magnitude coding after a macroblock. / 매크로블록 뒤에 크기 부호를 적응시킨다.
+     * @param primaryCount first component's coded count / 첫 성분의 부호화 개수
+     * @param secondaryCount remaining components' coded count / 나머지 성분의 부호화 개수
+     * @param block macroblock column within the tile / 타일 내 매크로블록 열
+     * @param blockCount number of macroblock columns in the tile / 타일 매크로블록의 열 개수 */
+    private void update(int primaryCount, int secondaryCount, int block, int blockCount) {
         models[0].update(primaryCount);
         if (components > 1) {
             models[1].update(secondaryCount);

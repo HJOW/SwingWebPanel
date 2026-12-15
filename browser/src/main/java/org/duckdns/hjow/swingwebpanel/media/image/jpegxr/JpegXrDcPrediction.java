@@ -33,16 +33,7 @@ final class JpegXrDcPrediction {
         }
         // 같은 방향을 모든 성분에 적용하되 가로 색차 서브샘플링에서는 평균을 올림한다.
         for (int i = 0; i < values.length; i++) {
-            long prediction;
-            if (direction == LEFT) {
-                prediction = left[i];
-            } else if (direction == TOP) {
-                prediction = top[i];
-            } else {
-                int rounding = i != 0 && (color == 1 || color == 2) ? 1 : 0;
-                prediction = ((long) top[i] + left[i] + rounding) >> 1;
-            }
-            long coefficient = values[i] + prediction;
+            long coefficient = values[i] + prediction(direction, left, top, i, color);
             if (coefficient < Integer.MIN_VALUE || coefficient > Integer.MAX_VALUE) {
                 throw new MediaException(MediaException.Kind.CORRUPT, "JPEG XR: predicted DC coefficient is out of range");
             }
@@ -51,13 +42,34 @@ final class JpegXrDcPrediction {
         return direction;
     }
 
+    /** Returns the predicted DC term for one component. / 성분 하나의 예측 DC 값을 반환한다.
+     * @param direction selected prediction direction / 선택한 예측 방향
+     * @param left coefficients of the left macroblock / 왼쪽 매크로블록의 계수
+     * @param top coefficients of the top macroblock / 위쪽 매크로블록의 계수
+     * @param component component number / 성분 번호
+     * @param color internal color format / 내부 색 형식
+     * @return predicted coefficient or zero at tile origin / 예측 계수. 타일 원점은 0. */
+    static long prediction(int direction, int[] left, int[] top, int component, int color) {
+        switch (direction) {
+            case LEFT:
+                return left[component];
+            case TOP:
+                return top[component];
+            case BOTH:
+                int rounding = component != 0 && (color == 1 || color == 2) ? 1 : 0;
+                return ((long) top[component] + left[component] + rounding) >> 1;
+            default:
+                return 0;
+        }
+    }
+
     /** Selects the prediction direction from tile edges and neighbour differences. / 타일 경계와 인접 값의 차이로 예측 방향을 고른다.
      * @param left restored left neighbour / 복원한 왼쪽 인접 값
      * @param top restored top neighbour / 복원한 위쪽 인접 값
      * @param topLeft restored diagonal neighbour / 복원한 대각선 인접 값
      * @param color internal colour format / 내부 색 형식
      * @return one of LEFT, TOP, BOTH and NONE / LEFT, TOP, BOTH, NONE 중 하나 */
-    private static int choose(int[] left, int[] top, int[] topLeft, int color) {
+    static int choose(int[] left, int[] top, int[] topLeft, int color) {
         if (left == null) {
             return top == null ? NONE : TOP;
         }
