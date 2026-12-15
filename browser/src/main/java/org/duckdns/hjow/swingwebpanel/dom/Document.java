@@ -1535,6 +1535,9 @@ public class Document extends Node {
      * @throws DomException NotSupportedError for documents / 문서이면 NotSupportedError
      */
     public Node adoptNode(Node node) {
+        if (node instanceof ShadowRoot) {
+            throw DomException.hierarchyRequest("a shadow root cannot be adopted directly");
+        }
         adoptInternal(node);
         return node;
     }
@@ -1560,7 +1563,7 @@ public class Document extends Node {
             while (n != null) {
                 n.doc = this;
                 n.adoptedFrom(old);
-                n = nextInTree(n, node);
+                n = nextInShadowIncludingTree(n, node);
             }
         }
     }

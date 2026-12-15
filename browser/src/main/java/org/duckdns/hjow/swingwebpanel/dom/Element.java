@@ -15,6 +15,11 @@ import org.duckdns.hjow.swingwebpanel.dom.html.LegacyContextMenu;
  * 클래스에서 {@link #attributeChanged(String, String, String, String)} 를 재정의해 변경에 반응한다.
  */
 public class Element extends Node {
+    /** Built-in HTML names that allow a shadow root. / 섀도 루트를 허용하는 내장 HTML 요소 이름. */
+    private static final String SHADOW_HOST_NAMES = " article aside blockquote body div footer h1 h2 h3 h4 h5 h6 header main nav p section span ";
+
+    /** Custom element names reserved for SVG or MathML. / SVG 및 MathML을 위해 예약된 맞춤 요소 이름. */
+    private static final String RESERVED_CUSTOM_NAMES = " annotation-xml color-profile font-face font-face-src font-face-uri font-face-format font-face-name missing-glyph ";
     /** True while the parser copies the fresh start tag's initial attributes. / 파서가 새 시작 태그의 초기 속성을 복사하는 동안 true. */
     private boolean partialInitialAttributes;
 
@@ -189,6 +194,71 @@ public class Element extends Node {
      * 일반 자식 트리 밖에서 이 요소가 소유하는 template 내용. 전역 표의 값이 소유 문서를 거쳐 키를 붙잡는 일을 피한다. 문서 스레드에서만 접근한다.
      */
     private DocumentFragment templateContents;
+
+    /** Root owned by the host outside its light tree. / 일반 자식 트리 밖에서 호스트가 소유하는 섀도 루트. */
+    private ShadowRoot shadow;
+
+    /** Returns the root in any mode for internal DOM and rendering algorithms. / 내부 DOM 및 렌더링 연산용으로 모든 모드의 루트를 반환한다. */
+    public final ShadowRoot getInternalShadowRoot() { return shadow; }
+
+    /** Returns the open shadow root, if there is one. / 열린 섀도 루트가 있으면 반환한다. */
+    public final ShadowRoot getShadowRoot() {
+        return shadow != null && "open".equals(shadow.getMode()) ? shadow : null;
+    }
+
+    /** Tells whether the element may host a shadow tree. / 요소가 섀도 트리를 가질 수 있는지 확인한다. */
+    public final boolean canHostShadowRoot() {
+        return Namespaces.HTML.equals(namespaceURI)
+                && (SHADOW_HOST_NAMES.indexOf(" " + localName + " ") >= 0 || isValidCustomElementName(localName));
+    }
+
+    /** Creates a root or claims a declarative root with the same mode. / 루트를 새로 만들거나 모드가 같은 선언적 루트를 인수한다. */
+    public final ShadowRoot attachShadow(String mode, boolean delegatesFocus, String slotAssignment, boolean clonable,
+            boolean serializable, boolean declarative) {
+        if (!canHostShadowRoot()) {
+            throw DomException.notSupported("This element cannot host a shadow root");
+        }
+        if (!("open".equals(mode) || "closed".equals(mode)) || !("named".equals(slotAssignment) || "manual".equals(slotAssignment))) {
+            throw new IllegalArgumentException("Invalid shadow root options");
+        }
+        if (shadow == null) {
+            shadow = new ShadowRoot(this, mode, delegatesFocus, slotAssignment, clonable, serializable, declarative);
+            doc.bumpVersion();
+        } else if (!declarative && shadow.isDeclarative() && mode.equals(shadow.getMode())) {
+            shadow.claim();
+        } else {
+            throw DomException.notSupported("A shadow root is already attached to this element");
+        }
+        return shadow;
+    }
+
+    /** Copies a clonable shadow tree to the clone of this host. / 복제 가능한 섀도 트리를 이 호스트의 복사본으로 복제한다. */
+    final void copyShadowTo(Element clone) {
+        if (shadow != null && shadow.getClonable()) {
+            clone.shadow = shadow.copyForHost(clone);
+        }
+    }
+
+    /** Tests the HTML grammar for a custom element name. / HTML 맞춤 요소 이름 문법을 검사한다. */
+    public static boolean isValidCustomElementName(String name) {
+        if (name.length() < 2 || name.charAt(0) < 'a' || name.charAt(0) > 'z' || name.indexOf('-') < 0
+                || RESERVED_CUSTOM_NAMES.indexOf(" " + name + " ") >= 0) {
+            return false;
+        }
+        // 이름을 구성하는 유니코드 코드 포인트를 확인한다.
+        for (int i = 1; i < name.length();) {
+            int c = name.codePointAt(i);
+            if (!(c == '-' || c == '_' || c == '.' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z'
+                    || c == 0xb7 || c >= 0xc0 && c <= 0xd6 || c >= 0xd8 && c <= 0xf6 || c >= 0xf8 && c <= 0x37d
+                    || c >= 0x37f && c <= 0x1fff || c >= 0x200c && c <= 0x200d || c >= 0x203f && c <= 0x2040
+                    || c >= 0x2070 && c <= 0x218f || c >= 0x2c00 && c <= 0x2fef || c >= 0x3001 && c <= 0xd7ff
+                    || c >= 0xf900 && c <= 0xfdcf || c >= 0xfdf0 && c <= 0xfffd || c >= 0x10000 && c <= 0xeffff)) {
+                return false;
+            }
+            i += Character.charCount(c);
+        }
+        return true;
+    }
 
     /**
      * Returns the template fragment installed by the HTML layer, or null when none was installed. It is not a child node.

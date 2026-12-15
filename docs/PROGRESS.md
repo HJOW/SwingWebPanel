@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-06-c1 Shadow DOM 기본 루트 (2026-12-15) ===
+현재 작업 번호: P63-06-c1 완료.
+완료한 내용: 호스트의 일반 자식 트리와 open·closed 루트를 분리하고 루트 속성·innerHTML·트리 범위 조회를 연결했다. 합성 루트의 연결 상태, 호스트를 포함한 순환 검사, 복제 및 문서 입양을 적용했다. Media Source 계획에는 P63-09-a AAC 제외를 명시했다.
+변경 파일: ShadowRoot, Element, Node, Document, DomInterfaces, ShadowDomApi, CustomElements, PageScripts, ShadowDomIntegrationTest, 계획과 기능 표.
+검증 결과: JDK 6u45 컴파일, JRE 6u45 Swing Shadow DOM·Custom Elements와 파서·DOM·문서 스크립트 회귀 84건 통과(build/p63-06-shadow-focus.log).
+미해결 사항: 선언적 호스트와 슬롯은 P63-06-c2·c3, 합성 트리 표시와 이벤트는 P63-06-d에 남아 있다.
+다음 작업 번호: P63-06-c2.
+
 === P63-09-a AAC 이관 후 회귀 시험 조정 (2026-12-15) ===
 현재 작업 번호: P63-09-a 후속 검증 완료.
 완료한 내용: 기존 전체 회귀에서 기본 배포판이 AAC를 복호한다고 가정하던 시험 5건을 확인했다. 기본 시험은 AAC 25개를 지원하지 않는 입력으로 검증한다. AAC의 응답 완료 후 열기, 넓은 PCM, Web Audio 복호 비교는 별도 등록 시험에서 실행한다.

@@ -33,9 +33,6 @@ import org.duckdns.hjow.swingwebpanel.js.dom.HostObject;
 
 /** Custom element registration, construction and upgrade for one page. / 페이지의 맞춤 요소 등록, 생성 및 업그레이드. */
 final class CustomElements {
-    /** Names reserved by SVG or MathML. / SVG 및 MathML이 예약한 이름. */
-    private static final String RESERVED = " annotation-xml color-profile font-face font-face-src font-face-uri font-face-format font-face-name missing-glyph ";
-
     /** Owning page. / 소유 페이지. */
     private final PageScripts page;
     /** Definitions indexed by registration name. / 등록 이름으로 찾는 정의. */
@@ -112,7 +109,7 @@ final class CustomElements {
                 if (result == null) {
                     result = PromiseInterop.newCapability(r);
                     Definition def = names.get(name);
-                    if (!validName(name)) {
+                    if (!Element.isValidCustomElementName(name)) {
                         result.reject(bridge.domError(DomException.syntax("Invalid custom element name")).getValue(r));
                     } else if (def == null) {
                         pending.put(name, result);
@@ -281,7 +278,7 @@ final class CustomElements {
         if (!Ops.isConstructor(candidate)) {
             throw JsException.typeError("Expected a custom element constructor");
         }
-        if (!validName(name)) {
+        if (!Element.isValidCustomElementName(name)) {
             throw bridge.domError(DomException.syntax("Invalid custom element name: " + name));
         }
         if (defining || names.containsKey(name) || constructors.containsKey(candidate)) {
@@ -290,7 +287,7 @@ final class CustomElements {
         JsValue parent = options instanceof JsObject ? ((JsObject) options).get("extends") : Js.UNDEFINED;
         String local = parent.isUndefined() ? name : Ops.toString(parent);
         String iface = parent.isUndefined() ? "HTMLElement" : DomInterfaces.knownHtmlInterface(local);
-        if (iface == null || !parent.isUndefined() && validName(local)) {
+        if (iface == null || !parent.isUndefined() && Element.isValidCustomElementName(local)) {
             throw bridge.domError(DomException.notSupported("Unknown or invalid HTML element to extend: " + local));
         }
         JsObject ctor = (JsObject) candidate;
@@ -312,29 +309,6 @@ final class CustomElements {
         if (promise != null) {
             promise.resolve(ctor);
         }
-    }
-
-    /** Checks the HTML potential custom element name grammar. / HTML 맞춤 요소 이름 문법을 검사한다.
-     * @param name candidate name / 후보 이름
-     * @return true if it can be registered / 등록할 수 있으면 true */
-    private static boolean validName(String name) {
-        if (name.length() < 2 || name.charAt(0) < 'a' || name.charAt(0) > 'z' || name.indexOf('-') < 0
-                || RESERVED.indexOf(" " + name + " ") >= 0) {
-            return false;
-        }
-        // 뒤따르는 각 유니코드 코드 포인트가 이름에 허용되는지 확인한다.
-        for (int i = 1; i < name.length();) {
-            int c = name.codePointAt(i);
-            if (!(c == '-' || c == '_' || c == '.' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z'
-                    || c == 0xb7 || c >= 0xc0 && c <= 0xd6 || c >= 0xd8 && c <= 0xf6 || c >= 0xf8 && c <= 0x37d
-                    || c >= 0x37f && c <= 0x1fff || c >= 0x200c && c <= 0x200d || c >= 0x203f && c <= 0x2040
-                    || c >= 0x2070 && c <= 0x218f || c >= 0x2c00 && c <= 0x2fef || c >= 0x3001 && c <= 0xd7ff
-                    || c >= 0xf900 && c <= 0xfdcf || c >= 0xfdf0 && c <= 0xfffd || c >= 0x10000 && c <= 0xeffff)) {
-                return false;
-            }
-            i += Character.charCount(c);
-        }
-        return true;
     }
 
     /** Handles HTMLElement construction for a defined subclass. / 정의된 하위 클래스의 HTMLElement 생성을 처리한다.
@@ -369,12 +343,24 @@ final class CustomElements {
      * @param element candidate / 후보 요소
      * @return applicable definition or null / 적용할 정의 또는 null */
     private Definition definitionFor(Element element) {
-        if (!Namespaces.HTML.equals(element.getNamespaceURI()) || element.getCustomElementState() != null) {
+        return element.getCustomElementState() == null ? registeredDefinition(element) : null;
+    }
+
+    /** Looks up the element's registered name and local name. / 요소의 등록 이름과 로컬 이름으로 정의를 찾는다. */
+    private Definition registeredDefinition(Element element) {
+        if (!Namespaces.HTML.equals(element.getNamespaceURI())) {
             return null;
         }
         String local = element.getLocalName();
-        Definition def = names.get(validName(local) ? local : element.getCustomElementIs());
+        Definition def = names.get(Element.isValidCustomElementName(local) ? local : element.getCustomElementIs());
         return def != null && def.local.equals(local) ? def : null;
+    }
+
+    /** Tests whether the registered definition prevents a shadow root. / 등록한 정의가 섀도 루트를 금지하는지 확인한다. */
+    boolean blocksShadow(Element element) {
+        Element.CustomElementState state = element.getCustomElementState();
+        Definition definition = state instanceof State ? ((State) state).def : registeredDefinition(element);
+        return definition != null && definition.noShadow;
     }
 
     /** Upgrades a stable tree-order list, allowing constructors to edit the tree. / 생성자가 트리를 바꿀 수 있도록 고정한 트리 순서 목록을 업그레이드한다.
@@ -382,7 +368,7 @@ final class CustomElements {
     private void upgradeTree(Node root) {
         List<Element> eligible = new ArrayList<Element>();
         // 업그레이드 전에 후보를 순서대로 확보한다.
-        for (Node n = root; n != null; n = Node.nextInTree(n, root)) {
+        for (Node n = root; n != null; n = Node.nextInShadowIncludingTree(n, root)) {
             if (n instanceof Element && definitionFor((Element) n) != null) {
                 eligible.add((Element) n);
             }
@@ -468,7 +454,7 @@ final class CustomElements {
     private void treeConnection(List<Node> roots, boolean added) {
         // 추가되거나 제거된 루트 각각의 하위 트리를 순서대로 방문한다.
         for (Node root : roots) {
-            for (Node n = root; n != null; n = Node.nextInTree(n, root)) {
+            for (Node n = root; n != null; n = Node.nextInShadowIncludingTree(n, root)) {
                 if (!(n instanceof Element)) {
                     continue;
                 }
@@ -602,6 +588,8 @@ final class CustomElements {
         final JsValue attribute;
         /** Attribute local names captured at definition time. / 정의 때 저장한 로컬 속성 이름. */
         final Set<String> observed = new HashSet<String>();
+        /** Whether the constructor disables shadow attachment. / 생성자가 섀도 루트 생성을 금지하는지 여부. */
+        final boolean noShadow;
         /** Candidate supplied by an in-progress upgrade. / 업그레이드 중 제공한 후보. */
         State constructing;
 
@@ -625,6 +613,18 @@ final class CustomElements {
                     }
                 }
             }
+            boolean disablesShadow = false;
+            JsValue features = ctor.get("disabledFeatures");
+            if (!features.isUndefined()) {
+                JsObject values = IteratorHelper.getIterator(page.getRealm(), features);
+                // 비활성 기능 목록을 끝까지 변환하며 섀도 루트가 금지되었는지 확인한다.
+                for (JsObject value = IteratorHelper.step(values); value != null; value = IteratorHelper.step(values)) {
+                    if ("shadow".equals(Ops.toString(IteratorHelper.value(value)))) {
+                        disablesShadow = true;
+                    }
+                }
+            }
+            noShadow = disablesShadow;
         }
     }
 

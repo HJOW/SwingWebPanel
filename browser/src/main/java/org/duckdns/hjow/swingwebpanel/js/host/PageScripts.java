@@ -679,6 +679,7 @@ public final class PageScripts {
         this.globals = new WindowGlobals(this);
         globals.install();
         customElements.install();
+        ShadowDomApi.install(this, customElements);
         this.mutationListener = new DomMutationListener() {
             /**
              * Feeds the mutation observers, activates handler attributes and tells the component that the document changed.

@@ -31,6 +31,7 @@ import org.duckdns.hjow.swingwebpanel.dom.NodeList;
 import org.duckdns.hjow.swingwebpanel.dom.PopStateEvent;
 import org.duckdns.hjow.swingwebpanel.dom.ProcessingInstruction;
 import org.duckdns.hjow.swingwebpanel.dom.SecurityPolicyViolationEvent;
+import org.duckdns.hjow.swingwebpanel.dom.ShadowRoot;
 import org.duckdns.hjow.swingwebpanel.dom.Text;
 import org.duckdns.hjow.swingwebpanel.dom.ToggleEvent;
 import org.duckdns.hjow.swingwebpanel.dom.UiEvent;
@@ -268,6 +269,8 @@ public final class DomInterfaces {
             return "ProcessingInstruction";
         } else if (o instanceof DocumentType) {
             return "DocumentType";
+        } else if (o instanceof ShadowRoot) {
+            return "ShadowRoot";
         } else if (o instanceof DocumentFragment) {
             return "DocumentFragment";
         } else if (o instanceof Document) {
@@ -1318,10 +1321,12 @@ public final class DomInterfaces {
         });
         bridge.defineInterface("DocumentFragment", "Node", DocumentFragment.class, join(PARENT_NODE,
                 new String[] { "m:getElementById(String)", "m:querySelector(String)", "m:querySelectorAll(String)" }));
+        bridge.defineInterface("ShadowRoot", "DocumentFragment", ShadowRoot.class, new String[] { "a:host", "a:mode",
+            "a:delegatesFocus", "a:slotAssignment", "a:clonable", "a:serializable", "a:innerHTML=?@InnerHtml" });
         bridge.defineInterface("DocumentType", "Node", DocumentType.class, join(CHILD_NODE,
                 new String[] { "a:name", "a:publicId", "a:systemId" }));
         bridge.defineInterface("Element", "Node", Element.class, join(PARENT_NODE, CHILD_NODE, new String[] { "a:namespaceURI",
-            "a:prefix", "a:localName", "a:tagName", "a:id=", "a:className=", "a:classList", "a:attributes", "a:children",
+            "a:prefix", "a:localName", "a:tagName", "a:id=", "a:className=", "a:classList", "a:attributes", "a:children", "a:shadowRoot",
             "a:innerHTML=?@InnerHtml", "a:outerHTML=@OuterHtml", "m:hasAttributes()", "m:getAttributeNames()", "m:getAttribute(String)",
             "m:getAttributeNS(String?,String)", "m:setAttribute(String,String)", "m:setAttributeNS(String?,String,String)",
             "m:removeAttribute(String)", "m:removeAttributeNS(String?,String)", "m:hasAttribute(String)",

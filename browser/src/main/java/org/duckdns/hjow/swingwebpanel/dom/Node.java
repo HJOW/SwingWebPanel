@@ -361,6 +361,16 @@ public abstract class Node extends EventTarget {
         return n;
     }
 
+    /** Returns the ordinary or shadow-including root. / 일반 루트 또는 섀도 호스트까지 포함한 루트를 반환한다. */
+    public Node getRootNode(boolean composed) {
+        Node root = getRootNode();
+        // composed 옵션을 지정하면 루트 경계마다 호스트 쪽의 루트로 이동한다.
+        while (composed && root instanceof ShadowRoot) {
+            root = ((ShadowRoot) root).getHost().getRootNode();
+        }
+        return root;
+    }
+
     /**
      * Tells whether the node is part of its document's tree.
      * <p>
@@ -369,7 +379,7 @@ public abstract class Node extends EventTarget {
      * @return true if connected / 연결되어 있으면 true
      */
     public boolean isConnected() {
-        return getRootNode() == doc;
+        return getRootNode(true) == doc;
     }
 
     /**
@@ -413,6 +423,34 @@ public abstract class Node extends EventTarget {
                 return c.nextSibling;
             }
             c = c.parent;
+        }
+        return null;
+    }
+
+    /** Visits a host's shadow tree before its light children. / 호스트의 일반 자식에 앞서 섀도 트리를 순회한다. */
+    public static Node nextInShadowIncludingTree(Node current, Node root) {
+        if (current instanceof Element) {
+            ShadowRoot shadow = ((Element) current).getInternalShadowRoot();
+            if (shadow != null) {
+                return shadow;
+            }
+        }
+        if (current.firstChild != null) {
+            return current.firstChild;
+        }
+        Node n = current;
+        // 섀도 트리의 끝에 이르면 호스트의 일반 자식부터 다시 순회한다.
+        while (n != null && n != root) {
+            if (n instanceof ShadowRoot) {
+                n = ((ShadowRoot) n).getHost();
+                if (n.firstChild != null) {
+                    return n.firstChild;
+                }
+            } else if (n.nextSibling != null) {
+                return n.nextSibling;
+            } else {
+                n = n.parent;
+            }
         }
         return null;
     }
@@ -666,8 +704,13 @@ public abstract class Node extends EventTarget {
      * @param node node to insert / 삽입할 노드
      */
     private void ensureNoCycle(Node node) {
-        if (node.contains(this)) {
-            throw DomException.hierarchyRequest("the new child contains the parent");
+        Node ancestor = this;
+        // 호스트가 자기 섀도 트리의 자식이 되는 순환도 검사한다.
+        while (ancestor != null) {
+            if (node == ancestor) {
+                throw DomException.hierarchyRequest("the new child contains the parent");
+            }
+            ancestor = ancestor instanceof ShadowRoot ? ((ShadowRoot) ancestor).getHost() : ancestor.parent;
         }
     }
 
@@ -1036,7 +1079,7 @@ public abstract class Node extends EventTarget {
         // 하위 트리를 앞에서부터 순회하며 각 노드에 알린다.
         while (n != null) {
             n.connectedChanged(connected);
-            n = nextInTree(n, root);
+            n = nextInShadowIncludingTree(n, root);
         }
     }
 
@@ -1352,6 +1395,9 @@ public abstract class Node extends EventTarget {
      * @return the copy / 복사본
      */
     final Node cloneInternal(Document target, boolean deep) {
+        if (this instanceof ShadowRoot) {
+            throw DomException.notSupported("a shadow root cannot be cloned directly");
+        }
         Node copy = shallowCopy(target);
         if (deep) {
             Document owner = copy instanceof Document ? (Document) copy : target;
@@ -1366,6 +1412,9 @@ public abstract class Node extends EventTarget {
                     ((Element) copy).setTemplateContents((DocumentFragment) contents.cloneInternal(owner, true));
                 }
             }
+        }
+        if (this instanceof Element) {
+            ((Element) this).copyShadowTo((Element) copy);
         }
         return copy;
     }

@@ -104,7 +104,7 @@ public final class CustomElementsIntegrationTest {
      * @param html page source / 페이지 원문
      * @param expected expected title / 기대 제목
      * @throws Exception on failure / 실패 시 */
-    private static void verify(String html, String expected) throws Exception {
+    static void verify(String html, String expected) throws Exception {
         SwingWebPanel panel = new SwingWebPanel();
         try {
             panel.setContent("<!doctype html><title>waiting</title><body>"
@@ -118,7 +118,7 @@ public final class CustomElementsIntegrationTest {
                 }
                 Thread.sleep(10);
             }
-            Check.equal(expected, panel.getTitle(), "custom element page result");
+            Check.equal(expected, panel.getTitle(), "web component page result");
         } finally {
             panel.dispose();
         }

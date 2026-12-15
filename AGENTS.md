@@ -2838,6 +2838,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [x] P63-06-a. `js.host.CustomElements`에 문서별 레지스트리와 자율 요소 생성·업그레이드를 연결했다. 등록 전후 생성 및 생성자 검증, 잘못된 이름·중복, 프라미스, 연결·제거·관찰 속성을 JRE 6u45 Swing 페이지에서 확인했다. 인접 회귀 포함 51건 통과(2026-12-15). 내장 확장과 연산별 반응 시점은 P63-06-b에 남는다.
   - [x] P63-06-b. 내장 확장, 문서 간 이동·입양, 파서와 DOM 연산의 반응 순서를 검증했다. 파서·`createElement`의 `is`에 동일한 정의를 사용하고, 파서가 속성을 설정하기 전에 생성자를 실행한다. 부모·자식 연결, 재진입 콜백 순서와 실패한 자율 요소의 대체 노드를 포함해 JRE 6u45에서 68건이 통과했다(2026-12-15).
   - [ ] P63-06-c. `dom.ShadowRoot`와 스크립트의 open·closed 진입점, 슬롯·선언적 루트를 구현한다. 문서 조회 격리·슬롯의 대체 콘텐츠·`slotchange`·루트 속성을 검증한다.
+    - [x] P63-06-c1. `dom.ShadowRoot`와 `attachShadow`를 추가해 open·closed 노출, `innerHTML`, 조회 격리, 합성 루트 조회·연결 상태와 복제·입양을 확인했다. JRE 6u45 집중 회귀 84건 통과(2026-12-15).
+    - [ ] P63-06-c2. HTML 파서에서 선언적 루트와 같은 모드로 인수하는 `attachShadow` 동작을 검증한다. 잘못된 선언과 조각 파서는 일반 템플릿 동작을 유지한다.
+    - [ ] P63-06-c3. 이름과 수동 슬롯 배정, 대체 콘텐츠, `assignedSlot`·`assignedNodes`·`assignedElements`와 `slotchange`를 구현하고 동적 변경을 검증한다.
   - [ ] P63-06-d. 섀도 루트의 이벤트, 스타일 격리, `:host`·`::slotted`·`::part`와 합성 트리의 레이아웃·입력을 연결한다. 이벤트 경로와 화소, HTML5test `components.*`를 대조한다.
 - [ ] P63-07. 웹 플랫폼 API를 구현한다. 각 하위 항목은 규격의 조회 판본, 실제 페이지 시험과 기능 표 행을 갖춘다.
   - [x] P63-07-a. Fullscreen API(`requestFullscreen`, `exitFullscreen`, `fullscreenElement`, 이벤트, `:fullscreen`, `::backdrop`). 기본은 컴포넌트 영역 안 전체 화면이며 창 전체 화면은 재정의할 수 있는 확장 지점으로 둔다. 완료(2026-12-15): `js.host.FullscreenApi`, `dom.Document` 전체 화면 플래그와 최상위 계층, `:fullscreen`·`:modal`, UA 스타일, `fullscreen` 권한 정책(헤더·`allowfullscreen`·`allow`), 프레임 부모 전파, Esc 닫기 요청, 호스트 `isFullscreen()`·`exitFullscreen()`·`fullscreenChanged(boolean)`(계약 5.46, 기능 표 WEB-18·API-42). `FullscreenIntegrationTest` 6건이 JRE 6u45에서 통과했고 실제 HTML5test `output.requestFullScreen`이 컴포넌트·데스크톱 모두 Yes(420/588)다. 한계: 키보드 잠금·`display-mode: fullscreen`·비디오 컨트롤의 전체 화면 단추·팝오버 없음, 데스크톱 앱은 창 전체 화면을 재정의하지 않는다.
@@ -2854,7 +2857,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [ ] P63-07-l. Credential Management(`navigator.credentials`, `PasswordCredential`, `FederatedCredential`, 호스트 자격 증명 저장소). WebAuthn의 인증 장치(`PublicKeyCredential`)는 EXC-17로 제외한다.
 - [ ] P63-08. 미디어 요소와 스트리밍.
   - [ ] P63-08-a. `AudioTrackList`·`VideoTrackList`(`audioTracks`, `videoTracks`, 선택·활성 변경과 이벤트), 컨테이너 트랙 열거.
-  - [ ] P63-08-b. Media Source Extensions(`MediaSource`, `SourceBuffer`, `isTypeSupported`). WebM, 조각화 ISO BMFF, MPEG-2 TS(AAC) 바이트 스트림과 지원 오디오 코덱, 모듈 활성 시 WebM VP8·VP9·AV1.
+  - [ ] P63-08-b. Media Source Extensions(`MediaSource`, `SourceBuffer`, `isTypeSupported`). WebM과 조각화 ISO BMFF의 지원 오디오 코덱, 모듈 활성 시 WebM VP8·VP9·AV1을 지원한다. MPEG-2 TS에는 지원 코덱 범위를 적용하며 AAC 바이트 스트림은 P63-09-a의 사용자 정책대로 거부한다.
   - [ ] P63-08-c. Encrypted Media Extensions와 Clear Key(`org.w3.clearkey`, CENC `cenc`·`cbcs` 복호). 다른 키 시스템은 지원하지 않는다고 응답한다. EXC-07의 EME 부분을 정정한다.
   - [ ] P63-08-d. HLS(m3u8)·DASH(MPD) 재생과 `canPlayType`(지원 코덱 범위 안에서).
   - [ ] P63-08-e. `MediaRecorder`(오디오 인코더 선택, 모듈 활성 시 VP8 영상, WebM 출력, 데이터 이벤트와 수명).
