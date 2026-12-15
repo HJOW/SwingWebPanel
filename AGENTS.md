@@ -3026,6 +3026,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [ ] P63-13-g3. 지역별 수치·날짜·비교·언어 자료를 명세 알고리즘에 연결하고 나머지 `Intl` 객체와 기존 프로토타입 지역화 연산을 검증한다.
       - [x] P63-13-g3-a. `Intl.ListFormat`의 CLDR 목록 자료, 생성·로케일 조회, `format`과 `formatToParts`를 연결하고 JRE 6에서 검증했다.
       - [ ] P63-13-g3-b. `Intl.PluralRules`의 CLDR 복수형 선택과 숫자 옵션을 연결한다.
+        - [x] P63-13-g3-b1. 기수·서수·구간 자료를 생성하고 UTS #35 십진 피연산자로 모든 고정 CLDR 규칙을 읽어 평가했다.
+        - [ ] P63-13-g3-b2. 요청 로케일과 숫자 옵션을 적용해 PluralRules 생성·범주·구간 선택을 검증한다.
   - [x] P63-13-h. 캔버스 히트 영역(W3C HTML Canvas 2D Context REC 2015의 `addHitRegion`, `removeHitRegion`, `clearHitRegions`, `MouseEvent.region`)과 포인터 입력 연결. EXC-08을 해제했다. JRE 6 Swing 클릭 및 HTML5test `canvas.hittest`를 검증했다.
   - [x] P63-13-i. OffscreenCanvas 2D 컨텍스트의 `instanceof CanvasRenderingContext2D` 호환. 현행 규격의 두 인터페이스는 상속 관계가 없으므로 방식(프로토타입 체인 또는 그 밖의 방법)과 규격 차이를 기능 표에 기록하고, 두 컨텍스트의 메서드·브랜드 검사 회귀를 확인한다.
   - [x] P63-13-j. Web SQL Database는 명시적 미지원으로 기록한다(2026-12-15 사용자 결정, EXC-18). `openDatabase`·`openDatabaseSync`와 Web SQL 인터페이스를 정의하지 않는다. JRE 6u45 데스크톱 페이지에서 두 함수가 없고 `storage.sqlDatabase`가 No임을 확인했다.
@@ -3043,6 +3045,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P63-13-k4. 실제 JRE 6 HTML5test의 컴포넌트 기본·데스크톱 기본에서 `files.fileSystem`·`files.getFileSystem`은 No, `--file-system` 활성 구성에서 두 행이 Yes이고 실제 파일 생성·읽기·삭제를 확인했다.
 - [ ] P63-14. 최종 재검사. JRE 6에서 `tools/html5test`로 컴포넌트 기본 구성, 비디오 모듈 활성 구성, FileSystem API 호스트 활성 구성, 데스크톱 앱 기본 설정을 다시 실행한다. Web SQL의 No와 FileSystem API 기본 구성의 No를 사용자 정책으로 기록하고 활성 구성의 FileSystem 두 행과 실제 읽기·쓰기를 확인한다. 나머지 No는 사용자 명시 미지원이나 기록된 Java 한계·사용자 결정 예외인지 대조한다. 기능 표, 계약, README와 Maven 전체 회귀를 갱신·확인한 뒤 P63을 완료 처리한다.
   - [x] P63-14-a. 네 구성을 JRE 6u45 실제 HTML5test로 실행해 항목별 No와 구성 차이를 대조했다. FileSystem 활성 구성에서만 두 행의 Yes 및 실제 파일 쓰기·읽기·삭제를 확인했다.
+  - [x] P63-14-a2. 2026-12-16 중간 리비전에서 비디오·PDF 프로필 Maven 전체 회귀를 실행했다. JRE 6u45 시험 6,532건을 통과하고 56건의 건너뜀을 기록했다.
   - [ ] P63-14-b. 범위 내 잔여 구현을 반영한 재실행과 전체 Maven 회귀 결과를 기록한다.
 
 ## 중간 실행 목표와 다음 작업 선택

@@ -12119,6 +12119,1144 @@ parent	yo-arab	root
 parent	yue-hans	root
 parent	zh-hant	root
 parent	zh-hant-mo	zh-Hant-HK
+pluralCardinal	af:one	n = 1
+pluralCardinal	af:other	always
+pluralCardinal	ak:one	n = 0..1
+pluralCardinal	ak:other	always
+pluralCardinal	am:one	i = 0 or n = 1
+pluralCardinal	am:other	always
+pluralCardinal	an:one	n = 1
+pluralCardinal	an:other	always
+pluralCardinal	ar:few	n % 100 = 3..10
+pluralCardinal	ar:many	n % 100 = 11..99
+pluralCardinal	ar:one	n = 1
+pluralCardinal	ar:other	always
+pluralCardinal	ar:two	n = 2
+pluralCardinal	ar:zero	n = 0
+pluralCardinal	ars:few	n % 100 = 3..10
+pluralCardinal	ars:many	n % 100 = 11..99
+pluralCardinal	ars:one	n = 1
+pluralCardinal	ars:other	always
+pluralCardinal	ars:two	n = 2
+pluralCardinal	ars:zero	n = 0
+pluralCardinal	as:one	i = 0 or n = 1
+pluralCardinal	as:other	always
+pluralCardinal	asa:one	n = 1
+pluralCardinal	asa:other	always
+pluralCardinal	ast:one	i = 1 and v = 0
+pluralCardinal	ast:other	always
+pluralCardinal	az:one	n = 1
+pluralCardinal	az:other	always
+pluralCardinal	bal:one	n = 1
+pluralCardinal	bal:other	always
+pluralCardinal	be:few	n % 10 = 2..4 and n % 100 != 12..14
+pluralCardinal	be:many	n % 10 = 0 or n % 10 = 5..9 or n % 100 = 11..14
+pluralCardinal	be:one	n % 10 = 1 and n % 100 != 11
+pluralCardinal	be:other	always
+pluralCardinal	bem:one	n = 1
+pluralCardinal	bem:other	always
+pluralCardinal	bez:one	n = 1
+pluralCardinal	bez:other	always
+pluralCardinal	bg:one	n = 1
+pluralCardinal	bg:other	always
+pluralCardinal	bho:one	n = 0..1
+pluralCardinal	bho:other	always
+pluralCardinal	blo:one	n = 1
+pluralCardinal	blo:other	always
+pluralCardinal	blo:zero	n = 0
+pluralCardinal	bm:other	always
+pluralCardinal	bn:one	i = 0 or n = 1
+pluralCardinal	bn:other	always
+pluralCardinal	bo:other	always
+pluralCardinal	br:few	n % 10 = 3..4,9 and n % 100 != 10..19,70..79,90..99
+pluralCardinal	br:many	n != 0 and n % 1000000 = 0
+pluralCardinal	br:one	n % 10 = 1 and n % 100 != 11,71,91
+pluralCardinal	br:other	always
+pluralCardinal	br:two	n % 10 = 2 and n % 100 != 12,72,92
+pluralCardinal	brx:one	n = 1
+pluralCardinal	brx:other	always
+pluralCardinal	bs:few	v = 0 and i % 10 = 2..4 and i % 100 != 12..14 or f % 10 = 2..4 and f % 100 != 12..14
+pluralCardinal	bs:one	v = 0 and i % 10 = 1 and i % 100 != 11 or f % 10 = 1 and f % 100 != 11
+pluralCardinal	bs:other	always
+pluralCardinal	ca:many	e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5
+pluralCardinal	ca:one	i = 1 and v = 0
+pluralCardinal	ca:other	always
+pluralCardinal	ce:one	n = 1
+pluralCardinal	ce:other	always
+pluralCardinal	ceb:one	v = 0 and i = 1,2,3 or v = 0 and i % 10 != 4,6,9 or v != 0 and f % 10 != 4,6,9
+pluralCardinal	ceb:other	always
+pluralCardinal	cgg:one	n = 1
+pluralCardinal	cgg:other	always
+pluralCardinal	chr:one	n = 1
+pluralCardinal	chr:other	always
+pluralCardinal	ckb:one	n = 1
+pluralCardinal	ckb:other	always
+pluralCardinal	cs:few	i = 2..4 and v = 0
+pluralCardinal	cs:many	v != 0
+pluralCardinal	cs:one	i = 1 and v = 0
+pluralCardinal	cs:other	always
+pluralCardinal	csw:one	n = 0..1
+pluralCardinal	csw:other	always
+pluralCardinal	cv:one	n = 1
+pluralCardinal	cv:other	always
+pluralCardinal	cv:zero	n = 0
+pluralCardinal	cy:few	n = 3
+pluralCardinal	cy:many	n = 6
+pluralCardinal	cy:one	n = 1
+pluralCardinal	cy:other	always
+pluralCardinal	cy:two	n = 2
+pluralCardinal	cy:zero	n = 0
+pluralCardinal	da:one	n = 1 or t != 0 and i = 0,1
+pluralCardinal	da:other	always
+pluralCardinal	de:one	i = 1 and v = 0
+pluralCardinal	de:other	always
+pluralCardinal	doi:one	i = 0 or n = 1
+pluralCardinal	doi:other	always
+pluralCardinal	dsb:few	v = 0 and i % 100 = 3..4 or f % 100 = 3..4
+pluralCardinal	dsb:one	v = 0 and i % 100 = 1 or f % 100 = 1
+pluralCardinal	dsb:other	always
+pluralCardinal	dsb:two	v = 0 and i % 100 = 2 or f % 100 = 2
+pluralCardinal	dv:one	n = 1
+pluralCardinal	dv:other	always
+pluralCardinal	dz:other	always
+pluralCardinal	ee:one	n = 1
+pluralCardinal	ee:other	always
+pluralCardinal	el:one	n = 1
+pluralCardinal	el:other	always
+pluralCardinal	en:one	i = 1 and v = 0
+pluralCardinal	en:other	always
+pluralCardinal	eo:one	n = 1
+pluralCardinal	eo:other	always
+pluralCardinal	es:many	e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5
+pluralCardinal	es:one	n = 1
+pluralCardinal	es:other	always
+pluralCardinal	et:one	i = 1 and v = 0
+pluralCardinal	et:other	always
+pluralCardinal	eu:one	n = 1
+pluralCardinal	eu:other	always
+pluralCardinal	fa:one	i = 0 or n = 1
+pluralCardinal	fa:other	always
+pluralCardinal	ff:one	i = 0,1
+pluralCardinal	ff:other	always
+pluralCardinal	fi:one	i = 1 and v = 0
+pluralCardinal	fi:other	always
+pluralCardinal	fil:one	v = 0 and i = 1,2,3 or v = 0 and i % 10 != 4,6,9 or v != 0 and f % 10 != 4,6,9
+pluralCardinal	fil:other	always
+pluralCardinal	fo:one	n = 1
+pluralCardinal	fo:other	always
+pluralCardinal	fr:many	e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5
+pluralCardinal	fr:one	i = 0,1
+pluralCardinal	fr:other	always
+pluralCardinal	fur:one	n = 1
+pluralCardinal	fur:other	always
+pluralCardinal	fy:one	i = 1 and v = 0
+pluralCardinal	fy:other	always
+pluralCardinal	ga:few	n = 3..6
+pluralCardinal	ga:many	n = 7..10
+pluralCardinal	ga:one	n = 1
+pluralCardinal	ga:other	always
+pluralCardinal	ga:two	n = 2
+pluralCardinal	gd:few	n = 3..10,13..19
+pluralCardinal	gd:one	n = 1,11
+pluralCardinal	gd:other	always
+pluralCardinal	gd:two	n = 2,12
+pluralCardinal	gl:one	i = 1 and v = 0
+pluralCardinal	gl:other	always
+pluralCardinal	gsw:one	n = 1
+pluralCardinal	gsw:other	always
+pluralCardinal	gu:one	i = 0 or n = 1
+pluralCardinal	gu:other	always
+pluralCardinal	guw:one	n = 0..1
+pluralCardinal	guw:other	always
+pluralCardinal	gv:few	v = 0 and i % 100 = 0,20,40,60,80
+pluralCardinal	gv:many	v != 0
+pluralCardinal	gv:one	v = 0 and i % 10 = 1
+pluralCardinal	gv:other	always
+pluralCardinal	gv:two	v = 0 and i % 10 = 2
+pluralCardinal	ha:one	n = 1
+pluralCardinal	ha:other	always
+pluralCardinal	haw:one	n = 1
+pluralCardinal	haw:other	always
+pluralCardinal	he:one	i = 1 and v = 0 or i = 0 and v != 0
+pluralCardinal	he:other	always
+pluralCardinal	he:two	i = 2 and v = 0
+pluralCardinal	hi:one	i = 0 or n = 1
+pluralCardinal	hi:other	always
+pluralCardinal	hnj:other	always
+pluralCardinal	hr:few	v = 0 and i % 10 = 2..4 and i % 100 != 12..14 or f % 10 = 2..4 and f % 100 != 12..14
+pluralCardinal	hr:one	v = 0 and i % 10 = 1 and i % 100 != 11 or f % 10 = 1 and f % 100 != 11
+pluralCardinal	hr:other	always
+pluralCardinal	hsb:few	v = 0 and i % 100 = 3..4 or f % 100 = 3..4
+pluralCardinal	hsb:one	v = 0 and i % 100 = 1 or f % 100 = 1
+pluralCardinal	hsb:other	always
+pluralCardinal	hsb:two	v = 0 and i % 100 = 2 or f % 100 = 2
+pluralCardinal	hu:one	n = 1
+pluralCardinal	hu:other	always
+pluralCardinal	hy:one	i = 0,1
+pluralCardinal	hy:other	always
+pluralCardinal	ia:one	i = 1 and v = 0
+pluralCardinal	ia:other	always
+pluralCardinal	id:other	always
+pluralCardinal	ie:one	i = 1 and v = 0
+pluralCardinal	ie:other	always
+pluralCardinal	ig:other	always
+pluralCardinal	ii:other	always
+pluralCardinal	in:other	always
+pluralCardinal	io:one	i = 1 and v = 0
+pluralCardinal	io:other	always
+pluralCardinal	is:one	t = 0 and i % 10 = 1 and i % 100 != 11 or t % 10 = 1 and t % 100 != 11
+pluralCardinal	is:other	always
+pluralCardinal	it:many	e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5
+pluralCardinal	it:one	i = 1 and v = 0
+pluralCardinal	it:other	always
+pluralCardinal	iu:one	n = 1
+pluralCardinal	iu:other	always
+pluralCardinal	iu:two	n = 2
+pluralCardinal	iw:one	i = 1 and v = 0 or i = 0 and v != 0
+pluralCardinal	iw:other	always
+pluralCardinal	iw:two	i = 2 and v = 0
+pluralCardinal	ja:other	always
+pluralCardinal	jbo:other	always
+pluralCardinal	jgo:one	n = 1
+pluralCardinal	jgo:other	always
+pluralCardinal	ji:one	i = 1 and v = 0
+pluralCardinal	ji:other	always
+pluralCardinal	jmc:one	n = 1
+pluralCardinal	jmc:other	always
+pluralCardinal	jv:other	always
+pluralCardinal	jw:other	always
+pluralCardinal	ka:one	n = 1
+pluralCardinal	ka:other	always
+pluralCardinal	kab:one	i = 0,1
+pluralCardinal	kab:other	always
+pluralCardinal	kaj:one	n = 1
+pluralCardinal	kaj:other	always
+pluralCardinal	kcg:one	n = 1
+pluralCardinal	kcg:other	always
+pluralCardinal	kde:other	always
+pluralCardinal	kea:other	always
+pluralCardinal	kk:one	n = 1
+pluralCardinal	kk:other	always
+pluralCardinal	kkj:one	n = 1
+pluralCardinal	kkj:other	always
+pluralCardinal	kl:one	n = 1
+pluralCardinal	kl:other	always
+pluralCardinal	km:other	always
+pluralCardinal	kn:one	i = 0 or n = 1
+pluralCardinal	kn:other	always
+pluralCardinal	ko:other	always
+pluralCardinal	kok-latn:one	i = 0 or n = 1
+pluralCardinal	kok-latn:other	always
+pluralCardinal	kok:one	i = 0 or n = 1
+pluralCardinal	kok:other	always
+pluralCardinal	ks:one	n = 1
+pluralCardinal	ks:other	always
+pluralCardinal	ksb:one	n = 1
+pluralCardinal	ksb:other	always
+pluralCardinal	ksh:one	n = 1
+pluralCardinal	ksh:other	always
+pluralCardinal	ksh:zero	n = 0
+pluralCardinal	ku:one	n = 1
+pluralCardinal	ku:other	always
+pluralCardinal	kw:few	n % 100 = 3,23,43,63,83
+pluralCardinal	kw:many	n != 1 and n % 100 = 1,21,41,61,81
+pluralCardinal	kw:one	n = 1
+pluralCardinal	kw:other	always
+pluralCardinal	kw:two	n % 100 = 2,22,42,62,82 or n % 1000 = 0 and n % 100000 = 1000..20000,40000,60000,80000 or n != 0 and n % 1000000 = 100000
+pluralCardinal	kw:zero	n = 0
+pluralCardinal	ky:one	n = 1
+pluralCardinal	ky:other	always
+pluralCardinal	lag:one	i = 0,1 and n != 0
+pluralCardinal	lag:other	always
+pluralCardinal	lag:zero	n = 0
+pluralCardinal	lb:one	n = 1
+pluralCardinal	lb:other	always
+pluralCardinal	lg:one	n = 1
+pluralCardinal	lg:other	always
+pluralCardinal	lij:one	i = 1 and v = 0
+pluralCardinal	lij:other	always
+pluralCardinal	lkt:other	always
+pluralCardinal	lld:many	e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5
+pluralCardinal	lld:one	i = 1 and v = 0
+pluralCardinal	lld:other	always
+pluralCardinal	ln:one	n = 0..1
+pluralCardinal	ln:other	always
+pluralCardinal	lo:other	always
+pluralCardinal	lt:few	n % 10 = 2..9 and n % 100 != 11..19
+pluralCardinal	lt:many	f != 0
+pluralCardinal	lt:one	n % 10 = 1 and n % 100 != 11..19
+pluralCardinal	lt:other	always
+pluralCardinal	lv:one	n % 10 = 1 and n % 100 != 11 or v = 2 and f % 10 = 1 and f % 100 != 11 or v != 2 and f % 10 = 1
+pluralCardinal	lv:other	always
+pluralCardinal	lv:zero	n % 10 = 0 or n % 100 = 11..19 or v = 2 and f % 100 = 11..19
+pluralCardinal	mas:one	n = 1
+pluralCardinal	mas:other	always
+pluralCardinal	mg:one	n = 0..1
+pluralCardinal	mg:other	always
+pluralCardinal	mgo:one	n = 1
+pluralCardinal	mgo:other	always
+pluralCardinal	mk:one	v = 0 and i % 10 = 1 and i % 100 != 11 or f % 10 = 1 and f % 100 != 11
+pluralCardinal	mk:other	always
+pluralCardinal	ml:one	n = 1
+pluralCardinal	ml:other	always
+pluralCardinal	mn:one	n = 1
+pluralCardinal	mn:other	always
+pluralCardinal	mo:few	v != 0 or n = 0 or n != 1 and n % 100 = 1..19
+pluralCardinal	mo:one	i = 1 and v = 0
+pluralCardinal	mo:other	always
+pluralCardinal	mr:one	n = 1
+pluralCardinal	mr:other	always
+pluralCardinal	ms:other	always
+pluralCardinal	mt:few	n = 0 or n % 100 = 3..10
+pluralCardinal	mt:many	n % 100 = 11..19
+pluralCardinal	mt:one	n = 1
+pluralCardinal	mt:other	always
+pluralCardinal	mt:two	n = 2
+pluralCardinal	my:other	always
+pluralCardinal	nah:one	n = 1
+pluralCardinal	nah:other	always
+pluralCardinal	naq:one	n = 1
+pluralCardinal	naq:other	always
+pluralCardinal	naq:two	n = 2
+pluralCardinal	nb:one	n = 1
+pluralCardinal	nb:other	always
+pluralCardinal	nd:one	n = 1
+pluralCardinal	nd:other	always
+pluralCardinal	ne:one	n = 1
+pluralCardinal	ne:other	always
+pluralCardinal	nl:one	i = 1 and v = 0
+pluralCardinal	nl:other	always
+pluralCardinal	nn:one	n = 1
+pluralCardinal	nn:other	always
+pluralCardinal	nnh:one	n = 1
+pluralCardinal	nnh:other	always
+pluralCardinal	no:one	n = 1
+pluralCardinal	no:other	always
+pluralCardinal	nqo:other	always
+pluralCardinal	nr:one	n = 1
+pluralCardinal	nr:other	always
+pluralCardinal	nso:one	n = 0..1
+pluralCardinal	nso:other	always
+pluralCardinal	ny:one	n = 1
+pluralCardinal	ny:other	always
+pluralCardinal	nyn:one	n = 1
+pluralCardinal	nyn:other	always
+pluralCardinal	om:one	n = 1
+pluralCardinal	om:other	always
+pluralCardinal	or:one	n = 1
+pluralCardinal	or:other	always
+pluralCardinal	os:one	n = 1
+pluralCardinal	os:other	always
+pluralCardinal	osa:other	always
+pluralCardinal	pa:one	n = 0..1
+pluralCardinal	pa:other	always
+pluralCardinal	pap:one	n = 1
+pluralCardinal	pap:other	always
+pluralCardinal	pcm:one	i = 0 or n = 1
+pluralCardinal	pcm:other	always
+pluralCardinal	pl:few	v = 0 and i % 10 = 2..4 and i % 100 != 12..14
+pluralCardinal	pl:many	v = 0 and i != 1 and i % 10 = 0..1 or v = 0 and i % 10 = 5..9 or v = 0 and i % 100 = 12..14
+pluralCardinal	pl:one	i = 1 and v = 0
+pluralCardinal	pl:other	always
+pluralCardinal	prg:one	n % 10 = 1 and n % 100 != 11 or v = 2 and f % 10 = 1 and f % 100 != 11 or v != 2 and f % 10 = 1
+pluralCardinal	prg:other	always
+pluralCardinal	prg:zero	n % 10 = 0 or n % 100 = 11..19 or v = 2 and f % 100 = 11..19
+pluralCardinal	ps:one	n = 1
+pluralCardinal	ps:other	always
+pluralCardinal	pt-pt:many	e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5
+pluralCardinal	pt-pt:one	i = 1 and v = 0
+pluralCardinal	pt-pt:other	always
+pluralCardinal	pt:many	e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5
+pluralCardinal	pt:one	i = 0..1
+pluralCardinal	pt:other	always
+pluralCardinal	rm:one	n = 1
+pluralCardinal	rm:other	always
+pluralCardinal	ro:few	v != 0 or n = 0 or n != 1 and n % 100 = 1..19
+pluralCardinal	ro:one	i = 1 and v = 0
+pluralCardinal	ro:other	always
+pluralCardinal	rof:one	n = 1
+pluralCardinal	rof:other	always
+pluralCardinal	root:other	always
+pluralCardinal	ru:few	v = 0 and i % 10 = 2..4 and i % 100 != 12..14
+pluralCardinal	ru:many	v = 0 and i % 10 = 0 or v = 0 and i % 10 = 5..9 or v = 0 and i % 100 = 11..14
+pluralCardinal	ru:one	v = 0 and i % 10 = 1 and i % 100 != 11
+pluralCardinal	ru:other	always
+pluralCardinal	rwk:one	n = 1
+pluralCardinal	rwk:other	always
+pluralCardinal	sah:other	always
+pluralCardinal	saq:one	n = 1
+pluralCardinal	saq:other	always
+pluralCardinal	sat:one	n = 1
+pluralCardinal	sat:other	always
+pluralCardinal	sat:two	n = 2
+pluralCardinal	sc:one	i = 1 and v = 0
+pluralCardinal	sc:other	always
+pluralCardinal	scn:many	e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5
+pluralCardinal	scn:one	i = 1 and v = 0
+pluralCardinal	scn:other	always
+pluralCardinal	sd:one	n = 1
+pluralCardinal	sd:other	always
+pluralCardinal	sdh:one	n = 1
+pluralCardinal	sdh:other	always
+pluralCardinal	se:one	n = 1
+pluralCardinal	se:other	always
+pluralCardinal	se:two	n = 2
+pluralCardinal	seh:one	n = 1
+pluralCardinal	seh:other	always
+pluralCardinal	ses:other	always
+pluralCardinal	sg:other	always
+pluralCardinal	sgs:few	n != 2 and n % 10 = 2..9 and n % 100 != 11..19
+pluralCardinal	sgs:many	f != 0
+pluralCardinal	sgs:one	n % 10 = 1 and n % 100 != 11
+pluralCardinal	sgs:other	always
+pluralCardinal	sgs:two	n = 2
+pluralCardinal	sh:few	v = 0 and i % 10 = 2..4 and i % 100 != 12..14 or f % 10 = 2..4 and f % 100 != 12..14
+pluralCardinal	sh:one	v = 0 and i % 10 = 1 and i % 100 != 11 or f % 10 = 1 and f % 100 != 11
+pluralCardinal	sh:other	always
+pluralCardinal	shi:few	n = 2..10
+pluralCardinal	shi:one	i = 0 or n = 1
+pluralCardinal	shi:other	always
+pluralCardinal	si:one	n = 0,1 or i = 0 and f = 1
+pluralCardinal	si:other	always
+pluralCardinal	sk:few	i = 2..4 and v = 0
+pluralCardinal	sk:many	v != 0
+pluralCardinal	sk:one	i = 1 and v = 0
+pluralCardinal	sk:other	always
+pluralCardinal	sl:few	v = 0 and i % 100 = 3..4 or v != 0
+pluralCardinal	sl:one	v = 0 and i % 100 = 1
+pluralCardinal	sl:other	always
+pluralCardinal	sl:two	v = 0 and i % 100 = 2
+pluralCardinal	sma:one	n = 1
+pluralCardinal	sma:other	always
+pluralCardinal	sma:two	n = 2
+pluralCardinal	smi:one	n = 1
+pluralCardinal	smi:other	always
+pluralCardinal	smi:two	n = 2
+pluralCardinal	smj:one	n = 1
+pluralCardinal	smj:other	always
+pluralCardinal	smj:two	n = 2
+pluralCardinal	smn:one	n = 1
+pluralCardinal	smn:other	always
+pluralCardinal	smn:two	n = 2
+pluralCardinal	sms:one	n = 1
+pluralCardinal	sms:other	always
+pluralCardinal	sms:two	n = 2
+pluralCardinal	sn:one	n = 1
+pluralCardinal	sn:other	always
+pluralCardinal	so:one	n = 1
+pluralCardinal	so:other	always
+pluralCardinal	sq:one	n = 1
+pluralCardinal	sq:other	always
+pluralCardinal	sr:few	v = 0 and i % 10 = 2..4 and i % 100 != 12..14 or f % 10 = 2..4 and f % 100 != 12..14
+pluralCardinal	sr:one	v = 0 and i % 10 = 1 and i % 100 != 11 or f % 10 = 1 and f % 100 != 11
+pluralCardinal	sr:other	always
+pluralCardinal	ss:one	n = 1
+pluralCardinal	ss:other	always
+pluralCardinal	ssy:one	n = 1
+pluralCardinal	ssy:other	always
+pluralCardinal	st:one	n = 1
+pluralCardinal	st:other	always
+pluralCardinal	su:other	always
+pluralCardinal	sv:one	i = 1 and v = 0
+pluralCardinal	sv:other	always
+pluralCardinal	sw:one	i = 1 and v = 0
+pluralCardinal	sw:other	always
+pluralCardinal	syr:one	n = 1
+pluralCardinal	syr:other	always
+pluralCardinal	ta:one	n = 1
+pluralCardinal	ta:other	always
+pluralCardinal	te:one	n = 1
+pluralCardinal	te:other	always
+pluralCardinal	teo:one	n = 1
+pluralCardinal	teo:other	always
+pluralCardinal	th:other	always
+pluralCardinal	ti:one	n = 0..1
+pluralCardinal	ti:other	always
+pluralCardinal	tig:one	n = 1
+pluralCardinal	tig:other	always
+pluralCardinal	tk:one	n = 1
+pluralCardinal	tk:other	always
+pluralCardinal	tl:one	v = 0 and i = 1,2,3 or v = 0 and i % 10 != 4,6,9 or v != 0 and f % 10 != 4,6,9
+pluralCardinal	tl:other	always
+pluralCardinal	tn:one	n = 1
+pluralCardinal	tn:other	always
+pluralCardinal	to:other	always
+pluralCardinal	tpi:other	always
+pluralCardinal	tr:one	n = 1
+pluralCardinal	tr:other	always
+pluralCardinal	ts:one	n = 1
+pluralCardinal	ts:other	always
+pluralCardinal	tzm:one	n = 0..1 or n = 11..99
+pluralCardinal	tzm:other	always
+pluralCardinal	ug:one	n = 1
+pluralCardinal	ug:other	always
+pluralCardinal	uk:few	v = 0 and i % 10 = 2..4 and i % 100 != 12..14
+pluralCardinal	uk:many	v = 0 and i % 10 = 0 or v = 0 and i % 10 = 5..9 or v = 0 and i % 100 = 11..14
+pluralCardinal	uk:one	v = 0 and i % 10 = 1 and i % 100 != 11
+pluralCardinal	uk:other	always
+pluralCardinal	ur:one	i = 1 and v = 0
+pluralCardinal	ur:other	always
+pluralCardinal	uz:one	n = 1
+pluralCardinal	uz:other	always
+pluralCardinal	ve:one	n = 1
+pluralCardinal	ve:other	always
+pluralCardinal	vec:many	e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5
+pluralCardinal	vec:one	i = 1 and v = 0
+pluralCardinal	vec:other	always
+pluralCardinal	vi:other	always
+pluralCardinal	vo:one	n = 1
+pluralCardinal	vo:other	always
+pluralCardinal	vun:one	n = 1
+pluralCardinal	vun:other	always
+pluralCardinal	wa:one	n = 0..1
+pluralCardinal	wa:other	always
+pluralCardinal	wae:one	n = 1
+pluralCardinal	wae:other	always
+pluralCardinal	wo:other	always
+pluralCardinal	xh:one	n = 1
+pluralCardinal	xh:other	always
+pluralCardinal	xog:one	n = 1
+pluralCardinal	xog:other	always
+pluralCardinal	yi:one	i = 1 and v = 0
+pluralCardinal	yi:other	always
+pluralCardinal	yo:other	always
+pluralCardinal	yue:other	always
+pluralCardinal	zh:other	always
+pluralCardinal	zu:one	i = 0 or n = 1
+pluralCardinal	zu:other	always
+pluralOrdinal	af:other	always
+pluralOrdinal	am:other	always
+pluralOrdinal	an:other	always
+pluralOrdinal	ar:other	always
+pluralOrdinal	as:few	n = 4
+pluralOrdinal	as:many	n = 6
+pluralOrdinal	as:one	n = 1,5,7,8,9,10
+pluralOrdinal	as:other	always
+pluralOrdinal	as:two	n = 2,3
+pluralOrdinal	ast:other	always
+pluralOrdinal	az:few	i % 10 = 3,4 or i % 1000 = 100,200,300,400,500,600,700,800,900
+pluralOrdinal	az:many	i = 0 or i % 10 = 6 or i % 100 = 40,60,90
+pluralOrdinal	az:one	i % 10 = 1,2,5,7,8 or i % 100 = 20,50,70,80
+pluralOrdinal	az:other	always
+pluralOrdinal	bal:one	n = 1
+pluralOrdinal	bal:other	always
+pluralOrdinal	be:few	n % 10 = 2,3 and n % 100 != 12,13
+pluralOrdinal	be:other	always
+pluralOrdinal	bg:other	always
+pluralOrdinal	blo:few	i = 2,3,4,5,6
+pluralOrdinal	blo:one	i = 1
+pluralOrdinal	blo:other	always
+pluralOrdinal	blo:zero	i = 0
+pluralOrdinal	bn:few	n = 4
+pluralOrdinal	bn:many	n = 6
+pluralOrdinal	bn:one	n = 1,5,7,8,9,10
+pluralOrdinal	bn:other	always
+pluralOrdinal	bn:two	n = 2,3
+pluralOrdinal	bs:other	always
+pluralOrdinal	ca:few	n = 4
+pluralOrdinal	ca:one	n = 1,3
+pluralOrdinal	ca:other	always
+pluralOrdinal	ca:two	n = 2
+pluralOrdinal	ce:other	always
+pluralOrdinal	cs:other	always
+pluralOrdinal	cv:other	always
+pluralOrdinal	cy:few	n = 3,4
+pluralOrdinal	cy:many	n = 5,6
+pluralOrdinal	cy:one	n = 1
+pluralOrdinal	cy:other	always
+pluralOrdinal	cy:two	n = 2
+pluralOrdinal	cy:zero	n = 0,7,8,9
+pluralOrdinal	da:other	always
+pluralOrdinal	de:other	always
+pluralOrdinal	dsb:other	always
+pluralOrdinal	el:other	always
+pluralOrdinal	en:few	n % 10 = 3 and n % 100 != 13
+pluralOrdinal	en:one	n % 10 = 1 and n % 100 != 11
+pluralOrdinal	en:other	always
+pluralOrdinal	en:two	n % 10 = 2 and n % 100 != 12
+pluralOrdinal	es:other	always
+pluralOrdinal	et:other	always
+pluralOrdinal	eu:other	always
+pluralOrdinal	fa:other	always
+pluralOrdinal	fi:other	always
+pluralOrdinal	fil:one	n = 1
+pluralOrdinal	fil:other	always
+pluralOrdinal	fr:one	n = 1
+pluralOrdinal	fr:other	always
+pluralOrdinal	fy:other	always
+pluralOrdinal	ga:one	n = 1
+pluralOrdinal	ga:other	always
+pluralOrdinal	gd:few	n = 3,13
+pluralOrdinal	gd:one	n = 1,11
+pluralOrdinal	gd:other	always
+pluralOrdinal	gd:two	n = 2,12
+pluralOrdinal	gl:other	always
+pluralOrdinal	gsw:other	always
+pluralOrdinal	gu:few	n = 4
+pluralOrdinal	gu:many	n = 6
+pluralOrdinal	gu:one	n = 1
+pluralOrdinal	gu:other	always
+pluralOrdinal	gu:two	n = 2,3
+pluralOrdinal	he:other	always
+pluralOrdinal	hi:few	n = 4
+pluralOrdinal	hi:many	n = 6
+pluralOrdinal	hi:one	n = 1
+pluralOrdinal	hi:other	always
+pluralOrdinal	hi:two	n = 2,3
+pluralOrdinal	hr:other	always
+pluralOrdinal	hsb:other	always
+pluralOrdinal	hu:one	n = 1,5
+pluralOrdinal	hu:other	always
+pluralOrdinal	hy:one	n = 1
+pluralOrdinal	hy:other	always
+pluralOrdinal	ia:other	always
+pluralOrdinal	id:other	always
+pluralOrdinal	ie:other	always
+pluralOrdinal	in:other	always
+pluralOrdinal	is:other	always
+pluralOrdinal	it:many	n = 11,8,80,800
+pluralOrdinal	it:other	always
+pluralOrdinal	iw:other	always
+pluralOrdinal	ja:other	always
+pluralOrdinal	ka:many	i = 0 or i % 100 = 2..20,40,60,80
+pluralOrdinal	ka:one	i = 1
+pluralOrdinal	ka:other	always
+pluralOrdinal	kk:many	n % 10 = 6 or n % 10 = 9 or n % 10 = 0 and n != 0
+pluralOrdinal	kk:other	always
+pluralOrdinal	km:other	always
+pluralOrdinal	kn:other	always
+pluralOrdinal	ko:other	always
+pluralOrdinal	kok-latn:few	n = 4
+pluralOrdinal	kok-latn:one	n = 1
+pluralOrdinal	kok-latn:other	always
+pluralOrdinal	kok-latn:two	n = 2,3
+pluralOrdinal	kok:few	n = 4
+pluralOrdinal	kok:one	n = 1
+pluralOrdinal	kok:other	always
+pluralOrdinal	kok:two	n = 2,3
+pluralOrdinal	kw:many	n = 5 or n % 100 = 5
+pluralOrdinal	kw:one	n = 1..4 or n % 100 = 1..4,21..24,41..44,61..64,81..84
+pluralOrdinal	kw:other	always
+pluralOrdinal	ky:other	always
+pluralOrdinal	lij:many	n = 11,8,80..89,800..899
+pluralOrdinal	lij:other	always
+pluralOrdinal	lld:many	n = 11,8,80,800
+pluralOrdinal	lld:other	always
+pluralOrdinal	lo:one	n = 1
+pluralOrdinal	lo:other	always
+pluralOrdinal	lt:other	always
+pluralOrdinal	lv:other	always
+pluralOrdinal	mk:many	i % 10 = 7,8 and i % 100 != 17,18
+pluralOrdinal	mk:one	i % 10 = 1 and i % 100 != 11
+pluralOrdinal	mk:other	always
+pluralOrdinal	mk:two	i % 10 = 2 and i % 100 != 12
+pluralOrdinal	ml:other	always
+pluralOrdinal	mn:other	always
+pluralOrdinal	mo:one	n = 1
+pluralOrdinal	mo:other	always
+pluralOrdinal	mr:few	n = 4
+pluralOrdinal	mr:one	n = 1
+pluralOrdinal	mr:other	always
+pluralOrdinal	mr:two	n = 2,3
+pluralOrdinal	ms:one	n = 1
+pluralOrdinal	ms:other	always
+pluralOrdinal	my:other	always
+pluralOrdinal	nb:other	always
+pluralOrdinal	ne:one	n = 1..4
+pluralOrdinal	ne:other	always
+pluralOrdinal	nl:other	always
+pluralOrdinal	no:other	always
+pluralOrdinal	or:few	n = 4
+pluralOrdinal	or:many	n = 6
+pluralOrdinal	or:one	n = 1,5,7..9
+pluralOrdinal	or:other	always
+pluralOrdinal	or:two	n = 2,3
+pluralOrdinal	pa:other	always
+pluralOrdinal	pl:other	always
+pluralOrdinal	prg:other	always
+pluralOrdinal	ps:other	always
+pluralOrdinal	pt:other	always
+pluralOrdinal	ro:one	n = 1
+pluralOrdinal	ro:other	always
+pluralOrdinal	root:other	always
+pluralOrdinal	ru:other	always
+pluralOrdinal	sc:many	n = 11,8,80,800
+pluralOrdinal	sc:other	always
+pluralOrdinal	scn:many	n = 11,8,80..89,800..899
+pluralOrdinal	scn:other	always
+pluralOrdinal	sd:other	always
+pluralOrdinal	sh:other	always
+pluralOrdinal	si:other	always
+pluralOrdinal	sk:other	always
+pluralOrdinal	sl:other	always
+pluralOrdinal	sq:many	n % 10 = 4 and n % 100 != 14
+pluralOrdinal	sq:one	n = 1
+pluralOrdinal	sq:other	always
+pluralOrdinal	sr:other	always
+pluralOrdinal	sv:one	n % 10 = 1,2 and n % 100 != 11,12
+pluralOrdinal	sv:other	always
+pluralOrdinal	sw:other	always
+pluralOrdinal	ta:other	always
+pluralOrdinal	te:other	always
+pluralOrdinal	th:other	always
+pluralOrdinal	tk:few	n % 10 = 6,9 or n = 10
+pluralOrdinal	tk:other	always
+pluralOrdinal	tl:one	n = 1
+pluralOrdinal	tl:other	always
+pluralOrdinal	tpi:other	always
+pluralOrdinal	tr:other	always
+pluralOrdinal	uk:few	n % 10 = 3 and n % 100 != 13
+pluralOrdinal	uk:other	always
+pluralOrdinal	ur:other	always
+pluralOrdinal	uz:other	always
+pluralOrdinal	vec:many	n = 11,8,80,800
+pluralOrdinal	vec:other	always
+pluralOrdinal	vi:one	n = 1
+pluralOrdinal	vi:other	always
+pluralOrdinal	yue:other	always
+pluralOrdinal	zh:other	always
+pluralOrdinal	zu:other	always
+pluralRange	af:one:other	other
+pluralRange	af:other:one	other
+pluralRange	af:other:other	other
+pluralRange	ak:one:one	other
+pluralRange	ak:one:other	other
+pluralRange	ak:other:one	one
+pluralRange	ak:other:other	other
+pluralRange	am:one:one	one
+pluralRange	am:one:other	other
+pluralRange	am:other:other	other
+pluralRange	an:one:other	other
+pluralRange	an:other:one	other
+pluralRange	an:other:other	other
+pluralRange	ar:few:few	few
+pluralRange	ar:few:many	many
+pluralRange	ar:few:other	other
+pluralRange	ar:many:few	few
+pluralRange	ar:many:many	many
+pluralRange	ar:many:other	other
+pluralRange	ar:one:few	few
+pluralRange	ar:one:many	many
+pluralRange	ar:one:other	other
+pluralRange	ar:one:two	other
+pluralRange	ar:other:few	few
+pluralRange	ar:other:many	many
+pluralRange	ar:other:one	other
+pluralRange	ar:other:other	other
+pluralRange	ar:other:two	other
+pluralRange	ar:two:few	few
+pluralRange	ar:two:many	many
+pluralRange	ar:two:other	other
+pluralRange	ar:zero:few	few
+pluralRange	ar:zero:many	many
+pluralRange	ar:zero:one	zero
+pluralRange	ar:zero:other	other
+pluralRange	ar:zero:two	zero
+pluralRange	as:one:one	one
+pluralRange	as:one:other	other
+pluralRange	as:other:other	other
+pluralRange	az:one:other	other
+pluralRange	az:other:one	one
+pluralRange	az:other:other	other
+pluralRange	be:few:few	few
+pluralRange	be:few:many	many
+pluralRange	be:few:one	one
+pluralRange	be:few:other	other
+pluralRange	be:many:few	few
+pluralRange	be:many:many	many
+pluralRange	be:many:one	one
+pluralRange	be:many:other	other
+pluralRange	be:one:few	few
+pluralRange	be:one:many	many
+pluralRange	be:one:one	one
+pluralRange	be:one:other	other
+pluralRange	be:other:few	few
+pluralRange	be:other:many	many
+pluralRange	be:other:one	one
+pluralRange	be:other:other	other
+pluralRange	bg:one:other	other
+pluralRange	bg:other:one	other
+pluralRange	bg:other:other	other
+pluralRange	bn:one:one	one
+pluralRange	bn:one:other	other
+pluralRange	bn:other:other	other
+pluralRange	bs:few:few	few
+pluralRange	bs:few:one	one
+pluralRange	bs:few:other	other
+pluralRange	bs:one:few	few
+pluralRange	bs:one:one	one
+pluralRange	bs:one:other	other
+pluralRange	bs:other:few	few
+pluralRange	bs:other:one	one
+pluralRange	bs:other:other	other
+pluralRange	ca:one:other	other
+pluralRange	ca:other:one	other
+pluralRange	ca:other:other	other
+pluralRange	cs:few:few	few
+pluralRange	cs:few:many	many
+pluralRange	cs:few:other	other
+pluralRange	cs:many:few	few
+pluralRange	cs:many:many	many
+pluralRange	cs:many:one	one
+pluralRange	cs:many:other	other
+pluralRange	cs:one:few	few
+pluralRange	cs:one:many	many
+pluralRange	cs:one:other	other
+pluralRange	cs:other:few	few
+pluralRange	cs:other:many	many
+pluralRange	cs:other:one	one
+pluralRange	cs:other:other	other
+pluralRange	cy:few:many	many
+pluralRange	cy:few:other	other
+pluralRange	cy:many:other	other
+pluralRange	cy:one:few	few
+pluralRange	cy:one:many	many
+pluralRange	cy:one:other	other
+pluralRange	cy:one:two	two
+pluralRange	cy:other:few	few
+pluralRange	cy:other:many	many
+pluralRange	cy:other:one	one
+pluralRange	cy:other:other	other
+pluralRange	cy:other:two	two
+pluralRange	cy:two:few	few
+pluralRange	cy:two:many	many
+pluralRange	cy:two:other	other
+pluralRange	cy:zero:few	few
+pluralRange	cy:zero:many	many
+pluralRange	cy:zero:one	one
+pluralRange	cy:zero:other	other
+pluralRange	cy:zero:two	two
+pluralRange	da:one:one	one
+pluralRange	da:one:other	other
+pluralRange	da:other:one	one
+pluralRange	da:other:other	other
+pluralRange	de:one:other	other
+pluralRange	de:other:one	one
+pluralRange	de:other:other	other
+pluralRange	el:one:other	other
+pluralRange	el:other:one	one
+pluralRange	el:other:other	other
+pluralRange	en:one:other	other
+pluralRange	en:other:one	other
+pluralRange	en:other:other	other
+pluralRange	es:one:other	other
+pluralRange	es:other:one	other
+pluralRange	es:other:other	other
+pluralRange	et:one:other	other
+pluralRange	et:other:one	other
+pluralRange	et:other:other	other
+pluralRange	eu:one:other	other
+pluralRange	eu:other:one	other
+pluralRange	eu:other:other	other
+pluralRange	fa:one:one	other
+pluralRange	fa:one:other	other
+pluralRange	fa:other:one	one
+pluralRange	fa:other:other	other
+pluralRange	fi:one:other	other
+pluralRange	fi:other:one	other
+pluralRange	fi:other:other	other
+pluralRange	fil:one:one	one
+pluralRange	fil:one:other	other
+pluralRange	fil:other:one	one
+pluralRange	fil:other:other	other
+pluralRange	fr:one:one	one
+pluralRange	fr:one:other	other
+pluralRange	fr:other:other	other
+pluralRange	ga:few:few	few
+pluralRange	ga:few:many	many
+pluralRange	ga:few:other	other
+pluralRange	ga:many:many	many
+pluralRange	ga:many:other	other
+pluralRange	ga:one:few	few
+pluralRange	ga:one:many	many
+pluralRange	ga:one:other	other
+pluralRange	ga:one:two	two
+pluralRange	ga:other:few	few
+pluralRange	ga:other:many	many
+pluralRange	ga:other:one	one
+pluralRange	ga:other:other	other
+pluralRange	ga:other:two	two
+pluralRange	ga:two:few	few
+pluralRange	ga:two:many	many
+pluralRange	ga:two:other	other
+pluralRange	gl:one:other	other
+pluralRange	gl:other:one	one
+pluralRange	gl:other:other	other
+pluralRange	gsw:one:other	other
+pluralRange	gsw:other:one	one
+pluralRange	gsw:other:other	other
+pluralRange	gu:one:one	one
+pluralRange	gu:one:other	other
+pluralRange	gu:other:other	other
+pluralRange	he:one:other	other
+pluralRange	he:one:two	other
+pluralRange	he:other:one	other
+pluralRange	he:other:other	other
+pluralRange	he:other:two	other
+pluralRange	he:two:other	other
+pluralRange	hi:one:one	one
+pluralRange	hi:one:other	other
+pluralRange	hi:other:other	other
+pluralRange	hr:few:few	few
+pluralRange	hr:few:one	one
+pluralRange	hr:few:other	other
+pluralRange	hr:one:few	few
+pluralRange	hr:one:one	one
+pluralRange	hr:one:other	other
+pluralRange	hr:other:few	few
+pluralRange	hr:other:one	one
+pluralRange	hr:other:other	other
+pluralRange	hu:one:other	other
+pluralRange	hu:other:one	one
+pluralRange	hu:other:other	other
+pluralRange	hy:one:one	one
+pluralRange	hy:one:other	other
+pluralRange	hy:other:other	other
+pluralRange	ia:one:other	other
+pluralRange	ia:other:one	other
+pluralRange	ia:other:other	other
+pluralRange	id:other:other	other
+pluralRange	io:one:other	other
+pluralRange	io:other:one	other
+pluralRange	io:other:other	other
+pluralRange	is:one:one	one
+pluralRange	is:one:other	other
+pluralRange	is:other:one	one
+pluralRange	is:other:other	other
+pluralRange	it:one:other	other
+pluralRange	it:other:one	one
+pluralRange	it:other:other	other
+pluralRange	ja:other:other	other
+pluralRange	ka:one:other	one
+pluralRange	ka:other:one	other
+pluralRange	ka:other:other	other
+pluralRange	kk:one:other	other
+pluralRange	kk:other:one	one
+pluralRange	kk:other:other	other
+pluralRange	km:other:other	other
+pluralRange	kn:one:one	one
+pluralRange	kn:one:other	other
+pluralRange	kn:other:other	other
+pluralRange	ko:other:other	other
+pluralRange	ky:one:other	other
+pluralRange	ky:other:one	one
+pluralRange	ky:other:other	other
+pluralRange	lij:one:other	other
+pluralRange	lij:other:one	one
+pluralRange	lij:other:other	other
+pluralRange	lo:other:other	other
+pluralRange	lt:few:few	few
+pluralRange	lt:few:many	many
+pluralRange	lt:few:one	one
+pluralRange	lt:few:other	other
+pluralRange	lt:many:few	few
+pluralRange	lt:many:many	many
+pluralRange	lt:many:one	one
+pluralRange	lt:many:other	other
+pluralRange	lt:one:few	few
+pluralRange	lt:one:many	many
+pluralRange	lt:one:one	one
+pluralRange	lt:one:other	other
+pluralRange	lt:other:few	few
+pluralRange	lt:other:many	many
+pluralRange	lt:other:one	one
+pluralRange	lt:other:other	other
+pluralRange	lv:one:one	one
+pluralRange	lv:one:other	other
+pluralRange	lv:one:zero	other
+pluralRange	lv:other:one	one
+pluralRange	lv:other:other	other
+pluralRange	lv:other:zero	other
+pluralRange	lv:zero:one	one
+pluralRange	lv:zero:other	other
+pluralRange	lv:zero:zero	other
+pluralRange	mk:one:one	other
+pluralRange	mk:one:other	other
+pluralRange	mk:other:one	other
+pluralRange	mk:other:other	other
+pluralRange	ml:one:other	other
+pluralRange	ml:other:one	one
+pluralRange	ml:other:other	other
+pluralRange	mn:one:other	other
+pluralRange	mn:other:one	one
+pluralRange	mn:other:other	other
+pluralRange	mr:one:one	one
+pluralRange	mr:one:other	other
+pluralRange	mr:other:other	other
+pluralRange	ms:other:other	other
+pluralRange	my:other:other	other
+pluralRange	nb:one:other	other
+pluralRange	nb:other:one	other
+pluralRange	nb:other:other	other
+pluralRange	ne:one:other	other
+pluralRange	ne:other:one	one
+pluralRange	ne:other:other	other
+pluralRange	nl:one:other	other
+pluralRange	nl:other:one	one
+pluralRange	nl:other:other	other
+pluralRange	no:one:other	other
+pluralRange	no:other:one	other
+pluralRange	no:other:other	other
+pluralRange	or:one:one	other
+pluralRange	or:one:other	other
+pluralRange	or:other:one	one
+pluralRange	or:other:other	other
+pluralRange	pa:one:one	one
+pluralRange	pa:one:other	other
+pluralRange	pa:other:one	one
+pluralRange	pa:other:other	other
+pluralRange	pcm:one:other	other
+pluralRange	pcm:other:one	other
+pluralRange	pcm:other:other	other
+pluralRange	pl:few:few	few
+pluralRange	pl:few:many	many
+pluralRange	pl:few:other	other
+pluralRange	pl:many:few	few
+pluralRange	pl:many:many	many
+pluralRange	pl:many:one	one
+pluralRange	pl:many:other	other
+pluralRange	pl:one:few	few
+pluralRange	pl:one:many	many
+pluralRange	pl:one:other	other
+pluralRange	pl:other:few	few
+pluralRange	pl:other:many	many
+pluralRange	pl:other:one	one
+pluralRange	pl:other:other	other
+pluralRange	ps:one:one	one
+pluralRange	ps:one:other	other
+pluralRange	ps:other:other	other
+pluralRange	pt:one:one	one
+pluralRange	pt:one:other	other
+pluralRange	pt:other:other	other
+pluralRange	ro:few:few	few
+pluralRange	ro:few:one	few
+pluralRange	ro:few:other	other
+pluralRange	ro:one:few	few
+pluralRange	ro:one:other	other
+pluralRange	ro:other:few	few
+pluralRange	ro:other:other	other
+pluralRange	ru:few:few	few
+pluralRange	ru:few:many	many
+pluralRange	ru:few:one	one
+pluralRange	ru:few:other	other
+pluralRange	ru:many:few	few
+pluralRange	ru:many:many	many
+pluralRange	ru:many:one	one
+pluralRange	ru:many:other	other
+pluralRange	ru:one:few	few
+pluralRange	ru:one:many	many
+pluralRange	ru:one:one	one
+pluralRange	ru:one:other	other
+pluralRange	ru:other:few	few
+pluralRange	ru:other:many	many
+pluralRange	ru:other:one	one
+pluralRange	ru:other:other	other
+pluralRange	sc:one:other	other
+pluralRange	sc:other:one	one
+pluralRange	sc:other:other	other
+pluralRange	scn:one:other	other
+pluralRange	scn:other:one	one
+pluralRange	scn:other:other	other
+pluralRange	sd:one:one	other
+pluralRange	sd:one:other	other
+pluralRange	sd:other:one	one
+pluralRange	sd:other:other	other
+pluralRange	si:one:one	one
+pluralRange	si:one:other	other
+pluralRange	si:other:one	other
+pluralRange	si:other:other	other
+pluralRange	sk:few:few	few
+pluralRange	sk:few:many	many
+pluralRange	sk:few:other	other
+pluralRange	sk:many:few	few
+pluralRange	sk:many:many	many
+pluralRange	sk:many:one	one
+pluralRange	sk:many:other	other
+pluralRange	sk:one:few	few
+pluralRange	sk:one:many	many
+pluralRange	sk:one:other	other
+pluralRange	sk:other:few	few
+pluralRange	sk:other:many	many
+pluralRange	sk:other:one	one
+pluralRange	sk:other:other	other
+pluralRange	sl:few:few	few
+pluralRange	sl:few:one	few
+pluralRange	sl:few:other	other
+pluralRange	sl:few:two	two
+pluralRange	sl:one:few	few
+pluralRange	sl:one:one	few
+pluralRange	sl:one:other	other
+pluralRange	sl:one:two	two
+pluralRange	sl:other:few	few
+pluralRange	sl:other:one	few
+pluralRange	sl:other:other	other
+pluralRange	sl:other:two	two
+pluralRange	sl:two:few	few
+pluralRange	sl:two:one	few
+pluralRange	sl:two:other	other
+pluralRange	sl:two:two	two
+pluralRange	sq:one:other	other
+pluralRange	sq:other:one	one
+pluralRange	sq:other:other	other
+pluralRange	sr:few:few	few
+pluralRange	sr:few:one	one
+pluralRange	sr:few:other	other
+pluralRange	sr:one:few	few
+pluralRange	sr:one:one	one
+pluralRange	sr:one:other	other
+pluralRange	sr:other:few	few
+pluralRange	sr:other:one	one
+pluralRange	sr:other:other	other
+pluralRange	sv:one:other	other
+pluralRange	sv:other:one	other
+pluralRange	sv:other:other	other
+pluralRange	sw:one:other	other
+pluralRange	sw:other:one	one
+pluralRange	sw:other:other	other
+pluralRange	ta:one:other	other
+pluralRange	ta:other:one	one
+pluralRange	ta:other:other	other
+pluralRange	te:one:other	other
+pluralRange	te:other:one	one
+pluralRange	te:other:other	other
+pluralRange	th:other:other	other
+pluralRange	tk:one:other	other
+pluralRange	tk:other:one	one
+pluralRange	tk:other:other	other
+pluralRange	tr:one:other	other
+pluralRange	tr:other:one	one
+pluralRange	tr:other:other	other
+pluralRange	ug:one:other	other
+pluralRange	ug:other:one	one
+pluralRange	ug:other:other	other
+pluralRange	uk:few:few	few
+pluralRange	uk:few:many	many
+pluralRange	uk:few:one	one
+pluralRange	uk:few:other	other
+pluralRange	uk:many:few	few
+pluralRange	uk:many:many	many
+pluralRange	uk:many:one	one
+pluralRange	uk:many:other	other
+pluralRange	uk:one:few	few
+pluralRange	uk:one:many	many
+pluralRange	uk:one:one	one
+pluralRange	uk:one:other	other
+pluralRange	uk:other:few	few
+pluralRange	uk:other:many	many
+pluralRange	uk:other:one	one
+pluralRange	uk:other:other	other
+pluralRange	ur:one:other	other
+pluralRange	ur:other:one	other
+pluralRange	ur:other:other	other
+pluralRange	uz:one:other	other
+pluralRange	uz:other:one	one
+pluralRange	uz:other:other	other
+pluralRange	vi:other:other	other
+pluralRange	yue:other:other	other
+pluralRange	zh:other:other	other
+pluralRange	zu:one:one	one
+pluralRange	zu:one:other	other
+pluralRange	zu:other:other	other
 scriptAlias	qaai	Zinh
 subdivisionAlias	cn11	cnbj
 subdivisionAlias	cn12	cntj

@@ -11,6 +11,22 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-b1 CLDR 복수형과 구간 규칙 (2026-12-16) ===
+현재 작업 번호: P63-13-g3-b1 완료.
+완료한 내용: CLDR 48 기수·서수·구간 규칙을 생성하고, 십진수의 정수부와 가시 소수부, 끝 0, 모듈러 및 축약 지수로 범주를 고른다.
+변경 파일: PluralRuleSet, PluralRuleSetTest, unicodegen의 CldrGen, locale.tsv 및 작업 계획.
+검증 결과: JRE 6u45 Maven PluralRule 집중 시험 3건 통과(build/p63-intl-plural-data-focus.log). 생성 표 416,515바이트의 기수·서수 모든 규칙 집합을 읽었다. 영어 1.0, 아랍어 0.0, 포르투갈어 지역 차이, 캐나다 프랑스어 축약 값 및 영어 서수의 큰 정수 입력을 확인했다. UTS #35 Part 3의 Plural Operand Meanings를 2026-12-16에 대조했다.
+미해결 사항: PluralRules 공개 생성자와 ECMA-402 반올림·숫자 표기·구간 메서드.
+다음 작업 번호: P63-13-g3-b2.
+
+=== P63-14-a2 비디오·PDF 프로필 전체 Maven 회귀 (2026-12-16) ===
+현재 작업 번호: P63-14-a2 완료. P63-14-b 진행 중.
+완료한 내용: `mvn -B -o -Pdesktop-video,desktop-pdf package`를 전체 실행했다. 제품·테스트 VM은 JRE 6u45였으며 TLS 대조 서버에는 Zulu 25를 지정했다.
+변경 파일: 작업 계획과 진행 문서.
+검증 결과: BUILD SUCCESS(build/p63-14-maven-regression-3.log). 엔진 902, TLS 139, 브라우저 4,878, 비디오 93, PDF 443, 데스크톱 77건 통과. 실패 0건. 옵션 모듈·실제 입력 등 조건에 따라 건너뛴 브라우저 54건과 비디오 2건의 사유는 원본 로그에 있다.
+미해결 사항: 이 실행의 시작 리비전 420e0ea0 뒤에 추가한 하위 작업을 포함한 마지막 패키지로 다시 대조한다.
+다음 작업 번호: P63-14-b 및 나머지 범위 내 기능.
+
 === P63-13-g3-a Intl.ListFormat (2026-12-16) ===
 현재 작업 번호: P63-13-g3-a 완료.
 완료한 내용: CLDR 48의 목록 템플릿·상위 로케일·LDML 별칭을 읽고 ListFormat 생성, supportedLocalesOf, format, formatToParts 및 resolvedOptions에 연결했다.

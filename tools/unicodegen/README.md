@@ -33,7 +33,7 @@ PDF 암호의 SASLprep 자료를 다시 만들려면 [RFC 3454 텍스트](https:
 tools\unicodegen\run.bat --saslprep build\rfc3454.txt pdf\src\main\java\org\duckdns\hjow\swingwebpanel\pdf\PdfStringprepData.java
 ```
 
-ECMA-402의 로케일 별칭, likelySubtags, 지역별 선호도 및 목록 서식 템플릿은 CLDR 48.0을 받아 저장소 루트에서 생성합니다. 시간대 조회 자료도 생성하려면 IANA tzdb 2026c 압축에서 `zone.tab`을 꺼냅니다. 재배포 시 CLDR 압축의 `LICENSE`를 `engine/src/main/resources/META-INF/LICENSE-cldr.txt`에 둡니다. [CLDR 48.0 core.zip](https://unicode.org/Public/cldr/48/core.zip), [IANA tzdb 2026c](https://data.iana.org/time-zones/releases/tzdata2026c.tar.gz)
+ECMA-402의 로케일 별칭, likelySubtags, 지역별 선호도, 목록 서식 템플릿과 복수형 규칙은 CLDR 48.0을 받아 저장소 루트에서 생성합니다. 시간대 조회 자료도 생성하려면 IANA tzdb 2026c 압축에서 `zone.tab`을 꺼냅니다. 재배포 시 CLDR 압축의 `LICENSE`를 `engine/src/main/resources/META-INF/LICENSE-cldr.txt`에 둡니다. [CLDR 48.0 core.zip](https://unicode.org/Public/cldr/48/core.zip), [IANA tzdb 2026c](https://data.iana.org/time-zones/releases/tzdata2026c.tar.gz)
 
 ```bat
 tools\unicodegen\run.bat --cldr build\core.zip engine\src\main\resources\org\duckdns\hjow\swingwebpanel\js\builtins\intl\locale.tsv build\zone.tab

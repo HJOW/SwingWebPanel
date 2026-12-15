@@ -49,6 +49,14 @@ final class CldrGen extends DefaultHandler {
     private String listPart;
     /** Text of the current list pattern. / 읽고 있는 목록 패턴의 내용. */
     private StringBuilder pattern;
+    /** Supplemental table name for cardinal, ordinal or range rules. / 기수·서수·구간 규칙의 보충 자료 표 이름. */
+    private String pluralTable;
+    /** Locales sharing the current plural rule set. / 현재 복수형 규칙 집합을 공유하는 로케일. */
+    private String pluralLocales;
+    /** Category of the rule being read. / 읽고 있는 규칙의 범주. */
+    private String pluralCategory;
+    /** Rule and optional CLDR examples read from the current XML element. / 현재 XML 요소에서 읽은 규칙과 선택 CLDR 예시. */
+    private StringBuilder pluralCondition;
 
     /** Constructs one extractor with empty output. / 빈 출력으로 변환기 하나를 만든다. */
     private CldrGen() {
@@ -63,6 +71,9 @@ final class CldrGen extends DefaultHandler {
             data.read(parser, archive, archive.getEntry("common/supplemental/supplementalMetadata.xml"));
             data.read(parser, archive, archive.getEntry("common/supplemental/likelySubtags.xml"));
             data.read(parser, archive, archive.getEntry("common/supplemental/supplementalData.xml"));
+            data.read(parser, archive, archive.getEntry("common/supplemental/plurals.xml"));
+            data.read(parser, archive, archive.getEntry("common/supplemental/ordinals.xml"));
+            data.read(parser, archive, archive.getEntry("common/supplemental/pluralRanges.xml"));
             ZipEntry scripts = archive.getEntry("common/properties/scriptMetadata.txt");
             if (scripts == null || scripts.getSize() < 1 || scripts.getSize() > MAX_ENTRY) {
                 throw new IOException("Missing or oversized CLDR script metadata");
@@ -183,6 +194,16 @@ final class CldrGen extends DefaultHandler {
             int quote = path.indexOf('\'');
             String alias = quote < 0 ? "standard" : path.substring(quote + 1, path.indexOf('\'', quote + 1));
             add("listAlias", locale + ":" + listStyle, alias);
+        } else if ("plurals".equals(name)) {
+            pluralTable = "ordinal".equals(attributes.getValue("type")) ? "pluralOrdinal" : "pluralCardinal";
+        } else if ("pluralRules".equals(name) || "pluralRanges".equals(name)) {
+            pluralLocales = attributes.getValue("locales");
+        } else if ("pluralRule".equals(name)) {
+            pluralCategory = attributes.getValue("count");
+            pluralCondition = new StringBuilder();
+        } else if ("pluralRange".equals(name)) {
+            String subkey = ":" + attributes.getValue("start") + ":" + attributes.getValue("end");
+            addPlural("pluralRange", subkey, attributes.getValue("result"));
         }
     }
 
@@ -206,6 +227,10 @@ final class CldrGen extends DefaultHandler {
             pattern = null;
         } else if ("listPattern".equals(name)) {
             listStyle = null;
+        } else if ("pluralRule".equals(name)) {
+            String value = pluralCondition.toString().split("@", 2)[0].trim().replaceAll("\\s+", " ");
+            addPlural(pluralTable, ":" + pluralCategory, value.length() == 0 ? "always" : value);
+            pluralCondition = null;
         }
     }
 
@@ -216,6 +241,9 @@ final class CldrGen extends DefaultHandler {
         }
         if (pattern != null) {
             pattern.append(value, start, length);
+        }
+        if (pluralCondition != null) {
+            pluralCondition.append(value, start, length);
         }
     }
 
@@ -271,6 +299,13 @@ final class CldrGen extends DefaultHandler {
         }
     }
 
+    /** Writes one plural selection or range rule for all locales sharing it. / 해당 규칙을 공유하는 각 로케일에 복수형 선택 또는 구간 규칙을 쓴다. */
+    private void addPlural(String table, String suffix, String value) throws SAXException {
+        for (String id : pluralLocales.trim().split("\\s+")) { // 같은 규칙을 공유해도 각각의 로케일 접두어로 조회할 수 있게 한다.
+            add(table, id + suffix, value);
+        }
+    }
+
     /** Serializes a nonempty ordered set with spaces between values. / 비어 있지 않은 순서 집합을 공백 구분 문자열로 바꾼다. */
     private static String join(Set<String> values) {
         StringBuilder result = new StringBuilder();
@@ -308,8 +343,10 @@ final class CldrGen extends DefaultHandler {
     /** Adds a normalized row and rejects conflicting data. / 정규화한 행을 추가하고 충돌 자료를 거부한다. */
     private void add(String table, String name, String replacement) throws SAXException {
         boolean list = table.equals("listPattern");
+        boolean plural = table.equals("pluralCardinal") || table.equals("pluralOrdinal");
         if (name == null || replacement == null || !name.matches("[A-Za-z0-9_:-]+")
                 || !(list ? replacement.matches("[^\\t\\r\\n]*\\{0\\}[^\\t\\r\\n]*\\{1\\}[^\\t\\r\\n]*")
+                    : plural ? replacement.matches("[A-Za-z0-9 ,.=%!]+")
                     : table.equals("zones") ? replacement.matches("[A-Za-z0-9_ /+-]+") : replacement.matches("[A-Za-z0-9_ -]+"))) {
             throw new SAXException("Invalid CLDR row: " + table + " " + name + " " + replacement);
         }
@@ -325,7 +362,7 @@ final class CldrGen extends DefaultHandler {
     private void save(File output) throws IOException {
         String[] tables = {"languageAlias", "scriptAlias", "territoryAlias", "variantAlias", "subdivisionAlias", "likelySubtag",
             "extensionType", "calendars", "hours", "firstDay", "weekendStart", "weekendEnd", "numbering", "collations", "direction",
-            "listPattern", "listAlias", "locale"};
+            "listPattern", "listAlias", "locale", "pluralCardinal", "pluralOrdinal", "pluralRange"};
         for (String table : tables) { // 누락된 필수 자료에서 불완전한 출력 파일을 만들지 않는다.
             if (rows.subMap(table + "\t", table + "\n").isEmpty()) {
                 throw new IOException("Missing CLDR table: " + table);
