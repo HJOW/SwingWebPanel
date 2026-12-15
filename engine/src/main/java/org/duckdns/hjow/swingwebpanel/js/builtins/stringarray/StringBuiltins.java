@@ -1,7 +1,5 @@
 package org.duckdns.hjow.swingwebpanel.js.builtins.stringarray;
 
-import java.text.Collator;
-import java.util.Locale;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsArray;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
@@ -17,6 +15,7 @@ import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
 import org.duckdns.hjow.swingwebpanel.js.builtins.datajson.DataAccess;
 import org.duckdns.hjow.swingwebpanel.js.text.CodePoints;
 import org.duckdns.hjow.swingwebpanel.js.text.TextRangeException;
+import org.duckdns.hjow.swingwebpanel.js.builtins.intl.IntlInstaller;
 import org.duckdns.hjow.swingwebpanel.js.text.TextTransform;
 
 /**
@@ -26,8 +25,8 @@ import org.duckdns.hjow.swingwebpanel.js.text.TextTransform;
  * <code>@@split</code> methods of the argument when it has them, so they work with the RegExp built-in or any other object that implements the
  * protocol; for a plain string argument they work on the string itself.
  * <p>
- * <code>localeCompare</code> normalizes both operands with Unicode 18 NFC before comparing them using the JRE root collator (canonical
- * decomposition, tertiary strength). <code>toLocaleLowerCase/UpperCase</code> use the default Unicode case conversions. Extensions
+ * <code>localeCompare</code> uses the Intl.Collator locale and option resolution.
+ * <code>toLocaleLowerCase/UpperCase</code> use the default Unicode case conversions. Extensions
  * beyond ES2015 that real pages use are installed by {@link #installExtensions(JsRealm, JsObject)}: <code>trimStart</code>, <code>trimEnd</code>,
  * <code>trimLeft</code>, <code>trimRight</code>, <code>padStart</code>, <code>padEnd</code>.
  * <p>
@@ -36,7 +35,7 @@ import org.duckdns.hjow.swingwebpanel.js.text.TextTransform;
  * 인수가 <code>@@match</code>, <code>@@replace</code>, <code>@@search</code>, <code>@@split</code> 메서드를 가지면 거기에 위임하므로 RegExp 내장 객체나
  * 같은 프로토콜을 구현한 다른 객체와 함께 동작하고, 단순 문자열 인수이면 문자열 자체를 대상으로 동작한다.
  * <p>
- * <code>localeCompare</code> 는 두 값을 Unicode 18 NFC로 정규화한 뒤 JRE 루트 로케일 콜레이터(정준 분해, 제3 강도)로 비교한다.
+ * <code>localeCompare</code>는 Intl.Collator가 처리하는 로케일과 옵션을 사용한다.
  * <code>toLocaleLowerCase/UpperCase</code> 는 Unicode 기본 대소문자 변환을 쓴다. 실제 페이지가 쓰는 ES2015 이후 확장은
  * {@link #installExtensions(JsRealm, JsObject)} 가 설치한다: <code>trimStart</code>, <code>trimEnd</code>, <code>trimLeft</code>,
  * <code>trimRight</code>, <code>padStart</code>, <code>padEnd</code>.
@@ -438,20 +437,11 @@ final class StringBuiltins {
             }
         });
         Support.def(realm, proto, "localeCompare", 1, new NativeFunction.Call() {
+            /** Coerces the operands before initializing the locale comparator. / 로케일 비교기를 초기화하기 전에 피연산자를 문자열로 바꾼다. */
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
                 String s = thisString(thisValue, "localeCompare");
                 String that = Ops.toString(Js.arg(args, 0));
-                try {
-                    s = TextTransform.normalize(s, null);
-                    that = TextTransform.normalize(that, null);
-                } catch (TextRangeException e) {
-                    throw JsException.rangeError(e.getMessage());
-                }
-                Collator c = Collator.getInstance(Locale.ROOT);
-                c.setDecomposition(Collator.CANONICAL_DECOMPOSITION);
-                c.setStrength(Collator.TERTIARY);
-                int cmp = c.compare(s, that);
-                return Js.num(cmp < 0 ? -1 : (cmp > 0 ? 1 : 0));
+                return Js.num(IntlInstaller.compareStrings(r, s, that, Js.arg(args, 1), Js.arg(args, 2)));
             }
         });
     }

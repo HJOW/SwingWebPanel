@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-d Intl.Collator 및 localeCompare (2026-12-16) ===
+현재 작업 번호: P63-13-g3-d 완료.
+완료한 내용: CLDR 로케일 선택, Unicode NFC 및 JRE 지역 정렬을 Intl.Collator와 String.prototype.localeCompare에 연결했다. 숫자 열의 비교, 민감도, 대소문자 우선, 구두점 무시 및 독일어 전화번호부 정렬을 적용한다.
+변경 파일: CollatorBuiltins, IntlInstaller, StringBuiltins, IntlCollatorTest, ConformanceTable, README와 계획·계약·기능 표.
+검증 결과: JRE 6u45 Collator 집중 시험 3건(build/p63-intl-collator-focus.log)과 Locale 회귀 17건(build/p63-intl-collator-locale.log) 통과. 스웨덴어와 독일어의 다른 정렬, 숫자 열의 큰 정수, 확장 및 옵션 우선순위, 바인딩 비교 함수와 하위 클래스를 검증했다.
+미해결 사항: JRE 지역 정렬 자료에 없는 맞춤화와 나머지 Intl 서비스.
+다음 작업 번호: P63-13-g3-e.
+
 === P63-13-g3-c Intl.RelativeTimeFormat (2026-12-16) ===
 현재 작업 번호: P63-13-g3-c 완료.
 완료한 내용: CLDR 48의 상대 시간 필드와 십진 숫자·구분자·그룹화를 사용해 format, formatToParts, resolvedOptions와 supportedLocalesOf를 구현했다.

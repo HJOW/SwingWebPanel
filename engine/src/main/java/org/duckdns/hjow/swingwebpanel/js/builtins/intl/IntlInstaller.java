@@ -41,6 +41,12 @@ public final class IntlInstaller implements BuiltinInstaller {
         ListFormatBuiltins.install(realm, intl);
         PluralRulesBuiltins.install(realm, intl);
         RelativeTimeFormatBuiltins.install(realm, intl);
+        CollatorBuiltins.install(realm, intl);
+    }
+
+    /** Compares strings using the locale and collation options of String.prototype.localeCompare. / String.prototype.localeCompare의 옵션으로 문자열을 비교한다. */
+    public static int compareStrings(JsRealm realm, String left, String right, JsValue locales, JsValue options) {
+        return CollatorBuiltins.compare(realm, left, right, locales, options);
     }
 
     /** Reads a tag from a String or an initialized Locale or converts another Object to String. / 문자열이나 초기화된 Locale에서 태그를 읽거나 다른 객체를 문자열로 바꾼다. */

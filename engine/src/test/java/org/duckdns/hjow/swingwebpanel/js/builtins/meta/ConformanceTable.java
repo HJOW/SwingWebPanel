@@ -52,7 +52,7 @@ final class ConformanceTable {
 
         // ---- ECMA-402 제13판 9장과 15장의 국제화 객체와 로케일
         "Intl: fn getCanonicalLocales=1",
-        "Intl: ctor Locale=1 ListFormat=0 PluralRules=0 RelativeTimeFormat=0",
+        "Intl: ctor Locale=1 ListFormat=0 PluralRules=0 RelativeTimeFormat=0 Collator=0",
         "Intl: tag @@toStringTag=Intl",
         "Intl.Locale.prototype: getter baseName calendar caseFirst collation firstDayOfWeek hourCycle language numberingSystem numeric region script variants",
         "Intl.Locale.prototype: fn maximize=0 minimize=0 toString=0 getCalendars=0 getCollations=0 getHourCycles=0 getNumberingSystems=0"
@@ -67,6 +67,10 @@ final class ConformanceTable {
         "Intl.RelativeTimeFormat: fn supportedLocalesOf=1",
         "Intl.RelativeTimeFormat.prototype: fn resolvedOptions=0 format=2 formatToParts=2",
         "Intl.RelativeTimeFormat.prototype: tag @@toStringTag=Intl.RelativeTimeFormat",
+        "Intl.Collator: fn supportedLocalesOf=1",
+        "Intl.Collator.prototype: getter compare",
+        "Intl.Collator.prototype: fn resolvedOptions=0",
+        "Intl.Collator.prototype: tag @@toStringTag=Intl.Collator",
 
         // ---- 20.1 Object (+ B.2.2)
         "Object: fn assign=2 create=2 defineProperties=2 defineProperty=3 freeze=1 getOwnPropertyDescriptor=2 getOwnPropertyNames=1"
