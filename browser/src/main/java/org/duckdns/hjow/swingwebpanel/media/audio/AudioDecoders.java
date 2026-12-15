@@ -90,6 +90,8 @@ public final class AudioDecoders {
         codec("flac", "audio/flac", "flac");
         codec("flac", "audio/x-flac", "flac");
         codec("flac", "audio/ogg", "flac");
+        codec("flac", "audio/mp4", "flac");
+        codec("flac", "audio/x-m4a", "flac");
         codec("vorbis", "audio/ogg", "vorbis");
         codec("opus", "audio/ogg", "opus");
         codec("opus", "audio/opus", "opus");
@@ -501,7 +503,7 @@ public final class AudioDecoders {
         }
         String codecs = codecsParameter(type);
         if (codecs == null) {
-            return "maybe";
+            return "audio/flac".equals(base) || "audio/x-flac".equals(base) ? "probably" : "maybe";
         }
         Map<String, String> known = CODECS.get(base);
         // 나열된 코덱이 모두 이 컨테이너에서 알려진 코덱인지 확인한다.

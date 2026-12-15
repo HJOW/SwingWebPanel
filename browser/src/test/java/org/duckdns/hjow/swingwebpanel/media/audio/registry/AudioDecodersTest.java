@@ -117,6 +117,9 @@ public class AudioDecodersTest {
         Check.equal("", AudioDecoders.canPlayType(null), "null");
         Check.equal("", AudioDecoders.canPlayType("audio/unknown"), "unknown type");
         Check.equal("probably", AudioDecoders.canPlayType("audio/flac; codecs=flac"), "FLAC");
+        Check.equal("probably", AudioDecoders.canPlayType("audio/flac"), "standalone FLAC");
+        Check.equal("probably", AudioDecoders.canPlayType("audio/x-flac"), "FLAC MIME alias");
+        Check.equal("probably", AudioDecoders.canPlayType("audio/mp4; codecs=\"flac\""), "FLAC in MP4");
         Check.equal("", AudioDecoders.canPlayType("audio/flac; codecs=vorbis"), "Vorbis is not a FLAC codec");
         Check.equal("probably", AudioDecoders.canPlayType("audio/ogg; codecs=\"vorbis\""), "Vorbis in Ogg");
         Check.equal("probably", AudioDecoders.canPlayType("audio/ogg; codecs=\"flac, vorbis\""), "FLAC and Vorbis in Ogg");

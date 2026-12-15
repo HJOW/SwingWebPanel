@@ -68,6 +68,28 @@ public class AudioIntegrationTest {
     public AudioIntegrationTest() {
     }
 
+    /** Plays a typed MP4 FLAC source after seeking while paused. / 형식이 지정된 MP4 FLAC을 일시정지 상태에서 탐색한 뒤 재생한다.
+     * @throws Exception on failure / 실패 시 발생 */
+    public void testMp4FlacPlaybackAfterSeek() throws Exception {
+        FakeOutputs outputs = new FakeOutputs();
+        SwingWebPanel panel = newPanel(outputs);
+        try {
+            panel.setContent("<!doctype html><audio id=a><source type='audio/mp4; codecs=flac'"
+                    + " src='classpath://media/audio/flac/mp4-stereo.mp4'></audio>"
+                    + "<script>var a=document.getElementById('a');"
+                    + "a.onloadedmetadata=function(){a.currentTime=0.125;};"
+                    + "a.onseeked=function(){document.title='seek:'+a.currentTime;a.play();};</script>", "text/html");
+            FakeOutputs.Out output = outputs.await(0);
+            awaitClosed(output, "the MP4 FLAC played to the end");
+            Check.equal("seek:0.125", panel.getTitle(), "seeked before playback");
+            Check.equal(8000, output.sampleRate, "MP4 FLAC output rate");
+            Check.equal(2, output.channels, "MP4 FLAC output channels");
+            Check.equal(2200 * 4, output.written().length, "output starts at the chosen sample");
+        } finally {
+            panel.dispose();
+        }
+    }
+
     /**
      * Creates the component on the EDT with a fake sound output.
      * <p>

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-03-b MP4 FLAC과 형식 판정 (2026-12-15) ===
+현재 작업 번호: P63-03-b 완료.
+완료한 내용: ISO 기본 미디어의 fLaC·dfLa와 오디오 샘플 표를 읽어 기존 FLAC 프레임 복호기에 연결했다. 16비트 재생과 부동 소수점 PCM은 같은 복호기를 쓰고, 재생의 탐색은 샘플 표에서 위치를 찾는다. 두 FLAC MIME과 audio/mp4의 명시적 flac 코덱은 probably를 반환한다.
+변경 파일: Mp4File, FlacDecoder·Mp4FlacSource, AudioDecoders, AudioIntegrationTest·ReferenceDecodeTest·AudioDecodersTest와 FFmpeg 참조 자료, AGENTS.md 및 기능 표·진행 문서.
+검증 결과: JRE 6u45의 FLAC·MP4·레지스트리·독립 디코더 집중 시험 43건과 Maven -Dtest.filter=Mp4Flac verify의 실제 Swing 탐색·출력 및 참조 시험 2건 통과. FFmpeg N-125875-g5d4d3bdc61의 일반·조각 MP4를 3,200개 스테레오 프레임과 대조해 비트 단위로 일치했고 1,013 프레임 탐색 후도 같았다. HTML5test에서 FLAC 행은 Yes였다. build/p63-03-b-flac-focused.log, build/p63-03-b-playback.log, build/p63-03-html5test/report.tsv.
+미해결 사항: ISO 기본 미디어 파서에서 사용하는 첫 오디오 트랙과 첫 미디어 편집 범위를 적용한다.
+다음 작업 번호: P63-03-c.
+
 === P63-03-a 이미지 크기 IDL (2026-12-15) ===
 현재 작업 번호: P63-03-a 완료.
 완료한 내용: HTMLImageElement.width·height는 레이아웃의 콘텐츠 치수, 밀도를 보정한 고유 치수, 0 순으로 결정한다. 대입과 Image 생성자 인수는 HTML5 2014 unsigned long 반영으로 콘텐츠 속성에 기록한다.

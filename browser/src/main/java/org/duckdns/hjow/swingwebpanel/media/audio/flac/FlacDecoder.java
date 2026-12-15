@@ -7,18 +7,20 @@ import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteAudioDecoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.Bytes;
+import org.duckdns.hjow.swingwebpanel.media.audio.mp4.Mp4File;
+import org.duckdns.hjow.swingwebpanel.media.audio.mp4.Mp4Track;
 import org.duckdns.hjow.swingwebpanel.media.audio.ogg.OggPacket;
 import org.duckdns.hjow.swingwebpanel.media.audio.ogg.OggPacketStream;
 import org.duckdns.hjow.swingwebpanel.media.audio.ogg.OggReader;
 import org.duckdns.hjow.swingwebpanel.media.audio.ogg.OggStream;
 
 /**
- * Decoder of FLAC (plan item P18-07, FEATURE_MATRIX AUD-07): native FLAC files (optionally behind an ID3v2 tag) and FLAC in Ogg. All
+ * Decoder of FLAC (FEATURE_MATRIX AUD-07): native FLAC files (optionally behind an ID3v2 tag), Ogg FLAC and ISO base media FLAC. All
  * subframe types, all channel assignments, sample sizes of 4 to 32 bits (rounded to 16 bits), fixed and variable block sizes, frame
  * CRC-8 and CRC-16 checks and seeking (SEEKTABLE or a frame index) are supported. Details of the damaged-data policy are in
  * {@link NativeFlacSource}.
  * <p>
- * FLAC 디코더(계획 P18-07, FEATURE_MATRIX AUD-07): 네이티브 FLAC 파일(앞에 ID3v2 태그가 있어도 됨)과 Ogg 안의 FLAC. 모든 서브프레임 유형, 모든 채널
+ * FLAC 디코더(FEATURE_MATRIX AUD-07): 네이티브 FLAC 파일(앞에 ID3v2 태그가 있어도 됨), Ogg FLAC과 ISO 기본 미디어의 FLAC. 모든 서브프레임 유형, 모든 채널
  * 배정, 4~32비트 샘플 크기(16비트로 반올림), 고정/가변 블록 크기, 프레임 CRC-8/CRC-16 확인, 탐색(SEEKTABLE 또는 프레임 색인)을 지원한다. 손상된
  * 데이터를 다루는 정책은 {@link NativeFlacSource} 에 있다.
  */
@@ -55,9 +57,9 @@ public final class FlacDecoder extends ByteAudioDecoder {
     }
 
     /**
-     * Recognizes native FLAC (after an optional ID3v2 tag) and Ogg FLAC.
+     * Recognizes native FLAC (after an optional ID3v2 tag), Ogg FLAC and MP4 FLAC.
      * <p>
-     * 네이티브 FLAC(ID3v2 태그가 앞에 있어도 됨)과 Ogg FLAC 을 알아본다.
+     * 네이티브 FLAC(ID3v2 태그가 앞에 있어도 됨), Ogg FLAC과 MP4 FLAC을 알아본다.
      *
      * @param data the data / 데이터
      * @return true if it is FLAC / FLAC 이면 true
@@ -65,6 +67,15 @@ public final class FlacDecoder extends ByteAudioDecoder {
     public boolean acceptsSource(ByteSource data) {
         if (Bytes.matches(data, nativeStart(data), "fLaC")) {
             return true;
+        }
+        // MP4 컨테이너에서는 첫 오디오 트랙이 FLAC인지 확인한다.
+        if (Mp4File.looksLikeMp4Source(data)) {
+            try {
+                Mp4Track track = Mp4File.parseSource(data).firstAudioTrack();
+                return track != null && "fLaC".equals(track.getFormat());
+            } catch (MediaException invalid) {
+                return false;
+            }
         }
         return OggReader.sniffSourceCodecs(data).contains("flac");
     }
@@ -88,9 +99,9 @@ public final class FlacDecoder extends ByteAudioDecoder {
     }
 
     /**
-     * Opens native FLAC or Ogg FLAC as 16-bit or full-depth float PCM.
+     * Opens FLAC as 16-bit or full-depth float PCM.
      * <p>
-     * 네이티브 FLAC이나 Ogg FLAC을 16비트 또는 전체 정밀도의 float PCM으로 연다.
+     * FLAC을 16비트 또는 전체 정밀도의 float PCM으로 연다.
      *
      * @param data   the data / 데이터
      * @param limits limits / 제한
@@ -100,7 +111,15 @@ public final class FlacDecoder extends ByteAudioDecoder {
      */
     protected Object create(ByteSource data, DecodeLimits limits, boolean wide) throws MediaException {
         int start = nativeStart(data);
-        FlacPcmSource source = Bytes.matches(data, start, "fLaC") ? openNative(data, start + 4) : openOgg(data);
+        FlacPcmSource source;
+        // 동일한 프레임 복호기로 컨테이너별 읽기와 탐색을 제공한다.
+        if (Bytes.matches(data, start, "fLaC")) {
+            source = openNative(data, start + 4);
+        } else if (Mp4File.looksLikeMp4Source(data)) {
+            source = Mp4FlacSource.open(data);
+        } else {
+            source = openOgg(data);
+        }
         return wide ? new FlacFloatSource(source) : source;
     }
 

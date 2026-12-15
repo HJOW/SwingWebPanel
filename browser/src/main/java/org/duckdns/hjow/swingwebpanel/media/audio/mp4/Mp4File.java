@@ -367,11 +367,17 @@ public final class Mp4File {
                 break;
             }
             String bt = type(d, cp + 4);
-            if ("esds".equals(bt) && bs >= 12) {
+            if ("esds".equals(bt) && bs >= 12 && !"fLaC".equals(trk.format)) {
                 readEsds(cp + 12, (int) (cp + bs), trk);
-            } else if ("dOps".equals(bt)) {
+            } else if ("dOps".equals(bt) && !"fLaC".equals(trk.format)) {
                 trk.config = copy(cp + 8, (int) (cp + bs));
-            } else if ("wave".equals(bt)) {
+            } else if ("dfLa".equals(bt) && "fLaC".equals(trk.format)) {
+                // FLAC 초기화 상자는 버전 0이고 플래그와 중복 상자를 허용하지 않는다.
+                if (bs < 12 || u32(d, cp + 8) != 0 || trk.config.length != 0) {
+                    throw new MediaException(MediaException.Kind.CORRUPT, "invalid FLAC specific box");
+                }
+                trk.config = copy(cp + 12, (int) (cp + bs));
+            } else if ("wave".equals(bt) && !"fLaC".equals(trk.format)) {
                 int w = cp + 8;
                 int we = (int) (cp + bs);
                 while (w <= we - 8) { // QuickTime 의 wave 박스 안의 esds 를 찾는다

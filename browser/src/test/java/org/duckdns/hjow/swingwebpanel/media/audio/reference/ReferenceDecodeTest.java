@@ -342,6 +342,30 @@ public class ReferenceDecodeTest {
         checkGroup("flac");
     }
 
+    /** Checks FFmpeg MP4 FLAC decoding and a seek inside a packet. / FFmpeg MP4 FLAC의 복호와 패킷 안쪽 탐색을 확인한다.
+     * @throws Exception on failure / 실패 시 발생 */
+    public void testMp4FlacMatchesFfmpeg() throws Exception {
+        byte[] expected = ReferenceFixture.resource("/media/audio/flac/mp4-stereo.pcm");
+        // 일반 MP4와 조각 MP4를 MIME 힌트 없이 열어도 같은 PCM이 나와야 한다.
+        for (String name : new String[] { "mp4-stereo.mp4", "mp4-stereo-frag.mp4" }) {
+            byte[] encoded = ReferenceFixture.resource("/media/audio/flac/" + name);
+            PcmSource source = AudioDecoders.open(encoded, null, DecodeLimits.DEFAULT);
+            try {
+                Check.equal(8000, source.getSampleRate(), name + " rate");
+                Check.equal(2, source.getChannels(), name + " channels");
+                Check.equal(expected.length / 4L, source.getFrameCount(), name + " length");
+                Check.isTrue(Arrays.equals(expected, AudioKit.readAll(source)), name + " complete PCM");
+                source.seekToFrame(1013);
+                Check.isTrue(Arrays.equals(Arrays.copyOfRange(expected, 1013 * 4, expected.length), AudioKit.readAll(source)),
+                        name + " PCM from seek point");
+                source.seekToFrame(source.getFrameCount());
+                Check.equal(0, AudioKit.readAll(source).length, name + " seek to end");
+            } finally {
+                source.close();
+            }
+        }
+    }
+
     /**
      * MP3 files of libmp3lame: MPEG-1, MPEG-2 and MPEG-2.5, CBR/VBR/ABR, joint stereo, tags.
      * <p>
