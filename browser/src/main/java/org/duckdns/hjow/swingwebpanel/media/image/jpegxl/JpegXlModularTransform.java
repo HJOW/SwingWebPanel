@@ -12,9 +12,9 @@ import org.duckdns.hjow.swingwebpanel.media.MediaException;
  */
 abstract class JpegXlModularTransform {
     /** U32 starting channel bases. / U32 시작 채널의 시작값. */
-    private static final int[] START = {0, 8, 72, 1096};
+    static final int[] START = {0, 8, 72, 1096};
     /** U32 starting channel bit widths. / U32 시작 채널의 비트 폭. */
-    private static final int[] START_BITS = {3, 6, 10, 13};
+    static final int[] START_BITS = {3, 6, 10, 13};
     /** RCT type bases. / 가역 색 변환 유형의 시작값. */
     private static final int[] RCT = {6, 0, 2, 10};
     /** RCT type bit widths. / 가역 색 변환 유형의 비트 폭. */
@@ -40,7 +40,7 @@ abstract class JpegXlModularTransform {
     static JpegXlModularTransform read(JpegXlBits bits, int depth) throws MediaException {
         int type = (int) bits.read(2);
         if (type == 2) {
-            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL Modular squeeze");
+            return JpegXlSqueezeTransform.read(bits);
         }
         if (type == 3) {
             throw JpegXlFrameHeader.invalid("invalid Modular transform");

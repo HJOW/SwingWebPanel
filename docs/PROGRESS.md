@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-c3-b1 JPEG XL Modular 스퀴즈 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-c3-b1 완료.
+완료한 내용: 명시·암시 수평 및 수직 스퀴즈를 그룹의 채널 배치에 연결했다. 평균과 잔차를 분리한 물리 위치를 복원하고 경향 보정, 홀수 길이, 늦은 잔차를 처리한다.
+변경 파일: JpegXlSqueezeTransform, JpegXlModularTransform, JpegXlSqueezeTransformTest 및 작업 문서.
+검증 결과: JDK 6u45와 JRE 6u45 JPEG XL 시험 47건 통과(build/p63-jxl-squeeze-focus.log). libjxl이 별도로 인코딩한 32×19 RGB8 Modular 파일은 팔레트 세 개, RCT와 스퀴즈를 사용한다(build/p63-jxl-lossy-modular-tree.log). Java 출력과 참조의 원시 RGB SHA-256이 2f6423221a91eac5c545175330dbb68693aeeCd81057ba75afce8697273b82cd로 일치했다(build/p63-jxl-lossy-modular-compare.log).
+미해결 사항: Modular 다중 그룹 및 패스, VarDCT, 합성 및 화면 출력.
+다음 작업 번호: P63-05-a3-c3-b2.
+
 === P63-14-b 중간 재실행 및 HLS 시험 환경 (2026-12-16) ===
 현재 작업 번호: P63-14-b 진행 중.
 완료한 내용: JPEG XL 엔트로피·프레임과 Modular 팔레트까지 갖춘 패키지를 네 환경에서 재실행했다. HLS HTTP 통합 시험은 기존 가짜 오디오 출력으로 확인해 물리 장치 의존을 제거하고 복호 PCM 전달을 단언한다.

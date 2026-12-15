@@ -81,6 +81,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 2026-12-16에 JRE 6u45에서 단일 그룹의 역 RCT 및 팔레트를 연결했다. 독립 RGB8, RGB16 및 RGBA16의 원시 출력 해시는 libjxl 참조와 일치했다. `alpha_triangles`는 1,048,576화소의 색과 알파를 한계 내 9비트 값으로 변환해 모두 비교했다. 16비트 화면 재배율에서 RGB 최대 차이 1, 알파 차이 0이었다. [libjxl RCT](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/modular/transform/rct.cc) [libjxl palette](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/modular/transform/palette.h)
 
+같은 날 수평·수직 스퀴즈와 초기 미리보기용 기본 배치를 조회했다. JRE 6u45에서 홀수 길이 및 두 잔차 배치를 검증했다. libjxl이 별도로 인코딩한 32×19 Modular 파일에서 팔레트, RCT, 스퀴즈를 거쳐 복원한 RGB 1,824바이트가 참조와 일치했다. [libjxl squeeze](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/modular/transform/squeeze.cc)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)
