@@ -57,7 +57,7 @@ public final class DtlsHandshakePayloadsTest {
             byte[] serverPoint = DtlsHandshakePayloads.readServerKey(serverBody, clientRandom, serverRandom, parsed);
             byte[] clientPoint = DtlsHandshakePayloads.readClientKey(DtlsHandshakePayloads.clientKey(peer.publicKey()));
             Check.isTrue(Arrays.equals(local.sharedSecret(clientPoint), peer.sharedSecret(serverPoint)), "matching ECDHE premaster");
-            DtlsHandshakePayloads.readCertificateRequest(DtlsHandshakePayloads.certificateRequest());
+            DtlsHandshakePayloads.readCertificateRequest(DtlsHandshakePayloads.certificateRequest(), DtlsHello.ECDSA_SHA256);
             byte[] verify = DtlsHandshakePayloads.certificateVerify(serverBody, identity);
             DtlsHandshakePayloads.readCertificateVerify(verify, serverBody, parsed);
             serverRandom[0] ^= 1;

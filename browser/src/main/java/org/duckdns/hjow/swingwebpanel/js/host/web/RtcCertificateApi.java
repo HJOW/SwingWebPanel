@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
 import java.io.IOException;
+import java.math.BigInteger;
 import java.util.Collections;
 import java.util.concurrent.RejectedExecutionException;
 import org.duckdns.hjow.swingwebpanel.js.IteratorRecord;
@@ -11,6 +12,8 @@ import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.builtins.typed.ElementType;
+import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrayObject;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.js.host.WebRequestSource;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
@@ -81,26 +84,40 @@ final class RtcCertificateApi {
             JsValue argument = args[0];
             JsObject parameters = argument instanceof JsObject ? (JsObject) argument : null;
             long lifetime = expiry(parameters);
-            JsValue name = parameters == null ? argument : parameters.get("name");
-            if (name == Js.UNDEFINED) {
-                throw JsException.typeError("A certificate algorithm name is required");
-            }
-            if (!"ECDSA".equalsIgnoreCase(Ops.toString(name))) {
-                throw api.domError("NotSupportedError", "The certificate algorithm is not supported");
-            }
-            JsValue curve = parameters == null ? Js.UNDEFINED : parameters.get("namedCurve");
-            if (curve == Js.UNDEFINED) {
-                throw JsException.typeError("An ECDSA certificate requires a namedCurve");
-            }
-            if (!"P-256".equals(Ops.toString(curve)) || !RtcHostTransport.isDtlsAvailable()) {
+            boolean rsa = rsaAlgorithm(argument);
+            if (!RtcHostTransport.isDtlsAvailable()) {
                 throw api.domError("NotSupportedError", "This DTLS certificate configuration is unavailable");
             }
-            Generate job = new Generate(lifetime);
+            Generate job = new Generate(lifetime, rsa);
             job.start();
             return job.result.promise;
         } catch (JsException error) {
             return Promises.rejected(api.realm(), error.getValue(api.realm()));
         }
+    }
+
+    /** Validates the mandatory WebRTC algorithms and identifies the requested key type. /
+     * 필수 WebRTC 알고리즘을 검증하고 요청한 키 유형을 확인한다. */
+    private boolean rsaAlgorithm(JsValue argument) {
+        String name = CryptoApi.algorithmName(argument);
+        if ("ECDSA".equals(name)) {
+            JsValue curve = CryptoApi.requiredMember(argument, "namedCurve");
+            if ("P-256".equals(Ops.toString(curve))) {
+                return false;
+            }
+        } else if ("RSASSA-PKCS1-V1_5".equals(name)) {
+            JsValue hash = CryptoApi.requiredMember(argument, "hash");
+            long bits = CryptoApi.optionalUnsignedLong(argument, "modulusLength", -1);
+            JsValue exponent = CryptoApi.requiredMember(argument, "publicExponent");
+            if (bits < 0 || !(exponent instanceof TypedArrayObject) || ((TypedArrayObject) exponent).getType() != ElementType.UINT8) {
+                throw JsException.typeError("RSA certificate requires a modulus length and a Uint8Array exponent");
+            }
+            if (bits == 2048 && "SHA-256".equals(CryptoApi.algorithmName(hash))
+                    && new BigInteger(1, CryptoApi.bytes(exponent)).equals(BigInteger.valueOf(65537L))) {
+                return true;
+            }
+        }
+        throw api.domError("NotSupportedError", "The certificate algorithm is not supported");
     }
 
     /** Applies Web IDL range checks and the WebRTC maximum lifetime. / Web IDL 범위 검사와 WebRTC 최대 수명을 적용한다. */
@@ -165,14 +182,17 @@ final class RtcCertificateApi {
         final Promises.Deferred result = Promises.create(api.realm());
         /** Expiration duration for this request. / 요청한 유효 기간. */
         private final long lifetime;
+        /** Whether the job issues an RSA certificate. / 작업이 RSA 인증서를 발급하는지 여부. */
+        private final boolean rsa;
         /** True after completion or navigation cancellation. / 완료 또는 탐색 취소 후 true. */
         private volatile boolean cancelled;
         /** Key awaiting delivery, guarded by this job. / 이 작업이 보호하는 전달 대기 키. */
         private RtcCertificateIdentity pending;
 
         /** Captures expiration for background work. / 백그라운드 작업의 유효 기간을 보관한다. */
-        Generate(long lifetime) {
+        Generate(long lifetime, boolean rsa) {
             this.lifetime = lifetime;
+            this.rsa = rsa;
         }
 
         /** Registers cancellation and starts the bounded crypto worker. / 취소를 등록하고 작업 수를 제한한 암호 작업자를 시작한다. */
@@ -193,7 +213,7 @@ final class RtcCertificateApi {
             }
             RtcCertificateIdentity identity = null;
             try {
-                identity = RtcCertificateIdentity.generate(System.currentTimeMillis(), lifetime);
+                identity = RtcCertificateIdentity.generate(System.currentTimeMillis(), lifetime, rsa);
             } catch (IOException unavailable) {
                 // 문서 스레드에서 발급 실패를 전달한다.
             }

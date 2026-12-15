@@ -18,8 +18,8 @@ final class DtlsHandshakePayloads {
     private static final int NAMED_CURVE = 3;
     /** Certificate type ecdsa_sign. / ecdsa_sign 인증서 유형. */
     private static final int ECDSA_SIGN = 64;
-    /** The certificate and handshake signature algorithm accepted by this profile. / 이 프로파일에서 허용하는 핸드셰이크 서명 알고리즘. */
-    private static final SignatureAlgorithm SIGNATURE = SignatureAlgorithm.forTlsScheme(DtlsHello.ECDSA_SHA256);
+    /** Client certificate type for RSA signatures. / RSA 서명용 클라이언트 인증서 유형. */
+    private static final int RSA_SIGN = 1;
 
     /** Utility class. / 유틸리티 클래스. */
     private DtlsHandshakePayloads() {
@@ -63,7 +63,7 @@ final class DtlsHandshakePayloads {
     static byte[] serverKey(byte[] point, byte[] clientRandom, byte[] serverRandom, DtlsIdentity identity) {
         byte[] parameters = new ByteWriter().u8(NAMED_CURVE).u16(DtlsHello.P256).vector8(point).toByteArray();
         byte[] signature = identity.sign(Bytes.concat(clientRandom, serverRandom, parameters));
-        return Bytes.concat(parameters, signature(signature));
+        return Bytes.concat(parameters, signature(identity.scheme(), signature));
     }
 
     /** Verifies the server key share signature and validates its encoded P-256 point. / 서버 공개 키 서명을 검증하고 인코딩된 P-256 점을 확인한다.
@@ -85,29 +85,32 @@ final class DtlsHandshakePayloads {
         return point;
     }
 
-    /** Encodes a TLS 1.2 request for an ECDSA client certificate. / TLS 1.2 ECDSA 클라이언트 인증서 요청을 인코딩한다.
+    /** Encodes a TLS 1.2 request supporting both certificate types. / 두 인증서 유형을 지원하는 TLS 1.2 요청을 인코딩한다.
      * @return CertificateRequest body / CertificateRequest 본문 */
     static byte[] certificateRequest() {
-        return new ByteWriter().u8(1).u8(ECDSA_SIGN).u16(2).u16(DtlsHello.ECDSA_SHA256).u16(0).toByteArray();
+        return new ByteWriter().u8(2).u8(ECDSA_SIGN).u8(RSA_SIGN).u16(4).u16(DtlsHello.ECDSA_SHA256)
+                .u16(DtlsHello.RSA_SHA256).u16(0).toByteArray();
     }
 
-    /** Validates that the peer's CertificateRequest accepts this P-256 identity. / 피어의 CertificateRequest가 이 P-256 식별자를 수락하는지 검증한다.
+    /** Validates that the peer's CertificateRequest accepts the local signing identity. / 피어의 CertificateRequest가 로컬 서명 식별자를 수락하는지 검증한다.
      * @param body CertificateRequest body / CertificateRequest 본문
+     * @param scheme local certificate signature scheme / 로컬 인증서 서명 방식
      * @throws Tls13Exception for an unsupported or malformed request / 미지원 또는 형식이 잘못된 요청일 때 */
-    static void readCertificateRequest(byte[] body) throws Tls13Exception {
+    static void readCertificateRequest(byte[] body, int scheme) throws Tls13Exception {
         ByteReader input = new ByteReader(body);
         boolean present = false;
-        for (byte type : input.vector8()) { // 서명 ECDSA 인증서 유형을 찾는다.
-            present |= (type & 0xff) == ECDSA_SIGN;
+        int wanted = scheme == DtlsHello.RSA_SHA256 ? RSA_SIGN : ECDSA_SIGN;
+        for (byte type : input.vector8()) { // 제안한 클라이언트 인증서의 서명 유형을 찾는다.
+            present |= (type & 0xff) == wanted;
         }
-        boolean sha256 = DtlsHello.contains(input.sub16(), DtlsHello.ECDSA_SHA256);
+        boolean sha256 = DtlsHello.contains(input.sub16(), scheme);
         ByteReader authorities = input.sub16();
         while (authorities.remaining() != 0) { // 인증 기관 이름은 로컬 자체 서명 식별자의 선택 조건에 사용하지 않는다.
             authorities.vector16();
         }
         input.expectEnd();
         if (!present || !sha256) {
-            throw Tls13Exception.protocol(Tls13Exception.HANDSHAKE_FAILURE, "DTLS request does not accept ECDSA with SHA-256");
+            throw Tls13Exception.protocol(Tls13Exception.HANDSHAKE_FAILURE, "DTLS request does not accept the local certificate");
         }
     }
 
@@ -135,7 +138,7 @@ final class DtlsHandshakePayloads {
      * @param identity local signing identity / 로컬 서명 식별자
      * @return CertificateVerify body / CertificateVerify 본문 */
     static byte[] certificateVerify(byte[] transcript, DtlsIdentity identity) {
-        return signature(identity.sign(transcript));
+        return signature(identity.scheme(), identity.sign(transcript));
     }
 
     /** Verifies proof that the pinned client certificate's private key signed the transcript. / 고정한 클라이언트 인증서의 비밀 키가 트랜스크립트에 서명했는지 증명한다.
@@ -147,11 +150,12 @@ final class DtlsHandshakePayloads {
         verifySignature(new ByteReader(body), certificate, transcript);
     }
 
-    /** Encodes the negotiated signature scheme and DER ECDSA signature. / 협상한 서명 방식과 DER ECDSA 서명을 인코딩한다.
-     * @param value DER signature / DER 서명
+    /** Encodes the negotiated signature scheme and signature bytes. / 협상한 서명 방식과 서명 바이트를 인코딩한다.
+     * @param scheme TLS signature scheme / TLS 서명 방식
+     * @param value signature bytes / 서명 바이트
      * @return TLS 1.2 DigitallySigned structure / TLS 1.2 DigitallySigned 구조 */
-    private static byte[] signature(byte[] value) {
-        return new ByteWriter().u16(DtlsHello.ECDSA_SHA256).vector16(value).toByteArray();
+    private static byte[] signature(int scheme, byte[] value) {
+        return new ByteWriter().u16(scheme).vector16(value).toByteArray();
     }
 
     /** Verifies a complete DigitallySigned structure under the pinned public key. / 고정 공개 키로 완전한 DigitallySigned 구조를 검증한다.
@@ -160,12 +164,13 @@ final class DtlsHandshakePayloads {
      * @param content authenticated bytes / 인증할 바이트
      * @throws Tls13Exception if structure or proof is invalid / 구조 또는 증명이 잘못됐을 때 */
     private static void verifySignature(ByteReader input, X509Cert certificate, byte[] content) throws Tls13Exception {
-        if (input.u16() != DtlsHello.ECDSA_SHA256) {
+        int scheme = input.u16();
+        if (scheme != DtlsIdentity.scheme(certificate)) {
             throw Tls13Exception.protocol(Tls13Exception.ILLEGAL_PARAMETER, "Unexpected DTLS signature scheme");
         }
         byte[] signature = input.vector16();
         input.expectEnd();
-        if (!SIGNATURE.verify(certificate.key(), content, signature)) {
+        if (!SignatureAlgorithm.forTlsScheme(scheme).verify(certificate.key(), content, signature)) {
             throw Tls13Exception.protocol(Tls13Exception.DECRYPT_ERROR, "DTLS handshake signature failed");
         }
     }

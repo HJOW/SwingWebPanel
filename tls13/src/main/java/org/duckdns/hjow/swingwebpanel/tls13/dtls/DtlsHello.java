@@ -10,11 +10,15 @@ import org.duckdns.hjow.swingwebpanel.tls13.proto.ByteWriter;
 /** Encodes and validates the DTLS 1.2 Hello messages for the initial WebRTC cipher profile. / 초기 WebRTC 암호 프로파일의 DTLS 1.2 Hello 메시지를 생성하고 검증한다. */
 final class DtlsHello {
     /** Mandatory WebRTC ECDHE/ECDSA AES-128-GCM suite. / 필수 WebRTC ECDHE/ECDSA AES-128-GCM 스위트. */
-    static final int CIPHER_SUITE = 0xc02b;
+    private static final int ECDSA_SUITE = 0xc02b;
+    /** ECDHE with RSA authentication and the same AES-128-GCM record protection. / RSA 인증 및 같은 AES-128-GCM 레코드 보호를 쓰는 ECDHE 암호군. */
+    private static final int RSA_SUITE = 0xc02f;
     /** Named curve secp256r1. / 명명 곡선 secp256r1. */
     static final int P256 = 23;
     /** TLS 1.2 ECDSA with SHA-256 signature scheme. / TLS 1.2 SHA-256 ECDSA 서명 방식. */
     static final int ECDSA_SHA256 = 0x0403;
+    /** TLS 1.2 RSASSA-PKCS1-v1_5 with SHA-256 signature scheme. / TLS 1.2 SHA-256 RSASSA-PKCS1-v1_5 서명 방식. */
+    static final int RSA_SHA256 = 0x0401;
     /** DTLS-specific HelloVerifyRequest handshake type. / DTLS 전용 HelloVerifyRequest 핸드셰이크 유형. */
     static final int HELLO_VERIFY_REQUEST = 3;
     /** Initial handshake secure renegotiation signaling value. / 초기 핸드셰이크의 안전한 재협상 시그널링 값. */
@@ -44,19 +48,28 @@ final class DtlsHello {
     final boolean pointFormats;
     /** Whether the interoperable SRTP profile was offered or accepted. / 상호 운용 SRTP 프로파일이 제안되거나 수락됐는지 여부. */
     final boolean srtp;
+    /** Whether ECDSA authentication was offered or selected. / ECDSA 인증을 제안했거나 선택했는지 여부. */
+    private final boolean ecdsa;
+    /** Whether RSA authentication was offered or selected. / RSA 인증을 제안했거나 선택했는지 여부. */
+    private final boolean rsa;
 
     /** Captures Hello data after validating the negotiated profile. / 협상 프로파일을 검증한 뒤 Hello 데이터를 확보한다.
      * @param random Hello random / Hello 난수
      * @param cookie ClientHello cookie / ClientHello 쿠키
      * @param secureRenegotiation support for secure renegotiation signaling / 안전한 재협상 시그널링 지원 여부
      * @param pointFormats whether point formats were advertised / 점 형식을 알렸는지 여부
-     * @param srtp whether the selected SRTP profile is available / 선택 SRTP 프로파일을 쓸 수 있는지 여부 */
-    private DtlsHello(byte[] random, byte[] cookie, boolean secureRenegotiation, boolean pointFormats, boolean srtp) {
+     * @param srtp whether the selected SRTP profile is available / 선택 SRTP 프로파일을 쓸 수 있는지 여부
+     * @param ecdsa whether the supported ECDSA parameters are available / 지원하는 ECDSA 매개변수를 쓸 수 있는지 여부
+     * @param rsa whether the supported RSA parameters are available / 지원하는 RSA 매개변수를 쓸 수 있는지 여부 */
+    private DtlsHello(byte[] random, byte[] cookie, boolean secureRenegotiation, boolean pointFormats, boolean srtp,
+            boolean ecdsa, boolean rsa) {
         this.random = random;
         this.cookie = cookie;
         this.secureRenegotiation = secureRenegotiation;
         this.pointFormats = pointFormats;
         this.srtp = srtp;
+        this.ecdsa = ecdsa;
+        this.rsa = rsa;
     }
 
     /** Makes a full DTLS ClientHello body, including its current cookie. / 현재 쿠키를 포함해 완전한 DTLS ClientHello 본문을 만든다.
@@ -79,32 +92,38 @@ final class DtlsHello {
         ByteWriter extensions = new ByteWriter();
         extensions.u16(GROUPS).u16(4).u16(2).u16(P256);
         extensions.u16(POINT_FORMATS).u16(2).u8(1).u8(0);
-        extensions.u16(SIGNATURES).u16(4).u16(2).u16(ECDSA_SHA256);
+        extensions.u16(SIGNATURES).u16(6).u16(4).u16(ECDSA_SHA256).u16(RSA_SHA256);
         extensions.u16(EXTENDED_MASTER).u16(0);
         extensions.u16(RENEGOTIATION).u16(1).u8(0);
         if (srtp) {
             writeSrtp(extensions);
         }
         return new ByteWriter().u16(DtlsRecord.VERSION_12).bytes(random).u8(0).vector8(cookie)
-                .u16(2).u16(CIPHER_SUITE).u8(1).u8(0).vector16(extensions.toByteArray()).toByteArray();
+                .u16(4).u16(ECDSA_SUITE).u16(RSA_SUITE).u8(1).u8(0).vector16(extensions.toByteArray()).toByteArray();
     }
 
     /** Makes the matching ServerHello body without establishing a resumable session ID. / 재개할 세션 ID를 설정하지 않고 대응하는 ServerHello 본문을 만든다.
      * @param random 32-byte server random / 서버 난수 32바이트
      * @param client received ClientHello parameters / 수신한 ClientHello 매개변수
-     * @return encoded ServerHello body / 인코딩한 ServerHello 본문 */
-    static byte[] server(byte[] random, DtlsHello client) {
-        return server(random, client, false);
+     * @return encoded ServerHello body / 인코딩한 ServerHello 본문
+     * @throws Tls13Exception if the client did not offer ECDSA / 클라이언트가 ECDSA를 제안하지 않았을 때 */
+    static byte[] server(byte[] random, DtlsHello client) throws Tls13Exception {
+        return server(random, client, false, ECDSA_SHA256);
     }
 
     /** Makes a ServerHello that accepts SRTP when both peers offered it. / 양쪽 피어가 제안했을 때 SRTP를 수락하는 ServerHello를 만든다.
      * @param random 32-byte server random / 서버 난수 32바이트
      * @param client received ClientHello parameters / 받은 ClientHello 매개변수
      * @param srtp whether the local endpoint uses SRTP / 로컬 끝점이 SRTP를 사용하는지 여부
-     * @return encoded ServerHello body / 인코딩한 ServerHello 본문 */
-    static byte[] server(byte[] random, DtlsHello client, boolean srtp) {
+     * @param scheme server certificate signature scheme / 서버 인증서 서명 방식
+     * @return encoded ServerHello body / 인코딩한 ServerHello 본문
+     * @throws Tls13Exception if the client did not offer the server's authentication scheme / 클라이언트가 서버의 인증 방식을 제안하지 않았을 때 */
+    static byte[] server(byte[] random, DtlsHello client, boolean srtp, int scheme) throws Tls13Exception {
         if (random == null || random.length != 32) {
             throw new IllegalArgumentException("Invalid DTLS ServerHello random");
+        }
+        if (!(scheme == ECDSA_SHA256 && client.ecdsa || scheme == RSA_SHA256 && client.rsa)) {
+            throw unsupported();
         }
         ByteWriter extensions = new ByteWriter();
         if (client.pointFormats) { // 클라이언트가 제안한 선택형 확장만 응답한다.
@@ -117,7 +136,7 @@ final class DtlsHello {
         if (srtp && client.srtp) {
             writeSrtp(extensions);
         }
-        return new ByteWriter().u16(DtlsRecord.VERSION_12).bytes(random).u8(0).u16(CIPHER_SUITE).u8(0)
+        return new ByteWriter().u16(DtlsRecord.VERSION_12).bytes(random).u8(0).u16(scheme == RSA_SHA256 ? RSA_SUITE : ECDSA_SUITE).u8(0)
                 .vector16(extensions.toByteArray()).toByteArray();
     }
 
@@ -137,28 +156,36 @@ final class DtlsHello {
         }
         byte[] cookie = client ? input.vector8() : new byte[0];
         boolean offeredRenegotiation = false;
+        boolean ecdsa = false;
+        boolean rsa = false;
         if (client) {
             ByteReader suites = input.sub16();
-            boolean compatible = false;
             while (suites.remaining() != 0) { // 호환할 수 있는 스위트와 초기 재협상 표시를 찾는다.
                 int suite = suites.u16();
-                compatible |= suite == CIPHER_SUITE;
+                ecdsa |= suite == ECDSA_SUITE;
+                rsa |= suite == RSA_SUITE;
                 offeredRenegotiation |= suite == RENEGOTIATION_SCSV;
             }
             boolean nullCompression = false;
             for (byte compression : input.vector8()) { // NULL 압축이 실제로 제안됐어야 한다.
                 nullCompression |= compression == 0;
             }
-            if (!compatible || !nullCompression) {
+            if ((!ecdsa && !rsa) || !nullCompression) {
                 throw unsupported();
             }
-        } else if (input.u16() != CIPHER_SUITE || input.u8() != 0) {
-            throw unsupported();
+        } else {
+            int suite = input.u16();
+            ecdsa = suite == ECDSA_SUITE;
+            rsa = suite == RSA_SUITE;
+            if ((!ecdsa && !rsa) || input.u8() != 0) {
+                throw unsupported();
+            }
         }
         ByteReader extensions = input.sub16();
         input.expectEnd();
         boolean extendedMaster = false;
-        boolean signature = !client;
+        boolean ecdsaSignature = !client;
+        boolean rsaSignature = !client;
         boolean group = true;
         boolean uncompressed = true;
         boolean srtp = false;
@@ -179,7 +206,12 @@ final class DtlsHello {
                     value.expectEnd();
                     break;
                 case SIGNATURES:
-                    signature = contains(value.sub16(), ECDSA_SHA256);
+                    ByteReader signatures = value.sub16();
+                    while (signatures.remaining() > 0) { // 암호군과 함께 제안된 SHA-256 서명 방식을 기록한다.
+                        int accepted = signatures.u16();
+                        ecdsaSignature |= accepted == ECDSA_SHA256;
+                        rsaSignature |= accepted == RSA_SHA256;
+                    }
                     value.expectEnd();
                     break;
                 case POINT_FORMATS:
@@ -212,10 +244,17 @@ final class DtlsHello {
                     break;
             }
         }
-        if (!extendedMaster || !signature || !group || !uncompressed) {
+        ecdsa &= ecdsaSignature;
+        rsa &= rsaSignature;
+        if (!extendedMaster || (!ecdsa && !rsa) || !group || !uncompressed) {
             throw unsupported();
         }
-        return new DtlsHello(random, cookie, offeredRenegotiation, seen.contains(Integer.valueOf(POINT_FORMATS)), srtp);
+        return new DtlsHello(random, cookie, offeredRenegotiation, seen.contains(Integer.valueOf(POINT_FORMATS)), srtp, ecdsa, rsa);
+    }
+
+    /** Gets the signature scheme required by a selected ServerHello cipher suite. / ServerHello에서 선택된 암호군이 요구하는 서명 방식을 반환한다. */
+    int serverScheme() {
+        return rsa ? RSA_SHA256 : ECDSA_SHA256;
     }
 
     /** Appends one SRTP protection profile with an empty master key identifier. / 빈 마스터 키 식별자와 SRTP 보호 프로파일 하나를 붙인다.

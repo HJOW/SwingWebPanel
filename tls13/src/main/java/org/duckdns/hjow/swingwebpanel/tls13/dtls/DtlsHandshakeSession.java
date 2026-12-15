@@ -110,6 +110,8 @@ public final class DtlsHandshakeSession {
     private byte[] peerRandom;
     /** Peer certificate accepted by the SDP fingerprint. / SDP 지문으로 수락한 피어 인증서. */
     private X509Cert peerCertificate;
+    /** Signature scheme required by the server's selected cipher suite. / 서버가 고른 암호군의 필수 서명 방식. */
+    private int serverScheme;
     /** DER chain of a peer that sent a pinned end entity; published after Finished. / 지문이 일치하는 끝점의 DER 체인. Finished 이후에 공개한다. */
     private byte[][] remoteCertificates;
     /** Server ephemeral key received and verified by the client. / 클라이언트가 수신하고 검증한 서버 임시 키. */
@@ -427,6 +429,7 @@ public final class DtlsHandshakeSession {
                     throw Tls13Exception.protocol(Tls13Exception.HANDSHAKE_FAILURE, "The DTLS server did not select the offered transport profile");
                 }
                 peerRandom = server.random;
+                serverScheme = server.serverScheme();
                 transcript.add(incomingMessage);
                 step = Step.CERTIFICATE;
                 return;
@@ -438,6 +441,9 @@ public final class DtlsHandshakeSession {
                 } catch (X509Exception e) {
                     throw Tls13Exception.protocol(Tls13Exception.BAD_CERTIFICATE, e.getMessage());
                 }
+                if (client && DtlsIdentity.scheme(peerCertificate) != serverScheme) {
+                    throw Tls13Exception.protocol(Tls13Exception.BAD_CERTIFICATE, "The server certificate does not match the DTLS cipher suite");
+                }
                 step = client ? Step.SERVER_KEY : Step.CLIENT_KEY;
                 break;
             case SERVER_KEY:
@@ -445,7 +451,7 @@ public final class DtlsHandshakeSession {
                 step = Step.REQUEST;
                 break;
             case REQUEST:
-                DtlsHandshakePayloads.readCertificateRequest(body);
+                DtlsHandshakePayloads.readCertificateRequest(body, identity.scheme());
                 step = Step.SERVER_DONE;
                 break;
             case SERVER_DONE:
@@ -489,7 +495,7 @@ public final class DtlsHandshakeSession {
      * @param output new outbound records / 새 송신 레코드
      * @throws Tls13Exception when record creation fails / 레코드 생성이 실패할 때 */
     private void sendServerFlight(DtlsHello hello, List<DtlsRecord> output) throws Tls13Exception {
-        emit(HandshakeIo.SERVER_HELLO, DtlsHello.server(localRandom, hello, requireSrtp), false, output);
+        emit(HandshakeIo.SERVER_HELLO, DtlsHello.server(localRandom, hello, requireSrtp, identity.scheme()), false, output);
         emit(HandshakeIo.CERTIFICATE, DtlsHandshakePayloads.certificate(identity.getCertificate()), false, output);
         emit(HandshakeIo.SERVER_KEY_EXCHANGE, DtlsHandshakePayloads.serverKey(exchange.publicKey(), peerRandom, localRandom, identity), false, output);
         emit(HandshakeIo.CERTIFICATE_REQUEST, DtlsHandshakePayloads.certificateRequest(), false, output);

@@ -21,17 +21,21 @@ public final class RtcCertificateIdentity {
         this.expires = expires;
     }
 
-    /** Generates a P-256 certificate in the optional TLS implementation.
-     * / 선택 TLS 구현에서 P-256 인증서를 생성한다.
+    /** Generates a certificate in the optional TLS implementation.
+     * / 선택 TLS 구현에서 인증서를 생성한다.
      * @param now current epoch milliseconds / 현재 에포크 밀리초
      * @param lifetime certificate validity duration in milliseconds / 밀리초 단위 인증서 유효 기간
+     * @param rsa whether the certificate uses the RSA-2048 configuration / 인증서가 RSA-2048 구성을 사용하는지 여부
      * @return opaque DTLS certificate identity / 불투명 DTLS 인증서 식별자
      * @throws IOException if the optional module cannot generate an identity / 선택 모듈이 식별자를 생성할 수 없을 때 */
-    public static RtcCertificateIdentity generate(long now, long lifetime) throws IOException {
+    public static RtcCertificateIdentity generate(long now, long lifetime, boolean rsa) throws IOException {
         try {
             Class<?> identity = Class.forName(IDENTITY_CLASS);
-            Object signer = identity.getConstructor(SecureRandom.class, Long.TYPE, Long.TYPE)
-                    .newInstance(new SecureRandom(), Long.valueOf(now), Long.valueOf(lifetime));
+            SecureRandom random = new SecureRandom();
+            Object signer = rsa ? identity.getConstructor(SecureRandom.class, Long.TYPE, Long.TYPE, Boolean.TYPE)
+                    .newInstance(random, Long.valueOf(now), Long.valueOf(lifetime), Boolean.TRUE)
+                    : identity.getConstructor(SecureRandom.class, Long.TYPE, Long.TYPE)
+                            .newInstance(random, Long.valueOf(now), Long.valueOf(lifetime));
             return new RtcCertificateIdentity(signer, (byte[]) identity.getMethod("getFingerprint").invoke(signer),
                     ((Long) identity.getMethod("getExpires").invoke(signer)).longValue());
         } catch (Exception e) {

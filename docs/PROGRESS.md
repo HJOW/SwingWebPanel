@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-k3-b RSA WebRTC 인증서와 DTLS 인증 (2026-12-15) ===
+현재 작업 번호: P63-07-k3-b 완료.
+완료한 내용: RSA 2048·65537·SHA-256 인증서를 생성하고 DTLS에서 ECDHE_RSA_AES_128_GCM_SHA256과 RSA PKCS#1 v1.5 서명을 협상한다. 서버 인증서가 선택한 암호군의 서명 방식과 일치해야 하며, 클라이언트 인증서는 별도로 제안한 서명 방식으로 검증한다. RFC 5246·5289(2026-12-15 조회)를 참고했다.
+변경 파일: RtcCertificateApi, RtcCertificateIdentity, CryptoApi, DtlsHello, DtlsHandshakeSession, DtlsHandshakePayloads, DtlsIdentity, 브라우저 인증서·TLS 시험, 계획·진행 문서.
+검증 결과: JRE 6u45 DTLS Maven 29건 통과(build/p63-07-k3b-rsa-maven.log). 새 JAR에서 선택 TLS를 사용한 RSA·ECDSA 조합의 실제 인증서 시험 3건, SCTP·RTP·STUN·TURN 등 전송 시험 21건 통과(build/p63-07-k3b-certificates-focus.log, build/p63-07-k3b-rtc-transport-retest.log). 선택 TLS 미포함의 오류 시험 통과, sourcecheck 위반 0건.
+미해결 사항: 인증서 구조화 복제는 P63-07-k3-c의 작업이다.
+다음 작업 번호: P63-07-k3-c.
+
 === P63-07-k3-a ECDSA WebRTC 인증서 생성과 실제 DTLS 사용 (2026-12-15) ===
 현재 작업 번호: P63-07-k3-a 완료.
 완료한 내용: ECDSA P-256 인증서를 브라우저의 제한된 암호 작업 큐에서 생성하며 유효 기간과 오리진을 검증한다. RTCCertificate는 만료 시각과 SHA-256 지문을 제공하고, 선택 TLS의 DTLS 끝점은 별도 서명기 복사본을 사용한다. 앱 인증서는 ICE 재시작 뒤에도 같은 SDP 지문을 유지한다.

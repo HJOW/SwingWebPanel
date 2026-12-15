@@ -1136,7 +1136,7 @@ final class CryptoApi {
     }
 
     /** Reads a required dictionary member. / 필수 사전 멤버를 읽는다. */
-    private static JsValue requiredMember(JsValue dictionary, String name) {
+    static JsValue requiredMember(JsValue dictionary, String name) {
         JsValue member = optionalMember(dictionary, name);
         if (member == Js.UNDEFINED) {
             throw JsException.typeError("Algorithm requires a " + name + " member");
@@ -1150,7 +1150,7 @@ final class CryptoApi {
     }
 
     /** Converts an optional [EnforceRange] unsigned long dictionary member. / 선택적인 사전 멤버를 [EnforceRange] unsigned long으로 바꾼다. */
-    private static long optionalUnsignedLong(JsValue dictionary, String name, long fallback) {
+    static long optionalUnsignedLong(JsValue dictionary, String name, long fallback) {
         JsValue member = optionalMember(dictionary, name);
         if (member == Js.UNDEFINED) {
             return fallback;
@@ -1276,7 +1276,7 @@ final class CryptoApi {
     }
 
     /** Snapshots the specified BufferSource range before passing it to a worker. / 워커에 넘기기 전에 지정한 BufferSource의 범위를 복사한다. */
-    private static byte[] bytes(JsValue source) {
+    static byte[] bytes(JsValue source) {
         if (!Natives.bufferSource(source, false)) {
             throw JsException.typeError("Expected a BufferSource");
         }
@@ -1284,7 +1284,7 @@ final class CryptoApi {
     }
 
     /** Reads an AlgorithmIdentifier and normalizes an ASCII algorithm name. / AlgorithmIdentifier를 읽어 ASCII 알고리즘 이름을 정규화한다. */
-    private static String algorithmName(JsValue identifier) {
+    static String algorithmName(JsValue identifier) {
         JsValue name = identifier instanceof JsObject ? ((JsObject) identifier).get("name") : identifier;
         if (identifier instanceof JsObject && name == Js.UNDEFINED) {
             throw JsException.typeError("Algorithm requires a name");

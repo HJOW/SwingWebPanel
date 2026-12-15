@@ -2881,7 +2881,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P63-07-k2. `RTCIceTransport`·`RTCDtlsTransport`·`RTCSctpTransport`의 브랜드, 상태 이벤트, `pc.sctp` 및 송수신기 전송 속성을 실제 연결에 노출했다. JRE 6u45의 선택 TLS·비디오 포함 집중 시험 17건에서 연결·재시작·종료와 전송 객체 정체성을 검증했다(2026-12-15).
     - [ ] P63-07-k3. `RTCCertificate` 생성·사용·지문과 만료 처리를 구현한다. 실제 DTLS 신원으로 사용하고 인증서 오류와 선택 TLS 모듈 분리를 검증한다.
       - [x] P63-07-k3-a. ECDSA P-256 `generateCertificate`와 만료·지문·`RTCConfiguration.certificates`를 연결했다. JRE 6u45의 선택 TLS 실연결, ICE 재시작과 인증서 재사용 및 선택 모듈 미포함 구성을 검증했다(2026-12-15).
-      - [ ] P63-07-k3-b. RSA 2048·SHA-256 인증서와 대응 DTLS 서명·암호군 협상을 연결한다. RSA 및 ECDSA 피어 사이의 실제 상호 인증을 검증한다.
+      - [x] P63-07-k3-b. RSA 2048·SHA-256 인증서와 대응 DTLS 서명·암호군 협상을 연결했다. RSA 피어와 ECDSA 피어 사이의 양쪽 DTLS 역할에서 실제 상호 인증을 검증했다(2026-12-15).
       - [ ] P63-07-k3-c. 인증서 구조화 복제의 오리진 제한을 적용한다. 영속 저장소 왕복은 P63-11의 IndexedDB 구현에 연결한다.
     - [ ] P63-07-k4. `addTransceiver`와 트랜시버의 송수신자·방향·중지 및 SDP 연결을 구현한다. 빈 미디어와 로컬 트랙, 협상·거절, 실제 HTML5test를 검증한다.
   - [ ] P63-07-l. Credential Management(`navigator.credentials`, `PasswordCredential`, `FederatedCredential`, 호스트 자격 증명 저장소). WebAuthn의 인증 장치(`PublicKeyCredential`)는 EXC-17로 제외한다.

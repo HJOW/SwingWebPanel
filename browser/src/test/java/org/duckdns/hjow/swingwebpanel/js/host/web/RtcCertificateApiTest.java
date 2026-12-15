@@ -6,6 +6,10 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Verifies WebRTC certificate generation and use with the optional DTLS module. / 선택 DTLS 모듈에서 WebRTC 인증서 생성과 사용을 검증한다. */
 public final class RtcCertificateApiTest {
+    /** ECDSA parameters required by WebRTC. / WebRTC가 요구하는 ECDSA 매개변수. */
+    private static final String ECDSA = "{name:'ECDSA',namedCurve:'P-256',expires:60000}";
+    /** RSA parameters required by WebRTC. / WebRTC가 요구하는 RSA 매개변수. */
+    private static final String RSA = "{name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'}";
     /** Creates the browser certificate suite. / 브라우저 인증서 시험 모음을 만든다. */
     public RtcCertificateApiTest() {
     }
@@ -43,17 +47,28 @@ public final class RtcCertificateApiTest {
     /** Uses issued certificates in a real DTLS association and keeps their identity during ICE restart. /
      * 발급한 인증서를 실제 DTLS에 사용하고 ICE 재시작 중에 식별자를 유지한다. */
     public void testRtcCertificateUsedOnWireAndRetainedOnIceRestart() throws Exception {
+        certificateOnWire(ECDSA, ECDSA);
+    }
+
+    /** Checks RSA in both DTLS roles with an ECDSA peer. / ECDSA 피어와 DTLS 양쪽 역할에서 RSA를 확인한다. */
+    public void testRtcRsaCertificateAuthenticatesInBothRoles() throws Exception {
+        certificateOnWire(RSA, ECDSA);
+        certificateOnWire(ECDSA, RSA);
+    }
+
+    /** Negotiates and restarts a real DTLS path using each requested certificate. / 요청한 각 인증서를 사용해 실제 DTLS 경로를 협상·재시작한다. */
+    private static void certificateOnWire(String initiatorParameters, String responderParameters) throws Exception {
         if (!RtcHostTransport.isDtlsAvailable()) {
             Check.skip("Optional TLS module required for an issued certificate on the wire");
         }
         WebFixture f = secureFixture();
         try {
             f.js("var a,b,issues=[],first,initiator,responder,sent,remoteDigest;"
-                    + "var create=()=>RTCPeerConnection.generateCertificate({name:'ECDSA',namedCurve:'P-256',expires:60000});"
+                    + "var create=(p)=>RTCPeerConnection.generateCertificate(p);"
                     + "function signal(o){return a.setLocalDescription(o).then(()=>b.setRemoteDescription(a.localDescription))"
                     + ".then(()=>b.createAnswer()).then(o=>b.setLocalDescription(o)).then(()=>a.setRemoteDescription(b.localDescription))}"
                     + "function fp(s){return s.sdp.match(/a=fingerprint:sha-256 ([0-9A-Fa-f:]+)/)[1].toLowerCase()}"
-                    + "Promise.all([create(),create()]).then(cs=>{initiator=cs[0];responder=cs[1];"
+                    + "Promise.all([create(" + initiatorParameters + "),create(" + responderParameters + ")]).then(cs=>{initiator=cs[0];responder=cs[1];"
                     + "a=new RTCPeerConnection({certificates:[initiator]});b=new RTCPeerConnection({certificates:[responder]});"
                     + "a.onnegotiationneeded=()=>a.createOffer().then(signal).catch(e=>issues.push(e.name));"
                     + "sent=a.createDataChannel('signed');sent.onopen=()=>{first=a.sctp;crypto.subtle.digest('SHA-256',"

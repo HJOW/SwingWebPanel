@@ -3,7 +3,13 @@ package org.duckdns.hjow.swingwebpanel.tls13.dtls;
 import java.math.BigInteger;
 import java.nio.charset.Charset;
 import java.security.MessageDigest;
+import java.security.GeneralSecurityException;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.PrivateKey;
 import java.security.SecureRandom;
+import java.security.Signature;
+import java.security.spec.RSAKeyGenParameterSpec;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -16,7 +22,7 @@ import org.duckdns.hjow.swingwebpanel.tls13.x509.Der;
 import org.duckdns.hjow.swingwebpanel.tls13.x509.X509Cert;
 import org.duckdns.hjow.swingwebpanel.tls13.x509.X509Exception;
 
-/** A fresh P-256 identity for SDP fingerprint-bound DTLS authentication. / SDP 지문으로 인증하는 DTLS용 새 P-256 식별자. */
+/** A signing identity for SDP fingerprint-bound DTLS authentication. / SDP 지문으로 인증하는 DTLS용 서명 식별자. */
 public final class DtlsIdentity {
     /** Lifetime of a locally generated certificate. / 로컬에서 생성한 인증서의 유효 기간. */
     private static final long VALIDITY_MS = 30L * 24 * 60 * 60 * 1000;
@@ -36,9 +42,13 @@ public final class DtlsIdentity {
     private static final byte[] P256_OID = { 0x2a, (byte) 0x86, 0x48, (byte) 0xce, 0x3d, 3, 1, 7 };
     /** ecdsa-with-SHA256 OID content. / ecdsa-with-SHA256 OID 내용. */
     private static final byte[] SIGNATURE_OID = { 0x2a, (byte) 0x86, 0x48, (byte) 0xce, 0x3d, 4, 3, 2 };
+    /** sha256WithRSAEncryption OID content. / sha256WithRSAEncryption OID 내용. */
+    private static final byte[] RSA_SIGNATURE_OID = { 0x2a, (byte) 0x86, 0x48, (byte) 0x86, (byte) 0xf7, 0x0d, 1, 1, 11 };
 
-    /** Private scalar in a wipeable fixed-length representation. / 지울 수 있는 고정 길이 표현의 비밀 스칼라. */
+    /** Private EC scalar in a wipeable fixed-length representation, or null for RSA. / 지울 수 있는 고정 길이 표현의 EC 비밀 스칼라. RSA이면 null. */
     private final byte[] scalar;
+    /** RSA private key when the supplied identity uses RSA. / 제공한 식별자가 RSA를 사용할 때의 RSA 개인 키. */
+    private PrivateKey rsa;
     /** Cryptographic randomness for ephemeral signature nonce and blinding. / 임시 서명 nonce와 블라인딩을 위한 암호학적 난수. */
     private final SecureRandom random;
     /** DER-encoded local certificate. / DER 인코딩한 로컬 인증서. */
@@ -62,17 +72,36 @@ public final class DtlsIdentity {
      * @param nowMillis current UTC time / 현재 UTC 시각
      * @param lifetimeMillis requested lifetime in milliseconds / 밀리초 단위로 요청한 수명 */
     public DtlsIdentity(SecureRandom random, long nowMillis, long lifetimeMillis) {
+        this(random, nowMillis, lifetimeMillis, false);
+    }
+
+    /** Generates an ECDSA P-256 or RSA-2048 signing identity for the specified lifetime. /
+     * 지정한 수명으로 ECDSA P-256 또는 RSA-2048 서명 식별자를 생성한다.
+     * @param random secure random source / 안전한 난수원
+     * @param nowMillis current UTC time / 현재 UTC 시각
+     * @param lifetimeMillis requested lifetime / 요청한 유효 기간
+     * @param useRsa true for RSA-2048 / RSA-2048이면 true */
+    public DtlsIdentity(SecureRandom random, long nowMillis, long lifetimeMillis, boolean useRsa) {
         if (random == null || lifetimeMillis < 0 || lifetimeMillis > MAX_VALIDITY_MS || nowMillis < NOT_BEFORE_SKEW_MS
                 || nowMillis > YEAR_9999_END - lifetimeMillis) {
             throw new IllegalArgumentException("Invalid DTLS certificate clock or random source");
         }
         this.random = random;
         expires = nowMillis + lifetimeMillis;
-        EcCurve curve = EcCurve.P256;
-        BigInteger d = scalar(random, curve.order());
-        scalar = EcCurve.toFixed(d, curve.fieldBytes());
-        byte[] publicKey = curve.encodePoint(curve.multiply(d, curve.base()));
-        byte[] signed = certificateBody(publicKey, nowMillis);
+        byte[] subjectPublicKey;
+        if (useRsa) {
+            KeyPair keys = rsaKeys(random);
+            rsa = keys.getPrivate();
+            scalar = null;
+            subjectPublicKey = keys.getPublic().getEncoded();
+        } else {
+            EcCurve curve = EcCurve.P256;
+            BigInteger d = scalar(random, curve.order());
+            scalar = EcCurve.toFixed(d, curve.fieldBytes());
+            byte[] point = curve.encodePoint(curve.multiply(d, curve.base()));
+            subjectPublicKey = sequence(sequence(field(Der.OID, EC_KEY_OID), field(Der.OID, P256_OID)), bitString(point));
+        }
+        byte[] signed = certificateBody(subjectPublicKey, nowMillis);
         certificate = sequence(signed, signatureAlgorithm(), bitString(sign(signed)));
         fingerprint = HashAlg.SHA256.digest(certificate);
     }
@@ -84,7 +113,8 @@ public final class DtlsIdentity {
         expires = identity.expires;
         certificate = identity.certificate;
         fingerprint = identity.fingerprint;
-        scalar = identity.scalar.clone();
+        scalar = identity.scalar == null ? null : identity.scalar.clone();
+        rsa = identity.rsa;
     }
 
     /** Copies the signing identity into a DTLS endpoint so that closing either signer is independent. /
@@ -113,12 +143,22 @@ public final class DtlsIdentity {
         return fingerprint.clone();
     }
 
-    /** Signs a handshake message with ECDSA and SHA-256. / ECDSA와 SHA-256으로 핸드셰이크 메시지에 서명한다.
+    /** Signs a handshake message with the certificate key and SHA-256. / 인증서의 키와 SHA-256으로 핸드셰이크 메시지에 서명한다.
      * @param message bytes to sign / 서명할 바이트
-     * @return DER-encoded ECDSA signature / DER 인코딩 ECDSA 서명 */
+     * @return encoded TLS signature / 인코딩한 TLS 서명 */
     public synchronized byte[] sign(byte[] message) {
         if (closed) {
             throw new IllegalStateException("The DTLS identity has been closed");
+        }
+        if (rsa != null) { // RSA는 JRE 6 공개 Signature API로 PKCS#1 v1.5 서명을 계산한다.
+            try {
+                Signature signer = Signature.getInstance("SHA256withRSA");
+                signer.initSign(rsa, random);
+                signer.update(message);
+                return signer.sign();
+            } catch (GeneralSecurityException failure) {
+                throw new IllegalStateException("Cannot sign with the DTLS RSA certificate", failure);
+            }
         }
         EcCurve curve = EcCurve.P256;
         BigInteger order = curve.order();
@@ -160,8 +200,10 @@ public final class DtlsIdentity {
         if (nowMillis > peer.notAfter()) {
             throw new X509Exception(X509Exception.Reason.EXPIRED, "The DTLS certificate has expired");
         }
-        if (peer.key().curve() != EcCurve.P256) {
-            throw new X509Exception(X509Exception.Reason.UNSUPPORTED_ALGORITHM, "The DTLS profile requires a P-256 public key");
+        boolean supportedKey = peer.key().curve() == EcCurve.P256
+                || peer.key().isRsa() && peer.key().modulus().bitLength() >= 2048 && peer.key().modulus().bitLength() <= 8192;
+        if (!supportedKey) {
+            throw new X509Exception(X509Exception.Reason.UNSUPPORTED_ALGORITHM, "Unsupported DTLS certificate public key");
         }
         return peer;
     }
@@ -170,20 +212,41 @@ public final class DtlsIdentity {
     public synchronized void close() {
         closed = true;
         Bytes.wipe(scalar);
+        rsa = null;
     }
 
-    /** Writes an X.509 TBSCertificate for the generated P-256 key. / 생성한 P-256 키의 X.509 TBSCertificate를 작성한다.
-     * @param publicKey uncompressed SEC curve point / 압축하지 않은 SEC 곡선 점
+    /** Writes an X.509 TBSCertificate for the generated key. / 생성한 키의 X.509 TBSCertificate를 작성한다.
+     * @param subjectPublicKey complete SubjectPublicKeyInfo / 완전한 SubjectPublicKeyInfo
      * @param nowMillis current UTC time / 현재 UTC 시각
      * @return DER TBSCertificate / DER TBSCertificate */
-    private byte[] certificateBody(byte[] publicKey, long nowMillis) {
+    private byte[] certificateBody(byte[] subjectPublicKey, long nowMillis) {
         BigInteger serial = new BigInteger(128, random).setBit(0);
         String commonName = new BigInteger(128, random).setBit(0).toString(16);
         byte[] name = sequence(field(Der.SET, sequence(field(Der.OID, COMMON_NAME_OID),
                 field(0x0c, commonName.getBytes(Charset.forName("US-ASCII"))))));
         byte[] validity = sequence(time(nowMillis - NOT_BEFORE_SKEW_MS), time((expires + 999L) / 1000L * 1000L));
-        byte[] key = sequence(sequence(field(Der.OID, EC_KEY_OID), field(Der.OID, P256_OID)), bitString(publicKey));
-        return sequence(field(0xa0, integer(BigInteger.valueOf(2))), integer(serial), signatureAlgorithm(), name, validity, name, key);
+        return sequence(field(0xa0, integer(BigInteger.valueOf(2))), integer(serial), signatureAlgorithm(), name, validity, name, subjectPublicKey);
+    }
+
+    /** Returns the TLS signature scheme for this local certificate. / 이 로컬 인증서의 TLS 서명 방식을 반환한다. */
+    int scheme() {
+        return scalar == null ? DtlsHello.RSA_SHA256 : DtlsHello.ECDSA_SHA256;
+    }
+
+    /** Returns the permitted TLS signature scheme for a validated remote certificate. / 검증한 원격 인증서에 허용한 TLS 서명 방식을 반환한다. */
+    static int scheme(X509Cert certificate) {
+        return certificate.key().isRsa() ? DtlsHello.RSA_SHA256 : DtlsHello.ECDSA_SHA256;
+    }
+
+    /** Generates the mandatory WebRTC RSA key with the Java 6 public RSA provider. / Java 6 공개 RSA 공급자로 WebRTC 필수 RSA 키를 생성한다. */
+    private static KeyPair rsaKeys(SecureRandom random) {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(new RSAKeyGenParameterSpec(2048, RSAKeyGenParameterSpec.F4), random);
+            return generator.generateKeyPair();
+        } catch (GeneralSecurityException failure) {
+            throw new IllegalStateException("Cannot generate a DTLS RSA certificate", failure);
+        }
     }
 
     /** Samples an independent scalar uniformly in the valid range. / 유효 범위에서 독립 스칼라를 균일하게 뽑는다.
@@ -198,10 +261,11 @@ public final class DtlsIdentity {
         return result;
     }
 
-    /** Encodes the mandatory ECDSA algorithm identifier. / 필수 ECDSA 알고리즘 식별자를 인코딩한다.
-     * @return DER AlgorithmIdentifier without parameters / 매개변수 없는 DER AlgorithmIdentifier */
-    private static byte[] signatureAlgorithm() {
-        return sequence(field(Der.OID, SIGNATURE_OID));
+    /** Encodes the certificate signature algorithm identifier. / 인증서 서명 알고리즘 식별자를 인코딩한다.
+     * @return DER AlgorithmIdentifier / DER AlgorithmIdentifier */
+    private byte[] signatureAlgorithm() {
+        return scalar == null ? sequence(field(Der.OID, RSA_SIGNATURE_OID), field(Der.NULL, new byte[0]))
+                : sequence(field(Der.OID, SIGNATURE_OID));
     }
 
     /** Encodes an X.509 UTC or generalized time as required by its year. / 연도에 맞게 X.509 UTC 또는 일반 시각을 인코딩한다.
