@@ -176,6 +176,31 @@ public class FetchTest {
         Check.equal("true", f.js("String(empty)"), "a zero-length Blob closes the request body stream");
     }
 
+    /** Sends a Fetch upload ReadableStream after buffering it into a repeatable request. / Fetch 업로드 읽기 스트림을 반복 가능한 요청으로 버퍼링한 뒤 보낸다. */
+    public void testReadableStreamUpload() {
+        WebFixture f = new WebFixture();
+        f.js("var controller, upload=new ReadableStream({start(c){controller=c;}}), result;"
+                + "fetch('stream-upload',{method:'POST',body:upload,duplex:'half'}).then(r=>r.text()).then(t=>result=t);"
+                + "controller.enqueue(new Uint8Array([65,66]));controller.enqueue(new Uint8Array([67]));controller.close();");
+        f.run();
+        Check.equal(1, f.env.started.size(), "the network starts after the upload stream closes");
+        Check.equal("ABC", new String(f.env.started.get(0).request.getBody()), "the request contains all stream chunks");
+        f.answer(0, WebFixture.response(200, "text/plain", "ok"));
+        Check.equal("ok", f.js("result"), "the fetch resolves after streaming upload");
+        f.js("var noDuplex;fetch('bad',{method:'POST',body:new ReadableStream()}).catch(e=>noDuplex=e.name);"
+                + "var chunks=new ReadableStream({start(c){c.enqueue(new Uint8Array([68]));c.close();}});"
+                + "var transfer=new Request('copied',{method:'POST',body:chunks,duplex:'half'}), clone=transfer.clone();"
+                + "fetch(transfer);fetch(clone);");
+        f.run();
+        Check.equal("TypeError", f.js("noDuplex"), "duplex half is required");
+        Check.equal("D", new String(f.env.started.get(1).request.getBody()), "one cloned request has the upload");
+        Check.equal("D", new String(f.env.started.get(2).request.getBody()), "the other cloned request has the upload");
+        f.js("var alive=new ReadableStream({start(c){c.enqueue(new Uint8Array([69]));c.close();}});"
+                + "fetch('keepalive',{method:'POST',body:alive,duplex:'half',keepalive:true});");
+        f.run();
+        Check.isTrue(f.env.started.get(3).request.isKeepalive(), "stream upload preserves keepalive on the transport request");
+    }
+
     /**
      * Reads a constructed streaming response and waits for both cloned branches to cancel the source.
      * <p>

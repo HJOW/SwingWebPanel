@@ -38,8 +38,9 @@ import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
  * <code>fetch()</code> 는 <code>Request</code> 를 만들고 컴포넌트의 요청 계층에 {@link WebRequest} 를 넘기며(요청 계층이 User-Agent, 추가 헤더, 자격 증명
  * 모드에 따른 쿠키, SSL 훅, 스킴 정책, HTTP 캐시, CORS 를 포함한 동일 출처 정책을 적용한다) 걸러진 HTTP 응답의 헤더가 도착하면 <code>Response</code>로
  * 이행한다. 다른 리소스 또는 무결성 검사 응답은 버퍼에 담을 수 있다. 네트워크 오류에는 <code>TypeError</code>로, 신호 중단에는 그 이유로 거부한다. 단순하지 않은 교차 오리진 요청은 CORS
- * 사전 요청으로 미리 알린다. 지원하지 않는 것은 무시하지 않고 솔직하게 알린다: <code>redirect: "manual"</code>, <code>cache: "only-if-cached"</code>,
- * 스트리밍 요청 본문. 받은 응답 바이트는 <code>ReadableStream</code>으로 노출할 수 있다. <code>keepalive</code> 와 <code>priority</code> 는 받아들이되 효과가 없다.
+ * 사전 요청으로 미리 알린다. 지원하지 않는 것은 무시하지 않고 솔직하게 알린다: <code>redirect: "manual"</code>, <code>cache: "only-if-cached"</code>.
+ * <code>ReadableStream</code> 요청 본문은 <code>duplex: "half"</code> 와 함께 받아 16 MiB까지 반복 가능한 바이트로 먼저 모은다. 받은 응답 바이트는
+ * <code>ReadableStream</code>으로 노출할 수 있다. <code>keepalive</code> 와 <code>priority</code> 는 받아들이되 효과가 없다.
  */
 final class FetchApi {
 
@@ -92,6 +93,14 @@ final class FetchApi {
         RequestObject(JsObject proto) {
             super(proto);
         }
+
+    }
+
+    /** Checks the upload duplex token. / 업로드 duplex 토큰을 확인한다.
+     * @param value dictionary value / 사전 값
+     * @return true for half-duplex / half-duplex 이면 true */
+    private static boolean isHalfDuplex(JsValue value) {
+        return !value.isUndefined() && "half".equals(Ops.toString(value));
     }
 
     /**
@@ -554,15 +563,19 @@ final class FetchApi {
             copyHeaders(src, r);
         }
         JsValue bodyInit = member(dict, "body");
-        boolean hasInputBody = src != null && src.hasRepeatableBody();
+        boolean hasInputBody = src != null && (src.hasRepeatableBody() || src.stream != null);
         boolean hasInitBody = initNonEmpty && !bodyInit.isNullOrUndefined();
         if ((hasInitBody || hasInputBody) && ("GET".equals(r.method) || "HEAD".equals(r.method))) {
             throw JsException.typeError("Failed to construct 'Request': Request with GET/HEAD method cannot have body.");
         }
         if (hasInitBody) {
+            if (bodyInit instanceof ReadableStreamObject && !isHalfDuplex(member(dict, "duplex"))) {
+                throw JsException.typeError("Failed to construct 'Request': duplex 'half' is required to send a ReadableStream body");
+            }
             BodyApi.BodyData data = bodies.extractUpload(bodyInit);
             r.body = data.bytes;
             r.streaming = data.streaming;
+            r.stream = data.stream;
             if (data.type != null && r.headers.get("content-type") == null) {
                 r.headers.append("content-type", data.type);
             }
@@ -571,9 +584,13 @@ final class FetchApi {
                 throw JsException.typeError("Failed to construct 'Request': Cannot construct a Request with a Request object that has already "
                         + "been used.");
             }
-            r.body = src.body;
-            r.streaming = src.streaming;
-            bodies.consumeRepeatable(src);
+            if (src.stream != null && !src.hasRepeatableBody()) {
+                bodies.cloneBody(src, r);
+            } else {
+                r.body = src.body;
+                r.streaming = src.streaming;
+                bodies.consumeRepeatable(src);
+            }
         }
         return r;
     }
@@ -1239,8 +1256,8 @@ final class FetchApi {
      */
     JsValue fetch(JsValue self, JsValue[] args) {
         JsRealm realm = api.realm();
-        Promises.Deferred d = Promises.create(realm);
-        RequestObject req;
+        final Promises.Deferred d = Promises.create(realm);
+        final RequestObject req;
         try {
             Natives.requireArgs(args, 1, "fetch", "Window");
             req = newRequest(args[0], Js.arg(args, 1), requestProto);
@@ -1260,30 +1277,55 @@ final class FetchApi {
             d.reject(JsException.typeError("Failed to fetch: cache mode 'only-if-cached' is not supported").getValue(realm));
             return d.promise;
         }
-        WebRequestSource source = api.source();
+        final WebRequestSource source = api.source();
         if (source == null || api.scheduler() == null) {
             realm.getConsole().message("error", "Failed to fetch " + req.url + ": network access is not available");
             d.reject(JsException.typeError("Failed to fetch").getValue(realm));
             return d.promise;
         }
         final Pending p = new Pending(d, req);
-        bodies.consumeRepeatable(req);
         p.abortStep = new Runnable() {
             public void run() {
                 abortFetch(p);
             }
         };
         req.signal.addAlgorithm(p.abortStep);
-        try {
-            p.call = source.start(toWebRequest(req), p);
-        } catch (RuntimeException e) {
-            req.signal.removeAlgorithm(p.abortStep);
-            realm.getConsole().message("error", "Failed to fetch " + req.url + ": " + e.getMessage());
-            d.reject(JsException.typeError("Failed to fetch").getValue(realm));
-            return d.promise;
+        if (req.stream != null && !req.hasRepeatableBody()) {
+            bodies.bufferUpload(req, new BodyApi.UploadReady() {
+                public void ready(byte[] bytes, JsValue error) {
+                    if (p.done) {
+                        return;
+                    }
+                    if (error != null) {
+                        req.signal.removeAlgorithm(p.abortStep);
+                        d.reject(error);
+                    } else {
+                        startFetch(source, p, d);
+                    }
+                }
+            });
+        } else {
+            bodies.consumeRepeatable(req);
+            startFetch(source, p, d);
         }
-        api.track(p.call);
         return d.promise;
+    }
+
+    /** Starts the network request after a repeatable body exists. / 반복 가능한 본문이 생긴 뒤 네트워크 요청을 시작한다. */
+    private void startFetch(WebRequestSource source, Pending p, Promises.Deferred d) {
+        try {
+            p.call = source.start(toWebRequest(p.request), p);
+        } catch (RuntimeException e) {
+            p.request.signal.removeAlgorithm(p.abortStep);
+            api.realm().getConsole().message("error", "Failed to fetch " + p.request.url + ": " + e.getMessage());
+            d.reject(JsException.typeError("Failed to fetch").getValue(api.realm()));
+            return;
+        }
+        if (!p.request.keepalive) {
+            if (!p.request.keepalive) {
+                api.track(p.call);
+            }
+        }
     }
 
     /**
@@ -1296,7 +1338,7 @@ final class FetchApi {
      */
     private WebRequest toWebRequest(RequestObject r) {
         WebRequest w = new WebRequest(r.url).setMethod(r.method).setCredentials(r.credentials).setMode(r.mode).setCache(r.cache)
-                .setRedirect(r.redirect).setReferrerPolicy(r.referrerPolicy).setApi(WebRequest.Api.FETCH);
+                .setRedirect(r.redirect).setReferrerPolicy(r.referrerPolicy).setKeepalive(r.keepalive).setApi(WebRequest.Api.FETCH);
         w.setPreloadDestination(WebRequest.PreloadDestination.FETCH).setIntegrity(r.integrity);
         w.setReferrer("no-referrer".equals(r.referrer) ? WebRequest.REFERRER_NONE : "client".equals(r.referrer) ? WebRequest.REFERRER_CLIENT : r.referrer);
         Map<String, String[]> combined = new LinkedHashMap<String, String[]>();
@@ -1344,6 +1386,9 @@ final class FetchApi {
         // 헤더를 이미 전달한 경우에는 그 응답의 본문 읽기에 중단 이유를 알린다.
         if (p.stream != null) {
             p.stream.error(reason);
+        } else if (p.call == null && p.request.stream != null) {
+            p.request.stream.cancel(reason);
+            p.deferred.reject(reason);
         } else {
             p.deferred.reject(reason);
         }

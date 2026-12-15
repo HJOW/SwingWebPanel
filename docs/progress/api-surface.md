@@ -29,11 +29,13 @@
 | --- | --- | --- |
 | `Navigator`, `Location`, `History`, `Screen`, `Performance` 인터페이스 객체 이름 | 후보(작음) | 객체는 있지만 `instanceof Navigator` 가 안 된다 |
 | `performance.mark/measure/getEntries*/timing/navigation/toJSON`, `PerformanceObserver` | 제외 | User Timing/Navigation Timing/Performance Timeline 은 별도 규격. `performance.now/timeOrigin` 만 있음 |
-| `navigator.sendBeacon`, `doNotTrack`, `permissions`, `share`, `clipboard`, `geolocation`, `mediaDevices`, `serviceWorker`, `userAgentData`, `deviceMemory`, `connection` | 제외 | Beacon/Clipboard API/Geolocation/MediaDevices/Service Worker/UA Client Hints 는 별도 규격 |
+| `navigator.sendBeacon` | 구현(P63-07-d) | 64 KiB, 공통 CSP/CORS/요청 계층, 페이지 이동 뒤 keepalive |
+| `doNotTrack`, `permissions`, `share`, `clipboard`, `geolocation`, `mediaDevices`, `serviceWorker`, `userAgentData`, `deviceMemory`, `connection` | 제외 | Clipboard/Geolocation/MediaDevices/Service Worker/UA Client Hints 는 별도 규격 |
 | `IntersectionObserver`, `ResizeObserver` | 후보 | 별도 규격이지만 현대 페이지가 널리 쓴다. 레이아웃 상자 조회로 구현할 수 있다(문서 큐에서 배치 뒤 비교) |
 | `EventSource` | **미구현**(설계) | W3C REC 2015-02-03. FEATURE_MATRIX 11절에 설계(`ResourceFetcher.fetch` 의 스트리밍 `ResponseHandler` 이용)를 적었다 |
 | `customElements`, `attachShadow/shadowRoot/slot/assignedSlot`, `ShadowRoot`, `HTMLSlotElement` | 제외(범위 밖) | HTML5 2014 REC 이후의 DOM/HTML Living Standard. 렌더링 트리 합성이 필요한 대형 작업 |
-| `indexedDB`, `caches`, `Notification`, `speechSynthesis`, `visualViewport`, `trustedTypes`, `Intl`, `WebAssembly`, `SharedArrayBuffer`, `Atomics`, `BigInt`, `crypto.subtle` | 제외 | Web Crypto 의 암호 연산/IndexedDB/Cache/Notifications/Web Speech/Visual Viewport/Trusted Types/ECMA-402/WebAssembly/ES2017~ES2020 |
+| `Notification` | 구현(P63-07-c) | 호스트가 명시 허용, Swing 표시 확장점, show/click/close/error와 구조화 복제한 data |
+| `indexedDB`, `caches`, `speechSynthesis`, `visualViewport`, `trustedTypes`, `Intl`, `WebAssembly`, `SharedArrayBuffer`, `Atomics`, `BigInt`, `crypto.subtle` | 제외 | Web Crypto 의 암호 연산/IndexedDB/Cache/Web Speech/Visual Viewport/Trusted Types/ECMA-402/WebAssembly/ES2017~ES2020 |
 
 ### 이벤트와 인터페이스
 | 이름 | 분류 | 비고 |
@@ -49,6 +51,7 @@
 | --- | --- | --- |
 | `document.evaluate/createExpression/createNSResolver`, `XPathResult`, `XPathEvaluator` | 미구현 | DOM Level 3 XPath. XPath 1.0 해석기가 필요 |
 | `caretRangeFromPoint`, `caretPositionFromPoint`, `rootElement`(SVG 문서) | 후보 | |
-| `pointerLockElement`, `timeline/getAnimations`, `startViewTransition`, `hasStorageAccess/requestStorageAccess`, `Element.requestPointerLock/set·release·hasPointerCapture/checkVisibility/popover/showPopover/animate/getAnimations/setHTMLUnsafe/getHTML/computedStyleMap` | 제외 | Fullscreen/Pointer Lock/Web Animations/View Transitions/Popover 등 별도 규격 |
+| `pointerLockElement`, `Element.requestPointerLock`, `Document.exitPointerLock`, `MouseEvent.movementX/movementY` | 구현(P63-07-b) | Swing/Robot 가능 범위의 컴포넌트 영역 잠금. OS 독점 포인터 캡처 한계는 계약 5.47 |
+| `timeline/getAnimations`, `startViewTransition`, `hasStorageAccess/requestStorageAccess`, `Element.setPointerCapture/releasePointerCapture/hasPointerCapture/checkVisibility/popover/showPopover/animate/getAnimations/setHTMLUnsafe/getHTML/computedStyleMap` | 제외 | 별도 규격. Pointer Capture는 이미 구현 |
 | `HTMLObjectElement.validity`, `HTMLImageElement.x/y`, `input.showPicker`, `dialog.requestClose`, `script.supports`, `style.blocking`, SVG 요소의 `width/height/viewBox/getBBox` | 제외·후보 | HTML Living Standard 에만 있는 멤버와 SVG DOM(HEI-09) |
 | `video.textTracks/audioTracks/videoTracks/mediaGroup/controller` 등 | 제외 | EXC-01 과 REC 4.8.10 의 삭제된 기능 |

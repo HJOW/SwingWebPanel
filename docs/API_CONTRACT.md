@@ -42,6 +42,8 @@ public class SwingWebPanel extends javax.swing.JPanel implements javax.swing.Scr
 | `postMessage(Object[,String])`, `addWebMessageListener`/`removeWebMessageListener`/`getWebMessageListeners()` | 메시지와 대상 오리진, 리스너 | void / 배열 | IAE, ISE | Java 호스트와 페이지 스크립트 간 `message` 통신(5.22, C-MESSAGE-1~8) |
 | `setRootWindowClosingEnabled(boolean)`/`isRootWindowClosingEnabled()` | 허용 여부 | void / boolean | ISE(폐기, 변경만) | 본 창의 `window.close()` 허용(확장, 5.23). 허용하면 기본 동작은 `System.exit(0)` |
 | `isFullscreen()`, `exitFullscreen()`, `protected fullscreenChanged(boolean)` | - / 전체 화면 여부 | boolean / void | ISE(폐기, `exitFullscreen`) | 페이지의 전체 화면 조회·끝내기·통지(확장, 5.46) |
+| `isPointerLocked()` | - | boolean | - | 현재 페이지의 컴포넌트 영역 포인터 잠금 여부(5.47) |
+| `setNotificationsEnabled(boolean)`, `isNotificationsEnabled()`, `protected showNotification(NotificationRequest)` | 허용 여부 / 알림 요청 | void / boolean / void | ISE(폐기, 변경만) | Notifications API의 호스트 권한과 Swing 표시 확장점(5.48) |
 | `new SwingWebPanel(CookieJar)`, `getCookieJar()`, `clearCookies()`, `CookieJar` | 공유 쿠키 저장소 | - / `CookieJar` / void | IAE(null 저장소), ISE(폐기, `clearCookies`) | 컴포넌트 사이의 쿠키 공유와 쿠키 삭제(확장, 5.24) |
 | `copy()`, `cut()`, `paste()`, `selectAll()` | - | void | ISE(폐기) | 호스트의 편집 명령(확장, 5.26) |
 | `setDefaultFontFamily(String,String)`/`getDefaultFontFamily(String)`, `setDefaultFontSize(int)`/`getDefaultFontSize()`, `setDefaultMonospaceFontSize(int)`/`getDefaultMonospaceFontSize()` | 종류와 패밀리, 크기 | void / String / int | IAE, ISE(폐기, 변경만) | 컴포넌트별 기본 글꼴(확장, 5.27) |
@@ -74,6 +76,7 @@ IAE = `IllegalArgumentException`, ISE = `IllegalStateException`.
 | `isRootWindowClosingEnabled()` | `false`(본 창의 `window.close()` 는 무시한다, 5.23) |
 | 기본 글꼴(5.27) | 패밀리 네 종류 모두 `""`(내장 글꼴), `getDefaultFontSize()` = 16, `getDefaultMonospaceFontSize()` = 0 |
 | `isFullscreen()` | `false`(전체 화면이 아니다, 5.46) |
+| `isNotificationsEnabled()` | `false`(호스트가 명시적으로 허용하기 전에는 알림 거부, 5.48) |
 | `isPopupBlockingEnabled()` | `true`(사용자의 조작 없이 부른 `window.open` 은 차단한다, 5.28) |
 | `getFindResult()` | `FindResult.NONE`(찾는 글 없음, 5.29) |
 | `isTls13ModuleEnabled()` | `false`(기본 JRE TLS, 5.31) |
@@ -83,7 +86,7 @@ IAE = `IllegalArgumentException`, ISE = `IllegalStateException`.
 
 ## 4. 속성 변경 통지 (P03-06)
 
-`PropertyChangeListener` 로 `"page"`(String), `"statusText"`(String), `"progress"`(Integer), `"title"`(String), `"rootWindowClosingEnabled"`(Boolean, 5.23), `"defaultFonts"`(String, 5.27), `"popupBlockingEnabled"`(Boolean, 5.28), `"findResult"`(`FindResult`, 5.29), `"fullscreen"`(Boolean, 5.46)을 EDT 에서 통지한다.
+`PropertyChangeListener` 로 `"page"`(String), `"statusText"`(String), `"progress"`(Integer), `"title"`(String), `"rootWindowClosingEnabled"`(Boolean, 5.23), `"defaultFonts"`(String, 5.27), `"popupBlockingEnabled"`(Boolean, 5.28), `"findResult"`(`FindResult`, 5.29), `"fullscreen"`(Boolean, 5.46), `"notificationsEnabled"`(Boolean, 5.48)을 EDT 에서 통지한다.
 값이 실제로 달라졌을 때만 통지한다. `"title"` 은 새 페이지가 확정될 때와, 스크립트가 문서의 제목을 바꿀 때 통지한다(5.25).
 `"tls13ModuleEnabled"`(Boolean, `PROPERTY_TLS13_MODULE_ENABLED`)도 값이 바뀔 때 EDT에 게시한다(5.31).
 
@@ -817,6 +820,26 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 - **끝내기**: `exitFullscreen()`, Esc 키(페이지에 `keydown`을 보내지 않고 모든 전체 화면을 끝낸다. 대화상자의 닫기 요청보다 앞선다), 전체 화면 요소의 제거, 페이지 이동, `clean()`, JavaScript 끄기, 호스트의 `exitFullscreen()`.
 - **호스트 메서드**: `public boolean isFullscreen()`은 최상위 문서가 전체 화면인지 알려 준다. `public void exitFullscreen()`은 Esc처럼 모든 전체 화면을 끝낸다(어느 스레드에서나 호출 가능, 전체 화면이 아니면 무시, 폐기 뒤는 `IllegalStateException`). `protected void fullscreenChanged(boolean)`은 상태가 바뀔 때마다 한 번 EDT에서 불린다(`PROPERTY_FULLSCREEN`="fullscreen" 알림 뒤, 페이지 이동·`clean()`·폐기로 끝날 때도 호출). 기본 구현은 아무것도 하지 않으며, 창도 전체 화면으로 하려는 호스트가 재정의한다. 팝업으로 열린 컴포넌트는 자기 상태를 따로 가진다.
 - **차이**: 일시적 활성화는 규격처럼 창 계층(부모·같은 오리진 자식에만 전파)이 아니라 컴포넌트 전체가 하나를 쓴다. 비디오 컨트롤의 전체 화면 단추와 `display-mode: fullscreen` 미디어 질의, 팝오버, 화면 방향 잠금은 없다.
+
+### 5.47 Pointer Lock (P63-07-b)
+
+페이지에서 `Element.requestPointerLock()`, `document.exitPointerLock()`, `document.pointerLockElement`, `pointerlockchange`·`pointerlockerror`, `MouseEvent.movementX`·`movementY`를 쓸 수 있다. 성공한 요청에는 연결된 요소와 일시적 사용자 활성화가 필요하며 프라미스로 완료한다. 요청이 이미 잠근 요소와 같으면 이벤트 없이 성공한다. 요소 제거·페이지 이동·JavaScript 끄기·`clean()`·`dispose()`는 잠금을 끝낸다. Esc는 페이지에 키 이벤트를 보내지 않고 잠금을 풀며, 전체 화면과 동시에 켜져 있으면 먼저 전체 화면을 끝낸다.
+
+`PointerLockOptions.unadjustedMovement`는 형식만 검사하며 Java 6에는 운영체제의 원시 장치 이동량을 제공하는 API가 없으므로 옵션을 무시한다. JRE 6의 Swing/AWT는 운영체제 전체에서 마우스 단추를 독점하는 공개 API도 없다. 보이는 컴포넌트에서는 가능한 경우 `java.awt.Robot`으로 실제 커서를 컴포넌트 중앙에 되돌리고 투명 커서를 사용한다. Robot을 만들 수 없거나 컴포넌트가 창에 보이지 않는 경우에는 차이를 AWT 이벤트의 화면 좌표에서 계산하는 **논리적 잠금**으로 계속 동작한다. 이 경우 포인터가 컴포넌트 밖으로 나가는 입력은 운영체제가 전달하지 않으므로 절대적인 OS 커서 고정과 화면 가장자리의 무제한 이동은 보장하지 않는다. 해당 한계는 실제 Swing 창에서 사람 확인이 필요한 항목으로 기록한다.
+
+### 5.48 Notifications (P63-07-c)
+
+`Notification`의 생성자와 정적 `permission`·`requestPermission()`·`maxActions`, 인스턴스 `title`·`dir`·`lang`·`body`·`tag`·`icon`·`badge`·`data`·`close()`, `show`·`click`·`close`·`error` 이벤트와 `onshow`·`onclick`·`onclose`·`onerror`를 제공한다. `data`는 구조화 복제한다. 동작 단추는 제공하지 않아 `maxActions`는 0이다. 타임스탬프·image·vibrate·silent·renotify·requireInteraction·action은 해석하거나 표시하지 않는다.
+
+호스트 권한은 생성 직후 거부(`Notification.permission === "denied"`)이다. `setNotificationsEnabled(true)`는 이 컴포넌트의 모든 오리진과 이 컴포넌트에 속한 새 문서에 알림을 허용한다. `Notification.requestPermission()`은 페이지가 권한을 새로 올리는 대신 현재 Java 호스트 설정을 반환하므로, 기본 상태에서는 `"denied"`, 설정을 켠 뒤에는 `"granted"`다. 설정은 `clean()`에서 유지하고, `dispose()` 뒤 변경은 `IllegalStateException`을 던진다. 속성 변경 이름은 `PROPERTY_NOTIFICATIONS_ENABLED`=`"notificationsEnabled"`다.
+
+허용된 생성은 EDT의 `protected void showNotification(NotificationRequest request)` 확장점에 전달된다. 기본 구현은 컴포넌트가 속한 창의 비모달 `JDialog`로 제목·본문과 Open 단추를 표시한다. Open은 `click` 이벤트를 보낸다. 윈도우 X와 스크립트 `close()`는 한 번만 `close` 이벤트를 낸다. 호스트는 설정에 따라 `SystemTray`·외부 알림 서비스·시험용 기록기로 메서드를 재정의할 수 있다. `NotificationRequest`는 읽기 전용 문자열과 오리진, `shown()`·`clicked()`·`closed()`·`error()` 콜백 및 `setCloseAction(Runnable)`을 제공한다. 페이지 이동·`clean()`·`dispose()`는 열린 기본 대화상자를 닫고 오래된 페이지의 이벤트를 보내지 않는다.
+
+### 5.49 Beacon (P63-07-d)
+
+`navigator.sendBeacon(url, data?)`는 POST·`no-cors`·`credentials: include`·`cache: no-store`·keepalive 요청을 공통 `WebRequest` 계층에 넣고 반환한다. URL은 문서 기준 주소로 해석하며 HTTP/HTTPS만 받는다. `data`는 문자열·Blob·ArrayBuffer·형식화 배열·DataView·FormData·URLSearchParams를 지원하고 본문은 최대 64 KiB다. 형식·한도·스킴에 실패하면 `false`를 반환한다. 업로드 스트림은 Beacon의 BodyInit이 아니다.
+
+요청은 User-Agent·추가 헤더·쿠키·SSL 확장 지점·CORS 사전 요청/안전 모드·CSP `connect-src`·리디렉션·스킴 제한을 같은 계층에서 적용한다. 응답 머리·본문·진행률은 페이지에 노출하지 않는다. 대기열에 넣은 요청은 페이지 이동이나 현재 문서의 폐기로 취소하지 않아 서버가 완료 본문을 받을 수 있다. 명시적인 `AbortSignal`은 없고, 컴포넌트의 프로세스 종료는 보장하지 않는다.
 
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 

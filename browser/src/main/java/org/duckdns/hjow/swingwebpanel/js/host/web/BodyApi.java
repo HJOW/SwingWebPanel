@@ -39,6 +39,8 @@ final class BodyApi {
 
         /** Repeatable bytes for a body that the transport can stream. / 전송 계층에서 스트리밍할 수 있는 반복 본문. */
         final RequestBody streaming;
+        /** Script upload stream, or null. / 스크립트 업로드 스트림. 없으면 null. */
+        final ReadableStreamObject stream;
 
         /** The content type or null. / 콘텐츠 타입 또는 null. */
         final String type;
@@ -54,6 +56,7 @@ final class BodyApi {
         BodyData(byte[] bytes, String type) {
             this.bytes = bytes;
             this.streaming = null;
+            this.stream = null;
             this.type = type;
         }
 
@@ -63,12 +66,26 @@ final class BodyApi {
         BodyData(RequestBody streaming, String type) {
             this.bytes = null;
             this.streaming = streaming;
+            this.stream = null;
+            this.type = type;
+        }
+
+        /** Creates a script upload stream body. / 스크립트 업로드 스트림 본문을 만든다.
+         * @param stream upload stream / 업로드 스트림
+         * @param type content type or null / 콘텐츠 타입 또는 null */
+        BodyData(ReadableStreamObject stream, String type) {
+            this.bytes = null;
+            this.streaming = null;
+            this.stream = stream;
             this.type = type;
         }
 
         /** Returns exact length for upload events. / 업로드 이벤트에 사용할 정확한 길이를 반환한다.
          * @return length in bytes / 바이트 길이 */
         long length() {
+            if (stream != null) {
+                return -1;
+            }
             return streaming == null ? bytes.length : streaming.getLength();
         }
 
@@ -82,6 +99,15 @@ final class BodyApi {
                 request.setStreamingBody(streaming, contentType);
             }
         }
+
+    }
+
+    /** Completion of script upload-stream buffering. / 스크립트 업로드 스트림 버퍼링 완료. */
+    interface UploadReady {
+        /** Continues with a byte representation or reports the stream error. / 바이트 표현으로 계속하거나 스트림 오류를 알린다.
+         * @param bytes buffered bytes, or null / 버퍼 바이트 또는 null
+         * @param error failure, or null / 실패 값 또는 null */
+        void ready(byte[] bytes, JsValue error);
     }
 
     /**
@@ -192,6 +218,51 @@ final class BodyApi {
                 result.reject(e.getValue(api.realm()));
             }
         }
+
+    }
+
+    /** Buffers one script upload stream before the repeatable network request starts. / 반복 가능한 네트워크 요청을 시작하기 전에 스크립트 업로드 스트림을 버퍼에 담는다. */
+    private final class UploadCollector extends BodyStreamReader {
+        /** Enclosing body. / 본문 객체. */
+        private final BodyObject body;
+        /** Completion target. / 완료 대상. */
+        private final UploadReady ready;
+        /** Bounded byte buffer. / 크기를 제한한 바이트 버퍼. */
+        private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+
+        /** Starts the internal reader. / 내부 리더를 시작한다.
+         * @param body upload body / 업로드 본문
+         * @param ready completion / 완료 */
+        UploadCollector(BodyObject body, UploadReady ready) {
+            super(api.streams, body.stream);
+            this.body = body;
+            this.ready = ready;
+        }
+
+        /** Continues while the stream remains active. / 스트림이 활성인 동안 계속한다. */
+        boolean needsData() {
+            return true;
+        }
+
+        /** Copies a bounded upload chunk. / 제한 안의 업로드 청크를 복사한다. */
+        void accept(byte[] chunk) {
+            // 업로드 스트림은 네트워크 재시도와 이력 복원을 위해 반복 가능한 표현으로 바꾸므로 메모리 한도를 넘기지 않는다.
+            if ((long) bytes.size() + chunk.length > FetchLimits.DEFAULT_MAX_MEMORY_BYTES) {
+                throw JsException.rangeError("A ReadableStream request body is too large to buffer");
+            }
+            bytes.write(chunk, 0, chunk.length);
+        }
+
+        /** Stores the immutable bytes and continues the fetch. / 변경 불가 바이트를 보관하고 fetch를 계속한다. */
+        void finish(JsValue error) {
+            if (error == null) {
+                body.body = bytes.toByteArray();
+                body.streaming = null;
+                ready.ready(body.body, null);
+            } else {
+                ready.ready(null, error);
+            }
+        }
     }
 
     /**
@@ -232,6 +303,9 @@ final class BodyApi {
      * @return body and content type / 본문과 콘텐츠 타입 */
     private BodyData extract(JsValue v, boolean streaming) {
         if (v instanceof ReadableStreamObject) {
+            if (streaming) {
+                return new BodyData((ReadableStreamObject) v, null);
+            }
             throw JsException.typeError("A ReadableStream cannot be used as a body here");
         }
         if (v instanceof BlobApi.BlobObject) {
@@ -329,6 +403,7 @@ final class BodyApi {
         if (original.stream == null) {
             return;
         }
+
         // 변경 불가 본문은 갈래마다 독립적으로 읽을 수 있으므로 청크를 복제 대기열에 쌓지 않는다.
         if (original.hasRepeatableBody()) {
             api.streams.lock(original.stream);
@@ -338,6 +413,19 @@ final class BodyApi {
             original.stream = tee.first.stream;
             copy.stream = tee.second.stream;
         }
+    }
+
+    /** Buffers a consumed upload stream for the repeatable network request. / 반복 가능한 네트워크 요청을 위해 소비한 업로드 스트림을 버퍼링한다.
+     * @param body upload body / 업로드 본문
+     * @param ready completion / 완료 */
+    void bufferUpload(BodyObject body, UploadReady ready) {
+        if (body.stream == null || body.stream.disturbed || body.stream.reader != null) {
+            ready.ready(null, JsException.typeError("Cannot read the request body stream").getValue(api.realm()));
+            return;
+        }
+        body.used = true;
+        UploadCollector collector = new UploadCollector(body, ready);
+        collector.request();
     }
 
     /**

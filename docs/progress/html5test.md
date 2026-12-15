@@ -2,6 +2,19 @@
 
 [HTML5test](https://html5test.co/)는 브라우저가 HTML5와 관련 규격의 기능을 얼마나 지원하는지 점수로 보여 주는 사이트다. 2026-12-14 사용자 요구: 브라우저 컴포넌트와 데스크톱 앱으로 이 사이트를 열었을 때, 사용자가 명시적으로 지원하지 않는다고 적은 기능과 Java의 한계로 구현할 수 없는 기능을 제외한 모든 항목이 지원으로 표시되어야 한다. 이 문서는 사이트가 지원하지 않는다고 표시한 항목의 진위를 확인한 결과다. 후속 작업은 `AGENTS.md`의 P63에 있다.
 
+## P63-07-b~e 중간 작업 중지 (2026-12-15)
+
+사용자 요청으로 `P63-07-b`~`P63-07-e`를 중간 중지했다. 변경은 작업 트리에 그대로 두었으며, 완료 판정과 체크는 하지 않았다.
+
+| 항목 | 현재 구현 | 검증 | 미해결 |
+| --- | --- | --- | --- |
+| P63-07-b Pointer Lock | `Element.requestPointerLock()`, `Document.exitPointerLock()`·`pointerLockElement`, `pointerlockchange/error`, `MouseEvent.movementX/Y`, 요소 제거·페이지 종료, 호스트 `isPointerLocked()`, Esc 닫기, Robot 재중심·투명 커서와 Robot 불가 시 논리적 잠금 | JDK 6u45 집중 `PointerLockIntegrationTest` 3/3 통과. 같은 Maven 실행에서 제품 소스와 시험 소스가 Java 6으로 컴파일됨 | 보이는 실제 Swing 창에서 Robot의 화면 재중심·커서 숨김·가장자리 이동은 미확인. Java 6 공개 API에 OS 전체 포인터 독점과 원시 이동량이 없어 `unadjustedMovement`는 형식만 받고 효과는 없음 |
+| P63-07-c Notifications | 기본 거부 호스트 권한, `setNotificationsEnabled`·속성 통지, `Notification.permission/requestPermission/maxActions`, 생성자·옵션·구조화 복제 `data`·close, show/click/close/error, Swing 비모달 대화상자·`NotificationRequest` 확장점, 이동·폐기 정리 | JDK 6u45에서 권한 분리·탐색·늦은 클릭 수명 시험 1건 통과. 제품과 시험 컴파일 통과 | `testPermissionEventsAndData`에서 호스트가 `shown()`을 보냈어도 `onshow`가 제목 로그에 도착하지 않는 결함 1건. 작업 중지 시 수동 진단도 끝내지 않음. 실제 Swing 알림 창 미확인 |
+| P63-07-d sendBeacon | Window 전용 `navigator.sendBeacon`, 64 KiB BodyInit 제한, HTTP/HTTPS만 허용, POST/no-cors/include/no-store/keepalive, 공통 UA·헤더·쿠키·SSL·CSP/CORS·리디렉션 경로, 페이지 리소스 취소와 Web API 취소에서 keepalive 제외 | 제품 코드가 Pointer Lock 집중 Maven에서 Java 6으로 컴파일됨 | 새 `BeaconIntegrationTest` 미실행. 페이지 이탈 뒤 서버 수신, CSP, CORS, 64 KiB 경계, 브라우저 사이트 재확인 없음 |
+| P63-07-e Streams | `WritableStream`, `TransformStream`, `pipeTo/pipeThrough`, `TextEncoderStream/TextDecoderStream`, Fetch의 `duplex: "half"` 업로드 스트림 | JRE 6 Streams 7/7, Fetch 15/15, Encoding 13/13, 관련 웹 API 256 통과/선택 12 건너뜀, sourcecheck 0 위반 | 전체 Maven·HTML5test 재실행을 하지 않음. 업로드 `ReadableStream`은 16 MiB 이하에서 먼저 반복 본문으로 버퍼링하며 HTTP/1.1 chunked upload는 미지원 |
+
+중지 직전 실행 중이던 Notifications 진단 명령(`mvn -B -o -pl browser -am -Dtest.filter=NotificationIntegrationTest verify`)은 완료 전에 종료했다. 전체 작업 트리는 컴파일 가능한 상태이나 P63-07-c의 실패 사례가 남는다. 다음 재개는 `NotificationApi.deliver()`와 이벤트 처리기/문서 작업 큐 연결부터 확인하고, 그 뒤 Beacon 집중 시험 → Pointer·Streams 재검증 → 전체 Maven → HTML5test 순으로 진행한다.
+
 ## JPEG XL 판본 확인 (2026-12-15)
 
 JPEG 위원회의 작업표에 따르면 코어는 ISO/IEC 18181-1:2024(2판), 컨테이너는 ISO/IEC 18181-2:2026(3판), 적합성은 ISO/IEC 18181-3:2025(2판), 참조 소프트웨어는 ISO/IEC 18181-4:2022(1판)다. ISO의 코어 표준 페이지는 403 응답을 반환했다. 위원회 백서와 libjxl 개요는 공개되어 있으며 규범 본문 및 적합성 벡터는 확인이 필요하다. [JPEG XL 작업표](https://jpeg.org/jpegxl/workplan.html) [JPEG XL 공개 자료](https://jpeg.org/jpegxl/documentation.html) [libjxl 형식 개요](https://raw.githubusercontent.com/libjxl/libjxl/main/doc/format_overview.md)
@@ -33,6 +46,14 @@ Part 3이 가리키는 공식 전자 첨부 파일과 공개 libjxl의 레벨별
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)
 
 JRE 6의 새 데스크톱 설정으로 HTML5test가 Windows 10과 414점을 표시했다. 드래그 앤 드롭과 편집의 묶음·하위 행 25개가 Yes였다.
+
+## Streams API의 쓰기·변환·문자 연결 (P63-07-e, 2026-12-15)
+
+JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready` 흐름 제어, 잠금·해제, 쓰기 순서, 닫기와 중단을 실제 엔진 스크립트로 검증했다. `ReadableStream.pipeTo()`는 읽기와 쓰기 잠금을 보유하고 한 청크씩 기다리며, 오류 시 원본 취소와 대상 중단 정책, `AbortSignal`, `preventClose`·`preventCancel`·`preventAbort`를 적용한다. `pipeThrough()`는 읽기 출력을 돌려주고 전달 프라미스의 거부를 처리한다. `TransformStream`은 변환기의 `start`·`transform`·`flush`, 컨트롤러의 `enqueue`·`error`·`terminate`, 양쪽 기본 흐름 제어와 닫힘을 연결한다.
+
+`TextEncoderStream`은 입력 문자열을 청크마다 USVString으로 바꾸어 UTF-8 `Uint8Array`를 만들고, `TextDecoderStream`은 불완전 UTF-8 시퀀스와 BOM·fatal·ignoreBOM 상태를 청크 사이에 유지한다. Fetch의 요청 본문으로 `ReadableStream`을 사용할 때는 `duplex: "half"`가 필수이고 `Uint8Array` 청크만 받는다. 현재 네트워크 계층은 `RequestBody`에 정확한 길이와 반복 읽기를 요구하므로, 이 단계에서는 스트림을 16 MiB 이하 바이트로 먼저 모은 뒤 반복 가능한 요청으로 전송한다. 따라서 HTTP/1.1 chunked upload는 지원하지 않으며 더 큰 업로드는 `RangeError`다. `keepalive: true`인 Fetch는 페이지 수명 관리자에 등록하지 않아 본문 버퍼링과 전송 경로가 페이지 이동 뒤에도 기존 WebRequest keepalive 정책대로 유지된다. 이는 JRE 6의 Swing·네트워크 계층과 기존 캐시·재전송 계약을 유지하기 위한 범위 제한이다.
+
+검증 명령은 JDK 6u45 직접 컴파일과 `TestRunner`의 `ReadableStreamTest`·`FetchTest`, 이어 `WebTypesTest` 및 `org.duckdns.hjow.swingwebpanel.js.host.web` 관련 묶음이다. 스트림 집중 7건, Fetch 15건, TextEncoder·Decoder 회귀 13건, 관련 웹 API 묶음 256건이 모두 통과했고 실패는 0건이다. 관련 묶음의 건너뜀 12건은 선택 TLS·비디오 모듈이 필요한 WebRTC 시험이다. 전체 Maven 검증은 같은 시점에 P63-07-b 담당 작업이 `PageRuntime.java`를 편집해 문법 오류를 남긴 상태라 실행할 수 없었다.
 
 ## 1. 검사 방법과 환경
 
@@ -96,11 +117,11 @@ JRE 6의 새 데스크톱 설정으로 HTML5test가 Windows 10과 414점을 표�
 | `hardware.usb` | No | Java 한계(제외) | Bluetooth·USB·NFC 장치 API가 JRE 6에 없고 네이티브 코드 금지 | EXC-17 |
 | `hardware.nfc` | No | Java 한계(제외) | Bluetooth·USB·NFC 장치 API가 JRE 6에 없고 네이티브 코드 금지 | EXC-17 |
 | `output.requestFullScreen` | No | 구현 완료(P63-07-a) | requestFullscreen 없음 → 구현. 2026-12-15 컴포넌트·데스크톱 모두 Yes, 점수 420/588 | P63-07-a |
-| `output.notifications` | No | 미구현 | Notification 없음 | P63-07-c |
+| `output.notifications` | No | 구현 중(P63-07-c, 2026-12-15 중지) | 생성자·권한·표시 확장점은 추가했으나 `show` 이벤트 시험 1건 실패 | P63-07-c |
 | `input.getGamepads` | No | Java 한계(제외) | getGamepads 없음. 게임패드는 JRE 6에서 접근 불가 | EXC-17 |
-| `input.pointerLock` | No | 미구현 | pointerLockElement 없음 | P63-07-b |
-| `communication.beacon` | No | 미구현 | sendBeacon 없음 | P63-07-d |
-| `streams.writeable` | No | 미구현 | WritableStream 없음 | P63-07-e |
+| `input.pointerLock` | No | 구현 중(P63-07-b, 2026-12-15 중지) | JRE 6 집중 3건 통과. 실제 Swing 창의 Robot·OS 커서 범위는 미확인 | P63-07-b |
+| `communication.beacon` | No | 구현 중(P63-07-d, 2026-12-15 중지) | 공통 요청·keepalive 연결 완료, Beacon 통합 시험 미실행 | P63-07-d |
+| `streams.writeable` | No | 구현 검증됨, Maven 재확인 대기(P63-07-e) | 기본 작성기·큐 흐름 제어·잠금·닫기·중단, `TransformStream`, `pipeTo`·`pipeThrough`, `TextEncoderStream`·`TextDecoderStream`, Fetch의 `duplex: "half"` 업로드 스트림을 집중·관련 회귀로 확인. 다른 담당 작업의 문법 오류 해소 뒤 전체 검증과 사이트 재실행 필요 | P63-07-e |
 | `rtc.objectrtc` | No | 미구현 | RTCIceTransport·RTCDtlsTransport·RTCSctpTransport, pc.sctp 없음(WebRTC 1.0의 전송 인터페이스) | P63-07-k |
 | `media.getDisplayMedia` | No | 미구현 | getDisplayMedia 없음 | P63-07-i |
 | `media.enumerateDevices` | No | 미구현 | enumerateDevices 없음 | P63-07-j |

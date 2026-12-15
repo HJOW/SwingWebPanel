@@ -907,6 +907,37 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         return !closed.get() && fullscreenAllowed;
     }
 
+    /** Requests component-local pointer lock. / 컴포넌트 영역의 포인터 잠금을 요청한다. */
+    @Override
+    public boolean requestPointerLock(Element target) {
+        return !closed.get() && session.requestPointerLock(this, target);
+    }
+
+    /** Releases pointer lock and reports the state to the component. / 포인터 잠금을 풀고 컴포넌트에 상태를 알린다. */
+    @Override
+    public void exitPointerLock() {
+        if (!closed.get()) {
+            session.releasePointerLock(this);
+        }
+    }
+
+    /** Returns the host notification permission. / 호스트 알림 권한을 반환한다. */
+    @Override
+    public boolean isNotificationPermissionGranted() {
+        return !closed.get() && session.isNotificationsEnabled();
+    }
+
+    /** Offers a granted notification to the Swing host. / 허용된 알림을 Swing 호스트에 제안한다.
+     * @param request notification / 알림 */
+    @Override
+    public void showNotification(org.duckdns.hjow.swingwebpanel.NotificationRequest request) {
+        if (!closed.get()) {
+            session.showNotification(request);
+        } else {
+            request.error();
+        }
+    }
+
     /** Renders the new fullscreen state and reports it to the component for a top-level document. / 새 전체 화면 상태를 그리고, 최상위 문서이면 컴포넌트에 알린다. */
     @Override
     public void fullscreenChanged() {
@@ -920,6 +951,13 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
     void fullyExitFullscreen() {
         if (!closed.get()) {
             scripts.fullyExitFullscreen();
+        }
+    }
+
+    /** Ends pointer lock for the Escape key or host. / Esc 키나 호스트를 위해 포인터 잠금을 끝낸다. */
+    void fullyExitPointerLock() {
+        if (!closed.get()) {
+            scripts.fullyExitPointerLock();
         }
     }
 
@@ -1131,6 +1169,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         parent.removeHook(this);
         session.unregisterRuntime(this);
         leaveFullscreen();
+        session.releasePointerLock(this);
         // 스크립트가 더 실행될 수 없게 되었으므로 뷰가 로딩 진행률을 마무리하게 한다(스크립트를 끄면 load 를 기다리지 않는다).
         presentation.loadChanged();
         PageCleanup.submit(new Runnable() {

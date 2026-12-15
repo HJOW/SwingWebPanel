@@ -11,6 +11,22 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-b~e 중간 작업 중지 (2026-12-15) ===
+현재 작업 번호: P63-07-b~e 미완료. 사용자 요청으로 이 시점에서 작업을 중지한다.
+완료한 내용:
+- P63-07-b: Pointer Lock API·문서 잠금 상태·`movementX/Y`·요소 제거/이동·Esc·Robot 재중심/논리적 잠금과 호스트 조회까지 연결했다. `PointerLockIntegrationTest` 3건이 JRE 6u45에서 통과했다.
+- P63-07-c: Notifications 권한(기본 거부), 생성자/옵션/구조화 복제 data, show/click/close/error, Swing 비모달 표시와 `NotificationRequest` 확장점, 이동·폐기 정리를 구현했다. 권한 분리·탐색 수명 시험 1건은 통과했다.
+- P63-07-d: Window 전용 `sendBeacon`, 64 KiB BodyInit 제한, POST/no-cors/include/no-store/keepalive와 공통 CSP/CORS/쿠키/SSL 요청 계층 연결을 구현했다.
+- P63-07-e: WritableStream, TransformStream, pipeTo/pipeThrough, TextEncoderStream/TextDecoderStream, Fetch 업로드 스트림을 구현했다. JRE 6 Streams 7/7, Fetch 15/15, Encoding 13/13, 관련 웹 API 256건 통과(선택 12건 건너뜀), sourcecheck 0 위반이다.
+변경 파일: SwingWebPanel, core/{BrowserSession,PageInput,PageKeyboard,PageRuntime,PageWebRequests}, dom/MouseEvent, js/dom/DomInterfaces, js/host/{HostEnvironment,PageScripts,PointerLockApi,WindowGlobals,WebRequest}, js/host/web/{NotificationApi,BeaconApi,WritableStreamObject,WritableStreams,ScriptWritableSink,TransformStreams,ReadableStreamPipe,BodyApi,EncodingApi,FetchApi,ReadableStreams,WebApis}, NotificationRequest, 해당 시험 5개와 AGENTS·API/기능·HTML5test 문서.
+검증 결과: Pointer Lock 집중 Maven BUILD SUCCESS, 3 passed/0 failed. Notifications 집중 검증은 1 passed/1 failed이며 `show` 이벤트가 시험 제목에 도착하지 않았다. Beacon 시험은 실행하지 않았다. 스트림 집중은 위 수치대로 통과했다. 제품 소스는 Pointer Lock Maven에서 JDK 6u45 `javac -source 1.6 -target 1.6`으로 컴파일됐다. 중지 전 실행하던 `mvn ... NotificationIntegrationTest verify`를 종료했다.
+미해결 사항:
+- P63-07-b의 보이는 실제 Swing 창에서 Robot 재중심·투명 커서·화면 가장자리 동작 미확인. Java 6에는 OS 전체 포인터 독점과 원시 이동량 API가 없다.
+- P63-07-c의 `NotificationRequest.shown()` → `NotificationApi.deliver()` → EventTarget/문서 작업 큐 연결에서 `onshow` 미도착. 실제 Swing 대화상자 미확인.
+- P63-07-d의 BeaconIntegrationTest 미실행. 페이지 이탈 뒤 keepalive, CSP, 64 KiB·스킴 경계를 확인해야 한다.
+- P63-07-e 전체 Maven 및 HTML5test 재검증 미실행. 업로드 스트림은 16 MiB 이하 사전 버퍼링이며 HTTP/1.1 chunked upload 미지원.
+다음 작업 번호: 재개 시 P63-07-c의 show 이벤트 진단 → P63-07-d 집중 시험 → P63-07-b/e 회귀 → 전체 Maven → HTML5test.
+
 === P63-07-a Fullscreen API (2026-12-15) ===
 현재 작업 번호: P63-07-a 완료.
 완료한 내용: requestFullscreen/exitFullscreen/fullscreenElement/fullscreenEnabled/fullscreen, fullscreenchange·fullscreenerror와 onfullscreen* 핸들러(콘텐츠 속성 없음), :fullscreen·:modal, UA 스타일과 ::backdrop, fullscreen 권한 정책(Permissions-Policy 헤더, allowfullscreen, allow), 프레임의 부모 전파와 자식 종료, Esc 닫기 요청, 호스트 isFullscreen()·exitFullscreen()·fullscreenChanged(boolean)·PROPERTY_FULLSCREEN. 기본은 컴포넌트 뷰포트 안의 전체 화면이다.

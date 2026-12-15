@@ -1081,7 +1081,7 @@ public final class DomInterfaces {
         });
         String[] modifiers = { "a:ctrlKey", "a:shiftKey", "a:altKey", "a:metaKey", "m:getModifierState(String)" };
         NativeFunction mouse = defineUiInterface(bridge, "MouseEvent", "UIEvent", ui, MouseEvent.class, join(modifiers, new String[] { "a:screenX",
-            "a:screenY", "a:clientX", "a:clientY", "a:pageX", "a:pageY", "a:offsetX", "a:offsetY", "a:x@ClientX", "a:y@ClientY", "a:button",
+            "a:screenY", "a:clientX", "a:clientY", "a:pageX", "a:pageY", "a:offsetX", "a:offsetY", "a:movementX", "a:movementY", "a:x@ClientX", "a:y@ClientY", "a:button",
             "a:buttons", "a:relatedTarget" }), new UiMaker() {
             /**
              * Creates a mouse event with the coordinates and buttons of the options.
@@ -1258,6 +1258,7 @@ public final class DomInterfaces {
         double cx = number(o, "clientX");
         double cy = number(o, "clientY");
         e.setCoordinates(number(o, "screenX"), number(o, "screenY"), cx, cy, cx, cy, cx, cy);
+        e.setMovement(number(o, "movementX"), number(o, "movementY"));
         e.setButtons((int) number(o, "button"), (int) number(o, "buttons"));
         e.setRelatedTarget(related(o));
     }

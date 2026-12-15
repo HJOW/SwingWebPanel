@@ -295,7 +295,10 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
         public void run() {
             WebResponse result;
             boolean held = false;
-            resources.addHook(this);
+            boolean pageOwned = !request.isKeepalive();
+            if (pageOwned) {
+                resources.addHook(this);
+            }
             try {
                 // 스트림은 오래 열려 있으므로 동시 요청 칸을 차지하지 않는다.
                 if (stream == null) {
@@ -311,7 +314,9 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
                 if (held) {
                     slots.release();
                 }
-                resources.removeHook(this);
+                if (pageOwned) {
+                    resources.removeHook(this);
+                }
                 pending.decrementAndGet();
                 if (stream != null) {
                     streams.decrementAndGet();

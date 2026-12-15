@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
 import java.awt.Point;
+import java.awt.AWTException;
+import java.awt.Robot;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionListener;
@@ -139,6 +141,22 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
     private volatile ZoomControl zoomControl;
     /** Runs on the event dispatch thread before a mouse press is handled (it ends a running composition of an input method), or null. / 마우스 누름을 처리하기 전에 이벤트 디스패치 스레드에서 실행된다(입력기의 진행 중인 조합을 끝낸다). 없으면 null. */
     private volatile Runnable pressHook;
+    /** Element that owns pointer lock, or null. / 포인터 잠금을 소유한 요소. 없으면 null. */
+    private volatile Element pointerLockElement;
+    /** Last pointer position captured before a relative-movement event. / 상대 이동 이벤트 앞에 기록한 마지막 포인터 위치. */
+    private volatile int pointerLockLastX;
+    /** Last y position captured before a relative-movement event. / 상대 이동 이벤트 앞에 기록한 마지막 y 위치. */
+    private volatile int pointerLockLastY;
+    /** Screen x at the center to which the Robot moves the pointer. / Robot 이 포인터를 되돌리는 화면 중심 x. */
+    private volatile int pointerLockCenterX;
+    /** Screen y at the center to which the Robot moves the pointer. / Robot 이 포인터를 되돌리는 화면 중심 y. */
+    private volatile int pointerLockCenterY;
+    /** True once a visible Swing component supplied a center screen position. / 보이는 Swing 컴포넌트가 화면 중심 위치를 제공했으면 true. */
+    private volatile boolean pointerLockCentered;
+    /** True for the next synthetic event produced by Robot.mouseMove. / Robot.mouseMove 가 만든 다음 합성 이벤트이면 true. */
+    private volatile boolean pointerLockWarp;
+    /** Robot that recenters the pointer while the component is visible, or null. / 컴포넌트가 보이는 동안 포인터를 되돌리는 Robot. 없으면 null. */
+    private Robot pointerLockRobot;
 
     /**
      * Creates a handler; the host installs it as its own mouse and mouse-motion listener.
@@ -214,6 +232,103 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
     }
 
     /**
+     * Starts component-local pointer lock. If Swing can move the operating-system pointer it recenters it with a Robot; otherwise
+     * trusted input still uses the component-relative movement of AWT events.
+     * <p>
+     * 컴포넌트 영역의 포인터 잠금을 시작한다. Swing 이 운영체제 포인터를 옮길 수 있으면 Robot 으로 되돌리고, 그럴 수 없으면
+     * 신뢰 AWT 이벤트의 컴포넌트 상대 이동량을 그대로 사용한다.
+     *
+     * @param target element that receives the events / 이벤트를 받을 요소
+     * @return true while the component accepts pointer lock / 컴포넌트가 포인터 잠금을 받으면 true
+     */
+    public boolean lockPointer(Element target) {
+        if (disposed || target == null) {
+            return false;
+        }
+        pointerLockElement = target;
+        pointerLockCenterX = 0;
+        pointerLockCenterY = 0;
+        pointerLockCentered = false;
+        pointerLockWarp = false;
+        SwingUtilities.invokeLater(new Runnable() {
+            /** Hides the cursor and first recenters it. / 커서를 숨기고 처음 되돌린다. */
+            public void run() {
+                if (pointerLockElement != null && !disposed) {
+                    component.setCursor(org.duckdns.hjow.swingwebpanel.core.CssCursors.cursorFor("none", false, false));
+                    recenterLockedPointer();
+                }
+            }
+        });
+        return true;
+    }
+
+    /**
+     * Releases component-local pointer lock. It is safe to call before a lock was accepted.
+     * <p>
+     * 컴포넌트 영역의 포인터 잠금을 푼다. 잠금 전에도 안전하게 부를 수 있다.
+     */
+    public void unlockPointer() {
+        pointerLockElement = null;
+        pointerLockWarp = false;
+        pointerLockCenterX = 0;
+        pointerLockCenterY = 0;
+        pointerLockCentered = false;
+        SwingUtilities.invokeLater(new Runnable() {
+            /** Restores the cursor state under the pointer. / 포인터 아래의 커서 상태를 복원한다. */
+            public void run() {
+                if (!disposed) {
+                    component.setCursor(CssCursors.cursorFor(hoveredCursor, hoveredHref != null, hoveredText));
+                }
+            }
+        });
+    }
+
+    /**
+     * Recenters the real pointer in the component when a Robot is available. Headless and hidden components keep only logical lock.
+     * <p>
+     * Robot 을 쓸 수 있으면 실제 포인터를 컴포넌트 가운데로 되돌린다. 헤드리스·숨겨진 컴포넌트는 논리적 잠금만 유지한다.
+     */
+    private void recenterLockedPointer() {
+        if (pointerLockElement == null || disposed) {
+            return;
+        }
+        Runnable move = new Runnable() {
+            /** Moves the OS pointer without changing the DOM target. / DOM 대상을 바꾸지 않고 운영체제 포인터를 옮긴다. */
+            public void run() {
+                if (pointerLockElement == null || disposed || !component.isDisplayable() || !component.isShowing()) {
+                    return;
+                }
+                try {
+                    Robot robot = pointerLockRobot;
+                    if (robot == null) {
+                        robot = new Robot();
+                        pointerLockRobot = robot;
+                    }
+                    Point origin = component.getLocationOnScreen();
+                    pointerLockCenterX = origin.x + component.getWidth() / 2;
+                    pointerLockCenterY = origin.y + component.getHeight() / 2;
+                    pointerLockCentered = true;
+                    pointerLockLastX = pointerLockCenterX;
+                    pointerLockLastY = pointerLockCenterY;
+                    pointerLockWarp = true;
+                    robot.mouseMove(pointerLockCenterX, pointerLockCenterY);
+                } catch (AWTException e) {
+                    // 보안 정책이나 창 시스템이 Robot 을 제공하지 않으면 논리적 잠금만 사용한다.
+                    pointerLockRobot = null;
+                } catch (RuntimeException e) {
+                    // 헤드리스 환경과 숨겨진 창도 요청 거부가 아니라 논리적 잠금으로 계속한다.
+                    pointerLockRobot = null;
+                }
+            }
+        };
+        if (SwingUtilities.isEventDispatchThread()) {
+            move.run();
+        } else {
+            SwingUtilities.invokeLater(move);
+        }
+    }
+
+    /**
      * Sets what runs on the event dispatch thread before a mouse press is handled (null for nothing): the component ends the composition
      * of an input method there, so that the composed text stays where it was composed and not where the press puts the caret.
      * <p>
@@ -244,6 +359,23 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
      */
     public void mouseMoved(MouseEvent event) {
         Pointer pointer = new Pointer(event, view.getZoom());
+        if (pointerLockWarp && Math.abs(pointerLockCenterX - event.getXOnScreen()) <= 2
+                && Math.abs(pointerLockCenterY - event.getYOnScreen()) <= 2) {
+            pointerLockWarp = false;
+            pointerLockLastX = pointerLockCenterX;
+            pointerLockLastY = pointerLockCenterY;
+            return;
+        }
+        Element locked = pointerLockElement;
+        Pointer previous = lastPointer;
+        if (locked != null && pointerLockCentered) {
+            pointer.setMovement(event.getXOnScreen() - pointerLockLastX, event.getYOnScreen() - pointerLockLastY);
+            pointerLockLastX = event.getXOnScreen();
+            pointerLockLastY = event.getYOnScreen();
+        } else {
+            pointer.setMovement(previous == null ? 0 : event.getXOnScreen() - previous.screenX,
+                    previous == null ? 0 : event.getYOnScreen() - previous.screenY);
+        }
         pointerX = pointer.x;
         pointerY = pointer.y;
         lastPointer = pointer;
@@ -251,6 +383,9 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         pointers.setPresent(true);
         pointerVersion.incrementAndGet();
         requestHover();
+        if (locked != null) {
+            recenterLockedPointer();
+        }
     }
 
     /**
@@ -1127,6 +1262,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
                 }
             }
         });
+        unlockPointer();
     }
 
     /** Permanently stops input; the component removes listener registrations. / 입력을 영구 중지하며 컴포넌트가 리스너 등록을 제거한다. */
@@ -1170,7 +1306,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         hoveredHref = href;
         hoveredText = text;
         hoveredCursor = cursor;
-        component.setCursor(CssCursors.cursorFor(cursor, href != null, text));
+        component.setCursor(CssCursors.cursorFor(pointerLockElement != null ? "none" : cursor, href != null, text));
         session.setHoverText(href);
         if (!disposed && href != null) {
             links.fire(event(HyperlinkEvent.EventType.ENTERED, href));
@@ -1271,6 +1407,10 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         final int clickCount;
         /** True if the event starts a pop-up menu on this platform. / 이 플랫폼에서 팝업 메뉴를 시작하는 이벤트이면 true. */
         final boolean popup;
+        /** Relative x movement since the preceding event. / 앞 이벤트에 대한 상대 x 이동량. */
+        int movementX;
+        /** Relative y movement since the preceding event. / 앞 이벤트에 대한 상대 y 이동량. */
+        int movementY;
 
         /**
          * Copies the values of an AWT event.
@@ -1293,6 +1433,14 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
             button = e.getButton();
             clickCount = e.getClickCount();
             popup = e.isPopupTrigger();
+        }
+
+        /** Sets the movement of this copied event. / 복사한 이벤트의 이동량을 지정한다.
+         * @param x x movement / x 이동량
+         * @param y y movement / y 이동량 */
+        void setMovement(int x, int y) {
+            movementX = x;
+            movementY = y;
         }
 
         /**
@@ -1405,6 +1553,7 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
             offsetY = py - (box.getY() + box.getBorderTop());
         }
         e.setCoordinates(p.screenX, p.screenY, px - scroll.x, py - scroll.y, px, py, offsetX, offsetY);
+        e.setMovement(p.movementX, p.movementY);
         e.setButtons(button, p.buttons());
         e.setModifiers((p.modifiersEx & MouseEvent.CTRL_DOWN_MASK) != 0, (p.modifiersEx & MouseEvent.SHIFT_DOWN_MASK) != 0,
                 (p.modifiersEx & MouseEvent.ALT_DOWN_MASK) != 0, (p.modifiersEx & MouseEvent.META_DOWN_MASK) != 0);
@@ -2064,6 +2213,10 @@ public final class PageInput extends MouseAdapter implements MouseMotionListener
         Pointer p = lastPointer;
         // 프레임의 스크롤바 위에서는 문서의 요소가 포인터 아래에 있지 않은 것으로 본다.
         Element hitTarget = hit.bar != FrameContext.BAR_NONE ? null : hit.hit.getElement();
+        Element locked = pointerLockElement;
+        if (locked != null && locked.isConnected()) {
+            hitTarget = locked;
+        }
         if (p == null) {
             return;
         }

@@ -81,4 +81,67 @@ public final class ReadableStreamTest {
         f.run();
         Check.equal("cancel:early,true,false", f.js("log.slice(-3).join(',')"), "early return normally cancels the stream");
     }
+
+    /** Checks default writable stream locks, backpressure, order, close and abort. / 기본 쓰기 스트림의 잠금, 흐름 제어, 순서, 닫기와 중단을 검사한다. */
+    public void testWritableStreamWriter() {
+        WebFixture f = new WebFixture();
+        f.js("var log=[], sinkStart, finishWrite;"
+                + "var stream=new WritableStream({start(c){sinkStart=c;return Promise.resolve();},write(x,c){log.push('write:'+x);"
+                + "if(x===2)return new Promise(r=>finishWrite=r);},close(){log.push('close');},abort(x){log.push('abort:'+x);}},"
+                + "{highWaterMark:1,size(x){return x;}}); var writer=stream.getWriter();"
+                + "log.push(stream.locked,writer.desiredSize,sinkStart instanceof WritableStreamDefaultController);"
+                + "var a=writer.write(1), b=writer.write(2), c=writer.close();"
+                + "a.then(()=>log.push('a'));b.then(()=>log.push('b'));c.then(()=>log.push('c'));"
+                + "stream.abort('locked').catch(e=>log.push(e.name));"
+                + "log.push(writer.desiredSize);");
+        f.run();
+        Check.equal("true,1,true,0,write:1,TypeError,write:2,a", f.js("log.join(',')"),
+                "writes are queued at the writer and stream methods reject while locked");
+        f.js("finishWrite();");
+        f.run();
+        Check.equal("close,b,c", f.js("log.slice(-3).join(',')"), "close waits for the final write");
+        f.js("writer.releaseLock();var ended;new WritableStream({abort(x){log.push('abort:'+x);}}).abort('why').then(()=>ended=true);");
+        f.run();
+        f.run();
+        Check.equal("abort:why,true", f.js("log.slice(-1)+','+ended"), "unlocked abort calls the underlying sink");
+    }
+
+    /** Checks pipeTo and pipeThrough ordering, locks, error cancellation and transform output. / pipeTo·pipeThrough 순서, 잠금, 오류 취소와 변환 출력을 검사한다. */
+    public void testPipeOperationsAndTransform() {
+        WebFixture f = new WebFixture();
+        f.js("var log=[], copied=[];var source=new ReadableStream({start(c){[1,2,3].forEach(x=>c.enqueue(x));c.close();}});"
+                + "source.pipeTo(new WritableStream({write(x){copied.push(x);},close(){log.push('closed');}}))"
+                + ".then(()=>log.push(copied.join(''),source.locked));");
+        f.run();
+        Check.equal("closed,123,false", f.js("log.join(',')"), "pipeTo preserves chunk order and releases locks");
+        f.js("var input=new ReadableStream({start(c){c.enqueue(2);c.enqueue(3);c.close();}});"
+                + "var doubled=input.pipeThrough(new TransformStream({transform(x,c){c.enqueue(x*2);},flush(c){c.enqueue(9);}}));"
+                + "(async()=>{var out=[];for await(const x of doubled)out.push(x);log.push(out.join('|'),input.locked,doubled.locked);})();");
+        f.run();
+        Check.equal("4|6|9,true,false", f.js("log.slice(-3).join(',')"), "pipeThrough exposes transformed output");
+        f.js("var broken=new ReadableStream({pull(c){c.error('read-failed');}}), aborted;"
+                + "broken.pipeTo(new WritableStream({abort(x){aborted=x;}})).catch(x=>log.push(x,aborted));");
+        f.run();
+        Check.equal("read-failed,read-failed", f.js("log.slice(-2).join(',')"), "source failure aborts the destination");
+    }
+
+    /** Checks TextEncoderStream and streaming UTF-8 TextDecoderStream state and properties. / TextEncoderStream과 UTF-8 스트림 디코더 상태·속성을 검사한다. */
+    public void testTextEncodingStreams() {
+        WebFixture f = new WebFixture();
+        f.js("var log=[];var enc=new TextEncoderStream();var ew=enc.writable.getWriter();var er=enc.readable.getReader();"
+                + "log.push(enc.encoding,enc.readable instanceof ReadableStream,enc.writable instanceof WritableStream);"
+                + "ew.write('A\\ud83d');ew.write('\\ude00');ew.close();"
+                + "(async()=>{var bytes=[];for(let r=await er.read();!r.done;r=await er.read())bytes.push(...r.value);"
+                + "log.push(bytes.join('|'));})();");
+        f.run();
+        Check.equal("utf-8,true,true,65|239|191|189|239|191|189", f.js("log.join(',')"),
+                "the encoder stream uses a USVString for each chunk");
+        f.js("var dec=new TextDecoderStream('utf-8',{fatal:false});var dw=dec.writable.getWriter(),dr=dec.readable.getReader();"
+                + "log.push(dec.encoding,dec.fatal,dec.ignoreBOM);dw.write(new Uint8Array([0xef,0xbb]));"
+                + "dw.write(new Uint8Array([0xbf,0xeA,0xb0]));dw.write(new Uint8Array([0x80]));dw.close();"
+                + "(async()=>{var text='';for(let r=await dr.read();!r.done;r=await dr.read())text+=r.value;log.push(text);})();");
+        f.run();
+        Check.equal("utf-8,false,false,가", f.js("log.slice(-4).join(',')"),
+                "decoder streams keep incomplete bytes and remove the BOM");
+    }
 }

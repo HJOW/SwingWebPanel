@@ -67,6 +67,20 @@ public class MouseEvent extends UiEvent {
     private double offsetY;
 
     /**
+     * The x movement since the preceding mouse event.
+     * <p>
+     * 앞 마우스 이벤트와 비교한 x 이동량.
+     */
+    private double movementX;
+
+    /**
+     * The y movement since the preceding mouse event.
+     * <p>
+     * 앞 마우스 이벤트와 비교한 y 이동량.
+     */
+    private double movementY;
+
+    /**
      * The button that changed: 0 main, 1 auxiliary (wheel), 2 secondary, 3 back, 4 forward.
      * <p>
      * 바뀐 버튼: 0 주, 1 보조(휠), 2 보조 버튼(오른쪽), 3 뒤로, 4 앞으로.
@@ -123,6 +137,19 @@ public class MouseEvent extends UiEvent {
         this.pageY = py;
         this.offsetX = ox;
         this.offsetY = oy;
+    }
+
+    /**
+     * Sets the relative pointer movement.
+     * <p>
+     * 포인터의 상대 이동량을 지정한다.
+     *
+     * @param x x movement / x 이동량
+     * @param y y movement / y 이동량
+     */
+    public void setMovement(double x, double y) {
+        movementX = x;
+        movementY = y;
     }
 
     /**
@@ -235,6 +262,28 @@ public class MouseEvent extends UiEvent {
      */
     public double getOffsetY() {
         return offsetY;
+    }
+
+    /**
+     * Returns the x movement since the preceding event.
+     * <p>
+     * 앞 이벤트와 비교한 x 이동량을 반환한다.
+     *
+     * @return x movement / x 이동량
+     */
+    public double getMovementX() {
+        return movementX;
+    }
+
+    /**
+     * Returns the y movement since the preceding event.
+     * <p>
+     * 앞 이벤트와 비교한 y 이동량을 반환한다.
+     *
+     * @return y movement / y 이동량
+     */
+    public double getMovementY() {
+        return movementY;
     }
 
     /**

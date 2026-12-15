@@ -191,6 +191,8 @@ public class SwingWebPanel extends JPanel implements Scrollable {
 
     /** The name of the property that tells whether the page is in fullscreen. / 페이지가 전체 화면인지 알리는 속성의 이름. */
     public static final String PROPERTY_FULLSCREEN = "fullscreen";
+    /** Property for changes of the component-level notification permission. / 컴포넌트 수준 알림 권한 변경 속성. */
+    public static final String PROPERTY_NOTIFICATIONS_ENABLED = "notificationsEnabled";
 
     /**
      * Name of the property that announces a change of {@link #setRootWindowClosingEnabled(boolean)}; the values are <code>Boolean</code>.
@@ -837,6 +839,35 @@ public class SwingWebPanel extends JPanel implements Scrollable {
              * @param source received source / 수신 원문 */
             public void showSource(String url, String mimeType, String source) {
                 SwingWebPanel.this.showSource(url, mimeType, source);
+            }
+        });
+        session.setPointerLockHandler(new BrowserSession.PointerLockHandler() {
+            /** Starts component-local pointer lock. / 컴포넌트 영역 포인터 잠금을 시작한다.
+             * @param target element receiving movement / 이동 이벤트를 받을 요소
+             * @return true if accepted / 받아들였으면 true */
+            public boolean lock(org.duckdns.hjow.swingwebpanel.dom.Element target) {
+                return input.lockPointer(target);
+            }
+
+            /** Releases component-local pointer lock. / 컴포넌트 영역 포인터 잠금을 푼다. */
+            public void unlock() {
+                input.unlockPointer();
+            }
+        });
+        session.setNotificationHandler(new BrowserSession.NotificationHandler() {
+            /** Offers a notification to the overridable Swing display. / 재정의할 수 있는 Swing 표시부에 알림을 제안한다.
+             * @param request notification request / 알림 요청 */
+            public void show(final NotificationRequest request) {
+                SwingUtilities.invokeLater(new Runnable() {
+                    /** Displays the request on the EDT. / EDT에서 요청을 표시한다. */
+                    public void run() {
+                        if (!disposed) {
+                            showNotification(request);
+                        } else {
+                            request.error();
+                        }
+                    }
+                });
             }
         });
         internalListeners.add(input);
@@ -1826,6 +1857,123 @@ public class SwingWebPanel extends JPanel implements Scrollable {
     public void exitFullscreen() {
         checkAlive();
         session.exitFullscreen();
+    }
+
+    /**
+     * Enables or disables the host permission for the Notifications API. It is false after construction, because an untrusted
+     * page must not show a desktop notification without the embedding application opting in.
+     * <p>
+     * Notifications API 의 호스트 권한을 켜거나 끈다. 임베딩 애플리케이션이 허용하기 전에는 신뢰하지 않는 페이지가 데스크톱 알림을
+     * 보여 주지 않도록 생성 직후 false 이다.
+     *
+     * @param enabled true to grant the component / 이 컴포넌트에 허용하려면 true
+     */
+    public void setNotificationsEnabled(boolean enabled) {
+        if (disposed) {
+            throw new IllegalStateException("the component is disposed");
+        }
+        final boolean before = session.isNotificationsEnabled();
+        if (before == enabled) {
+            return;
+        }
+        session.setNotificationsEnabled(enabled);
+        SwingUtilities.invokeLater(new Runnable() {
+            /** Announces the permission change. / 권한 변경을 알린다. */
+            public void run() {
+                firePropertyChange(PROPERTY_NOTIFICATIONS_ENABLED, Boolean.valueOf(before), Boolean.valueOf(session.isNotificationsEnabled()));
+            }
+        });
+    }
+
+    /** Returns the component-level Notifications permission. / 컴포넌트 수준 Notifications 권한을 반환한다.
+     * @return true if granted / 허용했으면 true */
+    public boolean isNotificationsEnabled() {
+        return session.isNotificationsEnabled();
+    }
+
+    /**
+     * Tells whether the current page holds component-local pointer lock.
+     * <p>
+     * 현재 페이지가 컴포넌트 영역의 포인터 잠금을 쥐었는지 알려 준다.
+     *
+     * @return true while locked / 잠겼으면 true
+     */
+    public boolean isPointerLocked() {
+        return session.isPointerLocked();
+    }
+
+    /**
+     * Displays a granted notification on the EDT (extension point). The default is a small non-modal Swing dialog owned by the
+     * component's window. A desktop host may override this method to use an OS tray or its own notification service.
+     * <p>
+     * 허용된 알림을 EDT에서 표시한다(확장 지점). 기본 구현은 컴포넌트 창이 소유한 작은 비모달 Swing 대화상자다. 데스크톱
+     * 호스트는 이 메서드를 재정의해 운영체제 트레이나 자체 서비스로 보낼 수 있다.
+     *
+     * @param request notification data and callbacks / 알림 자료와 콜백
+     */
+    protected void showNotification(final NotificationRequest request) {
+        if (GraphicsEnvironment.isHeadless()) {
+            request.error();
+            return;
+        }
+        Window owner = SwingUtilities.getWindowAncestor(this);
+        final JDialog dialog;
+        try {
+            dialog = new JDialog(owner, request.getTitle());
+        } catch (java.awt.HeadlessException e) {
+            request.error();
+            return;
+        } catch (SecurityException e) {
+            request.error();
+            return;
+        }
+        dialog.setModal(false);
+        javax.swing.JPanel body = new javax.swing.JPanel(new java.awt.BorderLayout(10, 10));
+        body.setBorder(javax.swing.BorderFactory.createEmptyBorder(10, 12, 10, 12));
+        String text = request.getBody();
+        javax.swing.JLabel message = new javax.swing.JLabel(text == null || text.length() == 0 ? request.getTitle() : text);
+        body.add(message, java.awt.BorderLayout.CENTER);
+        javax.swing.JButton activate = new javax.swing.JButton("Open");
+        activate.addActionListener(new java.awt.event.ActionListener() {
+            /** Sends a click to the script. / 스크립트에 누름을 보낸다. */
+            public void actionPerformed(java.awt.event.ActionEvent event) {
+                request.clicked();
+            }
+        });
+        javax.swing.JPanel buttons = new javax.swing.JPanel();
+        buttons.add(activate);
+        body.add(buttons, java.awt.BorderLayout.SOUTH);
+        dialog.setContentPane(body);
+        dialog.pack();
+        dialog.setLocationRelativeTo(owner == null ? this : owner);
+        dialog.addWindowListener(new WindowAdapter() {
+            /** Treats the user's X as a close from the host. / 사용자의 X를 호스트 닫기로 처리한다. */
+            public void windowClosing(WindowEvent event) {
+                request.close();
+            }
+        });
+        request.setCloseAction(new Runnable() {
+            /** Disposes the default dialog. / 기본 대화상자를 해제한다. */
+            public void run() {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    dialog.dispose();
+                } else {
+                    SwingUtilities.invokeLater(new Runnable() {
+                        /** Disposes on Swing's thread. / Swing 스레드에서 해제한다. */
+                        public void run() {
+                            dialog.dispose();
+                        }
+                    });
+                }
+            }
+        });
+        dialog.setVisible(true);
+        SwingUtilities.invokeLater(new Runnable() {
+            /** Reports show after the first EDT display has completed. / 첫 EDT 표시가 끝난 뒤 show 를 알린다. */
+            public void run() {
+                request.shown();
+            }
+        });
     }
 
     /**

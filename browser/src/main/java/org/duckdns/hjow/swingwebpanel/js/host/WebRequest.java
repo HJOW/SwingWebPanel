@@ -27,7 +27,9 @@ public final class WebRequest {
         /** XMLHttpRequest. / XMLHttpRequest 호출. */
         XHR,
         /** An EventSource stream. / EventSource 스트림. */
-        EVENT_SOURCE
+        EVENT_SOURCE,
+        /** A sendBeacon keepalive request. / sendBeacon 유지 요청. */
+        BEACON
     }
 
     /** Web API responsible for this request or null. / 이 요청을 시작한 웹 API 또는 null. */
@@ -79,6 +81,8 @@ public final class WebRequest {
 
     /** Whether a non-document client selected its own policy, including an empty policy. / 문서 외 클라이언트가 빈 정책을 포함한 자기 정책을 선택했는지 여부. */
     private boolean usesClientPolicy;
+    /** Whether the request is allowed to finish after the initiating page is unloaded. / 시작 페이지가 사라진 뒤에도 끝낼 수 있으면 true. */
+    private boolean keepalive;
     /** The selected client policy, or null for an unrestricted client. / 선택한 클라이언트 정책. 제한이 없으면 null. */
     private ContentSecurityPolicy clientPolicy;
     /** The optional listener for the selected policy. / 선택한 정책의 위반 리스너. */
@@ -254,6 +258,20 @@ public final class WebRequest {
      */
     public WebRequest setMethod(String m) {
         this.method = m;
+        return this;
+    }
+
+    /** Returns whether the request may outlive the initiating page. / 시작 페이지를 지나 살아갈 수 있는지 반환한다.
+     * @return true for keepalive / keepalive 이면 true */
+    public boolean isKeepalive() {
+        return keepalive;
+    }
+
+    /** Sets the page-unload keepalive flag. / 페이지 이동 뒤 유지 표시를 지정한다.
+     * @param value keepalive flag / 유지 표시
+     * @return this request / 이 요청 */
+    public WebRequest setKeepalive(boolean value) {
+        keepalive = value;
         return this;
     }
 

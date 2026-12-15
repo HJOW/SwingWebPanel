@@ -317,6 +317,10 @@ public final class WebApis {
 
     /** The readable streams for this realm. / 이 렐름의 읽기 스트림. */
     ReadableStreams streams;
+    /** The writable streams for this realm. / 이 렐름의 쓰기 스트림. */
+    WritableStreams writableStreams;
+    /** Transform streams for this realm. / 이 렐름의 변환 스트림. */
+    TransformStreams transformStreams;
 
     /** Window's received media track and stream bindings. / Window의 수신 미디어 트랙과 스트림 바인딩. */
     MediaStreamApi mediaStreams;
@@ -381,15 +385,21 @@ public final class WebApis {
         w.forms.install(g);
         w.headers = new HeadersApi(w);
         w.headers.install(g);
-        new EncodingApi(w).install(g);
         new FileReaderApi(w).install(g);
         w.streams = new ReadableStreams(w.realm);
         w.streams.install(g);
+        w.writableStreams = new WritableStreams(w.realm);
+        w.writableStreams.install(g);
+        w.streams.setWritableStreams(w.writableStreams);
+        w.transformStreams = new TransformStreams(w.realm, w.streams, w.writableStreams);
+        w.transformStreams.install(g);
+        new EncodingApi(w).install(g);
         new FetchApi(w).install(g);
         new XhrApi(w).install(g);
         new WebSocketApi(w).install(g);
         new EventSourceApi(w).install(g);
         if (w.hasDocuments()) { // WebRTC와 영상 스트림의 이 인터페이스는 Window에만 노출한다.
+            new BeaconApi(w, new BodyApi(w)).install();
             w.rtcDescriptions = new RtcSessionDescriptionApi(w.realm);
             w.rtcDescriptions.install(g);
             w.rtcCandidates = new RtcIceCandidateApi(w.realm);

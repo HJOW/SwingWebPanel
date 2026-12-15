@@ -60,6 +60,7 @@ import org.duckdns.hjow.swingwebpanel.js.dom.HostObject;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.SharedMemoryScope;
 import org.duckdns.hjow.swingwebpanel.js.host.web.MediaStreamApi;
+import org.duckdns.hjow.swingwebpanel.js.host.web.NotificationApi;
 import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
@@ -460,6 +461,10 @@ public final class PageScripts {
     private final MediaElements media = new MediaElements(this, loads);
     /** The Fullscreen API of the document. / 문서의 Fullscreen API. */
     private final FullscreenApi fullscreen = new FullscreenApi(this);
+    /** The Pointer Lock API of the document. / 문서의 Pointer Lock API. */
+    private final PointerLockApi pointerLock = new PointerLockApi(this);
+    /** Notifications API of the document. / 문서의 Notifications API. */
+    private final NotificationApi notifications = new NotificationApi(this);
 
     /**
      * The canvases of the page: the script interface of <code>canvas</code> and its 2D context, and the pictures that the renderer paints.
@@ -689,6 +694,7 @@ public final class PageScripts {
                 media.mutated(record, connected);
                 globals.mutated(record);
                 fullscreen.mutated(record);
+                pointerLock.mutated(record);
                 if (connected) {
                     // 문서에 연결된 곳에 삽입된 script 요소는 삽입 즉시 준비한다.
                     if (record.getType() == MutationRecord.CHILD_LIST) {
@@ -832,6 +838,18 @@ public final class PageScripts {
         return fullscreen;
     }
 
+    /** Returns the Pointer Lock API. / Pointer Lock API를 반환한다.
+     * @return API / API */
+    PointerLockApi pointerLock() {
+        return pointerLock;
+    }
+
+    /** Returns the Notifications API. / Notifications API를 반환한다.
+     * @return API / API */
+    NotificationApi notifications() {
+        return notifications;
+    }
+
     /**
      * Fully leaves fullscreen, as the Escape key and the host do. Nothing happens if the document is not in fullscreen. Call it on the
      * document queue of the top-level document.
@@ -843,6 +861,16 @@ public final class PageScripts {
             /** Leaves fullscreen under the page lock. / 페이지 잠금 아래에서 전체 화면을 끝낸다. */
             public void run() {
                 fullscreen.fullyExit();
+            }
+        });
+    }
+
+    /** Ends pointer lock for the Escape key or host. / Esc 키나 호스트를 위해 포인터 잠금을 끝낸다. */
+    public void fullyExitPointerLock() {
+        runTask(new Runnable() {
+            /** Releases pointer lock under the page lock. / 페이지 잠금 아래에서 포인터 잠금을 푼다. */
+            public void run() {
+                pointerLock.fullyExit();
             }
         });
     }
@@ -3300,6 +3328,7 @@ public final class PageScripts {
         bridge.stopEventExecution();
         realm.getLimits().cancel();
         globals.cancelRequests();
+        notifications.dispose();
         List<RtcHostTransport> transports;
         synchronized (rtcTransports) {
             transports = new ArrayList<RtcHostTransport>(rtcTransports);

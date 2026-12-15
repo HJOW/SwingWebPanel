@@ -92,6 +92,29 @@ final class EncodingApi {
         EncoderObject(JsObject proto) {
             super(proto);
         }
+
+    }
+
+    /**
+     * A text encoding stream pair.
+     * <p>
+     * 텍스트 인코딩 스트림 쌍.
+     */
+    private static final class EncodingStreamObject extends JsObject {
+        /** Transform pair. / 변환 쌍. */
+        final TransformStreams.TransformObject pair;
+        /** Decoder state, or null for an encoder stream. / 디코더 상태. 인코더 스트림이면 null. */
+        final DecoderObject decoder;
+
+        /** Creates an encoding stream wrapper. / 인코딩 스트림 래퍼를 만든다.
+         * @param proto prototype / 프로토타입
+         * @param pair transform pair / 변환 쌍
+         * @param decoder decoder state or null / 디코더 상태 또는 null */
+        EncodingStreamObject(JsObject proto, TransformStreams.TransformObject pair, DecoderObject decoder) {
+            super(proto);
+            this.pair = pair;
+            this.decoder = decoder;
+        }
     }
 
     /** The page APIs. / 페이지 API. */
@@ -102,6 +125,10 @@ final class EncodingApi {
 
     /** The prototype of decoders. / 디코더의 프로토타입. */
     private JsObject decoderProto;
+    /** The TextEncoderStream prototype. / TextEncoderStream 프로토타입. */
+    private JsObject encoderStreamProto;
+    /** The TextDecoderStream prototype. / TextDecoderStream 프로토타입. */
+    private JsObject decoderStreamProto;
 
     /**
      * Creates the installer.
@@ -142,6 +169,25 @@ final class EncodingApi {
         Natives.getter(realm, decoderProto, "fatal", this, "decoderFatal");
         Natives.getter(realm, decoderProto, "ignoreBOM", this, "decoderIgnoreBom");
         Natives.method(realm, decoderProto, "decode", 0, this, "decode");
+        encoderStreamProto = Natives.defineClass(realm, g, "TextEncoderStream", 0, null, new NativeFunction.Construct() {
+            public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
+                return newEncoderStream(Ops.getPrototypeFromConstructor(r, newTarget, encoderStreamProto));
+            }
+        }).prototype;
+        decoderStreamProto = Natives.defineClass(realm, g, "TextDecoderStream", 0, null, new NativeFunction.Construct() {
+            public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
+                DecoderObject decoder = newDecoder(Js.arg(args, 0), Js.arg(args, 1), null);
+                return newDecoderStream(Ops.getPrototypeFromConstructor(r, newTarget, decoderStreamProto), decoder);
+            }
+        }).prototype;
+        Natives.getter(realm, encoderStreamProto, "encoding", this, "encoderStreamEncoding");
+        Natives.getter(realm, encoderStreamProto, "readable", this, "encodingStreamReadable");
+        Natives.getter(realm, encoderStreamProto, "writable", this, "encodingStreamWritable");
+        Natives.getter(realm, decoderStreamProto, "encoding", this, "decoderStreamEncoding");
+        Natives.getter(realm, decoderStreamProto, "fatal", this, "decoderStreamFatal");
+        Natives.getter(realm, decoderStreamProto, "ignoreBOM", this, "decoderStreamIgnoreBom");
+        Natives.getter(realm, decoderStreamProto, "readable", this, "encodingStreamReadable");
+        Natives.getter(realm, decoderStreamProto, "writable", this, "encodingStreamWritable");
     }
 
     /**
@@ -154,7 +200,7 @@ final class EncodingApi {
      * @param proto   the prototype / 프로토타입
      * @return the decoder / 디코더
      */
-    private DecoderObject newDecoder(JsValue label, JsValue options, JsObject proto) {
+    DecoderObject newDecoder(JsValue label, JsValue options, JsObject proto) {
         String name = label.isUndefined() ? "utf-8" : Ops.toString(label);
         String canonical = EncodingLabels.canonicalName(name);
         if (canonical == null || EncodingLabels.REPLACEMENT.equals(canonical) || !EncodingLabels.isDecodable(canonical)) {
@@ -312,6 +358,88 @@ final class EncodingApi {
         boolean stream = opts.isObject() && Ops.toBoolean(((JsObject) opts).get("stream"));
         // 옵션 변환이 끝난 뒤 실제 바이트를 복사하므로 옵션 getter에서 바뀐 데이터도 보인다.
         byte[] bytes = input.isUndefined() ? new byte[0] : TypedArrays.copyBytes(input);
+        return Js.str(decodePiece(d, bytes, stream));
+    }
+
+    /** Creates a TextEncoderStream transform. / TextEncoderStream 변환을 만든다. */
+    private EncodingStreamObject newEncoderStream(JsObject proto) {
+        final JsRealm realm = api.realm();
+        NativeFunction transform = realm.newFunction("transform", 2, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                TransformStreams.Controller c = Natives.self(Js.arg(args, 1), TransformStreams.Controller.class);
+                byte[] bytes = Encodings.utf8(Natives.usv(Js.arg(args, 0)));
+                c.owner.readable.enqueue(TypedArrays.newUint8Array(realm, bytes), bytes.length);
+                return Js.UNDEFINED;
+            }
+        });
+        TransformStreams.TransformObject pair = api.transformStreams.create(Js.UNDEFINED, Js.UNDEFINED, transform, Js.UNDEFINED);
+        return new EncodingStreamObject(proto, pair, null);
+    }
+
+    /** Creates a TextDecoderStream transform. / TextDecoderStream 변환을 만든다. */
+    private EncodingStreamObject newDecoderStream(JsObject proto, final DecoderObject decoder) {
+        final JsRealm realm = api.realm();
+        NativeFunction transform = realm.newFunction("transform", 2, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                JsValue chunk = Js.arg(args, 0);
+                if (!Natives.bufferSource(chunk, true)) {
+                    throw JsException.typeError("The text decoder stream requires a BufferSource chunk");
+                }
+                TransformStreams.Controller c = Natives.self(Js.arg(args, 1), TransformStreams.Controller.class);
+                String text = decodePiece(decoder, TypedArrays.copyBytes(chunk), true);
+                if (text.length() > 0) {
+                    c.owner.readable.enqueue(Js.str(text), text.length());
+                }
+                return Js.UNDEFINED;
+            }
+        });
+        NativeFunction flush = realm.newFunction("flush", 1, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                TransformStreams.Controller c = Natives.self(Js.arg(args, 0), TransformStreams.Controller.class);
+                String text = decodePiece(decoder, new byte[0], false);
+                if (text.length() > 0) {
+                    c.owner.readable.enqueue(Js.str(text), text.length());
+                }
+                return Js.UNDEFINED;
+            }
+        });
+        TransformStreams.TransformObject pair = api.transformStreams.create(Js.UNDEFINED, Js.UNDEFINED, transform, flush);
+        return new EncodingStreamObject(proto, pair, decoder);
+    }
+
+    /** Returns an encoder stream encoding. / 인코더 스트림의 인코딩을 반환한다. */
+    JsValue encoderStreamEncoding(JsValue self, JsValue[] args) {
+        Natives.self(self, EncodingStreamObject.class);
+        return Js.str("utf-8");
+    }
+
+    /** Returns a decoder stream encoding. / 디코더 스트림의 인코딩을 반환한다. */
+    JsValue decoderStreamEncoding(JsValue self, JsValue[] args) {
+        return Js.str(Natives.self(self, EncodingStreamObject.class).decoder.canonical.toLowerCase());
+    }
+
+    /** Returns a decoder stream fatal flag. / 디코더 스트림의 fatal 표시를 반환한다. */
+    JsValue decoderStreamFatal(JsValue self, JsValue[] args) {
+        return Js.bool(Natives.self(self, EncodingStreamObject.class).decoder.fatal);
+    }
+
+    /** Returns a decoder stream ignoreBOM flag. / 디코더 스트림의 ignoreBOM 표시를 반환한다. */
+    JsValue decoderStreamIgnoreBom(JsValue self, JsValue[] args) {
+        return Js.bool(Natives.self(self, EncodingStreamObject.class).decoder.ignoreBom);
+    }
+
+    /** Returns an encoding stream's readable side. / 인코딩 스트림의 읽기 쪽을 반환한다. */
+    JsValue encodingStreamReadable(JsValue self, JsValue[] args) {
+        return Natives.self(self, EncodingStreamObject.class).pair.readable;
+    }
+
+    /** Returns an encoding stream's writable side. / 인코딩 스트림의 쓰기 쪽을 반환한다. */
+    JsValue encodingStreamWritable(JsValue self, JsValue[] args) {
+        return Natives.self(self, EncodingStreamObject.class).pair.writable;
+    }
+
+    /** Decodes and applies BOM and streaming state. / 디코딩하고 BOM과 스트림 상태를 적용한다. */
+    private String decodePiece(DecoderObject d, byte[] bytes, boolean stream) {
         String text = decodeBytes(d, bytes, stream);
         // BOM 은 스트림의 맨 앞에서 한 번만 걷어 낸다(ignoreBOM 이면 그대로 둔다).
         if (!d.started && text.length() > 0) {
@@ -327,7 +455,7 @@ final class EncodingApi {
                 d.decoder.reset();
             }
         }
-        return Js.str(text);
+        return text;
     }
 
     /**

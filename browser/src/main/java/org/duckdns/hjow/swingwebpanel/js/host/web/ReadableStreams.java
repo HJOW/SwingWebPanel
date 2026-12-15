@@ -33,6 +33,8 @@ final class ReadableStreams {
     private JsObject controllerPrototype;
     /** Shared stream iterator prototype. / 공용 스트림 반복자 프로토타입. */
     private JsObject iteratorPrototype;
+    /** Writable streams used by pipe operations. / pipe 동작에 쓰는 쓰기 스트림. */
+    private WritableStreams writableStreams;
 
     /**
      * Delivers a buffered Fetch body on demand using independent script-visible chunks.
@@ -167,6 +169,8 @@ final class ReadableStreams {
         Natives.getter(realm, streamPrototype, "locked", this, "locked");
         Natives.method(realm, streamPrototype, "getReader", 0, this, "getReader");
         Natives.method(realm, streamPrototype, "cancel", 0, this, "cancelStream");
+        Natives.method(realm, streamPrototype, "pipeTo", 1, this, "pipeTo");
+        Natives.method(realm, streamPrototype, "pipeThrough", 1, this, "pipeThrough");
         NativeFunction values = Natives.function(realm, "values", 0, this, "values");
         streamPrototype.defineData("values", values, true, true, true);
         streamPrototype.defineData(WellKnownSymbols.ASYNC_ITERATOR, values, true, false, true);
@@ -180,6 +184,12 @@ final class ReadableStreams {
         Natives.method(realm, controllerPrototype, "error", 0, this, "error");
         iteratorPrototype.defineData("next", Natives.function(realm, "next", 0, this, "next"), true, false, true);
         iteratorPrototype.defineData("return", Natives.function(realm, "return", 0, this, "returnValue"), true, false, true);
+    }
+
+    /** Connects the writable installer for pipeline operations. / 전달 동작에 쓸 쓰기 스트림 설치기를 연결한다.
+     * @param writableStreams installer / 설치기 */
+    void setWritableStreams(WritableStreams writableStreams) {
+        this.writableStreams = writableStreams;
     }
 
     /**
@@ -229,6 +239,13 @@ final class ReadableStreams {
      */
     ReadableStreamObject incoming() {
         return new ReadableStreamObject(realm, streamPrototype, 0);
+    }
+
+    /** Creates an open host-owned stream with the requested backpressure limit. / 요청한 흐름 제어 한도로 호스트 소유의 열린 스트림을 만든다.
+     * @param highWaterMark queue capacity / 큐 용량
+     * @return open readable stream / 열린 읽기 스트림 */
+    ReadableStreamObject host(double highWaterMark) {
+        return new ReadableStreamObject(realm, streamPrototype, highWaterMark);
     }
 
     /**
@@ -346,6 +363,52 @@ final class ReadableStreams {
             return Promises.rejectedTypeError(realm, "Cancelling requires an unlocked readable stream");
         }
         return ((ReadableStreamObject) self).cancel(Js.arg(args, 0));
+    }
+
+    /** Pipes this stream into a destination. / 이 스트림을 대상으로 전달한다. */
+    JsValue pipeTo(JsValue self, JsValue[] args) {
+        ReadableStreamObject source = Natives.self(self, ReadableStreamObject.class);
+        if (!(Js.arg(args, 0) instanceof WritableStreamObject)) {
+            return Promises.rejectedTypeError(realm, "The destination must be a WritableStream");
+        }
+        WritableStreamObject destination = (WritableStreamObject) Js.arg(args, 0);
+        if (source.reader != null || destination.writer != null) {
+            return Promises.rejectedTypeError(realm, "Both streams must be unlocked");
+        }
+        return ReadableStreamPipe.start(this, writableStreams, source, destination, Js.arg(args, 1));
+    }
+
+    /** Pipes this stream through a readable/writable pair. / 읽기/쓰기 쌍을 거쳐 전달한다. */
+    JsValue pipeThrough(JsValue self, JsValue[] args) {
+        JsValue transform = Js.arg(args, 0);
+        if (!transform.isObject()) {
+            throw JsException.typeError("The transform must provide readable and writable streams");
+        }
+        JsValue readable = ((JsObject) transform).get("readable");
+        JsValue writable = ((JsObject) transform).get("writable");
+        if (!(readable instanceof ReadableStreamObject) || !(writable instanceof WritableStreamObject)) {
+            throw JsException.typeError("The transform must provide readable and writable streams");
+        }
+        JsValue piping = pipeTo(self, new JsValue[] { writable, Js.arg(args, 1) });
+        // pipeThrough는 전달 프라미스를 반환하지 않으므로 거부를 처리해 두고 출력 스트림만 돌려준다.
+        PromiseInterop.await(realm, piping, Js.UNDEFINED, Js.UNDEFINED);
+        return readable;
+    }
+
+    /** Reads an option value without converting a primitive dictionary. / 기본형 사전을 변환하지 않고 선택 값을 읽는다. */
+    static JsValue memberValue(JsValue object, String name) {
+        if (object.isNullOrUndefined()) {
+            return Js.UNDEFINED;
+        }
+        if (!object.isObject()) {
+            throw JsException.typeError("Stream options must be an object");
+        }
+        return ((JsObject) object).get(name);
+    }
+
+    /** Reads one boolean option. / 논리 선택을 하나 읽는다. */
+    static boolean booleanMember(JsValue object, String name) {
+        return Ops.toBoolean(memberValue(object, name));
     }
 
     /** Locks a stream for async iteration. / 비동기 반복을 위해 스트림을 잠근다. */

@@ -8,6 +8,7 @@ import org.duckdns.hjow.swingwebpanel.css.media.MediaQueryList;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.SecurityPolicyViolationEvent;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
+import org.duckdns.hjow.swingwebpanel.NotificationRequest;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.output.OutputFactory;
@@ -119,6 +120,50 @@ public abstract class HostEnvironment {
      */
     public boolean allowsFullscreen() {
         return false;
+    }
+
+    /**
+     * Requests component-local pointer lock for an element. The Java host may return false when the component is not shown or the
+     * operating system cannot move the pointer back to the component.
+     * <p>
+     * 요소의 컴포넌트 영역 포인터 잠금을 요청한다. 컴포넌트가 표시되지 않았거나 운영체제가 포인터를 다시 컴포넌트로 옮길 수 없으면
+     * Java 호스트가 false 를 반환할 수 있다.
+     *
+     * @param target element receiving movement events / 이동 이벤트를 받을 요소
+     * @return true if accepted / 받아들였으면 true
+     */
+    public boolean requestPointerLock(Element target) {
+        return false;
+    }
+
+    /**
+     * Releases pointer lock of the current page. The default host has no pointer lock.
+     * <p>
+     * 현재 페이지의 포인터 잠금을 푼다. 기본 호스트에는 포인터 잠금이 없다.
+     */
+    public void exitPointerLock() {
+    }
+
+    /**
+     * Tells whether the host grants notifications to this document origin. The default denies every origin.
+     * <p>
+     * 호스트가 이 문서 오리진에 알림을 허용했는지 알려 준다. 기본값은 모든 오리진을 거부한다.
+     *
+     * @return true if notifications are granted / 허용하면 true
+     */
+    public boolean isNotificationPermissionGranted() {
+        return false;
+    }
+
+    /**
+     * Offers one granted notification to the host display. The default reports an error.
+     * <p>
+     * 허용된 알림 하나를 호스트 표시부에 제안한다. 기본 구현은 오류를 보고한다.
+     *
+     * @param request notification request / 알림 요청
+     */
+    public void showNotification(NotificationRequest request) {
+        request.error();
     }
 
     /**

@@ -15,6 +15,8 @@ import org.duckdns.hjow.swingwebpanel.FileReadLimits;
 import org.duckdns.hjow.swingwebpanel.ScriptExecutionPolicy;
 import org.duckdns.hjow.swingwebpanel.content.ContentKind;
 import org.duckdns.hjow.swingwebpanel.content.ContentType;
+import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.NotificationRequest;
 import org.duckdns.hjow.swingwebpanel.js.host.BrowsingContext;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
@@ -106,6 +108,39 @@ public final class BrowserSession implements FormSubmitSink {
     private PageRuntime fullscreenPage;
     /** What tells the component about a fullscreen change. / 전체 화면 변경을 컴포넌트에 알리는 것. */
     private Runnable fullscreenHandler;
+    /** The page whose pointer lock is active, or null. / 포인터 잠금이 켜진 페이지. 없으면 null. */
+    private PageRuntime pointerLockPage;
+    /** Host input controller implementing component-local pointer lock. / 컴포넌트 영역 포인터 잠금을 구현하는 호스트 입력 제어기. */
+    private PointerLockHandler pointerLockHandler;
+    /** Whether the host has granted notifications for this component. / 이 컴포넌트가 알림을 허용했으면 true. */
+    private volatile boolean notificationsEnabled;
+    /** Host display for granted notifications. / 허용된 알림의 호스트 표시부. */
+    private volatile NotificationHandler notificationHandler;
+
+    /**
+     * Displays a granted page notification on the host.
+     * <p>
+     * 허용된 페이지 알림을 호스트에 표시한다.
+     */
+    public interface NotificationHandler {
+        /** Displays a request on its Swing host. / Swing 호스트에 요청을 표시한다.
+         * @param request notification request / 알림 요청 */
+        void show(NotificationRequest request);
+    }
+
+    /**
+     * Receives pointer-lock requests from a page and releases the current lock.
+     * <p>
+     * 페이지의 포인터 잠금 요청을 받고 현재 잠금을 푼다.
+     */
+    public interface PointerLockHandler {
+        /** Locks on the element and returns whether the host accepted. / 요소에 잠그고 호스트가 받아들였는지 반환한다.
+         * @param target locked element / 잠글 요소
+         * @return true if accepted / 받아들였으면 true */
+        boolean lock(Element target);
+        /** Releases the component's pointer state. / 컴포넌트의 포인터 상태를 푼다. */
+        void unlock();
+    }
 
     /** How long an action of the user allows a page to open a window, in milliseconds (the transient activation duration). / 사용자의 조작이 페이지의 창 열기를 허용하는 시간(밀리초, 일시적 활성화 시간). */
     private static final long ACTIVATION_MILLIS = 5000L;
@@ -675,6 +710,102 @@ public final class BrowserSession implements FormSubmitSink {
         synchronized (lock) {
             fullscreenHandler = handler;
         }
+    }
+
+    /** Requests pointer lock in the component.
+     * @param page requesting page / 요청한 페이지
+     * @param target element receiving movement events / 이동 이벤트를 받을 요소
+     * @return true if the host accepted / 호스트가 받아들였으면 true */
+    boolean requestPointerLock(PageRuntime page, Element target) {
+        PointerLockHandler handler;
+        synchronized (lock) {
+            handler = pointerLockHandler;
+        }
+        if (handler == null || !handler.lock(target)) {
+            return false;
+        }
+        synchronized (lock) {
+            pointerLockPage = page;
+        }
+        return true;
+    }
+
+    /** Releases pointer lock and forgets the page that owns it. / 포인터 잠금을 풀고 소유 페이지를 잊는다.
+     * @param page page asking for release / 해제를 요청한 페이지 */
+    void releasePointerLock(PageRuntime page) {
+        PointerLockHandler handler;
+        boolean owned;
+        synchronized (lock) {
+            owned = pointerLockPage == page;
+            if (owned) {
+                pointerLockPage = null;
+            }
+            handler = pointerLockHandler;
+        }
+        if (owned && handler != null) {
+            handler.unlock();
+        }
+    }
+
+    /** Tells whether a page owns pointer lock. / 어떤 페이지가 포인터 잠금을 소유했는지 알려 준다.
+     * @return true while pointer lock is active / 포인터 잠금이 켜졌으면 true */
+    public boolean isPointerLocked() {
+        synchronized (lock) {
+            return pointerLockPage != null;
+        }
+    }
+
+    /** Ends pointer lock as a user close request. / 사용자 닫기 요청으로 포인터 잠금을 끝낸다. */
+    public void exitPointerLock() {
+        final PageRuntime page;
+        synchronized (lock) {
+            page = pointerLockPage;
+        }
+        if (page != null) {
+            submitDocumentTask(new Runnable() {
+                /** Ends the lock on the document queue. / 문서 큐에서 잠금을 끝낸다. */
+                public void run() {
+                    page.fullyExitPointerLock();
+                }
+            });
+        }
+    }
+
+    /** Sets the component input handler for pointer lock. / 포인터 잠금의 컴포넌트 입력 처리기를 지정한다.
+     * @param handler host handler or null / 호스트 처리기 또는 null */
+    public void setPointerLockHandler(PointerLockHandler handler) {
+        synchronized (lock) {
+            pointerLockHandler = handler;
+        }
+    }
+
+    /** Enables or disables the component-level notification permission. / 컴포넌트 수준 알림 권한을 켜거나 끈다.
+     * @param enabled true to grant / 허용하려면 true */
+    public void setNotificationsEnabled(boolean enabled) {
+        notificationsEnabled = enabled;
+    }
+
+    /** Returns the component-level notification permission. / 컴포넌트 수준 알림 권한을 반환한다.
+     * @return true if granted / 허용했으면 true */
+    public boolean isNotificationsEnabled() {
+        return notificationsEnabled;
+    }
+
+    /** Sets the Swing display adapter. / Swing 표시 어댑터를 지정한다.
+     * @param handler host display or null / 호스트 표시. 없으면 null */
+    public void setNotificationHandler(NotificationHandler handler) {
+        notificationHandler = handler;
+    }
+
+    /** Offers a notification to the host. / 호스트에 알림을 제안한다.
+     * @param request notification request / 알림 요청 */
+    public void showNotification(NotificationRequest request) {
+        NotificationHandler handler = notificationHandler;
+        if (!notificationsEnabled || handler == null) {
+            request.error();
+            return;
+        }
+        handler.show(request);
     }
 
     /**
