@@ -2759,6 +2759,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
           - 2026-12-15 확인. IEC의 Part 1·3 전체 본문은 유료 판매 목록에 있고, Part 3 2판 미리보기의 4~6절과 ISO 공식 전자 첨부 주소를 확인했다. 공개 libjxl 모음은 레벨별 목록과 사례별 `test.json`의 오차 한도를 제공한다. `alpha_triangles`의 기준 NPY 파일은 공개 객체와 manifest의 SHA-256이 일치했다. [자료와 검증 절차](docs/progress/html5test.md#jpeg-xl-적합성-자료)
     - [ ] P63-05-a3. 색·알파·16비트 메타데이터, 엔트로피와 모듈러·VarDCT·프레임 합성을 순수 Java로 연결한다. 독립 참조와 픽셀을 비교하고 HTML 이미지와 캔버스의 네 경로를 검증한다.
       - [ ] P63-05-a3-a. `media.image.jpegxl`에서 이미지 메타데이터의 표본 깊이, 추가 채널, 색 부호화, 톤 매핑과 확장 필드를 읽는다. 독립 8·9·16비트 및 부동 소수점, 알파·별색·CMYK, ICC 유무와 잘림 사례에서 메타데이터 및 이어지는 프레임 위치가 일치해야 한다.
+        - [ ] P63-05-a3-a1. 주 영상의 정수·부동 소수점 깊이와 추가 채널 이름·깊이·알파·별색·CMYK를 읽는다. 독립 적합성 표본과 합성 필드의 다음 비트 위치를 JRE 6에서 대조한다.
+        - [ ] P63-05-a3-a2. XYB, 색 부호화, 톤 매핑과 확장 필드를 읽어 프레임 앞 경계를 검증한다.
       - [ ] P63-05-a3-b. `media.image.jpegxl`의 엔트로피·프레임 머리·그룹 목록을 구현한다. 허프만·ANS·혼합 정수·LZ77 기호, 프레임 시계와 그룹의 위치를 참조 및 합성 자료와 대조한다.
       - [ ] P63-05-a3-c. `media.image.jpegxl`에서 모듈러의 예측, 메타 적응 트리, 색·팔레트·스퀴즈 변환을 복원한다. 독립 무손실 회색·RGB·알파 사례와 8·16비트 표본을 비교한다.
       - [ ] P63-05-a3-d. `media.image.jpegxl`에서 VarDCT, XYB와 ICC, 프레임 합성·애니메이션을 구현한다. 참조 적합성 오차에서 색·알파와 프레임 수·지속 시간이 일치해야 한다.
@@ -2917,6 +2919,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [x] P63-09-a. AAC-LC·HE-AAC를 기본 브라우저의 지원 제외로 처리했다(2026-12-15 사용자 결정). 기존 AAC-LC 소스를 Maven 빌드 외부의 `commercialCodecs`로 옮겼다. JRE 6u45에서 기본 JAR의 AAC 미포함, AAC MIME·MP4 코덱 미광고와 복호 거부, MP4 FLAC 광고 유지, 별도 AAC 전용 15건을 확인했다. [AAC 조사 기록](docs/progress/html5test.md#aac-라이선스-조사-p63-09-a-2026-12-15)
   - [ ] P63-09-b. AC-3(ATSC A/52)과 E-AC-3. MP4 `ac-3`·`ec-3`, MPEG-2 TS 안의 스트림.
   - [ ] P63-09-c. AC-4(ETSI TS 103 190)와 MPEG-H 3D Audio(ISO/IEC 23008-3). 규격 입수 가능성·이용 조건과 규모를 먼저 확인해 기록한다.
+    - [x] P63-09-c1. AC-4의 ETSI 공개 규격과 MPEG-H 3D Audio 4판의 공식 목록·공개 DIS 및 적합성 자료 위치를 확인했다. 규격 범위와 재사용 조건이 확인된 자료의 범위를 [조사 기록](docs/progress/html5test.md#오디오-코덱-규격-조사-p63-09-bc)에 기록했다.
+    - [ ] P63-09-c2. AC-4의 프레임과 MP4 `ac-4` 구성, 순수 Java 복호·프레젠테이션 선택을 구현하고 독립 PCM으로 검증한다.
+    - [ ] P63-09-c3. MPEG-H의 MHAS 및 MP4 `mhm1`·`mhm2` 구성, 목표 프로필의 복호와 출력 렌더링을 구현하고 적합성 파형으로 검증한다.
 - [ ] P63-10. SVG DOM 인터페이스. `SVGForeignObjectElement`와 HTML 내용 표시, `SVGFilterElement`와 `SVGFE*Element`(상수와 애니메이션 속성), SVG 1.1/2 IDL 목록의 나머지 요소 인터페이스. 완료 조건: 인터페이스 대조와 그리기 시험, html5test `svg.foreignobject`·`svg.filters` 통과.
   - [x] P63-10-a. `SVGForeignObjectElement`의 `x`·`y`·`width`·`height` 및 `getBBox`를 SVG DOM과 연결하고 SVG 좌표에 XHTML·CSS 내용을 그린다. 인라인 HTML·독립 SVG 이미지에서 크기 변경, 이동·클리핑 및 네임스페이스를 검증했다. 이미지에는 스크립트 호스트·외부 리소스 로더를 연결하지 않으며 실제 외부 연결이 없음을 확인했다.
   - [x] P63-10-b. Filter Effects Level 1의 필터와 프리미티브, 보조 조명·채널 요소의 상수, 타입별 애니메이션 반영 및 설정 메서드를 연결한다. JRE 6에서 타입과 목록·스칼라 반영, feOffset 변경 후 화소 이동 및 HTML5test `svg.filters`를 확인했다.

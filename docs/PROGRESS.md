@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a2-b3·P63-09-c1 코덱 자료 확인 (2026-12-16) ===
+현재 작업 번호: P63-09-c1 완료. P63-05-a2-b3는 자료 일부를 확인했다.
+완료한 내용: JPEG XL Part 3 공식 ZIP을 다시 받고 크기와 SHA-256을 기록했다. Alpha Triangles의 manifest와 기준 NPY는 공개 모음과 일치했다. AC-3·E-AC-3 공개 ETSI 규격과 AC-4 Part 1·2 PDF, MPEG-H 3D Audio 4판 목록 및 공개 DIS를 확보했다.
+변경 파일: 작업 계획, 진행 문서와 HTML5test 자료 기록.
+검증 결과: 도구 실행 JRE 25. JPEG XL ZIP은 171,814,078바이트, 서버에서 따로 받은 마지막 65,536바이트와 다운로드 끝이 일치하지만 ZIP 중앙 디렉터리가 없다. Alpha Triangles NPY의 SHA-256은 공식 ZIP에서 읽은 manifest와 일치했다. MPEG-H 공개 DIS는 30,735,940바이트를 받았다.
+미해결 사항: JPEG XL 완전한 Part 3 첨부와 Part 1·3 전체 규범 본문, AC-3·E-AC-3와 AC-4·MPEG-H 복호 및 독립 PCM 대조.
+다음 작업 번호: P63-05-a3-a1, P63-09-b 및 P63-09-c2·c3.
+
 === P63-11-b2-a Service Worker 진입 및 스코프 정책 (2026-12-16) ===
 현재 작업 번호: P63-11-b2-a 완료.
 완료한 내용: Service Workers CRD 2026-12-11의 Register·Update·Match Registration 알고리즘을 기준으로 HTTP(S) 등록 URL과 스코프를 검증한다. 같은 오리진·보안 문맥, 인코딩한 경로 구분자, 기본 디렉터리 상한과 Service-Worker-Allowed 헤더를 처리한다. 요청에는 Service-Worker: script와 worker-src 정책을 적용할 경로를 마련했다.

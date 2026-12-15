@@ -53,6 +53,8 @@ Part 3이 가리키는 공식 전자 첨부 파일과 공개 libjxl의 레벨별
 
 공식 ZIP은 ISO 목록에 171,814,078바이트로 표시된다. 첫 요청은 도구의 기본 32 MiB 한도에 걸렸으며, `--max-bytes 180000000`으로 다시 요청한 전송은 일시 중지에 맞춰 종료했다. 공식 ZIP의 해시와 내부 목록 대조가 남아 있다.
 
+2026-12-16에 같은 공식 URL을 JRE 25의 tools/webfetch로 재조회했다. 서버가 표기한 길이와 받은 길이는 171,814,078바이트였으며 SHA-256은 `296ade67e1475f3e656bd0e8b9400b2dcddc7f58f28555be828bb0554c83b7c5`였다. 별도 HTTP 206의 마지막 65,536바이트는 전체 다운로드 끝과 동일했으나 ZIP 중앙 디렉터리 종료 레코드가 없었다. 순차 열람도 `bike_5/reference_image.npy` 도중 잘림을 보고했다. 앞쪽의 `alpha_triangles` manifest와 참조 NPY는 읽을 수 있었고 NPY 해시가 manifest와 일치했다. 전체 첨부 검증에는 정상 ZIP과 규범 본문이 필요하다. [ISO 전자 첨부](https://standards.iso.org/iso-iec/18181/-3/ed-2/en/)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)
@@ -432,3 +434,11 @@ Java 6 시험에서는 HTTP 리디렉션 기준 URL, 분할 범위와 하위 CSP
 JRE 6u45에서 기본 SwingWebPanel 구성으로 실제 사이트 판 9의 `storage.indexedDB.basic`, `storage.indexedDB.blob`, `storage.indexedDB.arraybuffer` 세 행이 모두 Yes였다. 점수는 501/588이다. 원본은 `build/p63-11-a5-html5test/report.tsv`에 있다.
 
 사이트 감지와 별도로 `IndexedDbIntegrationTest`에서 페이지 및 Worker 요청과 연결 대기, 레코드·인덱스·커서, 파일 재열기 뒤 File과 ArrayBuffer 복원을 검증했다. 선택 TLS 환경에서 RTCCertificate의 만료와 서명기 핸들 보존을 확인했다.
+
+## 오디오 코덱 규격 조사 (P63-09-b·c)
+
+2026-12-16에 tools/webfetch와 JRE 25로 ATSC A/52:2018 문서 페이지를 확인했다. 연결된 ATSC PDF 요청은 403이었다. AC-3·E-AC-3의 프레임과 복호 기준을 대조할 수 있는 ETSI TS 102 366 V1.4.1(2017-09) PDF는 공개 응답으로 확보했다. [ATSC A/52](https://www.atsc.org/atsc-documents/a522012-digital-audio-compression-ac-3-e-ac-3-standard-12172012/) [ETSI TS 102 366](https://www.etsi.org/deliver/etsi_ts/102300_102399/102366/01.04.01_60/ts_102366v010401p.pdf)
+
+AC-4는 기본 AC-4인 TS 103 190-1 V1.4.1과 몰입·개인화 음향인 TS 103 190-2 V1.3.1(두 판본 모두 2025-07)을 확인하고 각각 PDF를 확보했다. 기본 복호와 몰입·객체 렌더링의 구현 및 독립 PCM 대조가 필요하다. [ETSI Part 1](https://www.etsi.org/deliver/etsi_ts/103100_103199/10319001/01.04.01_60/ts_10319001v010401p.pdf) [ETSI Part 2](https://www.etsi.org/deliver/etsi_ts/103100_103199/10319002/01.03.01_60/ts_10319002v010301p.pdf)
+
+MPEG-H 3D Audio는 ISO/IEC 23008-3:2026(4판)으로 추적한다. MPEG 공개 회의 목록의 2024-07-20 DIS `w24059.zip`은 30,735,940바이트로 받았다. 참조 소프트웨어는 Part 6, 적합성 검사는 Part 9가 맡는다. 공개 DIS와 배포 가능한 코드·자료의 권한은 별개로 취급한다. DIS는 규격 대조 자료로 사용하며 코드나 PDF를 제품에 포함하지 않는다. 지원 프로필과 MP4 표본 진입점, 참조 파형을 연결하는 작업은 남아 있다. [ISO/IEC 23008-3:2026](https://www.iso.org/standard/90199.html) [MPEG 공개 문서 목록](https://www.mpeg.org/standards/MPEG-H/3/) [Part 6](https://www.mpeg.org/standards/MPEG-H/6/) [Part 9 적합성](https://www.iso.org/standard/81584.html)
