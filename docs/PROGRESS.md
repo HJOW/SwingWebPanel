@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-06-a 자율 Custom Elements (2026-12-15) ===
+현재 작업 번호: P63-06-a 완료.
+완료한 내용: 문서별 등록부와 이름·생성자 검사, whenDefined 프라미스, HTML 상위 생성자, 새 요소와 기존 요소의 업그레이드 및 연결·제거·관찰 속성 반응을 구현했다.
+변경 파일: CustomElements, Element, PageScripts, CustomElementsIntegrationTest, 계획과 기능 표.
+검증 결과: JDK 6u45 컴파일과 JRE 6u45에서 Swing 페이지·PageScripts·DomBinding 51건 통과(build/p63-06-a-focus.log). 변경 파일 sourcecheck 위반 0건.
+미해결 사항: 내장 확장, 입양, DOM 연산별 반응 시점, 섀도 트리와 렌더링은 P63-06-b~d에 남았다.
+다음 작업 번호: P63-06-b.
+
 === P63-05-a4 JPEG XL 미지원 임시 표시 (2026-12-15) ===
 현재 작업 번호: P63-05-a4 완료. P63-05-a의 JPEG XL 화소 복호는 보류.
 완료한 내용: image/jxl과 두 바이트 서명을 식별하며 브라우저가 JPEG XL 화소를 읽지 못할 때 JPEG XL 미지원·URL·대체 텍스트를 표시한다. 인라인 이미지 문서도 같은 표시를 쓴다. 디코더 지원 목록과 Accept에는 등록하지 않는다.

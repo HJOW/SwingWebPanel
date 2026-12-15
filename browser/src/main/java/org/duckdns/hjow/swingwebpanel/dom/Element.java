@@ -116,6 +116,21 @@ public class Element extends Node {
      */
     private final List<Attr> attributes = new ArrayList<Attr>(4);
 
+    /** State of an upgraded custom element, owned by its script host. / 스크립트 호스트가 관리하는 업그레이드된 맞춤 요소의 상태. */
+    private Object customElementState;
+
+    /** Returns the custom element state retained with this element. / 이 요소와 함께 보관한 맞춤 요소의 상태를 반환한다.
+     * @return script host state or null / 스크립트 호스트 상태 또는 null */
+    public Object getCustomElementState() {
+        return customElementState;
+    }
+
+    /** Associates script host state with this element. / 스크립트 호스트 상태를 이 요소와 연결한다.
+     * @param state state or null / 상태 또는 null */
+    public void setCustomElementState(Object state) {
+        customElementState = state;
+    }
+
     /**
      * Cached class list view.
      * <p>

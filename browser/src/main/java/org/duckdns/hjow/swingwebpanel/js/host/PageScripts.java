@@ -465,6 +465,8 @@ public final class PageScripts {
     private final PointerLockApi pointerLock = new PointerLockApi(this);
     /** Notifications API of the document. / 문서의 Notifications API. */
     private final NotificationApi notifications = new NotificationApi(this);
+    /** Autonomous custom elements of the page. / 페이지의 자율 맞춤 요소. */
+    private final CustomElements customElements = new CustomElements(this);
 
     /**
      * The canvases of the page: the script interface of <code>canvas</code> and its 2D context, and the pictures that the renderer paints.
@@ -676,6 +678,7 @@ public final class PageScripts {
         this.rendering = new RenderObservers(this);
         this.globals = new WindowGlobals(this);
         globals.install();
+        customElements.install();
         this.mutationListener = new DomMutationListener() {
             /**
              * Feeds the mutation observers, activates handler attributes and tells the component that the document changed.
@@ -695,6 +698,7 @@ public final class PageScripts {
                 globals.mutated(record);
                 fullscreen.mutated(record);
                 pointerLock.mutated(record);
+                customElements.mutated(record, connected);
                 if (connected) {
                     // 문서에 연결된 곳에 삽입된 script 요소는 삽입 즉시 준비한다.
                     if (record.getType() == MutationRecord.CHILD_LIST) {
