@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-b2-b2-b1 Service Worker Clients와 메시지 (2026-12-16) ===
+현재 작업 번호: P63-11-b2-b2-b1 완료.
+완료한 내용: 워커에서 같은 오리진 Window 클라이언트를 찾고 claim으로 스코프 창을 제어한다. 양방향 메시지는 기존 구조화 복제와 전송 목록을 사용한다. 워커 쪽에서 ExtendableMessageEvent로 받고 메시지의 송신자를 전달한다.
+변경 파일: ServiceWorkerClients, ServiceWorkerApi, ServiceWorkerRuntime, ServiceWorkerRegistry, ServiceWorkerIntegrationTest 및 합의 문서.
+검증 결과: JRE 6u45 Maven ServiceWorker 집중 시험 9건 통과(build/p63-11-b2-b2-b1-focus.log). claim 후 controllerchange와 제어 범위를 확인했고, 두 방향으로 전송한 ArrayBuffer의 원본 분리·바이트·수신 송신자·오리진을 대조했다.
+미해결 사항: 등록 해제 뒤 제어 중인 문서의 수명, 서비스 워커를 시작한 원래 문서가 닫힐 때의 등록 네트워크 서비스, 모듈 갱신. Windows 이외 클라이언트와 WindowClient의 포커스·탐색 동작은 검증하지 않았다.
+다음 작업 번호: P63-11-b2-b2-b2.
+
 === P63-11-b2-b2-a Service Worker 복수 제어 문서 및 대기 갱신 (2026-12-16) ===
 현재 작업 번호: P63-11-b2-b2-a 완료.
 완료한 내용: Window의 리소스 요청과 컨트롤러에 같은 문서 식별자를 적용했다. 활성 워커를 사용하는 문서가 모두 닫힐 때까지 새 워커는 설치 상태로 대기하며, 같은 컴포넌트 안의 프레임 생성은 기존 창의 실행 워커를 재시작하지 않는다.

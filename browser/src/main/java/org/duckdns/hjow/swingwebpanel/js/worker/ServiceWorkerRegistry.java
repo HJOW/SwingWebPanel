@@ -103,6 +103,42 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
         return false;
     }
 
+    /** Lists same-origin windows, optionally including those without this controller. / 같은 오리진 창을 나열하며 필요하면 이 워커가 제어하지 않는 창을 포함한다. */
+    synchronized List<ServiceWorkerApi> scopeClients(Origin origin, Version version, boolean includeUncontrolled) {
+        List<ServiceWorkerApi> result = new ArrayList<ServiceWorkerApi>();
+        for (Map.Entry<RequestDocument, ServiceWorkerApi> entry : clients.entrySet()) { // 오리진 및 제어 버전 조건에 맞는 창만 노출한다.
+            if (origin.isSameOrigin(entry.getValue().clientOrigin())
+                    && (includeUncontrolled || controllers.get(entry.getKey()) == version)) {
+                result.add(entry.getValue());
+            }
+        }
+        return result;
+    }
+
+    /** Assigns an active worker to eligible live windows in its matching scope. / 활성 워커를 해당 스코프에 속하는 적격 창에 지정한다. */
+    boolean claim(Registration registration, Version version) {
+        List<ServiceWorkerApi> changed = new ArrayList<ServiceWorkerApi>();
+        synchronized (registration) {
+            synchronized (this) {
+                if (registration.removed || registration.active != version) {
+                    return false;
+                }
+                for (Map.Entry<RequestDocument, ServiceWorkerApi> entry : clients.entrySet()) { // 이 등록이 선택되는 창의 컨트롤러를 업데이트한다.
+                    ServiceWorkerApi client = entry.getValue();
+                    if (registration.policy.origin.isSameOrigin(client.clientOrigin())
+                            && match(client.clientUrl(), false) == registration && controllers.get(entry.getKey()) != version) {
+                        controllers.put(entry.getKey(), version);
+                        changed.add(client);
+                    }
+                }
+            }
+        }
+        for (ServiceWorkerApi client : changed) { // 등록부 밖에서 각 창의 알림을 예약한다.
+            client.changeController(version);
+        }
+        return true;
+    }
+
     /** Attempts waiting-to-active transition and keeps controlled documents attached during forced updates. / 대기 워커 활성화를 시도하며 강제 갱신에서 제어 문서를 계속 연결한다. */
     boolean activate(Registration registration, Version version, boolean force) {
         List<ServiceWorkerApi> changed = new ArrayList<ServiceWorkerApi>();

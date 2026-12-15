@@ -182,6 +182,41 @@ public final class ServiceWorkerIntegrationTest {
         }
     }
 
+    /** Checks client claiming, same-origin enumeration, and bidirectional structured messages. / 클라이언트 제어 인수, 같은 오리진 조회 및 양방향 구조화 메시지를 검증한다. */
+    public void testClientsClaimAndStructuredMessages() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String page = REPORT + "<body><script>(async function(){"
+                    + "var c=navigator.serviceWorker, changes=0;c.oncontrollerchange=()=>changes++;"
+                    + "var f=document.createElement('iframe');var loaded=new Promise(resolve=>f.onload=resolve);"
+                    + "f.src='/uncontrolled';document.body.appendChild(f);await loaded;"
+                    + "var r=await c.register('/app/sw.js');await c.ready;var buffer=new Uint8Array([4,128,255]).buffer;"
+                    + "var reply=new Promise((resolve,reject)=>{c.onmessage=resolve;c.onmessageerror=reject;});"
+                    + "c.startMessages();r.active.postMessage(buffer,[buffer]);var e=await reply;"
+                    + "report([changes,c.controller===r.active,f.contentWindow.navigator.serviceWorker.controller===null,"
+                    + "buffer.byteLength,e.isTrusted,e.source===r.active,e.origin===location.origin,"
+                    + "e.data.checks.join(','),new Uint8Array(e.data.bytes).join(',')].join('|'));})().catch(bad);</script>";
+            String worker = "self.onactivate=e=>e.waitUntil(clients.claim());"
+                    + "self.onmessage=e=>e.waitUntil((async function(){var all=await clients.matchAll({includeUncontrolled:true});"
+                    + "var controlled=await clients.matchAll();var source=await clients.get(e.source.id);"
+                    + "var checks=[e instanceof ExtendableMessageEvent,e.source instanceof WindowClient,source instanceof Client,"
+                    + "source.id===e.source.id,source.type,source.frameType,source.url.endsWith('/app/index'),"
+                    + "all.length,controlled.length,(await clients.get('invalid'))===undefined];"
+                    + "source.postMessage({checks:checks,bytes:e.data},{transfer:[e.data]});})());";
+            server.routeFixed("/app/index", TestHttpServer.Response.html(page));
+            server.routeFixed("/app/sw.js", TestHttpServer.Response.ok("text/javascript", worker));
+            server.routeFixed("/uncontrolled", TestHttpServer.Response.html("<!doctype html><title>uncontrolled</title>"));
+            server.start();
+            panel.setPage(server.url("/app/index"));
+            Check.equal("1|true|true|0|true|true|true|true,true,true,true,window,top-level,true,2,1,true|4,128,255",
+                    await(panel), "claim stays within scope and WindowClient exchanges a transferred byte buffer");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Quotes the page HTML as a JavaScript string without allowing a line break inside it. / 줄바꿈 없이 페이지 HTML을 자바스크립트 문자열로 인용한다. */
     private static String quote(String text) {
         return '"' + text.replace("\\", "\\\\").replace("\"", "\\\"") + '"';

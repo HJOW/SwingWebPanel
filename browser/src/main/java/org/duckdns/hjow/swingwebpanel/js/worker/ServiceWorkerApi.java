@@ -6,7 +6,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
+import org.duckdns.hjow.swingwebpanel.dom.EventListener;
 import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
+import org.duckdns.hjow.swingwebpanel.dom.MessageEvent;
 import org.duckdns.hjow.swingwebpanel.js.ConsoleRecord;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
@@ -26,8 +28,6 @@ import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
 import org.duckdns.hjow.swingwebpanel.js.host.ScriptText;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
-import org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredClone;
-import org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredCloneException;
 import org.duckdns.hjow.swingwebpanel.js.worker.ServiceWorkerRegistry.Registration;
 import org.duckdns.hjow.swingwebpanel.js.worker.ServiceWorkerRegistry.Version;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
@@ -46,6 +46,10 @@ public final class ServiceWorkerApi {
     private final Origin origin;
     /** Shared identity of this Window's resource requester. / 이 Window의 리소스 요청자와 공유하는 식별자. */
     private final RequestDocument document;
+    /** Stable, nonpredictable identifier of the Window's service worker client. / Window의 서비스 워커 클라이언트에 사용하는 예측 불가능한 고정 식별자. */
+    private final String clientId = java.util.UUID.randomUUID().toString();
+    /** Page-side structured clone transfer context. / 페이지 쪽 구조화 복제 전달 문맥. */
+    private final PageContext messaging;
     /** Owning script realm. / 소유 스크립트 렐름. */
     private final JsRealm realm;
     /** Wrapper and event operations. / 래퍼 및 이벤트 연산. */
@@ -64,11 +68,18 @@ public final class ServiceWorkerApi {
     private volatile Version controller;
     /** Whether this page can still receive service worker callbacks. / 이 페이지가 아직 Service Worker 콜백을 받을 수 있는지 여부. */
     private volatile boolean closed;
+    /** Whether Window service worker messages can be dispatched. / Window 서비스 워커 메시지를 전달할 수 있는지 여부. */
+    private boolean messageQueueStarted;
+    /** Whether a task already owns the pending deliveries. / 작업에 이미 대기 메시지 전달을 예약했는지 여부. */
+    private boolean messageFlushScheduled;
+    /** Deliveries held during the initial document parsing stage. / 초기 문서 파싱 동안 보류하는 메시지. */
+    private final java.util.ArrayList<Runnable> messages = new java.util.ArrayList<Runnable>();
 
     /** Creates bindings for a secure Window and its component registry. / 보안 Window와 컴포넌트 등록부의 바인딩을 만든다. */
     private ServiceWorkerApi(PageScripts page, ServiceWorkerRegistry registry, Origin origin) {
         this.page = page;
         this.environment = page.getEnvironment();
+        this.messaging = new PageContext(page);
         this.registry = registry;
         this.origin = origin;
         this.document = environment.getServiceWorkerClient();
@@ -118,6 +129,12 @@ public final class ServiceWorkerApi {
         bindRegistration(registrationPrototype);
         bindWorker(workerPrototype);
         navigator.defineData("serviceWorker", bridge.wrap(container), false, true, true);
+        page.getDocument().addEventListener("DOMContentLoaded", new EventListener() {
+            /** Enables document messages at the parsing checkpoint. / 파싱 체크포인트에 문서 메시지 전달을 시작한다. */
+            public void handleEvent(Event event) {
+                startMessages();
+            }
+        }, false, true, false);
         controller = registry.attach(document, this);
         Registration initial = registry.match(page.getDocument().getOriginUrl(), true);
         if (initial != null && controller != null) {
@@ -186,6 +203,7 @@ public final class ServiceWorkerApi {
             /** Starts queued client messages when a controller supplies them. / 컨트롤러가 전송할 때 대기한 클라이언트 메시지를 시작한다. */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
                 require(self, ContainerTarget.class);
+                startMessages();
                 return Js.UNDEFINED;
             }
         }));
@@ -258,10 +276,9 @@ public final class ServiceWorkerApi {
                 if ("redundant".equals(version.state) || version.scope == null) {
                     throw error("InvalidStateError", "The Service Worker is not running");
                 }
-                try {
-                    version.scope.deliver(StructuredClone.serialize(realm, args[0]));
-                } catch (StructuredCloneException failure) {
-                    throw error("DataCloneError", failure.getMessage());
+                ServiceWorkerRuntime runtime = version.runtime;
+                if (runtime != null) {
+                    runtime.receive(ServiceWorkerApi.this, Messages.serialize(messaging, args[0], Js.arg(args, 1)));
                 }
                 return Js.UNDEFINED;
             }
@@ -314,6 +331,71 @@ public final class ServiceWorkerApi {
         return environment;
     }
 
+    /** Returns the Window client's stable service worker identifier. / Window 클라이언트의 서비스 워커 고정 식별자를 반환한다. */
+    String clientId() {
+        return clientId;
+    }
+
+    /** Returns the creating document's effective security origin. / 문서를 만든 유효 보안 오리진을 반환한다. */
+    Origin clientOrigin() {
+        return origin;
+    }
+
+    /** Returns the Window's current document URL. / Window의 현재 문서 URL을 반환한다. */
+    String clientUrl() {
+        return page.getDocument().getUrl();
+    }
+
+    /** Returns whether the Window lives inside another browsing context. / Window가 다른 브라우징 문맥 안에 있는지 반환한다. */
+    boolean isNested() {
+        return document != null && document.frame != 0;
+    }
+
+    /** Queues a transferred message for this active window. / 이 활성 창에 전달하는 메시지를 대기시킨다. */
+    void receive(final Version sender, final ClonedValue payload) {
+        if (!origin.isSameOrigin(sender.policy.origin)) {
+            return;
+        }
+        post(new Runnable() {
+            /** Queues or dispatches the ordered realm-local message event. / 순서에 맞는 렐름의 메시지 이벤트를 예약하거나 전달한다. */
+            public void run() {
+                Runnable delivery = new Runnable() {
+                    /** Dispatches with the worker source and transferred optional ports. / 워커 출처와 선택 전달 포트를 사용해 메시지를 전달한다. */
+                    public void run() {
+                        MessageEvent event = Messages.event(messaging, payload, sender.policy.origin.serialize(), worker(sender));
+                        container.dispatchTrustedEvent(event);
+                    }
+                };
+                if (messages.size() < 256) {
+                    messages.add(delivery);
+                    scheduleMessages();
+                }
+            }
+        });
+    }
+
+    /** Starts the client message queue and schedules all held messages in order. / 클라이언트 메시지 큐를 시작하고 보류한 메시지를 순서대로 예약한다. */
+    private void startMessages() {
+        messageQueueStarted = true;
+        scheduleMessages();
+    }
+
+    /** Schedules one message dispatch task and keeps later messages behind buffered ones. / 메시지 전달 작업 하나를 예약하고 이후 메시지는 기존 버퍼 뒤에 둔다. */
+    private void scheduleMessages() {
+        if (!messageQueueStarted || messageFlushScheduled || messages.isEmpty()) {
+            return;
+        }
+        messageFlushScheduled = true;
+        post(new Runnable() {
+            /** Delivers one queued message before scheduling the next task. / 대기 메시지 하나를 전달한 뒤 다음 작업을 예약한다. */
+            public void run() {
+                messageFlushScheduled = false;
+                messages.remove(0).run();
+                scheduleMessages();
+            }
+        });
+    }
+
     /** Switches the Window's current worker and reports controllerchange. / Window의 현재 워커를 바꾸고 controllerchange를 보고한다. */
     void changeController(Version version) {
         controller = version;
@@ -340,7 +422,7 @@ public final class ServiceWorkerApi {
     /** Creates an isolated worker loop for installing or resuming a registration. / 등록 설치 또는 재개를 위한 격리 워커 루프를 만든다. */
     private void start(Registration record, Version version, PromiseCapability promise, boolean reload, ScriptText entry) {
         Startup startup = new Startup(record, version, promise);
-        ServiceWorkerRuntime runtime = new ServiceWorkerRuntime(version.policy, reload, startup, entry);
+        ServiceWorkerRuntime runtime = new ServiceWorkerRuntime(version.policy, reload, startup, entry, registry, record, version);
         WorkerScope worker = new WorkerScope(environment, startup, WorkerRegistry.of(environment).hubFor(origin), version.policy.script,
                 "", false, version.module, Credentials.SAME_ORIGIN, origin, page.getDocument().getContentSecurityPolicy());
         worker.useServiceWorker(runtime);

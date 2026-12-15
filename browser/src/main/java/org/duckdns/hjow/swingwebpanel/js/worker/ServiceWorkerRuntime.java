@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
+import org.duckdns.hjow.swingwebpanel.dom.MessageEvent;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -20,6 +21,7 @@ import org.duckdns.hjow.swingwebpanel.js.dom.DomExceptionObjects;
 import org.duckdns.hjow.swingwebpanel.js.host.ModuleFetchOptions;
 import org.duckdns.hjow.swingwebpanel.js.host.ScriptSource;
 import org.duckdns.hjow.swingwebpanel.js.host.ScriptText;
+import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
 import org.duckdns.hjow.swingwebpanel.js.host.web.WebApis;
 import org.duckdns.hjow.swingwebpanel.net.CancelToken;
 import org.duckdns.hjow.swingwebpanel.net.FailureKind;
@@ -60,6 +62,12 @@ final class ServiceWorkerRuntime {
     private boolean skipWaiting;
     /** Preloaded entry retained when restarting an already installed worker. / 이미 설치한 워커를 재시작할 때 사용하도록 보관한 진입 파일. */
     private final ScriptText restartEntry;
+    /** Registry of this service worker and its live Window clients. / 이 서비스 워커와 활성 Window 클라이언트의 등록부. */
+    private final ServiceWorkerRegistry registry;
+    /** Registration that owns this service worker. / 이 서비스 워커를 소유하는 등록. */
+    private final ServiceWorkerRegistry.Registration registration;
+    /** Version represented by this runtime. / 이 런타임을 나타내는 버전. */
+    private final ServiceWorkerRegistry.Version version;
     /** Worker that owns the JavaScript realm and event loop. / 자바스크립트 렐름과 이벤트 루프를 소유한 워커. */
     private WorkerScope worker;
     /** Worker Fetch APIs for converting request and response objects. / 요청과 응답 객체를 변환하는 Worker Fetch API. */
@@ -70,11 +78,15 @@ final class ServiceWorkerRuntime {
     private boolean stopped;
 
     /** Binds a new worker runtime to its registration policy and lifecycle results. / 새 워커 런타임을 등록 정책과 수명 주기 결과에 연결한다. */
-    ServiceWorkerRuntime(ServiceWorkerScopePolicy policy, boolean forceReload, Listener listener, ScriptText restartEntry) {
+    ServiceWorkerRuntime(ServiceWorkerScopePolicy policy, boolean forceReload, Listener listener, ScriptText restartEntry,
+            ServiceWorkerRegistry registry, ServiceWorkerRegistry.Registration registration, ServiceWorkerRegistry.Version version) {
         this.policy = policy;
         this.forceReload = forceReload;
         this.listener = listener;
         this.restartEntry = restartEntry;
+        this.registry = registry;
+        this.registration = registration;
+        this.version = version;
     }
 
     /** Retrieves the entry script and validates its allowed scope before it can run. / 진입 스크립트를 가져와 실행 전에 허용 스코프를 확인한다. */
@@ -103,6 +115,9 @@ final class ServiceWorkerRuntime {
                 if (value instanceof FetchEvent) {
                     return "FetchEvent";
                 }
+                if (value instanceof ExtendableMessage) {
+                    return "ExtendableMessageEvent";
+                }
                 return value instanceof Extendable ? "ExtendableEvent" : null;
             }
         });
@@ -129,6 +144,9 @@ final class ServiceWorkerRuntime {
             }
         });
         bridge.setConstructor("ExtendableEvent", factory);
+        bridge.defineInterface("ExtendableMessageEvent", "ExtendableEvent", ExtendableMessage.class,
+                new String[] {"a:data", "a:origin", "a:lastEventId", "a:source", "a:ports"});
+        ServiceWorkerClients.install(scope, registry, registration, version);
         JsObject fetchPrototype = bridge.defineInterface("FetchEvent", "ExtendableEvent", FetchEvent.class, new String[0]).getPrototype();
         fetchPrototype.defineAccessor("request", realm.newFunction("get request", 0, new NativeFunction.Call() {
             /** Returns the captured Fetch request in the service worker realm. / Service Worker 렐름에서 기록한 Fetch 요청을 반환한다. */
@@ -144,7 +162,7 @@ final class ServiceWorkerRuntime {
                 return Js.UNDEFINED;
             }
         }));
-        bridge.getEventHandlers().defineBound(global, scope.getGlobal(), new String[] {"install", "activate", "fetch"});
+        bridge.getEventHandlers().defineBound(global, scope.getGlobal(), new String[] {"install", "activate", "fetch", "message", "messageerror"});
         global.defineBuiltin("skipWaiting", realm.newFunction("skipWaiting", 0, new NativeFunction.Call() {
             /** Requests early activation of the installing or waiting service worker. / 설치 중이거나 대기 중인 서비스 워커의 조기 활성화를 요청한다. */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
@@ -164,6 +182,24 @@ final class ServiceWorkerRuntime {
             throw JsException.typeError("Illegal invocation");
         }
         return event;
+    }
+
+    /** Schedules an extendable message event in the worker's own realm. / 워커 자체 렐름에 수명 연장 메시지 이벤트를 예약한다. */
+    void receive(final ServiceWorkerApi client, final ClonedValue payload) {
+        final WorkerScope target = worker;
+        if (target != null && policy.origin.isSameOrigin(client.clientOrigin())) {
+            target.post(new Runnable() {
+                /** Reconstitutes the message and sends it with a same-origin WindowClient source. / 메시지를 복원하고 같은 오리진 WindowClient 출처와 전달한다. */
+                public void run() {
+                    MessageEvent message = Messages.event(target, payload, client.clientOrigin().serialize(), new ServiceWorkerClients.Client(client));
+                    ExtendableMessage event = new ExtendableMessage(target.getRealm(), message);
+                    event.dispatchingEvent = true;
+                    target.getGlobal().dispatchTrustedEvent(event);
+                    event.dispatchingEvent = false;
+                    finishDispatch(event);
+                }
+            });
+        }
     }
 
     /** Dispatches a request on the worker thread and waits only on the calling network thread. / 워커 스레드에서 요청을 전달하고 호출 네트워크 스레드에서만 기다린다. */
@@ -265,6 +301,11 @@ final class ServiceWorkerRuntime {
         event.dispatchingEvent = true;
         worker.getGlobal().dispatchTrustedEvent(event);
         event.dispatchingEvent = false;
+        finishDispatch(event);
+    }
+
+    /** Finishes dispatch while bounding the time of the promised lifetime extensions. / 약속한 수명 연장 시간의 상한을 적용하며 이벤트 전달을 완료한다. */
+    private void finishDispatch(final Extendable event) {
         event.finishIfReady();
         if (!event.closed) {
             worker.schedule(new Runnable() {
@@ -302,7 +343,7 @@ final class ServiceWorkerRuntime {
     }
 
     /** Service Worker event with a dynamically extended lifetime. / 동적으로 수명을 연장할 수 있는 Service Worker 이벤트. */
-    private static class Extendable extends Event {
+    public static class Extendable extends Event {
         /** Realm where the event's promises run. / 이벤트의 프라미스가 실행되는 렐름. */
         private final JsRealm realm;
         /** Completion receiver or null for a script-created event. / 완료 수신자. 스크립트에서 만든 이벤트이면 null. */
@@ -366,6 +407,29 @@ final class ServiceWorkerRuntime {
                 }
             }
         }
+    }
+
+    /** A service worker message carrying structured data and optional transferred ports. / 구조화한 자료와 선택 전달 포트를 담은 서비스 워커 메시지. */
+    public static final class ExtendableMessage extends Extendable {
+        /** Realm-local structured message after deserialization. / 역직렬화한 렐름의 구조화 메시지. */
+        private final MessageEvent message;
+
+        /** Records the message and establishes its worker lifetime. / 메시지를 보관하고 워커 수명에 연결한다. */
+        ExtendableMessage(JsRealm realm, MessageEvent message) {
+            super(message.getType(), realm, null);
+            this.message = message;
+        }
+
+        /** Returns the deserialized payload. / 역직렬화한 내용을 반환한다. */
+        public Object getData() { return message.getData(); }
+        /** Returns the sender's serialized origin. / 보낸 쪽의 직렬화한 오리진을 반환한다. */
+        public String getOrigin() { return message.getOrigin(); }
+        /** Returns the last event identifier. / 마지막 이벤트 식별자를 반환한다. */
+        public String getLastEventId() { return message.getLastEventId(); }
+        /** Returns the sending WindowClient. / 보낸 WindowClient를 반환한다. */
+        public Object getSource() { return message.getSource(); }
+        /** Returns transferred message ports in transfer-list order. / 전달 목록의 순서대로 메시지 포트를 반환한다. */
+        public java.util.List<?> getPorts() { return message.getPorts(); }
     }
 
     /** Intercepted resource request and its response promise. / 가로챈 리소스 요청과 응답 프라미스. */
