@@ -33,7 +33,7 @@ final class SvgDomBindings {
     /** Group and other graphical element interfaces. 그룹과 기타 그래픽 요소의 인터페이스. */
     private static final String[][] GRAPHICS = {
         {"svg", "SVGSVGElement"}, {"g", "SVGGElement"}, {"a", "SVGAElement"}, {"switch", "SVGSwitchElement"},
-        {"use", "SVGUseElement"}, {"text", "SVGTextElement"}, {"image", "SVGImageElement"}, {"foreignObject", "SVGForeignObjectElement"}
+        {"use", "SVGUseElement"}, {"image", "SVGImageElement"}, {"foreignObject", "SVGForeignObjectElement"}
     };
 
     /** Live string attribute of one SVG element. / SVG 요소 하나의 실시간 문자열 속성. */
@@ -93,7 +93,11 @@ final class SvgDomBindings {
      * @return the interface name / 인터페이스 이름
      */
     static String elementInterface(Element element) {
-        String name = element.getLocalName();
+        return elementInterface(element.getLocalName());
+    }
+
+    /** Resolves a local SVG element name to its installed interface. / SVG 로컬 요소 이름을 설치된 인터페이스로 해석한다. */
+    static String elementInterface(String name) {
         // 그래픽 요소 이름은 SVG 대소문자 규칙에 따라 정확히 일치시킨다.
         for (String[] entry : GRAPHICS) {
             if (entry[0].equals(name)) {
@@ -107,7 +111,11 @@ final class SvgDomBindings {
             }
         }
         String filter = SvgFilterBindings.interfaceFor(name);
-        return filter == null ? "SVGElement" : filter;
+        if (filter != null) {
+            return filter;
+        }
+        String declared = SvgMoreElements.interfaceFor(name);
+        return declared == null ? "SVGElement" : declared;
     }
 
     /**
@@ -134,6 +142,7 @@ final class SvgDomBindings {
             installLength(bridge, foreign, env, "foreignObject", name, "0");
         }
         new SvgFilterBindings(bridge, env).install();
+        new SvgMoreElements(bridge, env).install();
         element.defineAccessor("ownerSVGElement", realm.newFunction("get ownerSVGElement", 0, new NativeFunction.Call() {
             /**
              * Returns the nearest ancestor SVG root. 가장 가까운 조상 SVG 루트를 반환한다.
@@ -203,7 +212,7 @@ final class SvgDomBindings {
              */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
                 Element svg = requireElement(self, false);
-                if (SvgFilterBindings.interfaceFor(svg.getLocalName()) != null || "SVGElement".equals(elementInterface(svg))) {
+                if (!isGraphics(svg.getLocalName())) {
                     throw JsException.typeError("Illegal invocation");
                 }
                 try {
@@ -214,6 +223,21 @@ final class SvgDomBindings {
                 }
             }
         }), true, true, true);
+    }
+
+    /** Identifies the SVG graphical elements by their native element type. / SVG 그래픽 요소를 네이티브 요소 타입으로 판별한다. */
+    private static boolean isGraphics(String name) {
+        for (String[] entry : GRAPHICS) { // 그래픽 기본 인터페이스의 대상인지 확인한다.
+            if (entry[0].equals(name)) {
+                return true;
+            }
+        }
+        for (String[] entry : SHAPES) { // 기하 요소도 SVGGraphicsElement를 상속한다.
+            if (entry[0].equals(name)) {
+                return true;
+            }
+        }
+        return SvgMoreElements.isGraphics(name);
     }
 
     /**
@@ -290,28 +314,17 @@ final class SvgDomBindings {
             }
         });
         bridge.defineInterface("SVGAnimatedRect", null, SvgAnimatedRect.class, new String[] {"a:baseVal", "a:animVal"});
-        final Map<Element, WeakReference<SvgAnimatedRect>> rectangles = new WeakHashMap<Element, WeakReference<SvgAnimatedRect>>();
-        root.defineAccessor("viewBox", bridge.getRealm().newFunction("get viewBox", 0, new NativeFunction.Call() {
-            /**
-             * Returns the cached reflector for this root.
-             * 이 루트에 대해 캐시한 반영 객체를 반환한다.
-             * @param r current realm / 현재 realm
-             * @param self the SVG root receiver / SVG 루트 수신자
-             * @param args unused arguments / 사용하지 않는 인수
-             * @return the same animated rectangle while retained / 보유 중인 동일한 애니메이션 사각형
-             */
-            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                Element owner = requireElement(self, true);
-                WeakReference<SvgAnimatedRect> cached = rectangles.get(owner);
-                SvgAnimatedRect rect = cached == null ? null : cached.get();
-                // 래퍼 또는 사각형을 보유하는 동안 동일성을 유지하고 해제된 트리는 보존하지 않는다.
-                if (rect == null) {
-                    rect = new SvgAnimatedRect(owner);
-                    rectangles.put(owner, new WeakReference<SvgAnimatedRect>(rect));
-                }
-                return bridge.toJs(rect);
+        bindViewBox(bridge, root, "svg");
+    }
+
+    /** Installs viewBox reflection for an SVG element with the viewport mixin. / 뷰포트 믹스인을 쓰는 SVG 요소에 viewBox 반영을 설치한다. */
+    static void bindViewBox(DomBridge bridge, JsObject prototype, String tag) {
+        SvgElementReflections.install(bridge, prototype, "viewBox", new SvgElementReflections.Reflector() {
+            /** Creates the live SVG viewport rectangle. / 실시간 SVG 뷰포트 사각형을 만든다. */
+            Object make(Element owner) {
+                return new SvgAnimatedRect(owner);
             }
-        }), null, true, true);
+        }, tag);
     }
 
     /**

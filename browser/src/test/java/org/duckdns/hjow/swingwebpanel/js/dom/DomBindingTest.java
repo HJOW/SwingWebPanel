@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.js.dom;
 
+import org.duckdns.hjow.swingwebpanel.content.xhtml.XhtmlParser;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -172,6 +173,35 @@ public class DomBindingTest {
         Check.equal("3,4,1,7,0.5,9", e.eval("n.value=3;var seen=m.getAttribute('values');m.setAttribute('values','4 7');"
                 + "var removed=list.removeItem(0);n.value=9;[+seen,removed.value,list.length,list[0].value,a[2].value,n.value].join()"),
                 "direct changes detach formerly held values");
+    }
+
+    /** Checks SVG definition and graphical element prototypes and live properties in HTML and XML. / HTML과 XML에서 SVG 정의·그래픽 요소의 프로토타입과 실시간 프로퍼티를 검증한다. */
+    public void testSvgDefinitionAndGeometryProperties() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg viewBox='0 0 200 100'><defs id='d'>"
+                + "<linearGradient id='lg' spreadMethod='repeat'><stop id='s' offset='75%'/></linearGradient>"
+                + "<radialGradient id='rg' cx='40%'/><pattern id='p' viewBox='0 0 20 10'/>"
+                + "<mask id='mask'/><marker id='marker'/></defs><circle id='c' cx='40%' cy='20%' r='10%'/>"
+                + "<a id='a' xlink:href='#d' target='_blank'><title>Hello</title></a><text><tspan id='t'>hi</tspan></text></svg>");
+        Check.equal("true,true,true,true,true,true,3,0.75,200,40%,10,2,3", e.eval(
+                "var d=document,l=d.getElementById('lg'),r=d.getElementById('rg'),p=d.getElementById('p'),m=d.getElementById('mask'),"
+                + "t=d.getElementById('t'),c=d.getElementById('c'),a=d.getElementById('a');"
+                + "[d.getElementById('d') instanceof SVGDefsElement,l instanceof SVGLinearGradientElement,l instanceof SVGGradientElement,"
+                + "r instanceof SVGRadialGradientElement,t instanceof SVGTSpanElement,t instanceof SVGTextContentElement,"
+                + "l.spreadMethod.baseVal,d.getElementById('s').offset.baseVal,l.x2.baseVal.value,r.fx.baseVal.valueAsString,"
+                + "p.viewBox.baseVal.height,m.maskUnits.baseVal,d.getElementById('marker').markerWidth.baseVal.value].join()"),
+                "brands, visible geometry and paint defaults");
+        Check.equal("80,20,16,4,4,#d,_blank,#next,30", e.eval(
+                "var radius=Math.round(c.r.baseVal.value);c.r.baseVal.value=4;"
+                + "var href=a.href.baseVal;a.href.baseVal='#next';p.viewBox.baseVal.width=30;"
+                + "[c.cx.baseVal.value,c.cy.baseVal.value,radius,c.getAttribute('r'),c.getBBox().width/2,href,a.target.baseVal,"
+                + "a.getAttribute('href'),p.viewBox.animVal.width].join()"), "axis-specific percentages, XML writes and link reflection");
+        e.realm.getGlobalObject().defineBuiltin("xml", e.bridge.wrap(new XhtmlParser().parse(
+                "<svg xmlns='http://www.w3.org/2000/svg'><g><clipPath/><color-profile/><font-face-uri/><use/></g></svg>",
+                "https://example.test/shapes.svg").getDocument()));
+        Check.equal("true,true,true,true,true", e.eval("var x=xml.documentElement.firstElementChild,ns=x.namespaceURI;"
+                + "[x.firstElementChild instanceof SVGClipPathElement,x.children[1] instanceof SVGColorProfileElement,"
+                + "x.children[2] instanceof SVGFontFaceUriElement,x.lastElementChild instanceof SVGUseElement,"
+                + "d.createElementNS(ns,'symbol') instanceof SVGSymbolElement].join()"), "XML and detached native interfaces");
     }
 
     /**

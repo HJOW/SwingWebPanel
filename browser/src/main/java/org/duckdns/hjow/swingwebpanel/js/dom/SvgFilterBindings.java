@@ -1,11 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.dom;
 
-import java.lang.ref.WeakReference;
 import java.util.Locale;
-import java.util.Map;
-import java.util.WeakHashMap;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
-import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -14,6 +10,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.host.HostEnvironment;
 import org.duckdns.hjow.swingwebpanel.js.dom.SvgAnimatedScalar.Kind;
+import org.duckdns.hjow.swingwebpanel.js.dom.SvgElementReflections.Reflector;
 
 /** Reflects the SVG filter element and each Filter Effects Level 1 primitive interface. / SVG 필터 요소와 Filter Effects Level 1 프리미티브 인터페이스를 반영한다. */
 final class SvgFilterBindings {
@@ -263,7 +260,7 @@ final class SvgFilterBindings {
     }
 
     /** Converts the ordered SVG keywords to DOM bridge constant declarations. / 순서 있는 SVG 키워드를 DOM 브리지 상수 선언으로 변환한다. */
-    private static String[] constants(String prefix, String keywords) {
+    static String[] constants(String prefix, String keywords) {
         String[] names = keywords.split(" ");
         String[] result = new String[names.length + 1];
         result[0] = "c:" + prefix + "UNKNOWN=0";
@@ -278,7 +275,7 @@ final class SvgFilterBindings {
         info(tag).getPrototype().defineData("setStdDeviation", bridge.getRealm().newFunction("setStdDeviation", 2, new NativeFunction.Call() {
             /** Converts both inputs before writing the attribute. / 속성을 쓰기 전에 인수를 둘 다 변환한다. */
             public JsValue call(JsRealm realm, JsValue receiver, JsValue[] args) {
-                Element owner = require(receiver, tag);
+                Element owner = SvgElementReflections.require(receiver, tag);
                 if (args.length < 2) {
                     throw JsException.typeError("setStdDeviation requires two values");
                 }
@@ -288,38 +285,9 @@ final class SvgFilterBindings {
         }), true, true, true);
     }
 
-    /** Factory of a live filter value. / 실시간 필터 값 생성기. */
-    private abstract static class Reflector {
-        /** Binds a new value to the owner. / 새 값을 소유 요소에 연결한다. */
-        abstract Object make(Element element);
-    }
-
     /** Installs an accessor with a weak cache for identity and a correctly branded receiver. / 동일성을 위한 약한 캐시와 알맞은 브랜드의 수신자를 갖는 접근자를 설치한다. */
-    private void accessor(final String tag, String name, final Reflector factory) {
-        final Map<Element, WeakReference<Object>> values = new WeakHashMap<Element, WeakReference<Object>>();
-        info(tag).getPrototype().defineAccessor(name, bridge.getRealm().newFunction("get " + name, 0, new NativeFunction.Call() {
-            /** Returns a stable reflector while the old wrapper is still in use. / 이전 래퍼가 쓰이는 동안 동일한 반영 객체를 돌려준다. */
-            public JsValue call(JsRealm realm, JsValue receiver, JsValue[] args) {
-                Element element = require(receiver, tag);
-                WeakReference<Object> entry = values.get(element);
-                Object value = entry == null ? null : entry.get();
-                if (value == null) {
-                    value = factory.make(element);
-                    values.put(element, new WeakReference<Object>(value));
-                }
-                return bridge.toJs(value);
-            }
-        }), null, true, true);
-    }
-
-    /** Validates the exact SVG receiver or one of the transfer function subtypes. / 정확한 SVG 수신자나 전이 함수 하위 타입인지 검증한다. */
-    private static Element require(JsValue receiver, String tag) {
-        Element element = (Element) DomBridge.targetOf(receiver, Element.class);
-        if (element == null || !Namespaces.SVG.equals(element.getNamespaceURI())
-                || !(tag.equals(element.getLocalName()) || "SVGComponentTransferFunctionElement".equals(tag)
-                        && includes(FUNCTIONS, element.getLocalName()))) {
-            throw JsException.typeError("Illegal invocation");
-        }
-        return element;
+    private void accessor(String tag, String name, Reflector factory) {
+        String[] receivers = "SVGComponentTransferFunctionElement".equals(tag) ? FUNCTIONS : new String[] {tag};
+        SvgElementReflections.install(bridge, info(tag).getPrototype(), name, factory, receivers);
     }
 }

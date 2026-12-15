@@ -24,8 +24,8 @@ final class SvgAnimatedLength {
     private final String attribute;
     /** CSS viewport and font metrics, if available. 쓸 수 있는 CSS 뷰포트와 글꼴 치수. */
     private final HostEnvironment env;
-    /** Whether this attribute is on the horizontal axis. 가로 축의 특성인지 여부. */
-    private final boolean horizontal;
+    /** Percentage axis: horizontal, vertical or normalized diagonal. / 백분율의 기준인 가로·세로·정규화 대각선 축. */
+    private final int axis;
     /** Default for an absent or invalid attribute. 특성이 없거나 잘못됐을 때의 기본값. */
     private final SvgLength initial;
     /** Writable base value. 쓰기 가능한 기본값. */
@@ -45,7 +45,9 @@ final class SvgAnimatedLength {
         this.owner = owner;
         this.attribute = attribute;
         this.env = env;
-        horizontal = "x".equals(attribute) || "width".equals(attribute);
+        axis = "r".equals(attribute) || "fr".equals(attribute) ? 2 : attribute.endsWith("Y") || "y".equals(attribute) || "cy".equals(attribute)
+                || "ry".equals(attribute) || "fy".equals(attribute) || "y1".equals(attribute) || "y2".equals(attribute)
+                || "height".equals(attribute) || "markerHeight".equals(attribute) ? 1 : 0;
         initial = SvgLength.parse(defaultValue);
     }
 
@@ -72,6 +74,9 @@ final class SvgAnimatedLength {
      */
     private SvgLength current() {
         SvgLength length = SvgLength.parse(owner.getAttributeNS(null, attribute));
+        if (length == null && "radialGradient".equals(owner.getLocalName()) && ("fx".equals(attribute) || "fy".equals(attribute))) {
+            length = SvgLength.parse(owner.getAttributeNS(null, "fx".equals(attribute) ? "cx" : "cy"));
+        }
         return length == null ? initial : length;
     }
 
@@ -86,7 +91,16 @@ final class SvgAnimatedLength {
         String unit = length.getUnit();
         double viewportWidth = env == null ? 300 : env.getViewportWidth();
         double viewportHeight = env == null ? 150 : env.getViewportHeight();
-        double percent = "%".equals(unit) ? percentBase(horizontal ? viewportWidth : viewportHeight) : 0;
+        double percent = 0;
+        if ("%".equals(unit)) {
+            if (axis == 2) {
+                double x = percentBase(0, viewportWidth);
+                double y = percentBase(1, viewportHeight);
+                percent = Math.hypot(x, y) / Math.sqrt(2);
+            } else {
+                percent = percentBase(axis, axis == 0 ? viewportWidth : viewportHeight);
+            }
+        }
         double fontSize = 16;
         // 글꼴에 상대적인 길이만 계산 스타일을 조회한다.
         if (env != null && ("em".equals(unit) || "ex".equals(unit) || "ch".equals(unit))) {
@@ -101,18 +115,19 @@ final class SvgAnimatedLength {
     /**
      * Finds the SVG viewport reference along the attribute's axis.
      * 특성 방향의 SVG 뷰포트 기준 크기를 찾는다.
+     * @param direction horizontal or vertical axis / 가로 또는 세로 방향
      * @param outer inherited page size on this axis / 해당 방향에서 상속한 페이지 크기
      * @return size that represents 100 percent / 100%에 해당하는 크기
      */
-    private double percentBase(double outer) {
+    private double percentBase(int direction, double outer) {
         double scale = 1;
         // 조상의 viewBox 또는 명시 크기를 기준으로 하고 백분율인 조상은 상위 기준까지 추적한다.
         for (Element svg = SvgDomBindings.ownerOf(owner); svg != null; svg = SvgDomBindings.ownerOf(svg)) {
             double[] viewBox = SvgImage.parseViewBoxValues(svg.getAttributeNS(null, "viewBox"));
             if (viewBox != null) {
-                return scale * viewBox[horizontal ? 2 : 3];
+                return scale * viewBox[2 + direction];
             }
-            SvgLength size = SvgLength.parse(svg.getAttributeNS(null, horizontal ? "width" : "height"));
+            SvgLength size = SvgLength.parse(svg.getAttributeNS(null, direction == 0 ? "width" : "height"));
             if (size == null) {
                 continue;
             }

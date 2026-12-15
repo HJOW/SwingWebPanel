@@ -116,6 +116,13 @@ final class SvgAnimatedScalar {
         if (kind == Kind.BOOLEAN) {
             return Js.bool("true".equals(raw == null ? initial : raw.trim()));
         }
+        if ("offset".equals(attribute) && "stop".equals(element.getLocalName()) && raw != null && raw.trim().endsWith("%")) {
+            String percentage = raw.trim();
+            double[] values = SvgImage.parseNumberValues(percentage.substring(0, percentage.length() - 1));
+            if (values != null && values.length == 1) {
+                return Js.num((float) (values[0] / 100));
+            }
+        }
         double[] values = values(raw);
         double value = values[component == 1 ? 1 : 0];
         return Js.num(kind == Kind.INTEGER ? (double) (int) value : (float) value);

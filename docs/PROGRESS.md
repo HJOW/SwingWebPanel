@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c1 SVG 요소 프로토타입 및 기하 반영 (2026-12-16) ===
+현재 작업 번호: P63-10-c1 완료.
+완료한 내용: SVG 1.1과 SVG 2의 요소별 프로토타입을 추가했다. 도형, 그래디언트와 마스크 등 정의 요소, 링크·이미지 및 뷰포트의 길이·문자열·열거·뷰박스 반영을 연결했다.
+변경 파일: SvgMoreElements, SvgElementReflections, SvgDomBindings, SvgFilterBindings, SvgAnimatedLength, SvgAnimatedScalar, DomBindingTest, 계획과 기능 표.
+검증 결과: JRE 6u45 집중 시험 56건 통과(build/p63-10-c1-focus.log), sourcecheck 위반 0건. XML 파서, 인라인 HTML 및 분리 요소로 타입과 실시간 값을 확인했다. SVG IDL 판본 1.1(https://www.w3.org/TR/SVG11/idl.html)과 2(https://www.w3.org/TR/SVG2/idlindex.html)를 2026-12-16 tools/webfetch로 확인했다.
+미해결 사항: 좌표계·변환 목록·기하 연산과 텍스트·레거시 연산의 남은 항목은 후속 작업에서 처리한다.
+다음 작업 번호: P63-10-c2.
+
 === P63-10-b SVG 필터 DOM (2026-12-16) ===
 현재 작업 번호: P63-10-b 완료.
 완료한 내용: SVGFilterElement와 25개 필터·보조 요소의 프로토타입, 열거 상수, 길이·문자열·숫자·정수·열거·불리언·숫자 목록·가로세로비 반영 및 표준편차 설정을 연결했다. feOffset 속성 변경이 기존 필터의 다시 그리기로 이어진다.
@@ -9038,6 +9046,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P63-10-c1 | SVG 추가 요소 계층과 기하 반영 | JRE 6u45 집중 시험 56건
 
 - 2026-12-16 | P63-10-b | SVG 필터 DOM 반영과 재그리기 | JRE 6u45 집중 시험 55건, Maven Svg 시험 및 HTML5test 양쪽 476/588
 
