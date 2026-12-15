@@ -171,8 +171,8 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 | `security.authentication` | Yes | 사이트의 Credential Management 탐지 | 사이트는 navigator.credentials만 검사. 실제 문서의 PublicKeyCredential은 undefined | EXC-17 |
 | `security.credential` | Yes | 검증 완료 | 보안 문서의 암호·연합 자격 증명, 호스트 저장소와 사용자 동의 | P63-07-l |
 | `payments.payments` | No | Java 한계(제외) | PaymentRequest 없음. 결제 처리기·외부 서비스 필요 | EXC-17 |
-| `video.audiotracks` | No | 미구현 | audioTracks 없음 | P63-08-a |
-| `video.videotracks` | No | 미구현 | videoTracks 없음 | P63-08-a |
+| `video.audiotracks` | Yes | 검증 완료 | 실시간·지원 파일 오디오 트랙 활성화와 공통 시간축 | P63-08-a |
+| `video.videotracks` | Yes | 검증 완료 | 실시간·선택 모듈 WebM 영상 트랙 선택 | P63-08-a |
 | `video.codecs.mp4.mpeg4` | No | 사용자 명시 미지원 | AV1·VP9·VP8 외 비디오 코덱 | 제외(EXC-01) |
 | `video.codecs.mp4.h264` | No | 사용자 명시 미지원 | AV1·VP9·VP8 외 비디오 코덱 | 제외(EXC-01) |
 | `video.codecs.mp4.h265` | No | 사용자 명시 미지원 | AV1·VP9·VP8 외 비디오 코덱 | 제외(EXC-01) |
@@ -398,3 +398,5 @@ JRE 6u45의 실제 컴포넌트와 데스크톱 기본 구성에서 모두 `secu
 ## 컨테이너 트랙 시험 자료 (P63-08-a2-a, 2026-12-15)
 
 FFmpeg의 `lavfi sine`로 만든 440 Hz·880 Hz를 다중 트랙으로 묶었다. `flac/dual-tracks.mp4`는 8 kHz FLAC 두 트랙, `opus/dual-tracks.ogg`는 48 kHz Opus 두 논리 스트림, `webm/dual-tracks.webm`은 48 kHz Opus 두 트랙과 `lavfi color`로 만든 32×24 빨강·파랑 VP8 두 트랙으로 구성했다. `ffprobe`로 각 트랙을 확인했다. MP4의 각 `-map 0:a:<번호> -c:a pcm_s16le -f hash -hash sha256` 결과를 `ContainerAudioTest`에서 대조한다.
+
+JRE 6u45의 실제 컴포넌트와 데스크톱 기본 구성은 `video.audiotracks`와 `video.videotracks`가 모두 Yes였고 총점은 466/588이다. 동일한 목록 객체, 빈 목록 및 `TrackEvent`를 별도 스크립트로 확인했다. 선택 모듈 시험의 `selectable-vp8.webm`은 위 WebM에서 `-map 0:v -c:v copy`로 두 영상만 분리했다. 정지 상태의 0.32초에서 Swing으로 그린 빨강·파랑 화소를 대조했다. 원본은 `build/p63-08-a-component/`와 `build/p63-08-a-desktop/`에 있다.

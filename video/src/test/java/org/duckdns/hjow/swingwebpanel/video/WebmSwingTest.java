@@ -294,6 +294,55 @@ public final class WebmSwingTest {
         Check.isTrue(!panel.isVideoModuleEnabled(), "dispose clears the observable setting");
     }
 
+    /** Selects distinct paused VP8 tracks and checks the Swing pixels on the same clock.
+     * 일시정지한 VP8 트랙을 교체하고 같은 시각의 Swing 화소를 확인한다.
+     * @throws Exception on script, decode or Swing failure / 스크립트·복호·Swing 실패 시 */
+    public void testSelectVideoTrackWhilePaused() throws Exception {
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            panel.setVideoModuleEnabled(true);
+            panel.setContent("<style>body{margin:0}video{width:64px;height:48px;display:block}</style>"
+                    + "<video id=v src='classpath://media/selectable-vp8.webm'></video>"
+                    + "<script>var v=document.getElementById('v'),vl=v.videoTracks,seen=0,position;"
+                    + "v.onerror=function(){document.title='error';};"
+                    + "vl.onaddtrack=function(e){if(e.isTrusted&&vl.getTrackById(e.track.id)===e.track)seen++;};"
+                    + "v.onloadeddata=function(){v.currentTime=.32;};"
+                    + "v.onseeked=function(){position=v.currentTime;document.title=[seen,vl.length,vl.selectedIndex,"
+                    + "v.audioTracks.length,v.paused].join(':');};"
+                    + "onmessage=function(e){if(e.data==='blue')vl[1].selected=true;else vl[1].selected=false;};"
+                    + "vl.onchange=function(){document.title=[vl.selectedIndex,v.paused,v.currentTime===position].join(':');};</script>", "text/html");
+            title(panel, "2:2:0:0:true");
+            awaitTrackColor(panel, 16, "red track");
+            panel.postMessage("blue");
+            title(panel, "1:true:true");
+            awaitTrackColor(panel, 0, "blue track at the same paused position");
+            panel.postMessage("clear");
+            title(panel, "-1:true:true");
+        } finally {
+            panel.dispose();
+        }
+    }
+
+    /** Waits until a saturated test color is displayed in the media element. / 미디어 요소에 채도가 높은 시험 색이 표시될 때까지 기다린다.
+     * @param panel browser panel / 브라우저 패널
+     * @param channel bit shift of the expected channel / 기대 색 채널의 비트 이동
+     * @param message expectation on timeout / 시간 초과 시 기대 결과
+     * @throws Exception if Swing drawing fails / Swing 그리기가 실패하면 */
+    private static void awaitTrackColor(SwingWebPanel panel, int channel, String message) throws Exception {
+        long end = System.nanoTime() + 6000000000L;
+        int pixel;
+        do { // 복호기 스레드가 현재 선택한 트랙의 화면을 EDT에 게시할 시간을 준다.
+            pixel = paint(panel).getRGB(28, 16);
+            int primary = (pixel >>> channel) & 255;
+            int other = (pixel >>> (16 - channel)) & 255;
+            if (primary >= 190 && other <= 40 && ((pixel >>> 8) & 255) <= 40) {
+                return;
+            }
+            Thread.sleep(20);
+        } while (System.nanoTime() < end);
+        throw new AssertionError(message + ": last pixel " + Integer.toHexString(pixel));
+    }
+
     /** Plays and pauses a video on the silent clock without opening a Java Sound line.
      * Java Sound 라인을 열지 않고 무음 시계로 영상을 재생하고 일시정지한다.
      * @throws Exception on failure / 실패 시

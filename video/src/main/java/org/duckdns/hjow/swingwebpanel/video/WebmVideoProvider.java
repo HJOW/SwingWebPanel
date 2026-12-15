@@ -2,20 +2,25 @@ package org.duckdns.hjow.swingwebpanel.video;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
+import org.duckdns.hjow.swingwebpanel.media.audio.ContainerAudio;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
+import org.duckdns.hjow.swingwebpanel.media.audio.webm.WebmFile;
 import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoDecoder;
 import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoEncoder;
+import org.duckdns.hjow.swingwebpanel.media.playback.TrackPlayback;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoSource;
 import org.duckdns.hjow.swingwebpanel.video.vp8.Vp8KeyFrameEncoder;
 
 /** Entry point loaded by the browser when video playback is enabled. / 영상 재생 활성화 시 브라우저가 로드하는 진입점. */
-public final class WebmVideoProvider implements LiveVideoEncoder {
+public final class WebmVideoProvider implements LiveVideoEncoder, TrackPlayback.VideoTracks {
 
     /** Creates the provider using the shared pure Java decoders. / 공용 순수 Java 복호기를 사용하는 공급자를 만든다. */
     public WebmVideoProvider() {
@@ -102,15 +107,7 @@ public final class WebmVideoProvider implements LiveVideoEncoder {
         boolean success = false;
         try {
             WebmVideoIndex index = new WebmVideoIndex(input, null);
-            String codec = index.track.getCodecId();
-            WebmPictures video;
-            if ("V_VP8".equals(codec)) {
-                video = new WebmVp8Video(index);
-            } else if ("V_AV1".equals(codec)) {
-                video = new WebmAv1Video(index);
-            } else {
-                video = new WebmVp9Video(index);
-            }
+            WebmPictures video = createPictures(index);
             if (video.audioStartNanos() != Long.MIN_VALUE) {
                 audio = AudioDecoders.openMedia(encoded, "audio/webm", DecodeLimits.DEFAULT);
             }
@@ -129,5 +126,56 @@ public final class WebmVideoProvider implements LiveVideoEncoder {
                 }
             }
         }
+    }
+
+    /** Opens playback with independently selectable audio and video tracks. / 오디오와 비디오 트랙을 각각 선택할 수 있게 연다.
+     * @param encoded completed video resource / 완성 영상 리소스
+     * @param selection player track catalog and selection / 재생기 트랙 목록과 선택
+     * @return combined video and sound timeline / 영상·오디오 공통 시간축
+     * @throws MediaException if the resource is damaged or unavailable / 리소스가 손상됐거나 읽을 수 없으면 */
+    public VideoSource openTracks(MediaData encoded, TrackPlayback selection) throws MediaException {
+        ByteSource input;
+        try {
+            input = encoded.open();
+        } catch (IOException error) {
+            throw new MediaException(MediaException.Kind.ACCESS_FAILED, "cannot open WebM video tracks", error);
+        }
+        PcmSource audio = null;
+        boolean success = false;
+        try {
+            WebmFile file = WebmVideoIndex.parse(input, true);
+            List<TrackPlayback.Track> catalog = new ArrayList<TrackPlayback.Track>();
+            WebmTrackPictures video = new WebmTrackPictures(input, file, selection, catalog);
+            audio = ContainerAudio.openWebm(encoded, file, WebmVideoIndex.LIMITS, selection, catalog, true);
+            VideoSource result = new WebmVideoSource(input, video, audio);
+            selection.publish(catalog);
+            success = true;
+            return result;
+        } finally {
+            if (!success) { // 열기 도중 실패하면 앞서 확보한 영상 판독기와 PCM을 해제한다.
+                try {
+                    if (audio != null) {
+                        audio.close();
+                    }
+                } finally {
+                    input.close();
+                }
+            }
+        }
+    }
+
+    /** Creates the appropriate decoder for an indexed video track. / 색인한 영상 트랙에 맞는 복호기를 만든다.
+     * @param index video index / 영상 색인
+     * @return codec implementation / 코덱 구현
+     * @throws MediaException if the decoder rejects the stream / 복호기가 스트림을 거부하면 */
+    static WebmPictures createPictures(WebmVideoIndex index) throws MediaException {
+        String codec = index.track.getCodecId();
+        if ("V_VP8".equals(codec)) {
+            return new WebmVp8Video(index);
+        }
+        if ("V_AV1".equals(codec)) {
+            return new WebmAv1Video(index);
+        }
+        return new WebmVp9Video(index);
     }
 }

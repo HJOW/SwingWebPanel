@@ -329,6 +329,8 @@ public final class WebmFile {
     private long pendingDiscard;
     /** Video packet budget, or zero for the audio index. / 영상 패킷 한도. 오디오 색인은 0. */
     private final int videoPacketLimit;
+    /** Whether the index retains audio packet spans. / 오디오 패킷 범위를 색인에 보관할지 여부. */
+    private final boolean indexAudio;
     /** Count of video packets indexed across tracks. / 영상 트랙에 걸쳐 색인한 패킷 수. */
     private int videoPackets;
 
@@ -337,10 +339,12 @@ public final class WebmFile {
      *
      * @param d data / 데이터
      * @param videoPacketLimit video packet budget or zero for audio / 영상 패킷 한도 또는 오디오 색인이면 0
+     * @param indexAudio whether to retain audio packet spans / 오디오 패킷 범위를 보관할지 여부
      */
-    private WebmFile(ByteSource d, int videoPacketLimit) {
+    private WebmFile(ByteSource d, int videoPacketLimit, boolean indexAudio) {
         this.d = d;
         this.videoPacketLimit = videoPacketLimit;
+        this.indexAudio = indexAudio;
     }
 
     /**
@@ -386,7 +390,7 @@ public final class WebmFile {
      * @throws MediaException if the data cannot be parsed / 데이터를 해석할 수 없으면
      */
     public static WebmFile parseSource(ByteSource d) throws MediaException {
-        return parseSource(d, 0);
+        return parseSource(d, 0, true);
     }
 
     /**
@@ -399,10 +403,20 @@ public final class WebmFile {
      * @throws MediaException for unsupported or damaged data / 미지원 또는 손상된 데이터이면
      */
     public static WebmFile parseVideoSource(ByteSource d, int maxPackets) throws MediaException {
+        return parseVideoSource(d, maxPackets, false);
+    }
+
+    /** Indexes video and optionally retains audio packet positions. / 영상과 선택적으로 오디오 패킷 위치를 색인한다.
+     * @param d encoded input / 인코딩 입력
+     * @param maxPackets maximum number of video packets / 최대 영상 패킷 수
+     * @param indexAudio whether to retain audio positions / 오디오 위치를 보관할지 여부
+     * @return validated WebM index / 검증한 WebM 색인
+     * @throws MediaException if the data exceeds limits or is damaged / 데이터가 한도를 넘거나 손상됐으면 */
+    public static WebmFile parseVideoSource(ByteSource d, int maxPackets, boolean indexAudio) throws MediaException {
         if (maxPackets <= 0) {
             throw new IllegalArgumentException("maxPackets");
         }
-        WebmFile file = parseSource(d, maxPackets);
+        WebmFile file = parseSource(d, maxPackets, indexAudio);
         if (!"webm".equals(file.docType)) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "video requires a WebM document");
         }
@@ -412,14 +426,15 @@ public final class WebmFile {
     /** Parses with the selected indexing policy. / 선택한 색인 정책으로 분석한다.
      * @param d encoded input / 인코딩 입력
      * @param maxPackets video packet budget or zero for audio / 영상 패킷 한도 또는 오디오 색인이면 0
+     * @param indexAudio whether to retain audio positions / 오디오 위치를 보관할지 여부
      * @return the parsed file / 해석된 파일
      * @throws MediaException if the data cannot be parsed / 데이터를 해석할 수 없으면
      */
-    private static WebmFile parseSource(ByteSource d, int maxPackets) throws MediaException {
+    private static WebmFile parseSource(ByteSource d, int maxPackets, boolean indexAudio) throws MediaException {
         if (d.length() > Integer.MAX_VALUE) {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "WebM data exceeds the container-offset limit");
         }
-        WebmFile f = new WebmFile(d, maxPackets);
+        WebmFile f = new WebmFile(d, maxPackets, indexAudio);
         try {
             if (maxPackets > 0 && !looksLikeEbmlSource(d)) {
                 throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "video requires an EBML header");
@@ -1037,10 +1052,13 @@ public final class WebmFile {
         if (videoPacketLimit > 0) {
             if (t.type == 1) {
                 readVideoBlock(t, pos[0], end, rel, flags, duration, simple ? (flags & 0x80) != 0 : !hasReference);
+                return;
             } else if (t.type == 2 && t.audioStart == Long.MIN_VALUE && pos[0] < end) {
                 t.audioStart = timestampNanos(rel);
             }
-            return;
+            if (!indexAudio) {
+                return;
+            }
         }
         if (t.type != 2) {
             return;
@@ -1048,7 +1066,7 @@ public final class WebmFile {
         if (pendingDiscard != 0) {
             t.discardPadding = pendingDiscard;
         }
-        long time = (clusterTime + rel) * timecodeScale;
+        long time = videoPacketLimit > 0 ? timestampNanos(rel) : (clusterTime + rel) * timecodeScale;
         int lacing = (flags >> 1) & 3;
         if (lacing == 0) {
             t.add(pos[0], end - pos[0], time, duration * timecodeScale);

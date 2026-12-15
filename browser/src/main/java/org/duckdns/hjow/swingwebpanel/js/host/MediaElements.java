@@ -1902,7 +1902,13 @@ final class MediaElements implements MediaControlSource.VideoText {
         if (m.liveSource != null) {
             liveChanged(m, m.liveSource);
         } else if (m.player != null) {
-            m.playbackTracks.apply(m.player.trackPlayback());
+            TrackPlayback tracks = m.player.trackPlayback();
+            String previousVideo = tracks.video();
+            m.playbackTracks.apply(tracks);
+            String newVideo = tracks.video();
+            if (previousVideo == null ? newVideo != null : !previousVideo.equals(newVideo)) {
+                m.player.refreshVideoSelection();
+            }
         }
     }
 

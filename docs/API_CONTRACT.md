@@ -925,7 +925,7 @@ Permissions-Policy에서 금지한 종류는 제외한다. 문서의 첫 카메�
 
 할당한 `MediaStream`은 각 구성원 트랙의 ID와 레이블을 제공한다. HTML 트랙의 선택·활성 설정은 해당 요소의 재생에 적용된다. 목록은 스트림에서 추가·제거된 구성원을 반영한다.
 
-지원 오디오 파일의 순서와 ID는 컨테이너에서 읽는다. 단일 스트림 형식에서 ID를 확인할 수 없으면 빈 문자열로 공개한다. 다중 트랙 WebM의 Opus·Vorbis, MP4의 FLAC, Ogg의 첫 링크에 동시에 담긴 Opus·Vorbis·FLAC을 열거한다. 선택한 오디오 트랙은 하나의 시간축에 맞춰 재생하며 두 개 이상이면 PCM을 합산한다. 파일 영상 트랙은 P63-08-a2-b에서 추적한다. [WHATWG HTML §4.8.11.10](https://html.spec.whatwg.org/multipage/media.html#media-resources-with-multiple-media-tracks)
+지원 미디어 트랙의 순서와 ID는 컨테이너에서 읽는다. 단일 스트림 형식에서 ID를 확인할 수 없으면 빈 문자열로 공개한다. 다중 트랙 WebM의 Opus·Vorbis, MP4의 FLAC, Ogg의 첫 링크에 동시에 담긴 Opus·Vorbis·FLAC을 열거한다. 선택한 오디오 트랙은 하나의 시간축에 맞춰 재생하며 두 개 이상이면 PCM을 합산한다. 선택 비디오 모듈에서 WebM의 VP8·VP9·AV1을 열거하고 현재 재생 위치에서 선택한 트랙의 화면을 표시한다. 선택 해제 시 영상은 비워지고 오디오 시간축은 계속 처리된다. [WHATWG HTML §4.8.11.10](https://html.spec.whatwg.org/multipage/media.html#media-resources-with-multiple-media-tracks)
 
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 

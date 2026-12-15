@@ -35,13 +35,39 @@ final class WebmVideoIndex {
      * @throws MediaException for invalid or unsupported input / 잘못되었거나 미지원 입력이면
      */
     WebmVideoIndex(ByteSource input, String codec) throws MediaException {
+        this(input, parse(input, false), codec);
+    }
+
+    /** Bounds file size before parsing an optional video resource. / 선택 영상 리소스를 해석하기 전에 파일 크기를 검사한다.
+     * @param input borrowed input / 빌린 입력
+     * @param includeAudio whether to retain audio packet offsets / 오디오 패킷 위치를 보관할지 여부
+     * @return WebM packet index / WebM 패킷 색인
+     * @throws MediaException for invalid or excessive resources / 리소스가 올바르지 않거나 한도를 넘으면 */
+    static WebmFile parse(ByteSource input, boolean includeAudio) throws MediaException {
         if (input.length() > LIMITS.getMaxBytes()) {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "WebM video exceeds the encoded size limit");
         }
+        return WebmFile.parseVideoSource(input, LIMITS.getMaxFrames(), includeAudio);
+    }
+
+    /** Builds the legacy first-video-track timeline. / 기존 첫 영상 트랙의 시간축을 만든다.
+     * @param input borrowed input / 빌린 입력
+     * @param file WebM index / WebM 색인
+     * @param codec optional codec restriction / 선택 코덱 제한
+     * @throws MediaException for invalid data / 데이터가 올바르지 않으면 */
+    private WebmVideoIndex(ByteSource input, WebmFile file, String codec) throws MediaException {
+        this(input, selectTrack(file, codec), audioStart(file));
+    }
+
+    /** Builds a seek index for an already parsed video track. / 해석한 영상 트랙의 탐색 색인을 만든다.
+     * @param input borrowed input / 빌린 입력
+     * @param track chosen video track / 선택 영상 트랙
+     * @param audioStart timestamp offset of the legacy audio track / 기존 오디오 트랙의 타임스탬프 오프셋
+     * @throws MediaException for invalid video packets / 영상 패킷이 올바르지 않으면 */
+    WebmVideoIndex(ByteSource input, WebmFile.Track track, long audioStart) throws MediaException {
         this.input = input;
-        WebmFile file = WebmFile.parseVideoSource(input, LIMITS.getMaxFrames());
-        track = selectTrack(file, codec);
-        audioStart = audioStart(file);
+        this.track = track;
+        this.audioStart = audioStart;
         seekPoints = new int[track.getFrameCount()];
         int key = -1;
         long previous = -MAX_DURATION;
@@ -82,13 +108,20 @@ final class WebmVideoIndex {
      */
     private static WebmFile.Track selectTrack(WebmFile file, String codec) throws MediaException {
         for (WebmFile.Track candidate : file.getTracks()) { // 압축·암호화되지 않은 영상 트랙을 찾는다.
-            String id = candidate.getCodecId();
-            boolean wanted = codec == null ? "V_AV1".equals(id) || "V_VP9".equals(id) || "V_VP8".equals(id) : codec.equals(id);
-            if (wanted && candidate.getType() == 1 && candidate.getFrameCount() > 0 && !candidate.hasContentEncodings()) {
+            if (supports(candidate) && (codec == null || codec.equals(candidate.getCodecId()))) {
                 return candidate;
             }
         }
         throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "WebM has no supported video track");
+    }
+
+    /** Checks whether a track can use one of the available WebM video codecs. / 제공하는 WebM 영상 코덱을 사용할 수 있는지 확인한다.
+     * @param track resource track / 리소스 트랙
+     * @return true for a supported occupied track / 지원되는 데이터 있는 트랙이면 true */
+    static boolean supports(WebmFile.Track track) {
+        String id = track.getCodecId();
+        return track.getType() == 1 && track.isEnabled() && track.getFrameCount() > 0 && !track.hasContentEncodings()
+                && ("V_AV1".equals(id) || "V_VP9".equals(id) || "V_VP8".equals(id));
     }
 
     /** Finds the first occupied audio track and validates its initial timestamp.

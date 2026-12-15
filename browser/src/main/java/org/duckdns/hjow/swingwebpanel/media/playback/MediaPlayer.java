@@ -398,6 +398,9 @@ public final class MediaPlayer {
     /** Document track state when this is an HTML media element player. / HTML 미디어 요소의 재생기일 때 문서 트랙 상태. */
     private final TrackPlayback tracks;
 
+    /** Whether the picture should be updated even while playback is paused, guarded by lock. / 일시정지 중에도 화면을 갱신할지 여부. lock으로 보호한다. */
+    private boolean videoSelectionChanged;
+
     /** Picture last published by the playback thread. / 재생 스레드가 마지막으로 공개한 화면. */
     private volatile BufferedImage videoFrame;
 
@@ -460,6 +463,16 @@ public final class MediaPlayer {
      * @return shared track state or null / 공유 트랙 상태 또는 null */
     public TrackPlayback trackPlayback() {
         return tracks;
+    }
+
+    /** Refreshes the picture at the current playback position after a video track selection. / 영상 트랙 선택 뒤 현재 재생 위치의 화면을 갱신한다. */
+    public void refreshVideoSelection() {
+        synchronized (lock) {
+            if (!closed && videoProvider != null) {
+                videoSelectionChanged = true;
+                lock.notifyAll();
+            }
+        }
     }
 
     /** Returns the latest read-only video image. / 최근 읽기 전용 영상 이미지를 반환한다.
@@ -1089,6 +1102,7 @@ public final class MediaPlayer {
             long seek;
             boolean play;
             boolean reopen;
+            boolean refresh;
             synchronized (lock) {
                 if (closed) {
                     return;
@@ -1099,6 +1113,10 @@ public final class MediaPlayer {
                 reopen = reopenRequested && seek < 0;
                 if (reopen) {
                     reopenRequested = false;
+                }
+                refresh = videoSelectionChanged && seek < 0 && !reopen;
+                if (refresh) {
+                    videoSelectionChanged = false;
                 }
             }
             if (seek >= 0) {
@@ -1111,13 +1129,17 @@ public final class MediaPlayer {
                 performReopen();
                 continue;
             }
+            if (refresh) {
+                refreshPlaybackPicture();
+                continue;
+            }
             if (!play) {
                 // 일시정지 상태: 지금까지 재생한 범위를 닫고 요청이 올 때까지 쉰다.
                 endRun();
                 buffering = false;
                 synchronized (lock) {
                     // 요청이 없으면 잠깐 쉰다. 깨어날 때마다 소유자가 아직 있는지 확인하므로 버려진 재생기는 스스로 끝난다.
-                    if (!closed && seekRequest < 0 && !wantPlay) {
+                    if (!closed && seekRequest < 0 && !wantPlay && !videoSelectionChanged) {
                         lock.wait(IDLE_CHECK_MILLIS);
                     }
                 }
@@ -1134,13 +1156,7 @@ public final class MediaPlayer {
                 long now = System.nanoTime();
                 if (now - lastVideoUpdate >= 10000000L) {
                     lastVideoUpdate = now;
-                    try {
-                        updateVideo(livePosition());
-                    } catch (MediaException error) {
-                        if (error.getKind() == MediaException.Kind.CANCELLED) {
-                            throw new InterruptedException("video decoding was cancelled");
-                        }
-                        failPlayback(error);
+                    if (!refreshPlaybackPicture()) {
                         continue;
                     }
                 }
@@ -1713,6 +1729,22 @@ public final class MediaPlayer {
                 videoFrame = next;
                 report(N_VIDEO, null, 0);
             }
+        }
+    }
+
+    /** Refreshes the current picture without a seek or a change to the clock. / 탐색이나 시계 변경 없이 현재 화면을 갱신한다.
+     * @return true if playback can continue / 재생을 이어갈 수 있으면 true
+     * @throws InterruptedException if playback was closed during decode / 복호 중 재생을 닫았으면 */
+    private boolean refreshPlaybackPicture() throws InterruptedException {
+        try {
+            updateVideo(livePosition());
+            return true;
+        } catch (MediaException error) {
+            if (error.getKind() == MediaException.Kind.CANCELLED) {
+                throw new InterruptedException("video decoding was cancelled");
+            }
+            failPlayback(error);
+            return false;
         }
     }
 

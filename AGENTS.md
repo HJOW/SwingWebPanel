@@ -2890,12 +2890,15 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P63-07-l1. 보안 Window의 자격 증명 인터페이스와 `create`를 연결했다. 사전·HTML 폼의 암호와 연합 공급자, 오리진 및 타입 검증을 포함한 JRE 6u45 집중 시험 11건을 통과했다(2026-12-15).
     - [x] P63-07-l2. 호스트 저장소와 저장·선택 동의, `get`·`store`·`preventSilentAccess` 및 문서 수명을 연결했다. 교차 오리진 프레임과 사용자 거절·중단을 포함해 JRE 6u45 Maven 집중 시험 18건을 통과했다(2026-12-15).
 - [ ] P63-08. 미디어 요소와 스트리밍.
-  - [ ] P63-08-a. `AudioTrackList`·`VideoTrackList`(`audioTracks`, `videoTracks`, 선택·활성 변경과 이벤트), 컨테이너 트랙 열거.
+  - [x] P63-08-a. `AudioTrackList`·`VideoTrackList`에 실시간 및 파일 트랙을 열거하고 활성·선택과 이벤트를 적용했다. 실제 두 HTML5test의 관련 두 행이 Yes였다(2026-12-15).
     - [x] P63-08-a1. `HTMLMediaElement`의 살아 있는 목록과 트랙 메타데이터, 인덱스·ID 조회, `TrackEvent`를 구현했다. 실시간 스트림의 구성원 및 선택·활성 상태를 재생에 연결하고 소스 교체, 기존 자막·WebRTC를 포함한 JRE 6u45 집중 검사 59건을 통과했다(2026-12-15).
-    - [ ] P63-08-a2. 기본 오디오 컨테이너와 선택 비디오의 재생 가능한 트랙을 열거하고 기존 재생 경로에 ID로 연결한다. 여러 트랙의 다른 PCM·영상, 토글과 선택 시 재생 위치, 실패 소스와 실제 두 HTML5test 행을 검증한다.
+    - [x] P63-08-a2. 오디오와 선택 비디오 컨테이너의 지원 트랙을 ID로 재생 경로에 연결했다. 독립 PCM·영상 화소, 변경 시 재생 위치, 실패 소스와 실제 두 HTML5test를 검증했다(2026-12-15).
       - [x] P63-08-a2-a. 단일 PCM과 WebM Opus·Vorbis, MP4 FLAC, Ogg의 지원 트랙을 기존 PCM 출력과 한 시간축에 연결했다. MP4의 독립 PCM 대조와 WebM·Ogg의 두 트랙 선택을 포함해 JRE 6u45에서 91건을 통과했다(2026-12-15).
-      - [ ] P63-08-a2-b. 선택 비디오 모듈의 WebM VP8·VP9·AV1 트랙과 함께 표시되는 오디오를 같은 목록에 연결한다. 일시정지 중 영상 선택과 탐색 위치, 손상 입력 및 두 HTML5test 구성을 확인한다.
+      - [x] P63-08-a2-b. 선택 비디오 모듈의 WebM VP8·VP9·AV1 트랙과 함께 표시되는 오디오를 목록에 연결했다. 정지 위치에서 VP8 영상 화소가 바뀌는 것을 포함한 JRE 6u45 집중 시험 44건과 실제 두 HTML5test를 확인했다(2026-12-15).
   - [ ] P63-08-b. Media Source Extensions(`MediaSource`, `SourceBuffer`, `isTypeSupported`). WebM과 조각화 ISO BMFF의 지원 오디오 코덱, 모듈 활성 시 WebM VP8·VP9·AV1을 지원한다. MPEG-2 TS에는 지원 코덱 범위를 적용하며 AAC 바이트 스트림은 P63-09-a의 사용자 정책대로 거부한다.
+    - [ ] P63-08-b1. WebM 초기화·클러스터와 조각화 ISO BMFF 초기화·`moof`/미디어 데이터를 분리 수신한다. 두 컨테이너의 초기화만 받은 상태, 분할 헤더·본문, 시간 정보와 잘못된 상자·크기를 검증한다.
+    - [ ] P63-08-b2. `MediaSource`·버퍼와 객체 URL의 연결, 형식 판단, `sourceopen`·`sourceended`·`sourceclose`, 버퍼 갱신 이벤트, append/remove/abort를 연결한다. 복사와 오리진·수명, 오류·중단·재추가를 검증한다.
+    - [ ] P63-08-b3. 지속적으로 추가·삭제되는 범위와 탐색을 기존 오디오·선택 영상 재생기에 연결한다. EOF 전 PCM·영상, 추가 후 재개, 시간 오프셋·창, 실제 두 기본 구성 및 선택 모듈 HTML5test를 확인한다.
   - [ ] P63-08-c. Encrypted Media Extensions와 Clear Key(`org.w3.clearkey`, CENC `cenc`·`cbcs` 복호). 다른 키 시스템은 지원하지 않는다고 응답한다. EXC-07의 EME 부분을 정정한다.
   - [ ] P63-08-d. HLS(m3u8)·DASH(MPD) 재생과 `canPlayType`(지원 코덱 범위 안에서).
   - [ ] P63-08-e. `MediaRecorder`(오디오 인코더 선택, 모듈 활성 시 VP8 영상, WebM 출력, 데이터 이벤트와 수명).
