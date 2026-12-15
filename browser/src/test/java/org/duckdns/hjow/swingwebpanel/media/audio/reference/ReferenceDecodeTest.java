@@ -62,10 +62,16 @@ public class ReferenceDecodeTest {
      * @throws Exception if reading or decoding fails / 읽기 또는 디코딩 실패 시
      */
     public void testIndexedFormatsUseTheCompletedResponse() throws Exception {
-        String[] paths = {"mp3/mp3_v6_22050_mono.mp3", "aac/aac_adts_44100_mono_24k.aac", "aac/aac_m4a_44100_st_96k.m4a",
-                "aac/aac_m4a_44100_mono_faststart.m4a", "aac/aac_m4a_44100_mono_frag.m4a", "vorbis/vorbis_q0_22050_mono.ogg",
+        String[] paths = {"mp3/mp3_v6_22050_mono.mp3", "vorbis/vorbis_q0_22050_mono.ogg",
                 "flac/flac_c5_8000_mono16.flac", "flac/flac_ogg_44100_st.oga", "opus/opus_audio_32k_48000_st.opus",
                 "webm/vorbis_q6_48000_webm.webm", "webm/opus_audio_64k_48000_webm_native.webm"};
+        checkCompletedResponses(paths);
+    }
+
+    /** Checks that indexed formats wait until the response is complete. / 색인이 있는 형식이 응답이 완성될 때까지 기다리는지 확인한다.
+     * @param paths fixture paths relative to the audio directory / 오디오 디렉터리 기준 시험 자료 경로
+     * @throws Exception if fixture access or decoding fails / 시험 자료 접근이나 복호가 실패하면 */
+    static void checkCompletedResponses(String[] paths) throws Exception {
         // 각 컨테이너의 미완성 입력을 보낸 뒤 같은 스풀을 완성해 기존 디코더로 연다.
         for (String path : paths) {
             byte[] encoded = ReferenceFixture.resource("/media/audio/" + path);

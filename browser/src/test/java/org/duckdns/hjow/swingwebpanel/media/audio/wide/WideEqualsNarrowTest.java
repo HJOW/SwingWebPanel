@@ -70,7 +70,7 @@ public class WideEqualsNarrowTest {
                 problems.add(f.name + ": the samples differ from the 16 bit path");
             }
         }
-        Check.isTrue(checked > 90, "the fixtures were found: " + checked);
+        Check.isTrue(checked >= 82, "the fixtures were found: " + checked);
         Check.isTrue(problems.isEmpty(), problems.size() + " of " + checked + " fixtures differ:\n" + join(problems));
     }
 

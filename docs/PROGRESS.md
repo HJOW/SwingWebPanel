@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-09-a AAC 이관 후 회귀 시험 조정 (2026-12-15) ===
+현재 작업 번호: P63-09-a 후속 검증 완료.
+완료한 내용: 기존 전체 회귀에서 기본 배포판이 AAC를 복호한다고 가정하던 시험 5건을 확인했다. 기본 시험은 AAC 25개를 지원하지 않는 입력으로 검증한다. AAC의 응답 완료 후 열기, 넓은 PCM, Web Audio 복호 비교는 별도 등록 시험에서 실행한다.
+변경 파일: ReferenceDecodeTest, WideEqualsNarrowTest, AudioBufferDecoderTest, commercialCodecs의 AacReferenceDecodeTest.
+검증 결과: JDK 6u45 컴파일, JRE 6u45 기본 복호 시험 42건과 분리 AAC 시험 18건이 통과했다(build/p63-aac-main-test-correction.log, build/p63-aac-isolated-test-correction.log). 수정 전 전체 회귀 실패 5건을 해당 집중 검증에서 모두 재확인했다.
+미해결 사항: 수정 사항을 포함한 최종 Maven 전체 회귀가 남아 있다.
+다음 작업 번호: P63-06-c.
+
 === P63-06-b 내장 확장과 파서·DOM 반응 (2026-12-15) ===
 현재 작업 번호: P63-06-b 완료.
 완료한 내용: 알려진 내장 HTML 상위 생성자와 createElement·파서의 is를 연결했다. 새 자율 파서 요소의 생성자는 토큰 속성을 받기 전에 실행하며, 잘못 생성된 자율 요소의 자리에는 초기 상태의 실패 노드를 넣는다. 콜백은 요소별 큐에 쌓아 재진입의 경우에도 오래된 반응을 먼저 전달한다.

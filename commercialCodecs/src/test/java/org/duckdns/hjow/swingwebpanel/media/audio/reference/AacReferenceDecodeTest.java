@@ -6,6 +6,10 @@ import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.aac.AacDecoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.testkit.AudioKit;
+import org.duckdns.hjow.swingwebpanel.media.audio.wide.WideAccuracyTest;
+import org.duckdns.hjow.swingwebpanel.media.audio.wide.WideEqualsNarrowTest;
+import org.duckdns.hjow.swingwebpanel.media.audio.wide.WideReferenceTest;
+import org.duckdns.hjow.swingwebpanel.media.webaudio.decode.AudioBufferDecoderTest;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** AAC reference comparisons for an explicit test run of the isolated codec. / 분리 코덱을 명시적으로 시험할 때 수행하는 AAC 참조 비교. */
@@ -73,5 +77,31 @@ public final class AacReferenceDecodeTest {
      */
     public void testAacMatchesFfmpeg() throws Exception {
         checks.checkGroup("aac");
+    }
+
+    /** Checks the completed-response path for AAC transports. / AAC 전송 형식의 완성 응답 경로를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testAacUsesTheCompletedResponse() throws Exception {
+        ReferenceDecodeTest.checkCompletedResponses(new String[] {"aac/aac_adts_44100_mono_24k.aac", "aac/aac_m4a_44100_st_96k.m4a",
+                "aac/aac_m4a_44100_mono_faststart.m4a", "aac/aac_m4a_44100_mono_frag.m4a"});
+    }
+
+    /** Includes AAC in the wide PCM fixture comparisons. / 넓은 PCM 시험 자료 대조에 AAC를 포함한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testWideAacMatchesThePcmReferences() throws Exception {
+        WideEqualsNarrowTest wide = new WideEqualsNarrowTest();
+        wide.testWideReducedTo16BitIsTheNarrowPath();
+        wide.testWideGivesTheChannelsOfTheFile();
+        new WideAccuracyTest().testWideIsAtLeastAsCloseToTheFloatReferenceAsThe16BitPath();
+        new WideReferenceTest().testMultichannelFilesMatchTheReferenceChannelByChannel();
+    }
+
+    /** Includes AAC in the Web Audio sample and channel comparisons. / Web Audio 표본 및 채널 대조에 AAC를 포함한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testAacInWebAudioBuffers() throws Exception {
+        AudioBufferDecoderTest buffers = new AudioBufferDecoderTest();
+        buffers.testEveryFixtureDecodesToTheSamplesOfTheMediaDecoder();
+        buffers.testMultichannelFilesKeepEveryChannel();
+        buffers.testUnsupportedAndNonAudioDataGiveEncodingErrors();
     }
 }

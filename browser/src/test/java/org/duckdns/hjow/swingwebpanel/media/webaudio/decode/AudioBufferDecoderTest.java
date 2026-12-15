@@ -151,7 +151,7 @@ public class AudioBufferDecoderTest {
                 }
             }
         }
-        Check.isTrue(checked > 100, "the fixtures were found: " + checked);
+        Check.isTrue(checked >= (AudioDecoders.isSupportedMime("audio/aac") ? 117 : 92), "the fixtures were found: " + checked);
         Check.isTrue(bitExact > 30, "the lossless fixtures compared bit for bit: " + bitExact);
         Check.isTrue(problems.isEmpty(), problems.size() + " of " + checked + " fixtures differ:\n" + join(problems));
     }
@@ -192,7 +192,7 @@ public class AudioBufferDecoderTest {
             seen++;
             Check.equal(f.channels, AudioBufferDecoder.decode(f.readFile(), f.mime, f.rate, null).getNumberOfChannels(), f.name + " (" + f.channels + " channels)");
         }
-        Check.isTrue(seen >= 14, "the multichannel fixtures were found: " + seen);
+        Check.isTrue(seen >= (AudioDecoders.isSupportedMime("audio/aac") ? 14 : 10), "the multichannel fixtures were found: " + seen);
     }
 
     /**
@@ -359,7 +359,7 @@ public class AudioBufferDecoderTest {
                 Check.isTrue(e.getCause() instanceof MediaException, f.name + ": the cause is the exception of the media layer");
             }
         }
-        Check.equal(4, refused, "the refused fixtures");
+        Check.equal(AudioDecoders.isSupportedMime("audio/aac") ? 4 : 29, refused, "the refused fixtures");
         expectEncodingError(new byte[0], "empty data");
         expectEncodingError(new byte[] {1}, "one byte");
         expectEncodingError("this is not audio, it is text".getBytes("UTF-8"), "text");
