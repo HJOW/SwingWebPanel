@@ -8,8 +8,8 @@ import org.duckdns.hjow.swingwebpanel.media.image.ExifOrientation;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoder;
 import org.duckdns.hjow.swingwebpanel.media.image.color.CmykColorProfile;
 
-/** Decodes tagged JPEG XR images with grayscale, YUV or YUVK components.
- * 회색, YUV 또는 YUVK 성분을 담은 태그 기반 JPEG XR 영상을 복호한다. */
+/** Decodes grayscale, YUV, YUVK and multicomponent tagged JPEG XR images.
+ * 회색, YUV, YUVK 및 다성분 태그 기반 JPEG XR 영상을 복호한다. */
 public final class JpegXrDecoder implements ImageDecoder {
     /** Prefix of the TIFF-ordered UUIDs for common JPEG XR pixel formats. / 일반 JPEG XR 픽셀 형식 UUID의 TIFF 순서 접두부. */
     private static final byte[] PIXEL_FORMAT_PREFIX = { 0x24, (byte) 0xC3, (byte) 0xDD, 0x6F, 0x03, 0x4E, (byte) 0xFE, 0x4B,
@@ -100,14 +100,17 @@ public final class JpegXrDecoder implements ImageDecoder {
         JpegXrCodestream stream = new JpegXrCodestream(data, container.image, limits);
         JpegXrImageHeader header = stream.image;
         int format = pixelFormat(container.pixelFormat);
-        int depth = expectedDepth(format);
+        int componentBase = componentFormatBase(format);
+        int components = componentBase == 0 ? 0 : format - componentBase + 3;
+        int depth = componentBase == 0 ? expectedDepth(format) : (componentBase == 0x20 || componentBase == 0x2E ? 1 : 2);
         boolean gray = format == MONO || format == GRAY8 || format == GRAY16 || format == GRAY_FIXED16
                 || format == GRAY_FIXED32 || format == GRAY_HALF || format == GRAY_FLOAT;
         boolean premultiplied = format == PBGRA || format == PRGBA16 || format == PRGBA_FLOAT;
         boolean cmykAlpha = format == CMYK8_ALPHA || format == CMYK16_ALPHA;
         boolean cmykDirectAlpha = format == CMYK_DIRECT8_ALPHA || format == CMYK_DIRECT16_ALPHA;
         boolean alphaFormat = premultiplied || format == BGRA || format == RGBA16 || format == RGBA_FIXED16
-                || format == RGBA_FIXED32 || format == RGBA_HALF || format == RGBA_FLOAT || cmykAlpha || cmykDirectAlpha;
+                || format == RGBA_FIXED32 || format == RGBA_HALF || format == RGBA_FLOAT || cmykAlpha || cmykDirectAlpha
+                || componentBase >= 0x2E;
         boolean cmykDirect = format == CMYK_DIRECT8 || format == CMYK_DIRECT16 || cmykDirectAlpha;
         boolean cmyk = format == CMYK8 || format == CMYK16 || cmykAlpha || cmykDirect;
         int internal = stream.primary.color;
@@ -115,6 +118,7 @@ public final class JpegXrDecoder implements ImageDecoder {
         boolean validColor = gray ? header.outputColor == 0 && internal == 0
                 : format == RGBE ? header.outputColor == 8 && internal == 3
                 : cmyk ? header.outputColor == (cmykDirect ? 5 : 4) && internal == 4
+                : components != 0 ? header.outputColor == 6 && internal == 6 && stream.primary.components == components
                 : header.outputColor == 7 && (internal == 0 || internal == 3 || subsampled);
         if (!validColor || header.outputDepth != depth && !(format == MONO && header.outputDepth == 15)) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: unsupported image plane or pixel format");
@@ -141,7 +145,7 @@ public final class JpegXrDecoder implements ImageDecoder {
         int[] alphaSamples = interleaved ? planes[stream.primary.components] : (alpha == null ? null : reconstruct(alpha)[0]);
         CmykColorProfile cmykProfile = null;
         // 내장 CMYK 색 변환이 읽히지 않으면 T.832 부속서 C의 기본 색 변환을 사용한다.
-        if (cmyk) {
+        if (cmyk || components > 3) {
             JpegXrContainer.Stream profile = container.icc;
             cmykProfile = CmykColorProfile.forImage(profile == null ? null : Arrays.copyOfRange(data, profile.offset, profile.offset + profile.length));
             if (cmykProfile == null) {
@@ -180,6 +184,20 @@ public final class JpegXrDecoder implements ImageDecoder {
             }
         }
         return uuid[PIXEL_FORMAT_PREFIX.length] & 255;
+    }
+
+    /** Returns the first UUID selector in one eight- or sixteen-bit NCOMPONENT group.
+     * 8비트 또는 16비트 다성분 형식 모음의 첫 UUID 번호를 반환한다.
+     * @param format pixel format selector / 픽셀 형식 번호
+     * @return selector for the matching three-channel format or zero / 같은 형식의 첫 3채널 번호. 해당하지 않으면 0. */
+    private static int componentFormatBase(int format) {
+        if (format >= 0x20 && format <= 0x2B) {
+            return format <= 0x25 ? 0x20 : 0x26;
+        }
+        if (format >= 0x2E && format <= 0x39) {
+            return format <= 0x33 ? 0x2E : 0x34;
+        }
+        return 0;
     }
 
     /** Returns the bit depth associated with a supported pixel format. / 지원하는 파일 픽셀 형식의 비트 깊이를 반환한다.
@@ -409,8 +427,13 @@ public final class JpegXrDecoder implements ImageDecoder {
                 int location = offset + x;
                 // ICC 변환은 네 장치 색 채널에만 적용하고 알파는 원래대로 유지한다.
                 if (cmyk != null) {
-                    long ink = colorFormat.cmyk(samples[0][location], samples[1][location], samples[2][location], samples[3][location],
-                            header.outputColor == 5);
+                    long y0 = samples[0][location];
+                    long u = samples[1][location];
+                    long v = samples[2][location];
+                    long k = samples[3][location];
+                    // 부속서 C의 다성분 기본 해석은 첫 네 성분을 이미 CMYK 순서로 간주한다.
+                    long ink = header.outputColor == 6 ? colorFormat.inkChannels(y0, u, v, k)
+                            : colorFormat.cmyk(y0, u, v, k, header.outputColor == 5);
                     int a = opacity == null ? 255 : alphaFormat.display(opacity[alphaOffset + x], false);
                     pixels[y * header.width + x] = a << 24 | (cmyk.convert(ink) & 0xFFFFFF);
                     continue;
@@ -419,7 +442,11 @@ public final class JpegXrDecoder implements ImageDecoder {
                 long red = green;
                 long blue = green;
                 // 색차를 휘도와 같은 위치에 맞춘 뒤 정수 역색변환을 적용한다.
-                if (stream.primary.components == 3) {
+                if (header.outputColor == 6) {
+                    red = samples[0][location];
+                    green = samples[1][location];
+                    blue = samples[2][location];
+                } else if (stream.primary.components == 3) {
                     long u;
                     long v;
                     if (expandChromaX) {

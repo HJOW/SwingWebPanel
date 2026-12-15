@@ -2802,6 +2802,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
                       - [x] P63-05-c2-c3-b3-b2-b2-a. 기본 SWOP 프로파일과 내장 ICC의 `lut16Type` 변환, 별도 알파가 있는 표시 결과를 검증한다.
                       - [x] P63-05-c2-c3-b3-b2-b2-b. ICC `lut8Type`·`lutAToBType`의 CMYK 지각 변환과 대체 동작을 검증한다.
                   - [ ] P63-05-c2-c3-b3-b2-c. YUV 원시 출력과 다성분 색의 표준 색 해석 및 파일 형식을 확인한다.
+                    - [x] P63-05-c2-c3-b3-b2-c1. 3~8성분 파일의 기본 RGB·CMYK 색 해석과 알파를 독립 WIC 표본과 대조한다.
+                    - [ ] P63-05-c2-c3-b3-b2-c2. 픽셀 형식 YCC420·422·444, 색 행렬 메타데이터와 알파의 표시를 검증한다.
+                    - [ ] P63-05-c2-c3-b3-b2-c3. RGB·회색의 내장 프로파일과 별색 다성분 ICC 프로파일의 표시를 검증한다.
     - [ ] P63-05-c3. JPEG XR 인코더를 캔버스 출력에 연결한다. 독립 디코더로 출력 화소를 확인하고 HTML5test `canvas.jpegxr`를 통과한다.
   - [x] P63-05-d. WebP 인코더(`toDataURL`·`toBlob`·`OffscreenCanvas.convertToBlob`의 `image/webp`, 품질 인수). 현재는 PNG로 대체한다. 기대: 자체·독립 디코더로 왕복, html5test `canvas.webp` 통과.
   - [x] P63-05-e. `ImageBitmapRenderingContext`(`getContext('bitmaprenderer')`, `transferFromImageBitmap`)를 캔버스와 OffscreenCanvas에 구현하고, 2D 컨텍스트인데 3D 예외로 분류한 EXC-02를 정정한다. 기대: 화소·소유권 이전 시험, html5test `offscreen.context` 통과.

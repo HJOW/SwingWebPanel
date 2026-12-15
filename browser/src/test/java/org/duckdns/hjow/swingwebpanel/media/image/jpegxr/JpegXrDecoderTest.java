@@ -386,6 +386,56 @@ public final class JpegXrDecoderTest {
         compareLinear("jpegxr-cmyk-profile-mab", 3646, 23, 21, 1);
     }
 
+    /** Compares three-channel RGB and four-or-more ink channels with independently decoded samples.
+     * 3채널 RGB와 네 잉크 채널 이상을 독립 복호 표본과 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testMulticomponentDisplayAndSpotSamples() throws Exception {
+        compareLinear("wic-ncomponent-20", 1818, 23, 21, 1, "wic-ncomponent-20-display.raw", 0);
+        compareLinear("wic-ncomponent-30", 3792, 23, 21, 1, "wic-ncomponent-30-display.raw", 1);
+        compareLinear("wic-ncomponent-2b", 8544, 23, 21, 2, "wic-ncomponent-2b-display.raw", 1);
+        compareNativeComponents("wic-ncomponent-20", 1818, 3, 1);
+        compareNativeComponents("wic-ncomponent-30", 3792, 6, 1);
+        compareNativeComponents("wic-ncomponent-2b", 8544, 8, 2);
+    }
+
+    /** Compares the original component values including unreproduced spot inks and opacity.
+     * 화면에서 생략한 별색과 알파를 포함한 원래 성분 값을 대조한다.
+     * @param name fixture basename / 시험 자료 이름
+     * @param size file size / 부호화 파일 크기
+     * @param channels decoded color channel count including opacity / 알파를 포함한 복호 채널 개수
+     * @param bytes bytes per sample / 표본 하나의 바이트 수
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    private static void compareNativeComponents(String name, int size, int channels, int bytes) throws Exception {
+        byte[] encoded = JpegXrContainerTest.fixture(name + ".wdp", size);
+        JpegXrContainer container = JpegXrContainer.parse(encoded, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(encoded, container.image, DecodeLimits.DEFAULT);
+        int[][] planes = JpegXrDecoder.reconstruct(stream);
+        JpegXrSampleFormat color = new JpegXrSampleFormat(bytes, stream.primary);
+        JpegXrSampleFormat alpha = stream.alpha == null ? null : new JpegXrSampleFormat(bytes, stream.alpha);
+        byte[] contents = JpegXrContainerTest.fixture(name + ".raw", 23 * 21 * channels * bytes);
+        Check.equal(channels, planes.length, "all spot and alpha channels were reconstructed");
+        // 화면에 사용하지 않는 별색 채널도 WIC의 원래 표본과 일치해야 한다.
+        for (int y = 0; y < 21; y++) {
+            // 행 안의 좌표를 부호화할 때 생긴 여백을 건너뛴다.
+            for (int x = 0; x < 23; x++) {
+                int offset = (y * 23 + x) * channels * bytes;
+                // ICC 기본 해석에 사용하지 않은 성분을 포함해 전체 채널을 대조한다.
+                for (int c = 0; c < channels; c++) {
+                    JpegXrSampleFormat reader = c < stream.primary.components ? color : alpha;
+                    int rawSample = planes[c][y * 32 + x];
+                    int address = offset + c * bytes;
+                    int expected = contents[address] & 255;
+                    int actual = reader.display(rawSample, false);
+                    if (bytes == 2) {
+                        expected |= (contents[address + 1] & 255) << 8;
+                        actual = reader.unsigned16(rawSample);
+                    }
+                    Check.equal(expected, actual, "channel " + c + " at " + x + "," + y);
+                }
+            }
+        }
+    }
+
     /** Compares the ink values of one CMYK test image. / CMYK 시험 영상 하나의 잉크 값을 비교한다.
      * @param name encoded and reference fixture basename / 부호화 및 기준 자료 이름
      * @param direct whether the stream uses CMYKDIRECT / 스트림이 CMYKDIRECT를 사용하는지 여부

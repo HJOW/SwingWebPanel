@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-c2-c3-b3-b2-c1 JPEG XR 다성분의 기본 색 해석 (2026-12-15) ===
+현재 작업 번호: P63-05-c2-c3-b3-b2-c1 완료.
+완료한 내용: T.832 부속서 A의 NCOMPONENT 형식에서 3~8색 성분 수와 깊이·알파를 검증한다. 부속서 C에 따라 3성분을 sRGB로, 4성분 이상을 처음 네 잉크의 SWOP CMYK로 표시한다. 나머지 성분도 스트림에서는 복원한다.
+변경 파일: JpegXrDecoder·JpegXrSampleFormat, WIC 다성분 원래 표본과 화면 출력을 대조하는 시험, 계획·기능 표·형식 기록.
+검증 결과: JDK 6u45 컴파일과 JRE 6u45 JPEG XR 64건 통과(build/p63-05-c2-c3-b3-b2-c1.log). 3성분 RGB8, 교차 알파가 있는 5색8, 8색16에서 WIC 원래 표본 8,211개가 일치했다. 표시 화소 1,449개에서 알파 일치, 색 채널 허용 편차 1을 확인했다. 직전 ICC 확장까지는 Maven -Pdesktop-video,desktop-pdf -pl desktopapp -am -Dtest.filter=JpegXr verify 63건 및 데스크톱 실행 시험 통과(build/p63-05-c2-c3-b3-b2-b2-b-mvn.log).
+미해결 사항: 원시 YCC, RGB·회색·별색 ICC 표시, 좁은 하드 타일과 인코더.
+다음 작업 번호: P63-05-c2-c3-b3-b2-c2.
+
 === P63-05-c2-c3-b3-b2-b2-b JPEG XR CMYK ICC 조회 형식 (2026-12-15) ===
 현재 작업 번호: P63-05-c2-c3-b3-b2-b2-b 및 P63-05-c2-c3-b3-b2-b 완료.
 완료한 내용: ICC.1:2022 10.10~10.12절에 따라 CMYK 지각 인텐트의 lut8Type·lut16Type·lutAToBType을 해석한다. 다단계 표의 독립 축·함수 곡선·행렬과 구형/현행 Lab 부호화를 적용한다.

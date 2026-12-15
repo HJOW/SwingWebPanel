@@ -189,6 +189,27 @@ final class JpegXrSampleFormat {
             yellow = ink(rawCyan - v, bias);
             black = ink(rawBlack, -bias);
         }
+        return packInk(cyan, magenta, yellow, black);
+    }
+
+    /** Restores native CMYK channels already stored in ink order. / 잉크 순서로 이미 저장한 CMYK 채널을 복원한다.
+     * @param cyan reconstructed cyan sample / 복원한 시안 표본
+     * @param magenta reconstructed magenta sample / 복원한 마젠타 표본
+     * @param yellow reconstructed yellow sample / 복원한 노랑 표본
+     * @param black reconstructed black sample / 복원한 검정 표본
+     * @return four unsigned 16-bit ink values in high-to-low order / 상위 비트부터 나열한 부호 없는 16비트 잉크 값 네 개 */
+    long inkChannels(long cyan, long magenta, long yellow, long black) {
+        int midpoint = (depth == 2 ? 32768 : 128) >>> shift;
+        return packInk(ink(cyan, midpoint), ink(magenta, midpoint), ink(yellow, midpoint), ink(black, midpoint));
+    }
+
+    /** Packs four ink channels into a single word. / 잉크 채널 네 개를 한 워드에 담는다.
+     * @param cyan unsigned cyan / 부호 없는 시안
+     * @param magenta unsigned magenta / 부호 없는 마젠타
+     * @param yellow unsigned yellow / 부호 없는 노랑
+     * @param black unsigned black / 부호 없는 검정
+     * @return packed ink channels / 포장한 잉크 채널 */
+    private static long packInk(int cyan, int magenta, int yellow, int black) {
         return (long) cyan << 48 | (long) magenta << 32 | (long) yellow << 16 | black;
     }
 
