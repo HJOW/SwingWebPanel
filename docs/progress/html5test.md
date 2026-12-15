@@ -59,6 +59,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 2026-12-16에 libjxl v0.11.1의 변환 필드와 ICC 스트림 머리를 대조했다. JRE 6u45 시험에서 사용자 지정 옵신 행렬·바이어스와 2·4·8배 가중치의 마스크, 잘림·유한값·0 정렬 비트를 확인했다. ICC가 없는 3×2 샘플은 변환 뒤 바이트 경계에 도달했고, 적합성 모음의 CMYK 샘플은 U64 예측 기호 수 뒤의 ICC 엔트로피 시작 위치에 도달했다. ICC 엔트로피와 미리보기 프레임의 복호가 뒤에 필요하다. [libjxl icc_codec.cc](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/icc_codec.cc)
 
+2026-12-16에 libjxl v0.11.1의 접두 부호 비트 배치를 tools/webfetch와 JRE 25로 조회했다. `JpegXlHuffman`은 고정 길이 부호표와 기호 순서를 사용하며, 길이별 정준 범위에서 실제 소비 비트 수만 읽는다. JRE 6u45에서 별도 비트열의 단일 기호·네 잎 트리·연속 반복과 손상을 대조했다. 사용한 표의 BSD 고지는 브라우저 JAR의 `META-INF/LICENSE-libjxl.txt`에 들어 있다. [libjxl dec_huffman.cc](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/dec_huffman.cc) [libjxl BSD 라이선스](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/LICENSE)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)
