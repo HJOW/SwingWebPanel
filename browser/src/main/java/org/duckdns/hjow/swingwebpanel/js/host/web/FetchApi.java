@@ -600,6 +600,55 @@ final class FetchApi {
         return r;
     }
 
+    /** Converts a request input for Cache API operations without consuming existing Request bodies. / 기존 Request 본문을 소비하지 않고 Cache API용 요청 입력을 변환한다. */
+    RequestObject cacheRequest(JsValue input) {
+        return input instanceof RequestObject ? (RequestObject) input : newRequest(input, Js.UNDEFINED, requestProto);
+    }
+
+    /** Captures immutable request metadata independent of its realm. / 렐름에서 독립적인 불변 요청 메타데이터를 기록한다. */
+    org.duckdns.hjow.swingwebpanel.storage.CacheStorage.Request snapshotRequest(RequestObject request) {
+        return new org.duckdns.hjow.swingwebpanel.storage.CacheStorage.Request(request.url, request.method, request.headers.list,
+                new String[] {request.referrer, request.referrerPolicy, request.mode, request.credentials, request.cache,
+                        request.redirect, request.integrity, request.headers.guard}, request.keepalive);
+    }
+
+    /** Restores a bodyless cached request key into this realm. / 본문 없는 캐시 요청 키를 이 렐름에 복원한다. */
+    RequestObject cachedRequest(org.duckdns.hjow.swingwebpanel.storage.CacheStorage.Request snapshot) {
+        RequestObject request = new RequestObject(requestProto);
+        String[] attributes = snapshot.attributes();
+        request.url = snapshot.url;
+        request.method = snapshot.method;
+        request.referrer = attributes[0];
+        request.referrerPolicy = attributes[1];
+        request.mode = attributes[2];
+        request.credentials = attributes[3];
+        request.cache = attributes[4];
+        request.redirect = attributes[5];
+        request.integrity = attributes[6];
+        request.headers = api.headers.create(snapshot.headers(), attributes[7]);
+        request.keepalive = snapshot.keepAlive;
+        request.signal = new AbortSignal(api);
+        return request;
+    }
+
+    /** Reads a response body byte sequence for Cache.put, preserving Fetch's stream consumption rules. / Fetch 스트림 소비 규칙을 유지하며 Cache.put용 응답 바이트열을 읽는다. */
+    JsValue readCacheBody(ResponseObject response) {
+        return bodies.consume(response, 2);
+    }
+
+    /** Restores an independent Fetch response and body for the current realm. / 현재 렐름용으로 독립적인 Fetch 응답과 본문을 복원한다. */
+    ResponseObject cachedResponse(org.duckdns.hjow.swingwebpanel.storage.CacheStorage.Response snapshot) {
+        ResponseObject response = new ResponseObject(responseProto);
+        response.url = snapshot.url;
+        response.type = snapshot.type;
+        response.status = snapshot.status;
+        response.statusText = snapshot.statusText;
+        response.redirected = snapshot.redirected;
+        response.headers = api.headers.create(snapshot.headers(), snapshot.guard);
+        response.body = snapshot.bytes();
+        return response;
+    }
+
     /**
      * Copies the headers of one request to another without validation.
      * <p>

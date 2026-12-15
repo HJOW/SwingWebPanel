@@ -3737,6 +3737,7 @@ public final class BrowserSession implements FormSubmitSink {
             if (clearLocalStorage) {
                 localStorage.clearAll();
                 localStorage.getIndexedDb().clear();
+                localStorage.getCacheStorage().clear();
             }
             // 로더가 컴포넌트의 캐시(HTTP 캐시 등)를 가지고 있으면 함께 비운다.
             if (loader instanceof CacheOwner) {

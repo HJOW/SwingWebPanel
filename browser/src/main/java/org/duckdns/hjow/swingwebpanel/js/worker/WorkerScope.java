@@ -643,6 +643,7 @@ final class WorkerScope implements ScriptContext {
         Origin workerOrigin = Origin.of(scriptUrl);
         web.installFileSystem(env, workerOrigin.isSameOrigin(ownerOrigin) ? ownerOrigin : Origin.opaque());
         web.installIndexedDb(env, workerOrigin.isSameOrigin(ownerOrigin) ? ownerOrigin : Origin.opaque());
+        web.installCacheStorage(env, workerOrigin.isSameOrigin(ownerOrigin) ? ownerOrigin : Origin.opaque(), isSecureContext());
         BroadcastApi.install(this, hub);
     }
 

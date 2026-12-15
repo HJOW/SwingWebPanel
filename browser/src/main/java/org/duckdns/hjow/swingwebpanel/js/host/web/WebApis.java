@@ -331,6 +331,8 @@ public final class WebApis {
 
     /** IndexedDB bindings and connection lifetime for this realm. / 이 렐름의 IndexedDB 바인딩과 연결 수명. */
     private IndexedDbApi indexedDb;
+    /** Fetch bindings that also convert Cache API request and response snapshots. / Cache API의 요청·응답 스냅샷도 변환하는 Fetch 바인딩. */
+    private FetchApi fetch;
 
     /** Stores the document realm's branded RTC descriptions. / 문서 렐름의 브랜드가 있는 RTC 설명을 보관한다. */
     RtcSessionDescriptionApi rtcDescriptions;
@@ -371,6 +373,7 @@ public final class WebApis {
         final WebApis installed = install(new PageHost(page), secure);
         installed.installFileSystem(page.getEnvironment(), org.duckdns.hjow.swingwebpanel.net.Origin.of(page.getDocument().getOriginUrl()));
         installed.installIndexedDb(page.getEnvironment(), org.duckdns.hjow.swingwebpanel.net.Origin.of(page.getDocument().getOriginUrl()));
+        installed.installCacheStorage(page.getEnvironment(), org.duckdns.hjow.swingwebpanel.net.Origin.of(page.getDocument().getOriginUrl()), secure);
         page.onTaskEnd(new Runnable() {
             /** Deactivates the IndexedDB transactions used by the completed page task. / 끝난 페이지 작업의 IndexedDB 트랜잭션을 비활성화한다. */
             public void run() {
@@ -386,6 +389,14 @@ public final class WebApis {
         if (storage != null) {
             indexedDb = new IndexedDbApi(this, storage.getIndexedDb(), origin);
             indexedDb.install();
+        }
+    }
+
+    /** Installs CacheStorage in a secure application realm with a storage namespace. / 저장 네임스페이스가 있는 보안 애플리케이션 렐름에 CacheStorage를 설치한다. */
+    public void installCacheStorage(HostEnvironment environment, org.duckdns.hjow.swingwebpanel.net.Origin origin, boolean secure) {
+        org.duckdns.hjow.swingwebpanel.storage.LocalStorageManager storage = environment.getLocalStorage();
+        if (secure && storage != null && origin != null && !origin.isOpaque()) {
+            new CacheStorageApi(this, fetch, storage.getCacheStorage(), origin).install();
         }
     }
 
@@ -442,7 +453,8 @@ public final class WebApis {
         w.transformStreams = new TransformStreams(w.realm, w.streams, w.writableStreams);
         w.transformStreams.install(g);
         new EncodingApi(w).install(g);
-        new FetchApi(w).install(g);
+        w.fetch = new FetchApi(w);
+        w.fetch.install(g);
         new XhrApi(w).install(g);
         new WebSocketApi(w).install(g);
         new EventSourceApi(w).install(g);

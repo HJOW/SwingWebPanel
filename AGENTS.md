@@ -2958,6 +2958,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P63-11-a4-b. 스토어 스키마·생성 키·레코드·인덱스의 확정 파일과 오리진 격리, 손상 초기화 및 clean 연동을 검증했다. 쓰기 실패가 기존 확정 상태에 영향을 주지 않고 새 연결에서 파일을 다시 읽는다.
     - [x] P63-11-a5. JRE 6u45의 실제 페이지·Worker와 HTML5test에서 IndexedDB 기본·Blob·ArrayBuffer 항목을 검증했다. 기본 컴포넌트에서 세 행이 Yes이고 점수는 501/588이다.
   - [ ] P63-11-b. Service Worker와 Cache API(등록·범위·수명 주기, fetch 가로채기, 보안 컨텍스트, 정리).
+    - [x] P63-11-b1. 보안 Window·Worker의 CacheStorage·Cache, 요청·응답 스냅샷, Vary 조회와 addAll 원자성 및 clean 연동을 구현했다. JRE 6u45에서 로컬 HTTP 응답의 저장·조회, 오리진 격리와 같은 오리진 Worker 공유, 실패 배치 롤백을 검증했다.
+    - [ ] P63-11-b2. 보안 문맥과 같은 오리진·스코프를 검사하는 Service Worker 등록, 갱신·설치·활성화·해제, Worker 전역과 이벤트를 구현한다.
+    - [ ] P63-11-b3. 탐색·하위 리소스·Fetch 요청 가로채기, respondWith·waitUntil, 오프라인 Cache 응답 및 등록 정리를 실제 페이지와 HTML5test로 검증한다.
   - 메모: Push API와 Web SQL의 미지원 동작은 EXC-17·18에 기록한다. 기본 비활성 FileSystem API는 P63-13-k에서 구현한다.
 - [ ] P63-12. WebAssembly. 순수 Java 해석기(WebAssembly 2.0 core)와 JS API(`compile`, `instantiate`, `Module`, `Instance`, `Memory`, `Table`, `Global`, 스트리밍)를 엔진 경계 규칙에 맞춰 구현한다. 완료 조건: 공식 시험 자료(`tools/`로 내려받고 판본 기록)와 실제 페이지 시험.
 - [ ] P63-13. P63-04 결정에 따른 구현. 각 하위 항목은 규격의 조회 판본, `docs/API_CONTRACT.md`와 기능 표의 갱신, JRE 6 시험을 갖춘다.

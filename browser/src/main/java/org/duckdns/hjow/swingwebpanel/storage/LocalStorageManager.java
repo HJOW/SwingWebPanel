@@ -107,10 +107,17 @@ public final class LocalStorageManager {
 
     /** IndexedDB catalog sharing the storage manager's process lifetime. / 저장소 관리자와 프로세스 수명을 공유하는 IndexedDB 카탈로그. */
     private final org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbCatalog indexedDb;
+    /** Process-wide Cache API namespace, separated by origin. / 오리진별로 분리한 프로세스 공용 Cache API 네임스페이스. */
+    private final CacheStorage cacheStorage = new CacheStorage();
 
     /** Returns the IndexedDB catalog used by this manager's realms. / 이 관리자의 렐름들이 사용하는 IndexedDB 카탈로그를 반환한다. */
     public org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbCatalog getIndexedDb() {
         return indexedDb;
+    }
+
+    /** Returns the Cache API namespace owned by this manager. / 이 관리자가 소유한 Cache API 네임스페이스를 반환한다. */
+    public CacheStorage getCacheStorage() {
+        return cacheStorage;
     }
 
     /**

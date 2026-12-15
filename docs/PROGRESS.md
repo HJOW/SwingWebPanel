@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-b1 CacheStorage와 Cache (2026-12-16) ===
+현재 작업 번호: P63-11-b1 완료.
+완료한 내용: 보안 Window와 Worker의 이름 있는 캐시에 Fetch 요청·응답의 헤더와 본문을 저장한다. Vary를 적용하고, addAll을 한 번에 반영하며, 컴포넌트 clean에서 프로세스 캐시를 지운다. Service Workers CRD 2026-12-11 §5를 2026-12-16 tools/webfetch 및 JRE 25로 조회했다(https://www.w3.org/TR/2026/CRD-service-workers-20261211/).
+변경 파일: CacheStorage, CacheStorageApi, FetchApi, WebApis, WorkerScope, LocalStorageManager, BrowserSession, CacheStorageIntegrationTest 및 작업 문서.
+검증 결과: JRE 6u45 `mvn -B -o -pl browser -am '-Dtest.filter=CacheStorage' '-Dswp.test.jvmArgs=-XX:MaxPermSize=256m' test` 2건 통과(build/p63-11-b1-final.log). 실제 Swing과 Worker, 로컬 HTTP 서버에서 캐시 적중과 본문, Vary·ignoreSearch, 실패 배치와 clean을 확인했다.
+미해결 사항: Service Worker 등록·활성화와 요청 가로채기는 남아 있다.
+다음 작업 번호: P63-11-b2.
+
 === P63-11-a5 IndexedDB 사이트 검사 (2026-12-16) ===
 현재 작업 번호: P63-11-a5 및 P63-11-a 완료.
 완료한 내용: JRE 6u45의 SwingWebPanel 기본 구성으로 실제 HTML5test를 열어 IndexedDB 감지 결과를 확인했다.
