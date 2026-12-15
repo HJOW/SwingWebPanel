@@ -95,6 +95,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 이어서 같은 JRE에서 독립 8×8 VarDCT의 DC 성분·블록 모드·AC 시작 위치를 확인했다. `cafe`와 `bench_oriented_brg`의 8×8 격자, `grayscale`의 비정방형 변환까지 블록 경계와 지역 휘도 상관을 읽었다. [libjxl DC group](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/dec_modular.cc) [libjxl DC dequantization](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/compressed_dc.cc)
 
+2026-12-16에 기본 표를 사용하는 VarDCT의 열·행 주사와 패스별 AC를 읽었다. 독립 8×8 파일, 공개 `grayscale`, libjxl로 만든 600×366 다중 그룹 파일에서 JRE 6u45의 엔트로피 상태와 그룹 끝을 확인했다. [libjxl scan order](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/coeff_order.cc) [libjxl AC contexts](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/ac_context.h) [libjxl AC groups](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/dec_group.cc)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)

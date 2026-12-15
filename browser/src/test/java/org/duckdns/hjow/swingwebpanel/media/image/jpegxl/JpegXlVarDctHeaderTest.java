@@ -58,6 +58,25 @@ public final class JpegXlVarDctHeaderTest {
         Check.equal(0, (int) data.dcBin[0], "default DC bin");
         Check.isTrue(Math.abs(0.503f - data.dc[1][0]) < 0.0001, "dequantized luma");
         Check.equal(Long.valueOf(437), Long.valueOf(data.acGlobal.position()), "beginning of AC table");
+        JpegXlVarDctAc ac = new JpegXlVarDctAc(data, frame.passShifts.length);
+        Check.equal(Long.valueOf(540), Long.valueOf(data.acGlobal.position()), "beginning of the combined AC tile");
+        final int[] count = {0, 0};
+        ac.read(bits, groups, frame, new JpegXlVarDctAc.BlockSink() {
+            /** Counts the nonzero coefficients of this fixture. / 검증 자료에서 0이 아닌 계수의 수를 센다. */
+            public void block(int x, int y, int strategy, int[][] coefficients) {
+                for (int[] channel : coefficients) {
+                    for (int value : channel) {
+                        if (value != 0) {
+                            count[0]++;
+                            count[1] += Math.abs(value);
+                        }
+                    }
+                }
+            }
+        });
+        Check.equal(114, count[0], "total nonzero AC coefficients");
+        Check.equal(308, count[1], "sum of absolute signed AC coefficients");
+        Check.equal(Long.valueOf(groups.end * 8), Long.valueOf(data.acGlobal.position()), "aligned tile end");
     }
 
     /** Converts fixture hex to a bit reader. / 검증 자료의 16진수를 비트 리더로 바꾼다. */

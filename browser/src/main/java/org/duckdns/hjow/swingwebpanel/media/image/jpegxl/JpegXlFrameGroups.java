@@ -12,7 +12,7 @@ final class JpegXlFrameGroups {
     /** Safety limit for addressed groups in a single frame. / 프레임 하나에서 주소를 지정할 그룹 개수의 안전 한도. */
     private static final int MAX_ENTRIES = 65536;
     /** Context count of a group permutation code. / 그룹 치환 부호의 문맥 수. */
-    private static final int PERMUTATION_CONTEXTS = 8;
+    static final int PERMUTATION_CONTEXTS = 8;
     /** U32 group byte-size bases. / U32 그룹 바이트 크기 시작값. */
     private static final int[] BASES = {0, 1024, 17408, 4211712};
     /** U32 group byte-size widths. / U32 그룹 바이트 크기 비트 폭. */
@@ -129,7 +129,14 @@ final class JpegXlFrameGroups {
     /** Decodes entropy-coded Lehmer ranks into physical group order. / 엔트로피로 부호화한 Lehmer 순위를 물리 그룹 순서로 복호한다. */
     private static int[] permutation(JpegXlBits bits, int size) throws MediaException {
         JpegXlEntropy entropy = JpegXlEntropy.read(bits, PERMUTATION_CONTEXTS, 0);
-        long length = entropy.value(context(size));
+        int[] result = permutation(entropy, size, 0);
+        entropy.finish();
+        return result;
+    }
+
+    /** Reads a permutation sharing an entropy stream, with a fixed prefix. / 고정 접두부를 두고 엔트로피 스트림을 공유하는 치환을 읽는다. */
+    static int[] permutation(JpegXlEntropy entropy, int size, int skip) throws MediaException {
+        long length = skip + entropy.value(context(size));
         if (length > size) {
             throw JpegXlFrameHeader.invalid("invalid permutation length");
         }
@@ -140,7 +147,7 @@ final class JpegXlFrameGroups {
         }
         int rank = 0;
         for (int index = 0; index < size; index++) {
-            long value = index < length ? entropy.value(context(rank)) : 0;
+            long value = index >= skip && index < length ? entropy.value(context(rank)) : 0;
             if (value >= size - index) {
                 throw JpegXlFrameHeader.invalid("invalid permutation rank");
             }
@@ -151,7 +158,6 @@ final class JpegXlFrameGroups {
                 unused[node]--;
             }
         }
-        entropy.finish();
         return result;
     }
 
