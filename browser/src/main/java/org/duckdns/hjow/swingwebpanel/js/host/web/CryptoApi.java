@@ -273,7 +273,95 @@ final class CryptoApi {
         if (CryptoRsa.supports(algorithm)) {
             return importRsa(format, source, algorithm, parameters, extractable, usages);
         }
+        if (CryptoEc.supports(algorithm)) {
+            return importEc(format, source, algorithm, parameters, extractable, usages);
+        }
         return importSecret(format, source, algorithm, parameters, extractable, usages);
+    }
+
+    /** Imports a validated EC point or scalar in the requested key format. / 요청한 키 형식에서 검증된 EC 점이나 스칼라를 가져온다. */
+    private CryptoKeyObject importEc(String format, JsValue source, String algorithm, JsValue parameters, boolean extractable, List<String> usages) {
+        CryptoEc.Curve curve = namedCurve(parameters);
+        CryptoEc.EcKey key;
+        try {
+            // 공개 점, DER 컨테이너, JWK는 형식에 맞는 경로에서 각각 검증한다.
+            if ("raw".equals(format)) {
+                key = CryptoEc.importPoint(curve, bytes(source));
+            } else if ("jwk".equals(format)) {
+                key = ecFromJwk(source, algorithm, curve, extractable, usages);
+            } else {
+                key = CryptoEc.importDer(curve, bytes(source), "spki".equals(format), RANDOM);
+            }
+        } catch (GeneralSecurityException error) {
+            throw api.domError("DataError", "Invalid EC key encoding");
+        }
+        boolean publicKey = key instanceof CryptoEc.PointKey;
+        if (usages.isEmpty() && !publicKey || !ecUsages(algorithm, publicKey).containsAll(usages)) {
+            throw api.domError("SyntaxError", "Invalid usage for this EC key");
+        }
+        return new CryptoKeyObject(api.realm(), keyPrototype, algorithm, null, extractable, usages, key);
+    }
+
+    /** Imports the fixed-width coordinates and optional scalar of an EC JWK. / EC JWK의 고정 폭 좌표와 선택 스칼라를 가져온다. */
+    private CryptoEc.EcKey ecFromJwk(JsValue value, String algorithm, CryptoEc.Curve curve, boolean extractable, List<String> usages)
+            throws GeneralSecurityException {
+        if (!(value instanceof JsObject) || TypedArrays.bufferOf(value) != null) {
+            throw api.domError("DataError", "JWK requires a dictionary");
+        }
+        JsObject jwk = (JsObject) value;
+        boolean signing = "ECDSA".equals(algorithm);
+        String use = signing ? "sig" : "enc";
+        JsValue declaredUse = jwk.get("use");
+        if (!"EC".equals(Ops.toString(jwk.get("kty"))) || !curve.webName.equals(Ops.toString(jwk.get("crv")))
+                || signing && !optionalString(jwk, "alg", curve.jwkSignature)
+                || !usages.isEmpty() && declaredUse != Js.UNDEFINED && !use.equals(Ops.toString(declaredUse))) {
+            throw api.domError("DataError", "Invalid EC JWK metadata");
+        }
+        enforceJwkPermissions(jwk, extractable, usages, declaredUse == Js.UNDEFINED ? null : use);
+        int width = curve.arithmetic.fieldBytes();
+        byte[] point = new byte[1 + 2 * width];
+        point[0] = 4;
+        byte[] x = ecJwkBytes(jwk.get("x"), width);
+        byte[] y = ecJwkBytes(jwk.get("y"), width);
+        System.arraycopy(x, 0, point, 1, width);
+        System.arraycopy(y, 0, point, 1 + width, width);
+        CryptoEc.PointKey publicKey = CryptoEc.importPoint(curve, point);
+        JsValue privateValue = jwk.get("d");
+        if (privateValue == Js.UNDEFINED) {
+            return publicKey;
+        }
+        byte[] scalar = ecJwkBytes(privateValue, width);
+        try {
+            return CryptoEc.importScalar(curve, scalar, publicKey, RANDOM);
+        } finally {
+            Arrays.fill(scalar, (byte) 0);
+        }
+    }
+
+    /** Reads a canonical fixed-width JWK coordinate or scalar. / 표준 고정 폭 JWK 좌표 또는 스칼라를 읽는다. */
+    private byte[] ecJwkBytes(JsValue value, int length) {
+        byte[] bytes = value == Js.UNDEFINED ? null : decodeBase64Url(Ops.toString(value));
+        if (bytes == null || bytes.length != length) {
+            throw api.domError("DataError", "Invalid EC JWK coordinate or scalar");
+        }
+        return bytes;
+    }
+
+    /** Resolves a named curve identifier in an EC algorithm dictionary. / EC 알고리즘 사전에서 곡선 식별자를 해석한다. */
+    private CryptoEc.Curve namedCurve(JsValue parameters) {
+        CryptoEc.Curve curve = CryptoEc.curve(Ops.toString(requiredMember(parameters, "namedCurve")));
+        if (curve == null) {
+            throw api.domError("NotSupportedError", "Unsupported named curve");
+        }
+        return curve;
+    }
+
+    /** Returns the EC key usage set for the algorithm and key type. / 알고리즘과 키 종류의 EC 키 용도를 반환한다. */
+    private static List<String> ecUsages(String name, boolean publicKey) {
+        if ("ECDH".equals(name)) {
+            return publicKey ? java.util.Collections.<String>emptyList() : Arrays.asList("deriveKey", "deriveBits");
+        }
+        return Arrays.asList(publicKey ? "verify" : "sign");
     }
 
     /** Imports RSA SPKI, PKCS#8 or JWK, enforcing usages for the key type. / 키 종류별 용도를 적용해 RSA SPKI, PKCS#8 또는 JWK를 가져온다. */
@@ -401,6 +489,9 @@ final class CryptoApi {
             if (CryptoRsa.supports(algorithm)) {
                 return generateRsa(algorithm, args[0], Ops.toBoolean(args[1]), usages(args[2]));
             }
+            if (CryptoEc.supports(algorithm)) {
+                return generateEc(algorithm, args[0], Ops.toBoolean(args[1]), usages(args[2]));
+            }
             final boolean aes = CryptoAes.supports(algorithm);
             if (!aes) {
                 requireHmac(algorithm);
@@ -427,8 +518,26 @@ final class CryptoApi {
         }
     }
 
+    /** Generates a NIST key pair with independent public and private usages. / 공개·개인 키 용도를 개별 적용하여 NIST 키 쌍을 생성한다. */
+    private JsValue generateEc(final String algorithm, JsValue parameters, boolean extractable, List<String> usages) {
+        final CryptoEc.Curve curve = namedCurve(parameters);
+        final List<String> publicUsages = new ArrayList<String>(usages);
+        publicUsages.retainAll(ecUsages(algorithm, true));
+        final List<String> privateUsages = new ArrayList<String>(usages);
+        privateUsages.retainAll(ecUsages(algorithm, false));
+        if (privateUsages.isEmpty() || privateUsages.size() + publicUsages.size() != usages.size()) {
+            throw api.domError("SyntaxError", "Invalid usages for an EC key pair");
+        }
+        return submit(new Operation<KeyPair>() {
+            /** Generates the key pair off the script thread. / 스크립트 스레드 밖에서 키 쌍을 생성한다. */
+            public KeyPair run() {
+                return CryptoEc.generate(curve, RANDOM);
+            }
+        }, pairResult(algorithm, null, extractable, publicUsages, privateUsages));
+    }
+
     /** Validates RSA generation parameters and generates the pair on a worker. / RSA 생성 매개변수를 검사하고 작업자에서 키 쌍을 만든다. */
-    private JsValue generateRsa(final String algorithm, JsValue parameters, final boolean extractable, List<String> usages) {
+    private JsValue generateRsa(String algorithm, JsValue parameters, boolean extractable, List<String> usages) {
         final String hash = hashName(requiredMember(parameters, "hash"));
         final long length = optionalUnsignedLong(parameters, "modulusLength", -1);
         JsValue exponentValue = requiredMember(parameters, "publicExponent");
@@ -453,7 +562,13 @@ final class CryptoApi {
             public KeyPair run() throws GeneralSecurityException {
                 return CryptoRsa.generate((int) length, exponent, RANDOM);
             }
-        }, new Result<KeyPair>() {
+        }, pairResult(algorithm, hash, extractable, publicUsages, privateUsages));
+    }
+
+    /** Maps a key pair to the two branded realm objects with separate policies. / 키 쌍을 정책이 분리된 두 렐름 브랜드 객체로 변환한다. */
+    private Result<KeyPair> pairResult(final String algorithm, final String hash, final boolean extractable,
+            final List<String> publicUsages, final List<String> privateUsages) {
+        return new Result<KeyPair>() {
             /** Returns distinct public and private CryptoKeys in a dictionary. / 사전에 별개의 공개·개인 CryptoKey를 넣어 반환한다. */
             public JsValue convert(KeyPair pair) {
                 JsObject result = api.realm().newObject();
@@ -462,7 +577,7 @@ final class CryptoApi {
                         new CryptoKeyObject(api.realm(), keyPrototype, algorithm, hash, extractable, privateUsages, pair.getPrivate()));
                 return result;
             }
-        });
+        };
     }
 
     /** Exports a permitted key as raw bytes or a fresh JWK dictionary. / 내보내기를 허용한 키를 원시 바이트 또는 새 JWK 사전으로 내보낸다. */
@@ -480,6 +595,9 @@ final class CryptoApi {
     /** Exports to fresh script values, keeping the internal material private. / 내부 키 자료를 비공개로 유지하며 새 스크립트 값으로 내보낸다. */
     private JsValue exportKeyValue(String format, CryptoKeyObject key) {
         requireExtractable(key);
+        if (key.asymmetric instanceof CryptoEc.EcKey) {
+            return exportEc(format, key);
+        }
         if (key.asymmetric != null) {
             return exportRsa(format, key);
         }
@@ -497,6 +615,30 @@ final class CryptoApi {
             return jwk;
         }
         throw api.domError("NotSupportedError", "Unsupported format for a symmetric key");
+    }
+
+    /** Exports EC key data in raw, DER or JWK form. / EC 키 자료를 raw, DER 또는 JWK로 내보낸다. */
+    private JsValue exportEc(String format, CryptoKeyObject key) {
+        CryptoEc.EcKey ec = (CryptoEc.EcKey) key.asymmetric;
+        boolean privateKey = ec instanceof CryptoEc.ScalarKey;
+        if ("raw".equals(format) || "spki".equals(format) || "pkcs8".equals(format)) {
+            if (privateKey != "pkcs8".equals(format)) {
+                throw api.domError("InvalidAccessError", "The key type cannot be exported in this format");
+            }
+            return asBuffer.convert("raw".equals(format) ? ec.raw() : ec.getEncoded());
+        }
+        int width = ec.curve.arithmetic.fieldBytes();
+        JsObject jwk = api.realm().newObject();
+        jwk.createDataProperty("kty", Js.str("EC"));
+        jwk.createDataProperty("crv", Js.str(ec.curve.webName));
+        jwk.createDataProperty("x", Js.str(base64Url(org.duckdns.hjow.swingwebpanel.crypto.EcCurve.toFixed(ec.point[0], width))));
+        jwk.createDataProperty("y", Js.str(base64Url(org.duckdns.hjow.swingwebpanel.crypto.EcCurve.toFixed(ec.point[1], width))));
+        if (privateKey) {
+            jwk.createDataProperty("d", Js.str(base64Url(org.duckdns.hjow.swingwebpanel.crypto.EcCurve.toFixed(((CryptoEc.ScalarKey) ec).scalar, width))));
+        }
+        jwk.createDataProperty("key_ops", key.usageArray(api.realm()));
+        jwk.createDataProperty("ext", Js.TRUE);
+        return jwk;
     }
 
     /** Exports an RSA key using the appropriate DER container or JWK fields. / 대응하는 DER 컨테이너 또는 JWK 필드로 RSA 키를 내보낸다. */
@@ -551,12 +693,16 @@ final class CryptoApi {
             final byte[] data = bytes(args[2]);
             final String name = signatureAlgorithm(args[0]);
             final CryptoKeyObject key = requireOperationKey(name, args[1], "sign");
+            final String hash = "ECDSA".equals(name) ? hashName(requiredMember(args[0], "hash")) : key.hash;
             final long saltLength = saltLength(name, args[0]);
             return submit(new Operation<byte[]>() {
                 /** Computes the authenticator off the script thread. / 스크립트 스레드 밖에서 인증값을 계산한다. */
                 public byte[] run() throws GeneralSecurityException {
-                    return key.asymmetric == null ? hmac(key.hash, key.secret).doFinal(data)
-                            : CryptoRsa.sign(name, key.asymmetric, key.hash, data, saltLength, RANDOM);
+                    if (key.asymmetric instanceof CryptoEc.ScalarKey) {
+                        return CryptoEc.sign((CryptoEc.ScalarKey) key.asymmetric, hash, data, RANDOM);
+                    }
+                    return key.asymmetric == null ? hmac(hash, key.secret).doFinal(data)
+                            : CryptoRsa.sign(name, key.asymmetric, hash, data, saltLength, RANDOM);
                 }
             }, asBuffer);
         } catch (JsException error) {
@@ -572,12 +718,16 @@ final class CryptoApi {
             final byte[] data = bytes(args[3]);
             final String name = signatureAlgorithm(args[0]);
             final CryptoKeyObject key = requireOperationKey(name, args[1], "verify");
+            final String hash = "ECDSA".equals(name) ? hashName(requiredMember(args[0], "hash")) : key.hash;
             final long saltLength = saltLength(name, args[0]);
             return submit(new Operation<Boolean>() {
                 /** Computes and compares the complete authenticator. / 전체 인증값을 계산해 대조한다. */
                 public Boolean run() throws GeneralSecurityException {
+                    if (key.asymmetric instanceof CryptoEc.PointKey) {
+                        return Boolean.valueOf(CryptoEc.verify((CryptoEc.PointKey) key.asymmetric, hash, data, signature));
+                    }
                     if (key.asymmetric != null) {
-                        return Boolean.valueOf(CryptoRsa.verify(name, key.asymmetric, key.hash, data, signature, saltLength));
+                        return Boolean.valueOf(CryptoRsa.verify(name, key.asymmetric, hash, data, signature, saltLength));
                     }
                     byte[] expected = hmac(key.hash, key.secret).doFinal(data);
                     if (signature.length != expected.length) {
@@ -599,7 +749,7 @@ final class CryptoApi {
     /** Validates and reads the name of a registered signature operation. / 등록된 서명 연산의 이름을 읽고 검사한다. */
     private String signatureAlgorithm(JsValue parameters) {
         String name = algorithmName(parameters);
-        if (!"HMAC".equals(name) && !"RSA-PSS".equals(name) && !CryptoRsa.PKCS1.equals(name)) {
+        if (!"HMAC".equals(name) && !"RSA-PSS".equals(name) && !CryptoRsa.PKCS1.equals(name) && !"ECDSA".equals(name)) {
             throw api.domError("NotSupportedError", "Unsupported signature algorithm");
         }
         return name;
@@ -676,6 +826,8 @@ final class CryptoApi {
                 }
             } else if (CryptoRsa.supports(algorithm)) {
                 parameters.createDataProperty("hash", Js.str(hashName(requiredMember(args[4], "hash"))));
+            } else if (CryptoEc.supports(algorithm)) {
+                parameters.createDataProperty("namedCurve", Js.str(namedCurve(args[4]).webName));
             }
             final boolean extractable = Ops.toBoolean(args[5]);
             final List<String> usages = usages(args[6]);
@@ -847,6 +999,9 @@ final class CryptoApi {
     private Operation<byte[]> derivation(JsValue parameters, JsValue base, String usage, long length) {
         final CryptoKeyObject key = CryptoKeyObject.require(base);
         String name = algorithmName(parameters);
+        if ("ECDH".equals(name)) {
+            return ecdhDerivation(parameters, key, usage, length);
+        }
         final boolean hkdf = "HKDF".equals(name);
         if (!hkdf && !"PBKDF2".equals(name)) {
             throw api.domError("NotSupportedError", "Unsupported derivation algorithm");
@@ -870,6 +1025,26 @@ final class CryptoApi {
             public byte[] run() throws GeneralSecurityException {
                 return hkdf ? CryptoDerivation.hkdf(hash, key.secret, salt, info, bytes)
                         : CryptoDerivation.pbkdf2(hash, key.secret, salt, iterations, bytes, api);
+            }
+        };
+    }
+
+    /** Validates an ECDH pair and derives bits from its common point in a worker. / ECDH 키 쌍을 검사하고 작업자에서 공통 점의 비트를 파생한다. */
+    private Operation<byte[]> ecdhDerivation(JsValue params, CryptoKeyObject key, String usage, final long length) {
+        CryptoKeyObject peer = CryptoKeyObject.require(requiredMember(params, "public"));
+        if (!"ECDH".equals(key.name) || !key.usages.contains(usage) || !(key.asymmetric instanceof CryptoEc.ScalarKey)
+                || !"ECDH".equals(peer.name) || !(peer.asymmetric instanceof CryptoEc.PointKey)) {
+            throw api.domError("InvalidAccessError", "ECDH requires compatible private and public keys");
+        }
+        final CryptoEc.ScalarKey privateKey = (CryptoEc.ScalarKey) key.asymmetric;
+        final CryptoEc.PointKey publicKey = (CryptoEc.PointKey) peer.asymmetric;
+        if (privateKey.curve != publicKey.curve) {
+            throw api.domError("InvalidAccessError", "ECDH keys belong to different curves");
+        }
+        return new Operation<byte[]>() {
+            /** Calculates the shared x coordinate using the validated point. / 검증한 점으로 공유 x 좌표를 계산한다. */
+            public byte[] run() throws GeneralSecurityException {
+                return CryptoEc.agree(privateKey, publicKey, length, RANDOM);
             }
         };
     }

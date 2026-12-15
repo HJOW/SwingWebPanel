@@ -2868,7 +2868,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P63-07-h3-b. AES-CBC·CTR·GCM·KW 및 raw·JWK 키와 래핑을 구현했다. 독립 비교 벡터, 권한·패딩·태그·카운터 오류와 실제 페이지 암호 연산을 포함한 JRE 6u45 집중 회귀 57건이 통과했다(2026-12-15).
     - [ ] P63-07-h4. RSA-OAEP·PSS·PKCS1과 세 NIST 곡선의 ECDSA·ECDH 및 SPKI·PKCS#8·JWK를 구현한다. 공개 벡터, 키 형식 검증, 잘못된 서명·암호문 및 두 실제 HTML5test 실행으로 확인한다.
       - [x] P63-07-h4-a. RSA-OAEP·PSS·PKCS1, RSA 키 생성·입출력·래핑을 구현했다. RFC 9474 PSS 서명, JRE 6u45의 DER·JWK 왕복과 SHA-512 OAEP 및 오류를 검증했다(2026-12-15).
-      - [ ] P63-07-h4-b. 공용 NIST 곡선을 사용해 P-256·384·521 ECDSA·ECDH를 구현한다. 원시 점·SPKI·PKCS#8·JWK와 키 용도, 서명·공유 비밀을 검증한다.
+      - [x] P63-07-h4-b. 공용 NIST 곡선으로 P-256·384·521 ECDSA·ECDH를 구현했다. 원시 점·SPKI·PKCS#8·JWK, 키 용도 및 RFC 6979 서명과 RFC 5903 공유 비밀을 포함한 JRE 6u45 집중 회귀 19건이 통과했다(2026-12-15).
       - [ ] P63-07-h4-c. 컴포넌트·데스크톱 JRE 6u45에서 실제 HTML5test Web Cryptography의 알고리즘별 결과를 대조한다.
   - [ ] P63-07-i. `getDisplayMedia`(권한 확인 뒤 `java.awt.Robot` 화면 캡처, 트랙 수명).
   - [ ] P63-07-j. `enumerateDevices`(Java Sound 장치와 호스트 영상 공급자, 권한 전 레이블 숨김, `devicechange`).

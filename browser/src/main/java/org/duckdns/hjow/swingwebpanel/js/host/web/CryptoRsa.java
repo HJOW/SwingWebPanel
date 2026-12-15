@@ -51,7 +51,9 @@ final class CryptoRsa {
 
     /** Parses SubjectPublicKeyInfo or PKCS#8 through the JRE's RSA KeyFactory. / JRE RSA KeyFactory로 SubjectPublicKeyInfo 또는 PKCS#8을 파싱한다. */
     static Key importDer(byte[] input, boolean publicKey) throws GeneralSecurityException {
-        checkDerSequence(input);
+        CryptoDer der = new CryptoDer(input);
+        der.take(CryptoDer.SEQUENCE);
+        der.end();
         KeyFactory factory = KeyFactory.getInstance("RSA");
         if (publicKey) {
             return factory.generatePublic(new X509EncodedKeySpec(input));
@@ -61,32 +63,6 @@ final class CryptoRsa {
             throw new GeneralSecurityException("RSA PKCS#8 requires a public exponent");
         }
         return key;
-    }
-
-    /** Checks that the input is a single minimally framed DER sequence. / 입력이 최소 길이 방식으로 감싼 단일 DER 시퀀스인지 확인한다. */
-    private static void checkDerSequence(byte[] bytes) throws GeneralSecurityException {
-        if (bytes.length < 2 || bytes[0] != 0x30) {
-            throw new GeneralSecurityException("Expected one DER sequence");
-        }
-        int prefix = 2;
-        long length = bytes[1] & 255;
-        if (length >= 128) {
-            int count = (int) length & 127;
-            if (count == 0 || count > 4 || count > bytes.length - prefix || bytes[prefix] == 0) {
-                throw new GeneralSecurityException("Invalid DER length prefix");
-            }
-            length = 0;
-            // 키 DER 배열의 끝을 넘어가지 않는 범위에서 길이 필드를 해석한다.
-            for (int i = 0; i < count; i++) {
-                length = length * 256 + (bytes[prefix++] & 255);
-            }
-            if (length < 128) {
-                throw new GeneralSecurityException("Nonminimal DER length prefix");
-            }
-        }
-        if (length != bytes.length - prefix) {
-            throw new GeneralSecurityException("DER contains trailing or missing bytes");
-        }
     }
 
     /** Imports an RSA public key from JWK integers. / JWK 정수로 RSA 공개 키를 가져온다. */

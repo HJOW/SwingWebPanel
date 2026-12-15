@@ -31,6 +31,8 @@ public final class CryptoKeyObject extends JsObject {
     final Key asymmetric;
     /** Encoded RSA public exponent when relevant. / RSA 키의 인코딩된 공개 지수. */
     private final byte[] publicExponent;
+    /** Named curve for an EC key, or null for other families. / EC 키의 이름 있는 곡선. 다른 계열이면 null. */
+    private final String namedCurve;
     /** Whether to allow importing the material elsewhere by exporting it here. / 여기서 자료를 내보내 다른 곳에서 사용할 수 있는지 여부. */
     final boolean extractable;
     /** Immutable internal usage permissions. / 변경할 수 없는 내부 키 용도 권한. */
@@ -58,6 +60,8 @@ public final class CryptoKeyObject extends JsObject {
         private final Key asymmetric;
         /** Encoded public exponent for an RSA key. / RSA 키의 인코딩된 공개 지수. */
         private final byte[] publicExponent;
+        /** Named curve of an EC key. / EC 키의 이름 있는 곡선. */
+        private final String namedCurve;
 
         /** Captures only the key's internal slots. / 키의 내부 슬롯만 수집한다. */
         private Snapshot(CryptoKeyObject key) {
@@ -69,6 +73,7 @@ public final class CryptoKeyObject extends JsObject {
             secret = key.secret;
             asymmetric = key.asymmetric;
             publicExponent = key.publicExponent;
+            namedCurve = key.namedCurve;
         }
 
         /** Counts key material for the structured clone size limit. / 구조화 복제 크기 제한에 포함할 키 자료 길이를 반환한다. */
@@ -82,25 +87,27 @@ public final class CryptoKeyObject extends JsObject {
             if (prototype == null) {
                 throw new StructuredCloneException("CryptoKey is unavailable in the receiving context.");
             }
-            return new CryptoKeyObject(realm, prototype, name, hash, length, extractable, usages, secret, asymmetric, publicExponent);
+            return new CryptoKeyObject(realm, prototype, name, hash, length, extractable, usages, secret, asymmetric, publicExponent, namedCurve);
         }
     }
 
     /** Creates a secret key and takes ownership of the material array. / 비밀 키를 만들고 자료 배열의 소유권을 넘겨받는다. */
     CryptoKeyObject(JsRealm realm, JsObject prototype, String name, String hash, long length, boolean extractable,
             List<String> usages, byte[] secret) {
-        this(realm, prototype, name, hash, length, extractable, usages, secret, null, null);
+        this(realm, prototype, name, hash, length, extractable, usages, secret, null, null, null);
     }
 
-    /** Creates a public or private RSA key wrapper. / RSA 공개 키 또는 개인 키의 래퍼를 만든다. */
-    CryptoKeyObject(JsRealm realm, JsObject prototype, String name, String hash, boolean extractable, List<String> usages, Key rsa) {
-        this(realm, prototype, name, hash, ((RSAKey) rsa).getModulus().bitLength(), extractable, usages, null,
-                rsa, CryptoRsa.unsigned(CryptoRsa.publicExponent(rsa)));
+    /** Creates a public or private RSA or EC key wrapper. / RSA 또는 EC의 공개 키나 개인 키 래퍼를 만든다. */
+    CryptoKeyObject(JsRealm realm, JsObject prototype, String name, String hash, boolean extractable, List<String> usages, Key key) {
+        this(realm, prototype, name, hash, key instanceof RSAKey ? ((RSAKey) key).getModulus().bitLength()
+                : ((CryptoEc.EcKey) key).curve.arithmetic.fieldBytes() * 8, extractable, usages, null,
+                key, key instanceof RSAKey ? CryptoRsa.unsigned(CryptoRsa.publicExponent(key)) : null,
+                key instanceof CryptoEc.EcKey ? ((CryptoEc.EcKey) key).curve.webName : null);
     }
 
     /** Creates a key view over either symmetric or asymmetric internal material. / 대칭 또는 비대칭 내부 자료의 키 조회 객체를 만든다. */
     private CryptoKeyObject(JsRealm realm, JsObject prototype, String name, String hash, long length, boolean extractable,
-            List<String> usages, byte[] secret, Key asymmetric, byte[] publicExponent) {
+            List<String> usages, byte[] secret, Key asymmetric, byte[] publicExponent, String namedCurve) {
         super(prototype);
         this.name = name;
         this.hash = hash;
@@ -108,14 +115,17 @@ public final class CryptoKeyObject extends JsObject {
         this.secret = secret;
         this.asymmetric = asymmetric;
         this.publicExponent = publicExponent;
+        this.namedCurve = namedCurve;
         this.extractable = extractable;
         this.usages = Collections.unmodifiableList(new ArrayList<String>(usages));
         algorithmView = realm.newObject();
         algorithmView.createDataProperty("name", Js.str(CryptoRsa.PKCS1.equals(name) ? "RSASSA-PKCS1-v1_5" : name));
-        // RSA에는 모듈러스와 지수를, 대칭 암호에는 키 길이를 노출한다.
+        // RSA는 모듈러스와 지수, EC는 곡선 이름, 대칭 암호는 키 길이를 노출한다.
         if (publicExponent != null) {
             algorithmView.createDataProperty("modulusLength", Js.num(length));
             algorithmView.createDataProperty("publicExponent", TypedArrays.newUint8Array(realm, publicExponent.clone()));
+        } else if (namedCurve != null) {
+            algorithmView.createDataProperty("namedCurve", Js.str(namedCurve));
         } else if (length >= 0) {
             algorithmView.createDataProperty("length", Js.num(length));
         }

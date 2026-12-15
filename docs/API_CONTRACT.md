@@ -883,6 +883,8 @@ AES-128·192·256 키를 생성하거나 `raw`·`jwk`에서 가져온다. AES-CB
 
 RSA 키는 `spki` 공개 키, `pkcs8` 개인 키와 두 종류의 `jwk`를 지원한다. 두 소인수의 RSA 키를 생성하거나 가져오며 생성 길이는 512~16,384비트다. RSASSA-PKCS1-v1_5와 RSA-PSS는 개인 키로 서명하고 공개 키로 검증한다. RSA-OAEP는 공개 키로 암호화하거나 키를 래핑하며 같은 쌍의 개인 키로 복호 또는 래핑을 해제한다. OAEP는 키에 지정된 해시를 라벨과 MGF1에 쓰며, 복호화에서 라벨과 패딩을 확인한다. [RFC 8017](https://www.rfc-editor.org/rfc/rfc8017) [RFC 7518 §6.3](https://www.rfc-editor.org/rfc/rfc7518#section-6.3) [RFC 9474 A.3 공개 검증 벡터](https://www.rfc-editor.org/rfc/rfc9474.html#appendix-A.3)
 
+ECDSA와 ECDH는 P-256·384·521을 지원한다. ECDSA 서명의 두 정수는 곡선 좌표와 같은 폭의 빅 엔디언 값으로 이어 붙인다. ECDH는 공개·개인 키의 곡선이 같을 때 공유 점의 x 좌표로부터 비트 또는 대칭 키를 파생한다. EC 키는 SPKI·PKCS#8·JWK와 공개 키의 원시 점을 가져올 수 있다. 원시 점 내보내기는 비압축 좌표를 사용하며 가져오기는 압축 좌표도 받는다. 개인 스칼라와 제공된 공개 점이 일치하는지 검사한다. 비밀 스칼라 연산에는 블라인딩을 적용하며 JRE `BigInteger` 산술 시간은 값에 따라 달라질 수 있다. [RFC 5480](https://www.rfc-editor.org/rfc/rfc5480) [RFC 5915](https://www.rfc-editor.org/rfc/rfc5915) [RFC 5903 §8](https://www.rfc-editor.org/rfc/rfc5903#section-8) [RFC 6979 A.2](https://www.rfc-editor.org/rfc/rfc6979#appendix-A.2)
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

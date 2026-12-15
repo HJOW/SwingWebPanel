@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-h4-b 세 NIST 곡선의 ECDSA·ECDH (2026-12-15) ===
+현재 작업 번호: P63-07-h4-b 완료.
+완료한 내용: 기존 NIST 곡선과 ECDSA 검증을 공용 모듈로 이관하고 P-256·384·521 ECDSA 서명과 ECDH 키 파생을 연결했다. 원시 점과 SPKI·PKCS#8·JWK를 처리하고 범위·곡선·개인 키와 공개 점의 일치를 검증한다.
+변경 파일: 공용 EcCurve·Ecdsa 및 선택 TLS 래퍼, CryptoDer, CryptoEc, CryptoApi, CryptoKeyObject, CryptoRsa, EcCryptoIntegrationTest, 계획·계약·구조 문서.
+검증 결과: JDK 6u45 컴파일, RFC 6979·5903과 Web Crypto 키 형식·세 곡선·TLS EC 회귀 19건 통과(build/p63-07-h4b-ec-focus.log), sourcecheck 위반 0건. PDF·비디오 프로필 clean verify에서 암호 통합 13건 통과 및 JRE 6 데스크톱 실행 성공(build/p63-07-h4-crypto-maven.log).
+미해결 사항: BigInteger의 산술 시간은 값에 따라 달라질 수 있어 비밀 스칼라 연산에 스칼라·좌표 블라인딩을 적용했다. 실제 HTML5test 비교는 P63-07-h4-c에서 기록한다.
+다음 작업 번호: P63-07-h4-c.
+
 === P63-07-h4-a RSA 서명·암호화와 키 형식 (2026-12-15) ===
 현재 작업 번호: P63-07-h4-a 완료.
 완료한 내용: RSA-OAEP·PSS·PKCS1과 SPKI·PKCS#8·JWK 키를 구현했다. 공개 Java RSA 원시 연산과 소스 내 OAEP·PSS 인코딩을 사용한다. JRE 6u45의 SHA-512 OAEP 공급자가 MGF1의 마지막 부분에서 오류가 나는 것을 확인해 동일한 RFC 8017 MGF1 계산 경로를 적용했다.

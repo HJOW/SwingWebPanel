@@ -581,6 +581,8 @@ P63-07-h에서는 `js.host.web.CryptoApi`가 `WebApis`를 통해 창과 워커�
 
 `crypto` 모듈은 P32의 AES·GHASH 원본을 소유한다. AES의 복호 라운드는 기존 S-box 회로와 유한체 계산을 사용한다. Maven은 동일한 공용 클래스 파일을 브라우저 모듈 JAR와 선택 TLS JAR에 포함한다. 기존 컴포넌트 합본과 데스크톱 합본의 클래스패스 사용법이 그대로 적용된다. [FIPS 197 2023-05-09 갱신판](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.197-upd1.pdf) [NIST SP 800-38D](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf)
 
+공용 `EcCurve`·`Ecdsa`는 TLS와 Web Crypto의 곡선 계산을 공유한다. TLS의 공개 클래스는 기존 NamedGroup과 비압축 점 정책을 위임한다. Web Crypto는 비밀 스칼라와 사영 좌표에 블라인딩을 적용한다. `js.host.web.CryptoDer`는 SPKI·PKCS#8의 키 컨테이너 경계를 검사하고 `CryptoEc`는 원시 점·곡선 OID와 개인 스칼라를 검증한다. [FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final) [RFC 5480](https://www.rfc-editor.org/rfc/rfc5480)
+
 ## CSS-I, 캔버스 확장, 서버 전송 이벤트·포인터·페이지 수명의 구성 (P10-08, P20-05-b, P20-13, 2026-11-17)
 
 - **CSS(CSS-I, `docs/progress/cssg.md` 19~29절)**: `css.cascade.PageStyles` 가 `@page` 쪽 문맥의 계단식을 계산한다(쪽 상자는 배치하지 않는다). 그리기 컨텍스트(`PaintContext.surface`)가 그려지는 이미지를 알며,
