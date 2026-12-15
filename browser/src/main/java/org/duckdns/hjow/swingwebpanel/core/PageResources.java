@@ -1384,6 +1384,7 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
                 MediaData encoded = null;
                 String mime = null;
                 String error = null;
+                boolean readable = false;
                 try {
                     // 받는 쪽이 진행 상황도 원하면 전송 중에 도착한 바이트 수를 알려 준다(취소되었거나 페이지가 닫혔으면 알리지 않는다).
                     if (callback instanceof MediaRequestSource.ProgressCallback) {
@@ -1408,6 +1409,7 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
                     // 독립 오디오 문서는 첫 재생 요청에 원래 응답을 사용한다.
                     if (encoded != null) {
                         mime = received.mime;
+                        readable = Origin.of(pageUrl).isSameOrigin(Origin.of(absoluteUrl));
                     } else if (error == null) {
                         ResourceResponse response = fetcher.fetch(request, audio);
                         if (response.isError()) {
@@ -1419,6 +1421,7 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
                                 encoded = audio.finish(response);
                             }
                             mime = response.getMimeType();
+                            readable = mayExposeMediaMetadata(response);
                         }
                     }
                 } catch (Exception e) {
@@ -1438,7 +1441,11 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
                         } else {
                             MediaData owned = encoded;
                             encoded = null;
-                            ((MediaRequestSource.AudioCallback) callback).doneAudio(owned, mime, error);
+                            if (callback instanceof MediaRequestSource.OriginAudioCallback) {
+                                ((MediaRequestSource.OriginAudioCallback) callback).doneAudio(owned, mime, error, readable);
+                            } else {
+                                ((MediaRequestSource.AudioCallback) callback).doneAudio(owned, mime, error);
+                            }
                         }
                     }
                 } finally {
@@ -1457,6 +1464,20 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
                 cancel.removeHook(link);
             }
         };
+    }
+
+    /** Determines whether media response metadata can reach the requesting document. / 요청 문서가 미디어 응답 메타데이터를 읽을 수 있는지 확인한다. */
+    private boolean mayExposeMediaMetadata(ResourceResponse response) {
+        Origin document = Origin.of(pageUrl);
+        if (!document.isSameOrigin(Origin.of(response.getFinalUrl())) && !"data".equals(UrlUtil.getScheme(response.getFinalUrl()))) {
+            return false;
+        }
+        for (String redirect : response.getRedirects()) { // 요청 도중 다른 오리진을 거친 응답은 가린다.
+            if (!document.isSameOrigin(Origin.of(redirect))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Applies media-src to an in-memory object attachment. / 메모리 객체 연결에 media-src를 적용한다.

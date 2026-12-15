@@ -2899,12 +2899,12 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P63-08-b1. WebM 및 조각화 ISO BMFF의 초기화·미디어 단위를 분리 수신하고 조각의 시간값과 표본 범위를 확인한다. 나뉜 헤더·본문, 길이 미정 WebM, 잘림·리셋 및 주변 복호를 포함한 JRE 6u45 시험 24건을 통과했다(2026-12-15).
     - [x] P63-08-b2. `MediaSource`·`SourceBuffer`·객체 URL, 지원 형식 판단, 연결·해제·종료와 비동기 갱신을 구현했다. 복사, 오리진·CSP, 잘못된 추가, 중단·재추가, 구간 제거를 JRE 6u45 집중 검사로 확인했다(2026-12-15).
     - [x] P63-08-b3. 추가·삭제된 범위와 탐색을 오디오·선택 영상 재생기에 연결했다. EOF 전 PCM·VP8, 추가 후 재개, VP9·AV1 화면, 시간 오프셋·창과 세 실제 HTML5test 구성을 JRE 6u45에서 검증했다(2026-12-15).
-  - [ ] P63-08-c. Encrypted Media Extensions와 Clear Key(`org.w3.clearkey`, CENC `cenc`·`cbcs` 복호). 다른 키 시스템은 지원하지 않는다고 응답한다. EXC-07의 EME 부분을 정정한다.
+  - [x] P63-08-c. Encrypted Media Extensions의 Clear Key(`org.w3.clearkey`)로 ISO BMFF FLAC의 CENC `cenc`·`cbcs` 복호를 지원하고 다른 키 시스템에는 미지원 응답을 반환한다. EXC-07을 정정하고 실제 두 HTML5test 구성에서 EME와 CBCS 재생을 확인했다(2026-12-15).
     - [x] P63-08-c1. 보안 창의 키 시스템 질의, 임시 세션, keyids·cenc 초기화, Clear Key JWK와 키 상태·종료를 구현했다. 잘못된 초기화·라이선스, 미지원 키 시스템과 영속 세션, 같은 키 ID 대조 및 이벤트 순서를 포함한 JRE 6u45 집중 시험 18건이 통과했다(2026-12-15).
     - [x] P63-08-c2. ISO BMFF의 tenc·pssh·senc·보조 정보와 샘플별 AES-CTR `cenc`·AES-CBC 패턴 `cbcs`의 복호를 기존 MP4 FLAC 샘플 판독에 연결했다. 암호화 표본, 서브샘플·키 상태·손상 입력 및 독립 PCM을 대조했다(2026-12-15).
       - [x] P63-08-c2-a. 8·16바이트 IV의 AES-CTR 및 상수·표본 IV와 crypt/skip 패턴의 AES-CBC를 연결했다. 여러 암호·평문 서브샘플, 하위 64비트 카운터 순환, 부분 블록, 키 누락을 NIST 벡터와 JRE AES 참조로 포함한 JRE 6u45 집중 시험 23건이 통과했다(2026-12-15).
       - [x] P63-08-c2-b. MP4의 암호 샘플 엔트리와 트랙 기본값·보조 정보·표본 그룹을 기존 ISO BMFF 표본 색인에 연결했다. FFmpeg CENC 일반 파일과 CBCS 조각의 PCM을 독립 해시로 확인하고 JRE 6u45 집중 시험 48건을 통과했다(2026-12-15).
-    - [ ] P63-08-c3. `HTMLMediaElement.setMediaKeys`, `encrypted`·`waitingforkey`와 문서·세션 수명, 직접 미디어 및 SourceBuffer 재생을 연결한다. 실제 두 HTML5test와 지원하지 않는 상용 키 시스템을 확인한다.
+    - [x] P63-08-c3. `HTMLMediaElement.setMediaKeys`, `mediaKeys`, `MediaEncryptedEvent` 및 키 대기·재개를 연결했다. 직접 MP4와 SourceBuffer의 실제 PCM, 문서·키 수명, 리디렉션 데이터 가림을 검증했고 두 HTML5test 구성에서 `streaming.eme` Yes 및 비인가 키 시스템 거부를 확인했다(2026-12-15).
   - [ ] P63-08-d. HLS(m3u8)·DASH(MPD) 재생과 `canPlayType`(지원 코덱 범위 안에서).
   - [ ] P63-08-e. `MediaRecorder`(오디오 인코더 선택, 모듈 활성 시 VP8 영상, WebM 출력, 데이터 이벤트와 수명).
 - [ ] P63-09. 오디오 코덱. 각 코덱은 기능 표 8.2절에 행을 추가하고 독립 디코더 출력과 PCM을 비교한다.

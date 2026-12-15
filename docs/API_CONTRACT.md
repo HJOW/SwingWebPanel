@@ -935,6 +935,12 @@ Permissions-Policy에서 금지한 종류는 제외한다. 문서의 첫 카메�
 
 WebM 오디오는 Opus·Vorbis, 조각화 MP4 오디오는 FLAC을 지원한다. WebM의 VP8·VP9·AV1은 선택 비디오 모듈에서 사용한다. AAC와 지원 복호기가 없는 MPEG-2 TS의 `isTypeSupported()`는 false를 반환한다. [W3C Media Source Extensions REC 2016-11-17](https://www.w3.org/TR/2016/REC-media-source-20161117/)
 
+### 5.63 Encrypted Media Extensions Clear Key (P63-08-c)
+
+보안 Window에서 `navigator.requestMediaKeySystemAccess()`는 `org.w3.clearkey`의 임시 세션과 `keyids`·`cenc` 초기화 데이터를 지원한다. `HTMLMediaElement.setMediaKeys()`는 같은 문서의 키 객체를 요소 하나에 연결한다. `setMediaKeys(null)`로 연결을 해제하며, 문서가 폐기되면 그 문서가 만든 임시 키를 지운다.
+
+직접 MP4 및 SourceBuffer의 FLAC 트랙은 `cenc` AES-CTR과 `cbcs` AES-CBC 표본을 복호한다. 보호 초기화 정보에서 `encrypted` 이벤트를 보내며 교차 오리진의 불투명 미디어 응답에서는 `initDataType`을 빈 문자열로, `initData`를 null로 반환한다. 필요한 키가 없으면 `waitingforkey`를 보내고 같은 위치에서 기다린다. 사용할 키가 들어오면 입력이나 재생 장치를 다시 열지 않고 재개한다. 상용 키 시스템 및 영속 세션 요청에는 `NotSupportedError`를 반환한다. [W3C EME 권고안](https://www.w3.org/TR/2017/REC-encrypted-media-20170918/) · [ISO Common Encryption MP4](https://www.w3.org/TR/2024/NOTE-eme-stream-mp4-20240718/)
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

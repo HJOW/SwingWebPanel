@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
@@ -23,6 +24,10 @@ public abstract class MediaSegments {
         public final double endTimestamp;
         /** This segment's immutable encoded bytes. / 세그먼트의 불변 인코딩 바이트. */
         private final byte[] data;
+        /** Whether the indexed track requires common encryption. / 색인 트랙이 공통 암호를 사용하는지 여부. */
+        private final boolean protectedTrack;
+        /** Consecutive PSSH groups within this segment. / 이 세그먼트 안의 연속 PSSH 그룹. */
+        private final List<byte[]> headers;
 
         /** Creates an owned segment. / 소유 세그먼트를 만든다.
          * @param initialization whether this is initialization data / 초기화 데이터인지 여부
@@ -30,10 +35,37 @@ public abstract class MediaSegments {
          * @param endTimestamp end of the coded timeline / 인코딩 시간축 끝
          * @param data owned encoded bytes / 소유 인코딩 바이트 */
         Segment(boolean initialization, double timestamp, double endTimestamp, byte[] data) {
+            this(initialization, timestamp, endTimestamp, data, false, Collections.<byte[]>emptyList());
+        }
+
+        /** Creates an owned segment with its protection metadata. / 보호 메타데이터를 포함한 소유 세그먼트를 만든다.
+         * @param initialization whether this is initialization data / 초기화 데이터인지 여부
+         * @param timestamp earliest presentation time / 가장 이른 표시 시간
+         * @param endTimestamp end of the coded timeline / 인코딩 시간축 끝
+         * @param data owned encoded bytes / 소유 인코딩 바이트
+         * @param protectedTrack whether the track is protected / 트랙 보호 여부
+         * @param headers owned PSSH groups / 소유 PSSH 그룹 */
+        Segment(boolean initialization, double timestamp, double endTimestamp, byte[] data, boolean protectedTrack, List<byte[]> headers) {
             this.initialization = initialization;
             this.timestamp = timestamp;
             this.endTimestamp = endTimestamp;
             this.data = data;
+            this.protectedTrack = protectedTrack;
+            this.headers = headers;
+        }
+
+        /** Reports whether this segment uses a protected track. / 이 세그먼트가 보호 트랙을 사용하는지 보고한다. */
+        public boolean hasProtection() {
+            return protectedTrack;
+        }
+
+        /** Returns independent EME initialization data copies. / EME 초기화 데이터의 독립 복사본들을 반환한다. */
+        public List<byte[]> protectionHeaders() {
+            List<byte[]> copy = new ArrayList<byte[]>(headers.size());
+            for (byte[] header : headers) { // 각 그룹을 별개의 배열로 복사한다.
+                copy.add(header.clone());
+            }
+            return copy;
         }
 
         /** Returns the number of retained bytes. / 보관한 바이트 수를 반환한다.

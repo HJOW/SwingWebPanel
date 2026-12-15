@@ -16,6 +16,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.DomMutationListener;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.js.host.web.ClearKeyObjects.Keys;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.PageTransitionEvent;
 import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
@@ -794,6 +795,21 @@ public final class PageScripts {
      */
     MediaElements media() {
         return media;
+    }
+
+    /** Checks whether an element supports media operations. / 요소가 미디어 작업을 지원하는지 확인한다. */
+    public boolean isMediaElement(Element element) {
+        return MediaElements.isMedia(element);
+    }
+
+    /** Reads the key association of a validated media receiver. / 확인한 미디어 수신자의 키 연결을 읽는다. */
+    public Keys mediaKeys(Element element) {
+        return media.state(element).keys;
+    }
+
+    /** Changes the key association of a validated media receiver. / 확인한 미디어 수신자의 키 연결을 바꾼다. */
+    public boolean associateMediaKeys(Element element, Keys keys) {
+        return media.associateKeys(media.state(element), keys);
     }
 
     /**

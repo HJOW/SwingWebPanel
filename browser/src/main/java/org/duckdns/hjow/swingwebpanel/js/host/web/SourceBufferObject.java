@@ -315,6 +315,7 @@ public final class SourceBufferObject extends EventTarget {
             return;
         }
         media.add(result, sequence, offset, windowStart, windowEnd);
+        source.reportProtection(result);
         succeed();
     }
 

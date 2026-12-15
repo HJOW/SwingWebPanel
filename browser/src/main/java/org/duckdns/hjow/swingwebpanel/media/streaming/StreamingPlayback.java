@@ -17,6 +17,7 @@ import org.duckdns.hjow.swingwebpanel.media.audio.ContainerAudio;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.TrackAudioMix;
+import org.duckdns.hjow.swingwebpanel.media.encryption.MediaProtection;
 import org.duckdns.hjow.swingwebpanel.media.playback.MediaRanges;
 import org.duckdns.hjow.swingwebpanel.media.playback.TrackPlayback;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoSource;
@@ -101,6 +102,8 @@ public final class StreamingPlayback implements VideoSource, BufferedPcmSource {
     private final Map<Object, Decoder> decoders = new HashMap<Object, Decoder>();
     /** Track catalogs from the first decoded group of each current buffer. / 현재 버퍼별 첫 복호 그룹의 트랙 목록. */
     private final Map<Object, List<TrackPlayback.Track>> catalogs = new HashMap<Object, List<TrackPlayback.Track>>();
+    /** Optional protection callbacks shared by the buffer decoders. / 버퍼 복호기가 공유하는 선택적 보호 콜백. */
+    private final MediaProtection protection;
     /** Most recent source snapshot examined on the player thread. / 재생 스레드에서 마지막으로 검사한 소스 스냅샷. */
     private StreamingInput.State observed;
     /** Current output frame. / 현재 출력 프레임. */
@@ -120,6 +123,19 @@ public final class StreamingPlayback implements VideoSource, BufferedPcmSource {
      * @throws MediaException when the initial media cannot be opened / 초기 미디어를 열 수 없으면 */
     public StreamingPlayback(StreamingInput inputs, TrackPlayback.VideoTracks provider, TrackPlayback global, DecodeLimits limits)
             throws MediaException {
+        this(inputs, provider, global, limits, null);
+    }
+
+    /** Opens an appended timeline with key and initialization data callbacks. / 키와 초기화 데이터 콜백으로 추가 재생 시간축을 연다.
+     * @param inputs stream snapshots / 스트림 스냅샷
+     * @param provider optional video provider / 선택 영상 공급자
+     * @param global shared track selections / 공유 트랙 선택
+     * @param limits decoder limits / 복호 한도
+     * @param protection optional protection callbacks / 선택 보호 콜백
+     * @throws MediaException when the first snapshot cannot be opened / 첫 스냅샷을 열 수 없으면 */
+    public StreamingPlayback(StreamingInput inputs, TrackPlayback.VideoTracks provider, TrackPlayback global, DecodeLimits limits,
+            MediaProtection protection) throws MediaException {
+        this.protection = protection;
         this.inputs = inputs;
         this.videoProvider = provider;
         this.global = global;
@@ -450,7 +466,7 @@ public final class StreamingPlayback implements VideoSource, BufferedPcmSource {
                 pcm = images;
                 base = first.offset;
             } else {
-                pcm = ContainerAudio.open(data, type, limits, local);
+                pcm = ContainerAudio.open(data, type, limits, local, protection);
             }
             if (images == null || images.hasAudio()) {
                 hasAudio = true;

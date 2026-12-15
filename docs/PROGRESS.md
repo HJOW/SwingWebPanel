@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-08-c3 Clear Key를 사용하는 직접 MP4와 MediaSource (2026-12-15) ===
+현재 작업 번호: P63-08-c3 및 P63-08-c 완료.
+완료한 내용: 보안 Window에서 HTMLMediaElement의 키 연결과 MediaEncryptedEvent를 제공한다. 직접 MP4 및 SourceBuffer는 초기화 정보를 알리고, 보호 표본의 키 대기와 키 갱신에 따른 재생 재개를 처리한다. 한 요소에 연결된 MediaKeys의 수명과 문서 종료 시 키 삭제를 관리한다. 교차 오리진 리디렉션의 초기화 데이터는 가린다.
+변경 파일: ClearKeyApi·ClearKeyObjects·WebApis, MediaElements·PageScripts·MediaRequestSource·PageResources, MediaPlayer·MediaProtection·ContainerAudio·Mp4File·MediaSegments·IsoMediaSegments·StreamingPlayback, SourceBufferObject·MediaSourceObject, EncryptedPlaybackTest 및 문서.
+검증 결과: JRE 6u45 집중 시험 78건 통과(build/p63-08-c3-focus.log), Maven 필터 4건 및 데스크톱 실행 성공(build/p63-08-c3-maven.log), sourcecheck 위반 0건. 기본 컴포넌트와 데스크톱에서 실제 HTML5test 471/588과 streaming.eme Yes, 같은 문서 CBCS 0.256초 완주 및 Widevine NotSupportedError를 확인했다.
+미해결 사항: FLAC 이외의 EME 코덱, 영속 키, 상용 키 시스템은 지원 범위 밖이다. 미디어 요청의 CORS 모드는 기존 동작을 따른다.
+다음 작업 번호: P63-08-d.
+
 === P63-08-c2-b MP4 암호 표본 색인과 FLAC PCM (2026-12-15) ===
 현재 작업 번호: P63-08-c2-b 및 P63-08-c2 완료.
 완료한 내용: MP4 FLAC의 enca·sinf·tenc로 방식을 식별하고 규격의 연속 pssh·senc·saiz·saio·seig 그룹 정보를 보존했다. 표본별 키 조회와 복호를 FLAC 프레임에 적용하며 대기 뒤 같은 표본부터 진행할 수 있다.
@@ -8958,6 +8966,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-15 | P63-08-c3 | Clear Key 미디어 요소 연결과 직접·SourceBuffer 복호 재생 | JRE 6u45 집중 시험 78건 및 실제 HTML5test 2개 구성
 
 - 2026-12-15 | P63-08-c2-b | MP4 CENC·CBCS 표본 정보, FLAC 복호와 키 교체 | JRE 6u45 집중 시험 48건 통과
 

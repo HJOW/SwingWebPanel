@@ -109,7 +109,7 @@ public class Mp4EncryptionTest {
     }
 
     /** Writes an independently encrypted CBCS fragment with a local key group. / 로컬 키 그룹을 담은 독립 CBCS 암호 조각을 작성한다. */
-    private static byte[] cbcsFragment() throws Exception {
+    public static byte[] cbcsFragment() throws Exception {
         byte[] clear = fixture("stream-fragments.mp4");
         Mp4Track original = Mp4File.parse(clear).firstAudioTrack();
         byte[] constant = hex("3141592653589793");
@@ -144,6 +144,16 @@ public class Mp4EncryptionTest {
         int relative = typeAt(result, "free") + 4 - (typeAt(result, "moof") - 4);
         System.arraycopy(word(relative), 0, result, valueAt, 4);
         return result;
+    }
+
+    /** Reads the FFmpeg fixture and adds a Common SystemID PSSH to its final moov box. / FFmpeg 시험 파일의 마지막 moov에 공통 SystemID PSSH를 추가한다. */
+    public static byte[] cencWithInitializationData() throws Exception {
+        byte[] data = fixture("cenc-ctr.mp4");
+        byte[] common = box("pssh", word(0x01000000), hex("1077efecc0b24d02ace33c1e52e2fb4b"), word(1), ID, word(0));
+        int moov = typeAt(data, "moov") - 4;
+        Check.equal(Long.valueOf(data.length - moov), Long.valueOf(Bytes.be32(data, moov)), "movie box at end");
+        System.arraycopy(word(data.length - moov + common.length), 0, data, moov, 4);
+        return cat(data, common);
     }
 
     /** Encrypts complete blocks using the standard JRE provider. / 표준 JRE 구현으로 완전한 블록을 암호화한다. */

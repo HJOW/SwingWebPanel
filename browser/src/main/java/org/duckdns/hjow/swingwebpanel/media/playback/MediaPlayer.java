@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.media.playback;
 import java.awt.image.BufferedImage;
 import java.lang.ref.WeakReference;
 import java.util.Collections;
+import java.util.List;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
@@ -11,6 +12,7 @@ import org.duckdns.hjow.swingwebpanel.media.audio.ContainerAudio;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
+import org.duckdns.hjow.swingwebpanel.media.encryption.MediaProtection;
 import org.duckdns.hjow.swingwebpanel.media.streaming.StreamingInput;
 import org.duckdns.hjow.swingwebpanel.media.streaming.StreamingPlayback;
 
@@ -144,6 +146,52 @@ public final class MediaPlayer {
      * 보고를 받는 쪽(약한 참조).
      */
     private final WeakReference<PlaybackListener> listener;
+    /** Player-thread protection adapter, if supported by the owner. / 소유자가 지원할 때 재생 스레드의 보호 연결. */
+    private final ProtectionLink protection;
+
+    /** Mediates decryption callbacks through the existing weak listener. / 기존 약한 참조 리스너를 통해 복호 콜백을 전달한다. */
+    private final class ProtectionLink implements MediaProtection {
+        /** Whether the decoder announced a protected track. / 복호기가 보호 트랙을 알렸는지 여부. */
+        private boolean seen;
+        /** Whether a decoded sample is needed for the next ready notification. / 다음 준비 알림에 복호 표본이 필요한지 여부. */
+        private boolean pending;
+        /** Whether a missing usable key has been reported. / 사용 가능한 키 누락을 알렸는지 여부. */
+        private boolean waiting;
+
+        /** Looks up a sample key without retaining the document. / 문서를 붙잡지 않고 표본 키를 조회한다. */
+        public byte[] keyFor(byte[] id) {
+            MediaProtection owner = owner();
+            return owner == null ? null : owner.keyFor(id);
+        }
+
+        /** Forwards initialization information and marks the first protected block. / 초기화 정보를 전달하고 첫 보호 블록을 기록한다. */
+        public void protectedTrack(List<byte[]> headers) {
+            if (!seen) {
+                seen = true;
+                pending = true;
+            }
+            MediaProtection owner = owner();
+            if (owner != null) {
+                owner.protectedTrack(headers);
+            }
+        }
+
+        /** Observes a transition into or out of a key wait. / 키 대기 진입 또는 해제를 알린다. */
+        public void keyWaiting(boolean needsKey) {
+            pending = needsKey;
+            waiting = needsKey;
+            MediaProtection owner = owner();
+            if (owner != null) {
+                owner.keyWaiting(needsKey);
+            }
+        }
+
+        /** Resolves the current weakly referenced protection observer. / 현재 약한 참조의 보호 감시자를 조회한다. */
+        private MediaProtection owner() {
+            PlaybackListener current = target();
+            return current instanceof MediaProtection ? (MediaProtection) current : null;
+        }
+    }
 
     /**
      * The limits for the decoders.
@@ -461,6 +509,7 @@ public final class MediaPlayer {
         }
         this.outputs = outputs;
         this.listener = new WeakReference<PlaybackListener>(listener);
+        this.protection = listener instanceof MediaProtection ? new ProtectionLink() : null;
         this.limits = limits == null ? DecodeLimits.DEFAULT : limits;
         this.videoProvider = videoProvider;
         this.tracks = tracks;
@@ -567,6 +616,13 @@ public final class MediaPlayer {
                     reopenRequested = true;
                 }
             }
+            lock.notifyAll();
+        }
+    }
+
+    /** Wakes a decoder whose current sample may now have a usable key. / 현재 표본에 쓸 키를 공급받았을 수 있는 복호기를 깨운다. */
+    public void mediaKeysChanged() {
+        synchronized (lock) {
             lock.notifyAll();
         }
     }
@@ -1044,7 +1100,7 @@ public final class MediaPlayer {
     private PcmSource openSource() throws MediaException, InterruptedException {
         if (streamingInput != null) {
             TrackPlayback.VideoTracks video = videoProvider instanceof TrackPlayback.VideoTracks ? (TrackPlayback.VideoTracks) videoProvider : null;
-            return new StreamingPlayback(streamingInput, video, tracks, limits);
+            return new StreamingPlayback(streamingInput, video, tracks, limits, protection);
         }
         if (progressiveInput != null) {
             PcmSource early = null;
@@ -1086,7 +1142,8 @@ public final class MediaPlayer {
             }
             return videoProvider.open(encoded);
         }
-        return tracks == null ? AudioDecoders.openMedia(encoded, mime, limits) : ContainerAudio.open(encoded, mime, limits, tracks);
+        return tracks == null ? AudioDecoders.openMedia(encoded, mime, limits)
+                : ContainerAudio.open(encoded, mime, limits, tracks, protection);
     }
 
     /**
@@ -1298,7 +1355,9 @@ public final class MediaPlayer {
         }
         BufferedPcmSource pcm = (BufferedPcmSource) source;
         if (canDecodeAt(pcm, pcm.getPosition())) {
-            reportBuffering(false);
+            if (protection == null || !protection.waiting) {
+                reportBuffering(false);
+            }
             return false;
         }
         AudioOutput device = output;
@@ -1383,16 +1442,44 @@ public final class MediaPlayer {
      */
     private int readBlock() throws InterruptedException {
         try {
-            return source.read(block, 0, block.length);
+            int read = source.read(block, 0, block.length);
+            if (read != 0 && protection != null && protection.pending) {
+                protection.keyWaiting(false);
+            }
+            return read;
         } catch (MediaException e) {
             if (e.getKind() == MediaException.Kind.CANCELLED) {
                 throw new InterruptedException("decoding was cancelled");
+            }
+            if (e.getKind() == MediaException.Kind.KEY_REQUIRED && protection != null) {
+                waitForMediaKey(-1);
+                return READ_FAILED;
             }
             failPlayback(e);
             return READ_FAILED;
         } catch (RuntimeException e) {
             failPlayback(new MediaException(MediaException.Kind.CORRUPT, "the decoder failed: " + e, e));
             return READ_FAILED;
+        }
+    }
+
+    /** Waits for a key without dropping PCM already queued at the device. / 장치에 전달한 PCM을 버리지 않고 키를 기다린다.
+     * @param seek requested seek frame, or -1 during ordinary playback / 탐색 표본 위치 또는 일반 재생이면 -1
+     * @throws InterruptedException when playback closes / 재생을 닫으면 */
+    private void waitForMediaKey(long seek) throws InterruptedException {
+        AudioOutput device = output;
+        boolean drained = device == null || device.getQueuedFrames() == 0;
+        if (drained && !protection.waiting) {
+            protection.keyWaiting(true);
+        }
+        if (seek < 0) {
+            noteProgress();
+        }
+        synchronized (lock) {
+            // 탐색이나 일시정지 명령에 반응하고 키 갱신 직후에는 다시 읽는다.
+            if (!closed && seekRequest == seek && (seek >= 0 || wantPlay)) {
+                lock.wait(drained ? IDLE_CHECK_MILLIS : POLL_MILLIS);
+            }
         }
     }
 
@@ -1531,6 +1618,10 @@ public final class MediaPlayer {
         } catch (MediaException e) {
             if (e.getKind() == MediaException.Kind.CANCELLED) {
                 throw new InterruptedException("decoding was cancelled");
+            }
+            if (e.getKind() == MediaException.Kind.KEY_REQUIRED && protection != null) {
+                waitForMediaKey(frame);
+                return;
             }
             synchronized (lock) {
                 if (seekRequest == frame) {

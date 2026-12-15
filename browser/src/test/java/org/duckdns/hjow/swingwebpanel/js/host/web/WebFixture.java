@@ -11,6 +11,7 @@ import org.duckdns.hjow.swingwebpanel.html.HtmlMarkupSupport;
 import org.duckdns.hjow.swingwebpanel.html.HtmlParser;
 import org.duckdns.hjow.swingwebpanel.js.ConsoleHook;
 import org.duckdns.hjow.swingwebpanel.js.host.HostEnvironment;
+import org.duckdns.hjow.swingwebpanel.js.host.MediaRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.PageFixture;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
@@ -162,6 +163,13 @@ final class WebFixture {
         String credentialSharedOrigin;
         /** Optional non-system PCM output. / 선택 비시스템 PCM 출력. */
         AudioOutputFactory audioOutputFactory;
+        /** Optional media resource server for tests that open direct media. / 직접 재생 시험의 선택 미디어 리소스 서버. */
+        MediaRequestSource mediaRequests;
+
+        /** Gets the test media resource provider. / 시험 미디어 리소스 공급자를 반환한다. */
+        public MediaRequestSource getMediaRequestSource() {
+            return mediaRequests;
+        }
 
         /** Returns the test output driver when configured. / 설정이 있을 때 시험 출력 드라이버를 반환한다.
          * @return optional fixture output / 선택 시험 출력 */

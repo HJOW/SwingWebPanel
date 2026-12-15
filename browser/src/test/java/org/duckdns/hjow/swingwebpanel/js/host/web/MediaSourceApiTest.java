@@ -191,7 +191,7 @@ public final class MediaSourceApiTest {
      * @param f test window / 시험 창
      * @param expression desired condition / 기다릴 조건
      * @throws Exception on interruption or timeout / 중단 또는 시간 초과 시 */
-    private static void await(WebFixture f, String expression) throws Exception {
+    static void await(WebFixture f, String expression) throws Exception {
         long end = System.nanoTime() + 5000000000L;
         while (System.nanoTime() < end) { // 문서 작업을 진행하며 완료 조건을 확인한다.
             f.run();

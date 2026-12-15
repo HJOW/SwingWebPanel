@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -12,6 +13,7 @@ import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrays;
+import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.encryption.ProtectionHeaders;
 
@@ -58,9 +60,11 @@ public final class ClearKeyObjects {
         /** Open or recently created sessions, guarded by this object. / 열려 있거나 새로 만든 세션. 이 객체로 보호한다. */
         private final List<Session> sessions = new ArrayList<Session>();
         /** Attached element identity. / 연결한 요소의 식별자. */
-        private Object element;
+        private WeakReference<Object> element;
         /** Callback for changed usable keys. / 사용 가능한 키 변경의 콜백. */
-        private Runnable changed;
+        private WeakReference<Runnable> changed;
+        /** Whether the document that owns these keys has closed. / 키 소유 문서가 닫혔는지 여부. */
+        private boolean destroyed;
 
         /** Creates empty MediaKeys. / 빈 MediaKeys를 만든다.
          * @param api owning bindings / 소유 바인딩
@@ -73,6 +77,9 @@ public final class ClearKeyObjects {
         /** Creates a temporary session bounded by this MediaKeys instance. / 이 MediaKeys의 한도 안에서 임시 세션을 만든다.
          * @return registered session / 등록한 세션 */
         synchronized Session createSession() {
+            if (destroyed) {
+                throw api.web.bridge().domError(org.duckdns.hjow.swingwebpanel.dom.DomException.invalidState("MediaKeys are closed"));
+            }
             if (sessions.size() >= MAX_SESSIONS) {
                 throw api.web.bridge().domError(new org.duckdns.hjow.swingwebpanel.dom.DomException(
                         "QuotaExceededError", (short) 22, "Too many Clear Key sessions"));
@@ -88,6 +95,9 @@ public final class ClearKeyObjects {
         public byte[] keyFor(byte[] id) {
             List<Session> copy;
             synchronized (this) {
+                if (destroyed) {
+                    return null;
+                }
                 copy = new ArrayList<Session>(sessions);
             }
             String encoded = CryptoApi.base64Url(id);
@@ -105,21 +115,38 @@ public final class ClearKeyObjects {
          * @param onChanged notification after key changes / 키가 바뀐 후의 알림
          * @return true if the binding was accepted / 연결을 받아들였으면 true */
         public synchronized boolean attach(Object owner, Runnable onChanged) {
-            if (element != null && element != owner) {
+            Object current = element == null ? null : element.get();
+            if (destroyed || current != null && current != owner) {
                 return false;
             }
-            element = owner;
-            changed = onChanged;
+            element = new WeakReference<Object>(owner);
+            changed = new WeakReference<Runnable>(onChanged);
             return true;
         }
 
         /** Releases this element's association. / 이 요소의 연결을 해제한다.
          * @param owner element identity / 요소 식별자 */
         public synchronized void detach(Object owner) {
-            if (element == owner) {
+            if (element != null && element.get() == owner) {
                 element = null;
                 changed = null;
             }
+        }
+
+        /** Checks that an element belongs to the document that created these keys. / 이 키를 만든 문서에 속한 요소인지 확인한다. */
+        public boolean belongsTo(PageScripts page) {
+            return api.page == page;
+        }
+
+        /** Clears live keys and releases all sessions when their document closes. / 소유 문서를 닫을 때 실제 키를 지우고 모든 세션을 해제한다. */
+        synchronized void destroy() {
+            destroyed = true;
+            element = null;
+            changed = null;
+            for (Session session : sessions) { // 남아 있는 모든 임시 세션의 키를 메모리에서 지운다.
+                session.clearKeys();
+            }
+            sessions.clear();
         }
 
         /** Forgets a closed session. / 닫힌 세션을 잊는다.
@@ -132,7 +159,7 @@ public final class ClearKeyObjects {
         private void changed() {
             Runnable callback;
             synchronized (this) {
-                callback = changed;
+                callback = changed == null ? null : changed.get();
             }
             if (callback != null) {
                 callback.run();
@@ -293,6 +320,31 @@ public final class ClearKeyObjects {
          * @return whether the session has installed the key / 세션에 키가 설치됐으면 true */
         private synchronized boolean hasKey(String name) {
             return installed.containsKey(name);
+        }
+    }
+
+    /** Initialization data encountered by a media element. / 미디어 요소에서 발견한 초기화 데이터. */
+    public static final class Encrypted extends Event {
+        /** Standard initialization data type, empty for an opaque response. / 표준 초기화 데이터 유형. 불투명 응답이면 빈 문자열. */
+        private final String type;
+        /** Initialization data buffer or null. / 초기화 데이터 버퍼 또는 null. */
+        private final JsObject data;
+
+        /** Creates the event with its inherited Event flags. / 이벤트와 Event 공통 플래그를 만든다. */
+        public Encrypted(String name, boolean bubbles, boolean cancelable, String type, JsObject data) {
+            super(name, bubbles, cancelable);
+            this.type = type;
+            this.data = data;
+        }
+
+        /** Returns the initialization data type. / 초기화 데이터 유형을 반환한다. */
+        public String getInitDataType() {
+            return type;
+        }
+
+        /** Returns the initialization buffer or null. / 초기화 버퍼 또는 null을 반환한다. */
+        public JsObject getInitData() {
+            return data;
         }
     }
 

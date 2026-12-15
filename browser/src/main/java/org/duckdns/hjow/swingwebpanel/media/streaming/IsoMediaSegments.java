@@ -79,7 +79,8 @@ final class IsoMediaSegments extends MediaSegments {
                 verifyInit(box, 0);
                 byte[] init = copy(start, box.end);
                 Map<Integer, Integer> scales = new HashMap<Integer, Integer>();
-                for (Mp4Track track : Mp4File.parse(init).getTracks()) { // 새 초기화의 트랙 시간 단위를 수집한다.
+                Mp4File file = Mp4File.parse(init);
+                for (Mp4Track track : file.getTracks()) { // 새 초기화의 트랙 시간 단위를 수집한다.
                     if (track.getId() == 0 || scales.put(Integer.valueOf(track.getId()), Integer.valueOf(track.getTimescale())) != null) {
                         throw invalid("invalid track ID in media initialization");
                     }
@@ -90,7 +91,7 @@ final class IsoMediaSegments extends MediaSegments {
                 timescales.clear();
                 timescales.putAll(scales);
                 initialization = init;
-                result.add(new Segment(true, Double.NaN, Double.NaN, init));
+                result.add(new Segment(true, Double.NaN, Double.NaN, init, file.hasSupportedProtection(), file.protectionHeaders()));
                 resetUnit();
             } else if ("styp".equals(box.type)) {
                 if (start != -1 || initialization == null || box.end - box.body < 8) {
@@ -111,8 +112,10 @@ final class IsoMediaSegments extends MediaSegments {
                     throw invalid("mdat without a preceding moof");
                 }
                 payload.add(new int[] { box.body - start, box.end - start });
-                if (containsSamples(box.end)) {
-                    result.add(new Segment(false, timestamp, endTimestamp, copy(start, box.end)));
+                Mp4File complete = completeFragment(box.end);
+                if (complete != null) {
+                    result.add(new Segment(false, timestamp, endTimestamp, copy(start, box.end),
+                            complete.hasSupportedProtection(), complete.protectionHeaders(initialization.length)));
                     resetUnit();
                 }
             }
@@ -208,9 +211,9 @@ final class IsoMediaSegments extends MediaSegments {
     /** Checks that the available mdat boxes contain all sample extents from the existing MP4 index.
      * 기존 MP4 색인이 참조하는 모든 표본 범위를 현재 mdat 상자가 포함하는지 확인한다.
      * @param end end offset of the latest mdat / 최근 mdat의 끝 위치
-     * @return true if the complete fragment is available / 완전한 조각을 사용할 수 있으면 true
+     * @return the complete parsed fragment or null while incomplete / 완전히 구분한 조각 또는 미완성이면 null
      * @throws MediaException if offsets are invalid / 표본 위치가 올바르지 않으면 */
-    private boolean containsSamples(int end) throws MediaException {
+    private Mp4File completeFragment(int end) throws MediaException {
         int size = end - start;
         int header = initialization.length;
         if (size > MAX_UNIT_BYTES - header) {
@@ -222,7 +225,8 @@ final class IsoMediaSegments extends MediaSegments {
         boolean missing = false;
         boolean samples = false;
         endTimestamp = timestamp;
-        for (Mp4Track track : Mp4File.parse(indexed).getTracks()) { // 각 트랙 런의 표본 범위를 실제 mdat 본문과 비교한다.
+        Mp4File file = Mp4File.parse(indexed);
+        for (Mp4Track track : file.getTracks()) { // 각 트랙 런의 표본 범위를 실제 mdat 본문과 비교한다.
             long duration = 0L;
             for (int i = 0; i < track.getSampleCount(); i++) { // 표본마다 인코딩된 범위를 검사한다.
                 long offset = track.getOffset(i) - header;
@@ -256,7 +260,7 @@ final class IsoMediaSegments extends MediaSegments {
         if (!samples) {
             throw invalid("fragment has no samples");
         }
-        return !missing;
+        return missing ? null : file;
     }
 
     /** Reads a complete contained box. / 부모 안의 완성 상자를 읽는다.

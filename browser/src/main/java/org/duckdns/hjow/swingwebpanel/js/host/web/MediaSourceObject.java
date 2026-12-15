@@ -8,6 +8,7 @@ import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.playback.MediaRanges;
+import org.duckdns.hjow.swingwebpanel.media.streaming.MediaSegments.Segment;
 
 /** Native MediaSource with a per-document lifetime and one attached presentation.
  * 문서 수명과 연결한 표시 대상 하나를 가진 네이티브 MediaSource. */
@@ -23,6 +24,9 @@ public final class MediaSourceObject extends EventTarget {
         /** Reports a network or decoding error to the attached element. / 연결 요소에 네트워크나 복호 오류를 알린다.
          * @param reason end-of-stream error kind / 스트림 종료 오류 종류 */
         void failed(String reason);
+
+        /** Receives newly accepted protection metadata for a segment. / 새로 받아들인 세그먼트의 보호 메타데이터를 처리한다. */
+        void protectedSegment(Segment segment);
     }
 
     /** Owning instance of the Window bindings. / Window 바인딩의 소유 인스턴스. */
@@ -264,6 +268,19 @@ public final class MediaSourceObject extends EventTarget {
             duration = end;
         }
         notifyAttachment();
+    }
+
+    /** Reports protection before accepted coded ranges become available to the player. / 인코딩 범위를 재생기에 공개하기 전에 보호 정보를 전달한다. */
+    void reportProtection(List<Segment> segments) {
+        Attachment owner = attachment;
+        if (owner == null) {
+            return;
+        }
+        for (Segment segment : segments) { // 갱신이 완료된 보호 세그먼트만 연결 요소에 전달한다.
+            if (segment.hasProtection()) {
+                owner.protectedSegment(segment);
+            }
+        }
     }
 
     /** Transfers a parsing error into end-of-stream state. / 구분 오류를 스트림 종료 상태에 반영한다. */

@@ -2,9 +2,12 @@ package org.duckdns.hjow.swingwebpanel.js.host.web;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
+import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -20,6 +23,7 @@ import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomExceptionObjects;
 import org.duckdns.hjow.swingwebpanel.js.host.PageScripts;
 import org.duckdns.hjow.swingwebpanel.js.host.web.ClearKeyObjects.Access;
+import org.duckdns.hjow.swingwebpanel.js.host.web.ClearKeyObjects.Encrypted;
 import org.duckdns.hjow.swingwebpanel.js.host.web.ClearKeyObjects.Keys;
 import org.duckdns.hjow.swingwebpanel.js.host.web.ClearKeyObjects.Message;
 import org.duckdns.hjow.swingwebpanel.js.host.web.ClearKeyObjects.Session;
@@ -32,6 +36,10 @@ final class ClearKeyApi {
     final PageScripts page;
     /** Document realm and task facade. / 문서 렐름 및 작업 연결. */
     final WebApis web;
+    /** Live keys created by the document. / 문서가 만든 살아 있는 키 모음. */
+    private final Set<Keys> keysCreated = Collections.newSetFromMap(new WeakHashMap<Keys, Boolean>());
+    /** Elements whose association change is awaiting its task. / 연결 변경 작업을 기다리는 요소들. */
+    private final Set<Element> attaching = Collections.newSetFromMap(new WeakHashMap<Element, Boolean>());
 
     /** Creates a Clear Key installer for this Window. / 이 Window의 Clear Key 설치기를 만든다.
      * @param page document / 문서
@@ -63,6 +71,9 @@ final class ClearKeyApi {
                 if (target instanceof Statuses) {
                     return "MediaKeyStatusMap";
                 }
+                if (target instanceof Encrypted) {
+                    return "MediaEncryptedEvent";
+                }
                 return target instanceof Message ? "MediaKeyMessageEvent" : null;
             }
         });
@@ -73,6 +84,11 @@ final class ClearKeyApi {
         JsObject statuses = bridge.defineInterface("MediaKeyStatusMap", null, Statuses.class, new String[] { "a:size" }).getPrototype();
         bridge.getEventHandlers().define(session, Session.class, new String[] { "message", "keystatuseschange" });
         installMessageEvent(bridge);
+        installEncryptedEvent(bridge);
+        JsObject media = bridge.getInterface("HTMLMediaElement").getPrototype();
+        bridge.getEventHandlers().define(media, Element.class, new String[] { "encrypted", "waitingforkey" });
+        Natives.getter(realm, media, "mediaKeys", this, "mediaKeys");
+        Natives.method(realm, media, "setMediaKeys", 1, this, "setMediaKeys");
         Natives.method(realm, navigator, "requestMediaKeySystemAccess", 2, this, "requestAccess");
         Natives.method(realm, access, "getConfiguration", 0, this, "configuration");
         Natives.method(realm, access, "createMediaKeys", 0, this, "createKeys");
@@ -90,6 +106,101 @@ final class ClearKeyApi {
         Natives.method(realm, statuses, "entries", 0, this, "statusEntries");
         Natives.method(realm, statuses, "forEach", 1, this, "statusEach");
         statuses.defineData(WellKnownSymbols.ITERATOR, statuses.get("entries"), true, false, true);
+    }
+
+    /** Defines the MediaEncryptedEvent constructor and accessors. / MediaEncryptedEvent 생성자와 접근자를 정의한다. */
+    private void installEncryptedEvent(final DomBridge bridge) {
+        final DomBridge.InterfaceInfo info = bridge.defineInterface("MediaEncryptedEvent", "Event", Encrypted.class,
+                new String[] { "a:initDataType", "a:initData" });
+        NativeFunction constructor = new NativeFunction(web.realm(), bridge.getInterface("Event").getConstructor(),
+                "MediaEncryptedEvent", 1, new NativeFunction.Call() {
+                    /** Rejects a constructor call without new. / new를 사용하지 않은 생성자 호출을 거부한다. */
+                    public JsValue call(JsRealm realm, JsValue self, JsValue[] args) {
+                        throw JsException.typeError("MediaEncryptedEvent requires new");
+                    }
+                }, new NativeFunction.Construct() {
+                    /** Creates the event from an optional initialization dictionary. / 선택 초기화 사전으로 이벤트를 만든다. */
+                    public JsObject construct(JsRealm realm, JsValue[] args, JsObject target) {
+                        Natives.requireArgs(args, 1, "MediaEncryptedEvent", "Window");
+                        JsValue dictionary = Js.arg(args, 1);
+                        if (!dictionary.isNull() && !dictionary.isUndefined() && !(dictionary instanceof JsObject)) {
+                            throw JsException.typeError("Invalid MediaEncryptedEvent initialization");
+                        }
+                        JsObject options = dictionary instanceof JsObject ? (JsObject) dictionary : null;
+                        JsValue type = options == null ? Js.UNDEFINED : options.get("initDataType");
+                        JsValue data = options == null ? Js.NULL : options.get("initData");
+                        if (!data.isUndefined() && !data.isNull()
+                                && (!(data instanceof ArrayBufferObject) || ((ArrayBufferObject) data).isShared())) {
+                            throw JsException.typeError("MediaEncryptedEvent initData requires an ArrayBuffer");
+                        }
+                        boolean bubbles = options != null && Ops.toBoolean(options.get("bubbles"));
+                        boolean cancelable = options != null && Ops.toBoolean(options.get("cancelable"));
+                        Encrypted event = new Encrypted(Ops.toString(args[0]), bubbles, cancelable,
+                                type.isUndefined() ? "" : Ops.toString(type), data instanceof JsObject ? (JsObject) data : null);
+                        JsObject result = bridge.wrap(event);
+                        result.setPrototypeOf(Ops.getPrototypeFromConstructor(realm, target, info.getPrototype()));
+                        return result;
+                    }
+                });
+        bridge.setConstructor("MediaEncryptedEvent", constructor);
+    }
+
+    /** Returns the element's current MediaKeys object. / 요소의 현재 MediaKeys 객체를 반환한다. */
+    JsValue mediaKeys(JsValue self, JsValue[] args) {
+        return web.bridge().toJs(page.mediaKeys(mediaElement(self)));
+    }
+
+    /** Schedules a single association change on the document event loop. / 문서 이벤트 루프에 연결 변경 하나를 예약한다. */
+    JsValue setMediaKeys(JsValue self, JsValue[] args) {
+        try {
+            final Element element = mediaElement(self);
+            Natives.requireArgs(args, 1, "setMediaKeys", "HTMLMediaElement");
+            JsValue value = args[0];
+            final Keys keys = value.isNull() || value.isUndefined() ? null : (Keys) target(value, Keys.class);
+            if (keys != null && !keys.belongsTo(page)) {
+                return rejected("InvalidStateError", "MediaKeys belong to a different document");
+            }
+            if (attaching.contains(element)) {
+                return rejected("InvalidStateError", "The media key association is changing");
+            }
+            if (page.mediaKeys(element) == keys) {
+                return Promises.resolved(web.realm(), Js.UNDEFINED);
+            }
+            final Promises.Deferred result = Promises.create(web.realm());
+            attaching.add(element);
+            web.post(new Runnable() {
+                /** Applies a key association and settles its promise. / 키 연결을 적용하고 프라미스를 확정한다. */
+                public void run() {
+                    attaching.remove(element);
+                    if (page.associateMediaKeys(element, keys)) {
+                        result.resolve(Js.UNDEFINED);
+                    } else {
+                        result.reject(error("QuotaExceededError", "MediaKeys are attached to another element"));
+                    }
+                }
+            });
+            return result.promise;
+        } catch (JsException failure) {
+            return Promises.rejected(web.realm(), failure.getValue(web.realm()));
+        }
+    }
+
+    /** Validates a media receiver belonging to this document. / 이 문서에 속한 미디어 수신자를 검증한다. */
+    private Element mediaElement(JsValue self) {
+        Element element = (Element) target(self, Element.class);
+        if (element.getOwnerDocument() != page.getDocument() || !page.isMediaElement(element)) {
+            throw JsException.typeError("Illegal HTMLMediaElement receiver");
+        }
+        return element;
+    }
+
+    /** Destroys remaining temporary keys and pending associations. / 남은 임시 키와 대기 연결을 해제한다. */
+    void dispose() {
+        for (Keys keys : keysCreated) { // 문서가 아직 참조하는 키의 모든 표본 암호 값을 지운다.
+            keys.destroy();
+        }
+        keysCreated.clear();
+        attaching.clear();
     }
 
     /** Defines the MediaKeyMessageEvent constructor and properties. / MediaKeyMessageEvent 생성자와 속성을 정의한다.
@@ -174,7 +285,9 @@ final class ClearKeyApi {
      * @return MediaKeys promise / MediaKeys 프라미스 */
     JsValue createKeys(JsValue self, JsValue[] args) {
         Access access = (Access) target(self, Access.class);
-        return Promises.resolved(web.realm(), web.bridge().toJs(new Keys(access.api, access.configuration)));
+        Keys keys = new Keys(access.api, access.configuration);
+        access.api.keysCreated.add(keys);
+        return Promises.resolved(web.realm(), web.bridge().toJs(keys));
     }
 
     /** Creates a temporary session. / 임시 세션을 만든다.

@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.js.host;
 import java.awt.image.BufferedImage;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,12 +29,14 @@ import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrays;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomExceptionObjects;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
+import org.duckdns.hjow.swingwebpanel.media.encryption.MediaProtection;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutput;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.playback.MediaInfo;
@@ -43,10 +46,13 @@ import org.duckdns.hjow.swingwebpanel.media.playback.PlaybackListener;
 import org.duckdns.hjow.swingwebpanel.media.playback.TrackPlayback;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.js.host.web.MediaStreamApi.Stream;
+import org.duckdns.hjow.swingwebpanel.js.host.web.ClearKeyObjects.Encrypted;
+import org.duckdns.hjow.swingwebpanel.js.host.web.ClearKeyObjects.Keys;
 import org.duckdns.hjow.swingwebpanel.js.host.web.MediaSourceObject;
 import org.duckdns.hjow.swingwebpanel.js.host.web.SourceBufferObject;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.MediaElementTap;
 import org.duckdns.hjow.swingwebpanel.media.streaming.StreamingInput;
+import org.duckdns.hjow.swingwebpanel.media.streaming.MediaSegments.Segment;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveVideo;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcLiveAudio;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
@@ -328,6 +334,14 @@ final class MediaElements implements MediaControlSource.VideoText {
     private static final int K_VIDEO_FRAME = 20;
     /** Task kind for a changed streaming track catalog. / 바뀐 스트리밍 트랙 목록 작업 종류. */
     private static final int K_PLAYBACK_TRACKS = 21;
+    /** Protection report from an opened resource. / 연 리소스에서 보낸 보호 보고. */
+    private static final int K_PROTECTED = 22;
+    /** Key availability report from the playback worker. / 재생 작업자의 키 사용 가능 여부 보고. */
+    private static final int K_KEY_STATE = 23;
+    /** Trusted initialization data event task. / 신뢰 초기화 데이터 이벤트 작업. */
+    private static final int K_ENCRYPTED = 24;
+    /** Maximum number of distinct initialization events per resource. / 리소스당 서로 다른 초기화 이벤트의 최대 수. */
+    private static final int MAX_PROTECTION_EVENTS = 64;
 
     /**
      * How long the transfer may give no data before <code>stalled</code> fires, in milliseconds (HTML5 4.7.10.5: three seconds).
@@ -476,6 +490,8 @@ final class MediaElements implements MediaControlSource.VideoText {
          * 요소의 새 로드가 작업을 버리지 않으면 true(미디어 리소스의 로드와 무관한 텍스트 트랙 가져오기의 결과).
          */
         boolean sticky;
+        /** Active player identity for protection tasks. / 보호 작업의 현재 재생기 식별자. */
+        PlayerLink protectionLink;
 
         /**
          * The <code>play()</code> promises that this task resolves after its event (taken from the pending list when the task was queued), or
@@ -844,6 +860,29 @@ final class MediaElements implements MediaControlSource.VideoText {
 
         /** Whether the player has reported an underrun during this load. / 이 로드에서 재생기가 버퍼 고갈을 보고했는지 여부. */
         boolean buffering;
+        /** Key association shared with the current playback thread. / 재생 스레드와 공유하는 키 연결. */
+        volatile Keys keys;
+        /** Whether the current playback route has a protected track. / 현재 재생 경로에 보호 트랙이 있는지 여부. */
+        boolean protectedMedia;
+        /** Whether a first or resumed decoded block is still pending. / 첫 복호 블록 또는 재개 블록을 기다리는지 여부. */
+        boolean protectedPending;
+        /** Whether the final response permits reading initialization metadata. / 최종 응답에서 초기화 메타데이터를 읽을 수 있는지 여부. */
+        boolean readableProtection;
+        /** Whether an opaque encrypted event was already scheduled. / 불투명 encrypted 이벤트를 이미 예약했는지 여부. */
+        boolean opaqueProtection;
+        /** Invalidates queued initialization events when the resource is replaced. / 리소스를 교체할 때 대기 중인 초기화 이벤트를 무효화한다. */
+        int protectionRevision;
+        /** Initialization groups already announced for the current load. / 현재 로드에서 이미 알린 초기화 그룹. */
+        final List<byte[]> announcedProtection = new ArrayList<byte[]>();
+        /** Stable weakly retained callback used by the associated keys. / 연결 키가 약한 참조로 보유하는 안정적인 콜백. */
+        final Runnable keyObserver = new Runnable() {
+            /** Wakes the active player when sessions exchange keys. / 세션에서 키를 바꿀 때 현재 재생기를 깨운다. */
+            public void run() {
+                if (player != null) {
+                    player.mediaKeysChanged();
+                }
+            }
+        };
 
         /** Whether this load has queued its single loadeddata event. / 이 로드에서 한 번만 발생하는 loadeddata를 올렸는지 여부. */
         boolean loadedData;
@@ -901,7 +940,7 @@ final class MediaElements implements MediaControlSource.VideoText {
      * <p>
      * 재생기의 보고를 받아 DOM 소유자를 위해 줄 세운다.
      */
-    private final class PlayerLink implements PlaybackListener.Buffering, PlaybackListener.Video, PlaybackListener.Tracks {
+    private final class PlayerLink implements PlaybackListener.Buffering, PlaybackListener.Video, PlaybackListener.Tracks, MediaProtection {
 
         /** One redraw at a time for this player. / 이 재생기에서 다시 그리기 요청을 한 번에 하나씩 전달한다. */
         final AtomicBoolean videoPending = new AtomicBoolean();
@@ -942,6 +981,28 @@ final class MediaElements implements MediaControlSource.VideoText {
         PlayerLink(Media media, int epoch) {
             this.media = media;
             this.epoch = epoch;
+        }
+
+        /** Looks up a usable element key for the decoder. / 복호기에 사용할 요소의 키를 조회한다. */
+        public byte[] keyFor(byte[] id) {
+            Keys keys = media.keys;
+            return keys == null ? null : keys.keyFor(id);
+        }
+
+        /** Queues protection metadata for this resource generation. / 현재 리소스 세대에 보호 메타데이터를 예약한다. */
+        public void protectedTrack(List<byte[]> headers) {
+            Task task = new Task(media, epoch, K_PROTECTED);
+            task.arg = headers;
+            task.protectionLink = this;
+            post(task);
+        }
+
+        /** Queues decryption progress or a missing-key transition. / 복호 진행 또는 키 누락 상태 변경을 예약한다. */
+        public void keyWaiting(boolean waiting) {
+            Task task = new Task(media, epoch, K_KEY_STATE);
+            task.number = waiting ? 1 : 0;
+            task.protectionLink = this;
+            post(task);
         }
 
         /**
@@ -1278,6 +1339,25 @@ final class MediaElements implements MediaControlSource.VideoText {
         return m;
     }
 
+    /** Atomically replaces an element's key association on the document loop. / 문서 루프에서 요소의 키 연결을 원자적으로 바꾼다. */
+    boolean associateKeys(Media m, Keys keys) {
+        Element owner = m.element();
+        if (owner == null || disposed) {
+            return false;
+        }
+        // 새 연결이 허용된 경우에만 이전 키 모음을 해제한다.
+        if (keys != null && !keys.attach(owner, m.keyObserver)) {
+            return false;
+        }
+        Keys before = m.keys;
+        m.keys = keys;
+        if (before != null && before != keys) {
+            before.detach(owner);
+        }
+        m.keyObserver.run();
+        return true;
+    }
+
     /**
      * Tells whether a media element delays the window load event.
      * <p>
@@ -1519,6 +1599,21 @@ final class MediaElements implements MediaControlSource.VideoText {
                 m.playbackTracks.loadFile(m.player.trackPlayback());
             }
             break;
+        case K_PROTECTED:
+            if (m.link == t.protectionLink) {
+                playerProtection(m, t.arg);
+            }
+            break;
+        case K_ENCRYPTED:
+            if (m.protectionRevision == (int) t.number) {
+                dispatchEncrypted(m, (byte[]) t.arg);
+            }
+            break;
+        case K_KEY_STATE:
+            if (m.link == t.protectionLink) {
+                keyProgress(m, t.number != 0);
+            }
+            break;
         case K_FAILED:
             playbackFailed(m, (MediaException) t.arg);
             break;
@@ -1568,6 +1663,98 @@ final class MediaElements implements MediaControlSource.VideoText {
         // 컨트롤 막대가 있는 요소는 상태가 바뀔 때마다(이벤트는 상태 변화를 알린다) 막대를 다시 그리게 한다.
         if (target == m.element() && (target.hasAttribute("controls") || target.hasAudioControls())) {
             host().mediaControlsChanged(target);
+        }
+    }
+
+    /** Handles protection data announced by an opened file or decoder. / 연 파일 또는 복호기가 알려 온 보호 정보를 처리한다. */
+    @SuppressWarnings("unchecked")
+    private void playerProtection(Media m, Object headers) {
+        announceProtection(m, (List<byte[]>) headers, m.sourceAttachment != null || m.readableProtection);
+    }
+
+    /** Queues each new permitted initialization group for the element. / 허용된 새 초기화 그룹을 각각 요소에 예약한다. */
+    private void announceProtection(Media m, List<byte[]> headers, boolean readable) {
+        if (page == null || page.getBridge().getInterface("MediaEncryptedEvent") == null) {
+            resourceFailed(m, "Encrypted media requires a secure document.");
+            return;
+        }
+        if (!m.protectedMedia) {
+            m.protectedMedia = true;
+            m.protectedPending = true;
+        }
+        if (!readable) {
+            if (!headers.isEmpty() && !m.opaqueProtection) {
+                m.opaqueProtection = true;
+                queueEncrypted(m, null);
+            }
+            return;
+        }
+        // 초기화 세그먼트와 키 교체 조각을 이어 읽을 때 동일한 PSSH 그룹을 다시 보고하지 않는다.
+        for (byte[] header : headers) {
+            if (m.announcedProtection.size() == MAX_PROTECTION_EVENTS) {
+                break;
+            }
+            boolean duplicate = false;
+            for (byte[] seen : m.announcedProtection) { // 현재 리소스에서 이미 보고한 바이트와 대조한다.
+                if (Arrays.equals(header, seen)) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) {
+                m.announcedProtection.add(header);
+                queueEncrypted(m, header);
+            }
+        }
+    }
+
+    /** Queues an initialization event for the current resource only. / 현재 리소스에만 적용되는 초기화 이벤트를 예약한다. */
+    private void queueEncrypted(Media m, byte[] header) {
+        Task event = new Task(m, m.epoch, K_ENCRYPTED);
+        event.arg = header;
+        event.number = m.protectionRevision;
+        post(event);
+    }
+
+    /** Dispatches the secure EME event with a fresh buffer, or a redacted opaque result. / 새 버퍼 또는 가려진 정보를 담아 보안 EME 이벤트를 전달한다. */
+    private void dispatchEncrypted(Media m, byte[] header) {
+        Element element = m.element();
+        if (element != null && m.error == null) {
+            JsObject data = header == null ? null : TypedArrays.newArrayBuffer(page.getRealm(), header.clone());
+            page.dispatchTrustedEvent(element, new Encrypted("encrypted", false, false, header == null ? "" : "cenc", data));
+        }
+    }
+
+    /** Applies the playback readiness change from a key wait or a decoded block. / 키 대기 또는 복호 블록에 따른 재생 준비 상태를 적용한다. */
+    private void keyProgress(Media m, boolean waiting) {
+        if (m.element() == null || m.error != null || !m.protectedMedia) {
+            return;
+        }
+        if (waiting) {
+            m.protectedPending = true;
+            if (m.readyState >= HAVE_FUTURE_DATA) {
+                m.readyState = HAVE_CURRENT_DATA;
+                if (!m.paused) {
+                    queue(m, "timeupdate");
+                    queue(m, "waiting");
+                }
+            }
+            fireEvent(m, m.element(), "waitingforkey");
+        } else if (m.protectedPending) {
+            m.protectedPending = false;
+            m.buffering = false;
+            if (m.readyState >= HAVE_METADATA && !m.seeking) {
+                boolean complete = m.sourceAttachment == null || "ended".equals(m.sourceAttachment.source.getReadyState());
+                m.readyState = complete ? HAVE_ENOUGH_DATA : HAVE_FUTURE_DATA;
+                reportLoadedData(m);
+                queue(m, "canplay");
+                if (!m.paused) {
+                    notifyPlaying(m);
+                }
+                if (complete) {
+                    queue(m, "canplaythrough");
+                }
+            }
         }
     }
 
@@ -2002,6 +2189,14 @@ final class MediaElements implements MediaControlSource.VideoText {
                 } else {
                     playbackFailed(m, new MediaException(MediaException.Kind.CORRUPT, "The MediaSource signalled a decode error."));
                 }
+            }
+        }
+
+        /** Reports initialization data before the new coded ranges reach playback. / 새 인코딩 범위가 재생기에 들어가기 전에 초기화 데이터를 보고한다. */
+        public void protectedSegment(Segment segment) {
+            Media m = media.get();
+            if (m != null && m.sourceAttachment == this && !disposed) {
+                announceProtection(m, segment.protectionHeaders(), true);
             }
         }
     }
@@ -2450,7 +2645,7 @@ final class MediaElements implements MediaControlSource.VideoText {
         }
         final FetchProgress progress = new FetchProgress();
         m.progress = progress;
-        m.fetch = source.request(url, new MediaRequestSource.StreamingAudioCallback() {
+        m.fetch = source.request(url, new MediaRequestSource.OriginAudioCallback() {
             /** Queues the early reader for opening on the playback thread. / 수신 중 판독기를 재생 스레드에서 열도록 요청한다. */
             public void startedAudio(MediaSpool.Reader input, long expectedLength, String mimeType) {
                 // 길이를 모르는 본문은 완료한 뒤에 연다.
@@ -2512,6 +2707,11 @@ final class MediaElements implements MediaControlSource.VideoText {
              * @param error failure or null / 실패 또는 null
              */
             public void doneAudio(MediaData data, String mimeType, String error) {
+                doneAudio(data, mimeType, error, false);
+            }
+
+            /** Queues the audio result with its origin decision. / 오디오 결과와 오리진 판정을 함께 예약한다. */
+            public void doneAudio(MediaData data, String mimeType, String error, boolean readable) {
                 if (data != null) {
                     synchronized (pendingAudio) {
                         if (disposed) {
@@ -2525,6 +2725,7 @@ final class MediaElements implements MediaControlSource.VideoText {
                 t.data = data;
                 t.mime = mimeType;
                 t.error = error;
+                t.number = readable ? 1 : 0;
                 boolean queued = false;
                 try {
                     post(t);
@@ -2735,6 +2936,7 @@ final class MediaElements implements MediaControlSource.VideoText {
     private void fetched(Media m, Task t) {
         stopTransferTimers(m);
         m.fetch = null;
+        m.readableProtection = t.number != 0;
         MediaData encoded = takeAudio(t);
         try {
             if (m.error != null) {
@@ -3068,6 +3270,11 @@ final class MediaElements implements MediaControlSource.VideoText {
             return false;
         }
         boolean autoplay = wantsAutoplay(e);
+        if (m.protectedPending) {
+            startAutoplay(m, autoplay);
+            startPlayback(m);
+            return false;
+        }
         // metadata 힌트로 대기 중인 요소는 사용자가 재생을 요청할 때 준비 상태를 올린다.
         if (!appended && m.paused && "metadata".equals(MediaPreload.keyword(e.getAttribute("preload"))) && !autoplay) {
             return false;
@@ -3135,6 +3342,15 @@ final class MediaElements implements MediaControlSource.VideoText {
         // preload="metadata": 재생이 요청되지 않았고 autoplay 도 없으면 메타데이터까지만 알고 멈춘다(네트워크는 놀고, 재생할 때 나머지 상태로 올라간다).
         String preload = MediaPreload.keyword(e.getAttribute("preload"));
         boolean autoplay = wantsAutoplay(e);
+        if (m.protectedPending) {
+            post(new Task(m, m.epoch, K_RELEASE));
+            queue(m, "progress");
+            m.networkState = NETWORK_IDLE;
+            queue(m, "suspend");
+            startAutoplay(m, autoplay);
+            startPlayback(m);
+            return;
+        }
         if (m.readyState == HAVE_METADATA && "metadata".equals(preload) && !autoplay && m.paused) {
             m.metadataOnly = true;
             post(new Task(m, m.epoch, K_RELEASE));
@@ -3179,7 +3395,11 @@ final class MediaElements implements MediaControlSource.VideoText {
         m.paused = false;
         addPlaying(m);
         queue(m, "play");
-        notifyPlaying(m);
+        if (m.readyState >= HAVE_FUTURE_DATA) {
+            notifyPlaying(m);
+        } else {
+            queue(m, "waiting");
+        }
         return true;
     }
 
@@ -3203,7 +3423,8 @@ final class MediaElements implements MediaControlSource.VideoText {
      */
     private void startPlayback(Media m) {
         // 치명적 디코딩 오류로 죽은 리소스는 새 로드 전까지 다시 재생하지 않는다.
-        if (m.player != null && m.info != null && m.readyState >= HAVE_FUTURE_DATA && !m.paused && m.error == null) {
+        if (m.player != null && m.info != null && (m.readyState >= HAVE_FUTURE_DATA || m.protectedPending)
+                && !m.paused && m.error == null) {
             m.player.play();
         }
     }
@@ -3284,6 +3505,12 @@ final class MediaElements implements MediaControlSource.VideoText {
         m.player = null;
         m.link = null;
         m.info = null;
+        m.protectionRevision++;
+        m.protectedMedia = false;
+        m.protectedPending = false;
+        m.readableProtection = false;
+        m.opaqueProtection = false;
+        m.announcedProtection.clear();
         if (p != null) {
             p.close();
             live.remove(p);
@@ -3989,6 +4216,11 @@ final class MediaElements implements MediaControlSource.VideoText {
         }
         // 재생기를 하나씩 닫는다.
         for (Media m : all) {
+            Element owner = m.element();
+            if (m.keys != null) {
+                m.keys.detach(owner);
+                m.keys = null;
+            }
             releasePlayer(m);
             releaseLive(m);
             releaseMediaSource(m);

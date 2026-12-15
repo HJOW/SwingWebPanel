@@ -97,6 +97,16 @@ public interface MediaRequestSource {
         void startedAudio(MediaSpool.Reader input, long expectedLength, String mimeType);
     }
 
+    /** Reports the media response's verified origin relationship. / 검증한 미디어 응답의 오리진 관계를 알린다. */
+    interface OriginAudioCallback extends StreamingAudioCallback {
+        /** Completes a media request and transfers ownership of its body. / 미디어 요청을 완료하고 본문 소유권을 넘긴다.
+         * @param data owned response or null / 소유 응답 또는 null
+         * @param mimeType response MIME type / 응답 MIME 유형
+         * @param error failure text or null / 실패 설명 또는 null
+         * @param readable whether response metadata can be exposed to script / 응답 메타데이터를 스크립트에 노출할 수 있는지 여부 */
+        void doneAudio(MediaData data, String mimeType, String error, boolean readable);
+    }
+
     /**
      * A running request that can be cancelled.
      * <p>

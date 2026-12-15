@@ -14,6 +14,7 @@ import org.duckdns.hjow.swingwebpanel.media.audio.opus.OpusDecoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.vorbis.VorbisDecoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.webm.WebmDecoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.webm.WebmFile;
+import org.duckdns.hjow.swingwebpanel.media.encryption.MediaProtection;
 import org.duckdns.hjow.swingwebpanel.media.playback.TrackPlayback;
 
 /** Opens selectable audio tracks using the established container indexes and decoders.
@@ -66,6 +67,19 @@ public final class ContainerAudio {
      * @return PCM source on the shared timeline / 공통 시간축의 PCM 소스
      * @throws MediaException if the data cannot be decoded / 데이터를 복호할 수 없으면 */
     public static PcmSource open(MediaData data, String mime, DecodeLimits limits, TrackPlayback selection) throws MediaException {
+        return open(data, mime, limits, selection, null);
+    }
+
+    /** Opens a selectable audio pipeline with optional protection callbacks. / 선택적인 보호 알림으로 오디오 트랙 재생 경로를 연다.
+     * @param data complete encoded data / 완성 인코딩 데이터
+     * @param mime type hint / 미디어 유형 힌트
+     * @param limits decode limits / 복호 한도
+     * @param selection player selection / 재생기 선택
+     * @param protection optional key lookup and event observer / 선택적인 키 조회와 이벤트 감시
+     * @return PCM source on the shared timeline / 공통 시간축의 PCM 소스
+     * @throws MediaException if the data cannot be decoded / 데이터를 복호할 수 없으면 */
+    public static PcmSource open(MediaData data, String mime, DecodeLimits limits, TrackPlayback selection,
+            MediaProtection protection) throws MediaException {
         if (data.length() > limits.getMaxBytes()) {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "audio data exceeds the decode limit");
         }
@@ -76,7 +90,11 @@ public final class ContainerAudio {
             if (WebmFile.looksLikeEbmlSource(probe)) {
                 source = openWebm(data, WebmFile.parseSource(probe), limits, selection, catalog, false);
             } else if (Mp4File.looksLikeMp4Source(probe)) {
-                source = openMp4(data, Mp4File.parseSource(probe), selection, catalog);
+                Mp4File file = Mp4File.parseSource(probe);
+                if (protection != null && file.hasSupportedProtection()) {
+                    protection.protectedTrack(file.protectionHeaders());
+                }
+                source = openMp4(data, file, selection, catalog, protection);
             } else if (Bytes.matches(probe, 0, "OggS")) {
                 source = openOgg(data, probe, mime, limits, selection, catalog);
             }
@@ -100,6 +118,7 @@ public final class ContainerAudio {
      * @param limits decode limits / 복호 한도
      * @param selection player selection / 재생기 선택
      * @param catalog destination track list / 메타데이터를 넣을 목록
+     * @param protection optional key source / 선택적인 키 공급원
      * @param offsets apply absolute WebM start timestamps / WebM 시작 시각을 반영할지 여부
      * @return PCM source or null if there is no supported audio / PCM 소스 또는 지원 오디오가 없으면 null
      * @throws MediaException if opening a supported track fails / 지원 트랙을 열 수 없으면 */
@@ -140,7 +159,8 @@ public final class ContainerAudio {
      * @param catalog destination track list / 메타데이터를 넣을 목록
      * @return PCM source or null / PCM 소스 또는 null
      * @throws MediaException if a supported track is invalid / 지원 트랙이 올바르지 않으면 */
-    private static PcmSource openMp4(MediaData data, Mp4File file, TrackPlayback selection, List<TrackPlayback.Track> catalog) throws MediaException {
+    private static PcmSource openMp4(MediaData data, Mp4File file, TrackPlayback selection,
+            List<TrackPlayback.Track> catalog, MediaProtection protection) throws MediaException {
         List<Input> inputs = new ArrayList<Input>();
         try {
             for (Mp4Track track : file.getTracks()) { // AAC 등 기본 배포가 지원하지 않는 형식에는 복호기를 열지 않는다.
@@ -151,7 +171,7 @@ public final class ContainerAudio {
                 ByteSource reader = openReader(data);
                 boolean opened = false;
                 try {
-                    PcmSource source = FlacDecoder.openMp4Track(reader, track);
+                    PcmSource source = FlacDecoder.openMp4Track(reader, track, protection);
                     inputs.add(new Input(unsignedId(track.getId()), track.getLabel(), track.getLanguage(), false, 0, source));
                     opened = true;
                 } finally {

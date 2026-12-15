@@ -326,6 +326,8 @@ public final class WebApis {
 
     /** Window's received media track and stream bindings. / Window의 수신 미디어 트랙과 스트림 바인딩. */
     MediaStreamApi mediaStreams;
+    /** Secure Window EME bindings, when present. / 설치된 보안 Window EME 바인딩. */
+    private ClearKeyApi clearKey;
 
     /** Stores the document realm's branded RTC descriptions. / 문서 렐름의 브랜드가 있는 RTC 설명을 보관한다. */
     RtcSessionDescriptionApi rtcDescriptions;
@@ -442,7 +444,8 @@ public final class WebApis {
      * @param page owning page / 소유 페이지
      * @param navigator Window navigator / Window navigator */
     public void installClearKey(PageScripts page, JsObject navigator) {
-        new ClearKeyApi(page, this).install(navigator);
+        clearKey = new ClearKeyApi(page, this);
+        clearKey.install(navigator);
     }
 
     /** Resolves a document media object URL using the existing origin partition. / 기존 오리진 파티션에서 문서의 미디어 객체 URL을 조회한다.
@@ -708,5 +711,9 @@ public final class WebApis {
      */
     public void dispose() {
         cancelAll();
+        if (clearKey != null) {
+            clearKey.dispose();
+            clearKey = null;
+        }
     }
 }

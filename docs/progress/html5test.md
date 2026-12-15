@@ -191,7 +191,7 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 | `audio.codecs.mp4.mhm_x` | No | 미구현 | AC-3·E-AC-3·AC-4·MPEG-H 디코더 없음 | P63-09 |
 | `audio.codecs.flac` | No | 실제 차이 | audio/flac이 "maybe"(FLAC 디코더 있음). audio/mp4; codecs="flac" 미지원 | P63-03-b |
 | `streaming.mediasource` | Yes | 검증 완료 | WebM과 조각화 MP4의 지원 코덱에 증분 재생을 연결 | P63-08-b |
-| `streaming.eme` | No | 미구현 | setMediaKeys 없음(EXC-07) | P63-08-c |
+| `streaming.eme` | No | 검증 완료 | 2026-12-15 두 구성 모두 Yes, 실제 Clear Key CBCS 복호 확인 | P63-08-c |
 | `streaming.type.dash` | No | 미구현 | HLS·DASH canPlayType 빈 문자열 | P63-08-d |
 | `streaming.type.hls` | No | 미구현 | HLS·DASH canPlayType 빈 문자열 | P63-08-d |
 | `streaming.video.codecs` | No | 미구현(묶음) | 하위 항목 참조 | P63-08-b |
@@ -412,3 +412,9 @@ JRE 6u45의 실제 컴포넌트와 데스크톱 기본 구성은 `video.audiotra
 JRE 6u45의 컴포넌트 기본, 컴포넌트 선택 비디오 활성 및 데스크톱 기본 설정에서 `streaming.mediasource`·WebM Opus·Vorbis가 Yes였고 세 점수는 471/588이었다. 선택 비디오를 켠 컴포넌트와 비디오를 포함한 데스크톱 실행 JAR에서는 VP8·VP9·AV1 스트리밍 행이 Yes였다. 같은 사이트 문서에서 추가한 MP4 FLAC은 세 구성에서 `ended:1:1.05`를 반환했다. AAC의 MP4와 TS 스트리밍 행은 세 구성 모두 No였다. 원본은 `build/p63-08-b-component/`·`build/p63-08-b-desktop/`·`build/p63-08-b-optional/`에 있다.
 
 별도 Java 6 시험에서 종료 전 PCM, 다음 조각을 추가한 뒤 재생 재개, 영상 VP8 두 트랙의 정지 위치 전환, 별도 FLAC 트랙의 늦은 추가 및 VP9·AV1의 최초 Swing 화면을 확인했다. `late-source-buffer.mp4`는 위 FLAC 시험 자료와 같은 옵션에 870 Hz·0.72초 사인파를 입력했다.
+
+## Clear Key 재생 (P63-08-c, 2026-12-15)
+
+JRE 6u45 기본 컴포넌트와 데스크톱의 실제 HTML5test는 `streaming.eme`가 Yes이며 총점이 각각 471/588이다. 사이트 문서 안에서 CBCS MP4 FLAC을 SourceBuffer로 추가한 검사는 보안 컨텍스트와 `setMediaKeys`, 신뢰 `encrypted` 이벤트와 CENC 키 두 개의 요청 및 0.256초 재생 완료를 확인했다. Widevine 요청은 `NotSupportedError`로 거부됐다. 원본은 `build/p63-08-c3-component/`와 `build/p63-08-c3-desktop/`에 있다.
+
+`EncryptedPlaybackTest`에서 직접 파일의 PCM 해시, 첫 키 대기와 CBCS 중간 키 교체, 한 요소당 키 객체 연결, 문서 종료 시 키 폐기, 교차 오리진 리디렉션의 초기화 정보 가림을 검증했다. 범위와 규격은 기능 표 WEB-33에 기록했다.

@@ -132,15 +132,35 @@ public final class Mp4File {
         return tracks;
     }
 
+    /** Reports whether a supported track uses sample protection. / 지원 트랙에 표본 보호가 사용되는지 확인한다. */
+    public boolean hasSupportedProtection() {
+        for (Mp4Track track : tracks) { // 지원하는 보호 트랙 하나면 해당 컨테이너에 키 조회가 필요하다.
+            if (track.hasProtection()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Returns consecutive PSSH boxes grouped by location for EME initialization. / EME 초기화에 사용할 연속 PSSH 상자 그룹을 반환한다.
      * @return copied cenc initialization data groups / 복사한 cenc 초기화 데이터 그룹
      * @throws MediaException if the underlying metadata cannot be read / 메타데이터를 읽을 수 없으면 */
     public List<byte[]> protectionHeaders() throws MediaException {
+        return protectionHeaders(0);
+    }
+
+    /** Returns PSSH groups after an initialization prefix when reading an individual fragment. / 개별 조각을 읽을 때 초기화 접두부 뒤의 PSSH 그룹을 반환한다.
+     * @param minimumOffset excluded prefix length / 제외할 접두부 길이
+     * @return copied cenc initialization data groups / 복사한 cenc 초기화 데이터 그룹
+     * @throws MediaException if the underlying metadata cannot be read / 메타데이터를 읽을 수 없으면 */
+    public List<byte[]> protectionHeaders(int minimumOffset) throws MediaException {
         List<byte[]> result = new ArrayList<byte[]>(protectionHeaders.size());
         try {
             // 그룹 단위로 원본 상자 전체를 복사한다.
             for (int[] range : protectionHeaders) {
-                result.add(Bytes.copy(d, range[1], range[2] - range[1]));
+                if (range[1] >= minimumOffset) {
+                    result.add(Bytes.copy(d, range[1], range[2] - range[1]));
+                }
             }
         } catch (ByteSourceException failure) {
             throw failure.toMediaException();
