@@ -45,11 +45,14 @@ public final class IndexedDbIntegrationTest {
                     + "var get=s.get(1);get.onerror=bad;get.onsuccess=function(){var x=get.result;"
                     + "trace.push(x===x.self,x.id,x.title,new Uint8Array(x.bytes)[0],x.file instanceof File,x.file.name,x.file.lastModified);"
                     + "x.file.text().then(function(t){trace.push(t);});};"
-                    + "tx.oncomplete=function(){db.close();report(trace.join('|'));};};</script>"));
+                    + "tx.oncomplete=function(){db.close();var again=indexedDB.open('test');again.onerror=bad;"
+                    + "again.onsuccess=function(){var read=again.result.transaction('books').objectStore('books').get(1);read.onerror=bad;"
+                    + "read.onsuccess=function(){trace.push(read.result.file instanceof File,new Uint8Array(read.result.bytes)[1]);"
+                    + "again.result.close();report(trace.join('|'));};};};};</script>"));
             server.start();
             panel.setPage(server.url("/db"));
             Check.equal("InvalidStateError|true|true|0|2|true|books|books|versionchange|true|1|true|ConstraintError|true|2|complete"
-                    + "|test|2|true|readonly|ReadOnlyError|true|true|true|1|a|7|true|x.txt|123|hello|true|true|b:2,a:1",
+                    + "|test|2|true|readonly|ReadOnlyError|true|true|true|1|a|7|true|x.txt|123|hello|true|true|b:2,a:1|true|8",
                     await(panel), "transaction, index, cursor and recorded clone behavior");
         } finally {
             panel.dispose();

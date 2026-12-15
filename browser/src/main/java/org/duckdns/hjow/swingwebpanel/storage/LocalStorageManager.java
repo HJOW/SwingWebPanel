@@ -106,8 +106,7 @@ public final class LocalStorageManager {
     private final StorageListeners listeners = new StorageListeners(true);
 
     /** IndexedDB catalog sharing the storage manager's process lifetime. / 저장소 관리자와 프로세스 수명을 공유하는 IndexedDB 카탈로그. */
-    private final org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbCatalog indexedDb =
-            new org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbCatalog();
+    private final org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbCatalog indexedDb;
 
     /** Returns the IndexedDB catalog used by this manager's realms. / 이 관리자의 렐름들이 사용하는 IndexedDB 카탈로그를 반환한다. */
     public org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbCatalog getIndexedDb() {
@@ -126,6 +125,7 @@ public final class LocalStorageManager {
             throw new IllegalArgumentException("file must not be null");
         }
         this.file = file;
+        indexedDb = new org.duckdns.hjow.swingwebpanel.storage.indexeddb.IdbCatalog(new File(file.getPath() + ".indexeddb"));
     }
 
     /**

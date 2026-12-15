@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.storage.indexeddb;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -13,9 +14,17 @@ public final class IdbCatalog {
     private final Map<Origin, Map<String, IdbDatabase>> origins = new HashMap<Origin, Map<String, IdbDatabase>>();
     /** Open and delete queues keyed by origin and database name. / 오리진과 데이터베이스 이름별 열기 및 삭제 큐. */
     private final Map<Origin, Map<String, IdbOpenQueue>> queues = new HashMap<Origin, Map<String, IdbOpenQueue>>();
+    /** Process temporary directory, or null for an in-memory catalog. / 프로세스 임시 디렉터리이며 메모리 카탈로그이면 null. */
+    private final File directory;
 
     /** Creates an empty in-memory catalog. / 빈 메모리 카탈로그를 만든다. */
     public IdbCatalog() {
+        this(null);
+    }
+
+    /** Creates a catalog whose databases use the supplied process-specific directory. / 지정한 프로세스 전용 디렉터리를 사용하는 카탈로그를 만든다. */
+    public IdbCatalog(File directory) {
+        this.directory = directory;
     }
 
     /** Returns the request queue shared by realms of this origin. / 이 오리진의 렐름이 공유하는 요청 큐를 반환한다. */
@@ -41,6 +50,7 @@ public final class IdbCatalog {
             if (names == null || names.get(database.name()) != database) {
                 throw new IdbFailure("AbortError", "The database was cleared");
             }
+            database.removeFile();
             names.remove(database.name());
             if (names.isEmpty()) {
                 origins.remove(database.origin());
@@ -59,10 +69,19 @@ public final class IdbCatalog {
         }
         IdbDatabase database = databases.get(name);
         if (database == null) {
-            database = new IdbDatabase(origin, name);
+            database = new IdbDatabase(origin, name, directory == null ? null : new IdbDatabaseFile(directory, origin, name));
+            database.reloadIfIdle();
             databases.put(name, database);
         }
         return database;
+    }
+
+    /** Gets a backend only if the open request has not been invalidated by clearing the catalog. / 카탈로그 정리로 열기 요청이 무효화되지 않은 경우에만 저장 계층을 구한다. */
+    public synchronized IdbDatabase database(Origin origin, String name, IdbOpenQueue queue, IdbOpenQueue.Request request) {
+        if (!queue.isActive(request)) {
+            throw new IdbFailure("AbortError", "The database request was canceled");
+        }
+        return database(origin, name);
     }
 
     /** Lists databases with a committed version, in name order. / 확정한 버전이 있는 데이터베이스를 이름 순서로 반환한다. */
@@ -88,10 +107,18 @@ public final class IdbCatalog {
                 old.addAll(databases.values());
             }
             origins.clear();
+            for (Map<String, IdbOpenQueue> names : queues.values()) { // 기존 렐름의 열기 요청과 연결을 무효화한다.
+                for (IdbOpenQueue queue : names.values()) { // 이 오리진 내의 모든 대기 요청을 중단한다.
+                    queue.clear();
+                }
+            }
             queues.clear();
-        }
-        for (IdbDatabase database : old) { // 호출자 작업 통지를 카탈로그 잠금 밖으로 보낸다.
-            database.invalidate();
+            for (IdbDatabase database : old) { // 새 데이터베이스가 만들어지기 전에 기존 확정 작업과 파일 쓰기를 모두 차단한다.
+                database.invalidate();
+            }
+            if (directory != null) {
+                IdbDatabaseFile.clear(directory);
+            }
         }
     }
 

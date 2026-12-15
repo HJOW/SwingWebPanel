@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-a4-b IndexedDB 트랜잭션 파일 (2026-12-16) ===
+현재 작업 번호: P63-11-a4-b 및 P63-11-a4 완료.
+완료한 내용: 오리진·DB별 임시 파일에 스키마, 키 생성기, 인덱스와 구조화 복제 데이터를 보관한다. 체크섬과 길이, 헤더를 검증하고 파일 교체가 성공해야 변경을 확정한다. 파일을 다시 읽을 때 손상을 발견하면 그 DB를 초기화한다. clean은 열린 연결·요청을 종료하고 파일을 지운다.
+변경 파일: IdbDatabaseFile, IndexedDbPersistenceTest, IdbDatabase, IdbCatalog, IdbOpenQueue, IndexedDbApi, LocalStorageManager, IndexedDbIntegrationTest 및 작업 문서.
+검증 결과: JRE 6u45에서 `mvn -B -o '-Pdesktop-video,desktop-pdf' '-Dtest.filter=IndexedDb' '-Dswp.test.jvmArgs=-XX:MaxPermSize=256m' verify` 브라우저 10건 통과, 선택 TLS 필요한 1건 건너뜀(build/p63-11-a4-b-focus.log). 데스크톱 스모크 통과. 선택 TLS를 넣은 인증서 검사는 a4-a에서 별도 통과했다.
+미해결 사항: 스크립트 바인딩의 전체 스키마 적합성(P63-11-a3-b)과 실제 HTML5test 검사(P63-11-a5).
+다음 작업 번호: P63-11-a3-b 및 P63-11-a5.
+
 === P63-11-a4-a IndexedDB 구조화 복제 파일 표현 (2026-12-16) ===
 현재 작업 번호: P63-11-a4-a 완료.
 완료한 내용: 순환 객체와 공유 참조를 번호로 표현하고 Blob·File·ArrayBuffer의 바이트와 서로게이트를 포함한 문자열을 보존하는 이진 형식을 구현했다. RTCCertificate와 CryptoKey는 파일에 비공개 키를 쓰지 않고 프로세스 내부 핸들을 참조한다.

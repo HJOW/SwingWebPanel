@@ -1,5 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.storage.indexeddb;
 
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -11,6 +14,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
+import org.duckdns.hjow.swingwebpanel.js.host.structured.CloneStorageFormat;
+import org.duckdns.hjow.swingwebpanel.js.host.structured.CloneStorageFormat.Handles;
 import org.duckdns.hjow.swingwebpanel.net.Origin;
 
 /** An IndexedDB backend with isolated transaction views and ordered conflicting transactions. / 격리된 트랜잭션 뷰와 경합 순서를 제공하는 IndexedDB 저장 계층. */
@@ -25,6 +30,10 @@ public final class IdbDatabase {
     private static final int MAX_STORES = 1024;
     /** Limit of the index count in one object store. / 객체 저장소 하나에 들어갈 수 있는 인덱스 수. */
     private static final int MAX_INDEXES = 128;
+    /** Maximum array key nesting read from a storage file. / 저장 파일에서 읽는 배열 키 중첩 최대값. */
+    private static final int KEY_DEPTH = 128;
+    /** Maximum number of parts in a persisted compound key or key path. / 기록한 복합 키 또는 키 경로의 조각 최대 개수. */
+    private static final int KEY_PARTS = 65536;
     /** Transaction modes supported by the database backend. / 데이터베이스 저장 계층에서 지원하는 트랜잭션 모드. */
     public enum Mode {
         /** Reads committed data from a stable snapshot. / 안정된 스냅샷에서 확정 데이터를 읽는다. */
@@ -114,6 +123,8 @@ public final class IdbDatabase {
     private final Origin origin;
     /** Name within the origin catalog. / 오리진 카탈로그 안의 이름. */
     private final String name;
+    /** Persistence file when the catalog has a process temporary directory. / 카탈로그에 프로세스 임시 디렉터리가 있을 때 쓰는 지속 파일. */
+    private final IdbDatabaseFile file;
     /** Committed objects, published together at commit. / 확정 때 함께 게시하는 스토어. */
     private final Map<String, Store> committed = new TreeMap<String, Store>();
     /** Active and waiting transactions in creation order. / 생성 순서의 실행 중 및 대기 트랜잭션. */
@@ -125,8 +136,266 @@ public final class IdbDatabase {
 
     /** Constructs an unversioned backend belonging to one origin. / 한 오리진의 초기 버전 없는 저장 계층을 만든다. */
     IdbDatabase(Origin origin, String name) {
+        this(origin, name, null);
+    }
+
+    /** Associates the backend with an optional per-database persistence file. / 선택적인 데이터베이스별 지속 파일에 저장 계층을 연결한다. */
+    IdbDatabase(Origin origin, String name, IdbDatabaseFile file) {
         this.origin = origin;
         this.name = name;
+        this.file = file;
+    }
+
+    /** Restores a stored snapshot when no live transaction can observe the refresh. / 갱신을 관찰할 실행 중 트랜잭션이 없을 때 저장한 스냅샷을 복원한다. */
+    public synchronized void reloadIfIdle() {
+        checkConnected();
+        if (file == null || !live.isEmpty()) {
+            return;
+        }
+        final IdbDatabase loaded = new IdbDatabase(origin, name);
+        try {
+            file.load(origin, name, new IdbDatabaseFile.Reader() {
+                /** Stages the decoded schema and records before the checksum has been verified. / 체크섬 확인 전에 복호한 스키마와 레코드를 임시 보관한다. */
+                public void read(DataInputStream input, Handles handles) throws IOException {
+                    loaded.readSnapshot(input, handles);
+                }
+            });
+        } catch (IOException damaged) {
+            resetDamagedFile();
+            return;
+        } catch (IdbFailure invalidData) {
+            resetDamagedFile();
+            return;
+        } catch (IllegalArgumentException invalidKey) {
+            resetDamagedFile();
+            return;
+        }
+        committed.clear();
+        committed.putAll(loaded.committed);
+        version = loaded.version;
+    }
+
+    /** Initializes a database whose snapshot is unreadable. / 스냅샷을 읽을 수 없는 데이터베이스를 초기화한다. */
+    private void resetDamagedFile() {
+        try {
+            file.delete();
+        } catch (IOException inUse) {
+            // 외부에서 파일을 열어 둔 경우 메모리를 초기화하고 다음 쓰기에서 저장 오류를 판단한다.
+        }
+        committed.clear();
+        version = 0;
+    }
+
+    /** Deletes persisted data before its catalog entry is removed. / 카탈로그 항목을 제거하기 전에 저장 데이터를 지운다. */
+    synchronized void removeFile() {
+        if (file != null) {
+            try {
+                file.delete();
+            } catch (IOException denied) {
+                throw new IdbFailure("UnknownError", "The IndexedDB snapshot could not be deleted");
+            }
+        }
+    }
+
+    /** Saves a candidate snapshot before publication of a write transaction. / 쓰기 트랜잭션을 게시하기 전에 후보 스냅샷을 저장한다. */
+    private void save(final long nextVersion, final Map<String, Store> snapshot) {
+        if (file != null) {
+            try {
+                file.save(origin, name, new IdbDatabaseFile.Writer() {
+                    /** Writes the candidate schema and records without changing the committed view. / 확정 뷰를 바꾸지 않고 후보 스키마와 레코드를 기록한다. */
+                    public void write(DataOutputStream output, Handles handles) throws IOException {
+                        writeSnapshot(output, handles, nextVersion, snapshot);
+                    }
+                });
+            } catch (IOException failed) {
+                throw new IdbFailure("UnknownError", "The IndexedDB snapshot could not be committed: " + failed.getMessage());
+            } catch (SecurityException denied) {
+                throw new IdbFailure("UnknownError", "The IndexedDB snapshot path could not be accessed");
+            }
+        }
+    }
+
+    /** Encodes store definitions, records, generators and derived secondary keys. / 스토어 정의, 레코드, 생성 키와 추출한 보조 키를 인코딩한다. */
+    private static void writeSnapshot(DataOutputStream output, Handles handles, long version, Map<String, Store> stores) throws IOException {
+        output.writeLong(version);
+        output.writeInt(stores.size());
+        for (Map.Entry<String, Store> entry : stores.entrySet()) { // 스토어별 스키마와 인덱스 목록 뒤에 레코드를 기록한다.
+            Store store = entry.getValue();
+            CloneStorageFormat.writeString(output, entry.getKey());
+            writePath(output, store.path);
+            output.writeBoolean(store.autoIncrement);
+            output.writeLong(store.generator);
+            output.writeInt(store.indexes.size());
+            for (Index index : store.indexes.values()) { // 레코드가 참조할 인덱스 순서와 정의를 기록한다.
+                CloneStorageFormat.writeString(output, index.definition.name);
+                writePath(output, index.definition.keyPath);
+                output.writeBoolean(index.definition.unique);
+                output.writeBoolean(index.definition.multiEntry);
+            }
+            output.writeInt(store.records.size());
+            for (Map.Entry<IdbKey, ClonedValue> record : store.records.entrySet()) { // 기본 키와 구조화 복제 값 뒤에 각 인덱스 키를 기록한다.
+                writeKey(output, record.getKey());
+                CloneStorageFormat.write(output, record.getValue(), handles);
+                for (Index index : store.indexes.values()) { // 현재 기본 키에 속한 보조 키를 원래 인덱스 순서대로 기록한다.
+                    Set<IdbKey> indexed = index.byPrimary.get(record.getKey());
+                    output.writeInt(indexed == null ? 0 : indexed.size());
+                    if (indexed != null) {
+                        for (IdbKey key : indexed) { // multiEntry가 생성한 키를 빠짐없이 기록한다.
+                            writeKey(output, key);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Validates and stages a complete file in a separate upgrade transaction. / 별도의 업그레이드 트랜잭션에서 파일 전체를 검증하고 임시 보관한다. */
+    private void readSnapshot(DataInputStream input, Handles handles) throws IOException {
+        Transaction tx = upgrade(input.readLong());
+        int stores = CloneStorageFormat.readLength(input, MAX_STORES, 21);
+        for (int i = 0; i < stores; i++) { // 스토어마다 스키마와 레코드를 복원하고 재사용하는 트랜잭션 검사를 적용한다.
+            String storeName = CloneStorageFormat.readRequiredString(input);
+            IdbKeyPath path = readPath(input);
+            boolean auto = input.readBoolean();
+            long generator = input.readLong();
+            tx.createStore(storeName, path, auto);
+            List<IndexDefinition> definitions = readIndexes(input, tx, storeName);
+            int records = CloneStorageFormat.readLength(input, MAX_RECORDS, 14);
+            readRecords(input, handles, tx, storeName, definitions, records);
+            Store store = tx.store(storeName);
+            if (generator < store.generator || generator > MAX_GENERATED_KEY + 1 || !auto && generator != 1) {
+                throw new IOException("Invalid IndexedDB key generator");
+            }
+            store.generator = generator;
+        }
+        tx.commit();
+    }
+
+    /** Restores the ordered index definitions before inserting records. / 레코드를 삽입하기 전에 순서가 있는 인덱스 정의를 복원한다. */
+    private static List<IndexDefinition> readIndexes(DataInputStream in, Transaction tx, String name) throws IOException {
+        int count = CloneStorageFormat.readLength(in, MAX_INDEXES, 10);
+        List<IndexDefinition> definitions = new ArrayList<IndexDefinition>(count);
+        for (int i = 0; i < count; i++) { // 파일에 선언한 순서대로 각 인덱스를 생성한다.
+            IndexDefinition definition = new IndexDefinition(CloneStorageFormat.readRequiredString(in), readPath(in), in.readBoolean(),
+                    in.readBoolean());
+            tx.createIndex(name, definition, Collections.<IdbKey, List<IdbKey>>emptyMap());
+            definitions.add(definition);
+        }
+        return definitions;
+    }
+
+    /** Restores records and validates their secondary keys through the backend write rules. / 레코드를 복원하고 저장 계층 쓰기 규칙으로 보조 키를 검증한다. */
+    private static void readRecords(DataInputStream in, Handles handles, Transaction tx, String name,
+            List<IndexDefinition> definitions, int records) throws IOException {
+        for (int r = 0; r < records; r++) { // 레코드마다 기본 키와 복제 값, 보조 키 맵을 복원한다.
+            IdbKey primary = readKey(in, 0);
+            ClonedValue value = CloneStorageFormat.read(in, handles);
+            Map<String, List<IdbKey>> extracted = new TreeMap<String, List<IdbKey>>();
+            for (IndexDefinition index : definitions) { // 인덱스가 지원하는 개수와 실제 파일 크기를 함께 검사한다.
+                int smaller = index.multiEntry ? KEY_PARTS : 1;
+                int count = CloneStorageFormat.readLength(in, smaller, 5);
+                List<IdbKey> keys = new ArrayList<IdbKey>(count);
+                for (int k = 0; k < count; k++) { // 각 보조 키의 중첩과 형식을 검사한다.
+                    keys.add(readKey(in, 0));
+                }
+                if (!keys.isEmpty()) {
+                    extracted.put(index.name, keys);
+                }
+            }
+            tx.put(name, primary, value, false, extracted);
+        }
+    }
+
+    /** Writes a missing, scalar or compound key path. / 빠진 키 경로, 단일 키 경로 또는 복합 키 경로를 기록한다. */
+    private static void writePath(DataOutputStream out, IdbKeyPath path) throws IOException {
+        if (path == null) {
+            out.writeByte(0);
+        } else if (!path.isCompound()) {
+            out.writeByte(1);
+            CloneStorageFormat.writeString(out, path.paths().get(0));
+        } else {
+            out.writeByte(2);
+            out.writeInt(path.paths().size());
+            for (String part : path.paths()) { // 복합 경로의 조각은 선언 순서를 유지한다.
+                CloneStorageFormat.writeString(out, part);
+            }
+        }
+    }
+
+    /** Reads a stored key path and applies the standard path validation. / 저장한 키 경로를 읽고 표준 경로 검사를 적용한다. */
+    private static IdbKeyPath readPath(DataInputStream in) throws IOException {
+        switch (in.readUnsignedByte()) { // 경로 종류에 맞춰 필요한 값만 읽는다.
+        case 0:
+            return null;
+        case 1:
+            return IdbKeyPath.single(CloneStorageFormat.readRequiredString(in));
+        case 2:
+            int count = CloneStorageFormat.readLength(in, KEY_PARTS, 4);
+            List<String> parts = new ArrayList<String>(count);
+            for (int i = 0; i < count; i++) { // 복합 키 경로 문자열을 선언 순서대로 읽는다.
+                parts.add(CloneStorageFormat.readRequiredString(in));
+            }
+            return IdbKeyPath.sequence(parts);
+        default:
+            throw new IOException("Invalid IndexedDB key path");
+        }
+    }
+
+    /** Writes a storage key with stable format tags independent of Java enum ordinals. / Java 열거 순번과 독립적인 형식 태그로 저장 키를 기록한다. */
+    private static void writeKey(DataOutputStream out, IdbKey key) throws IOException {
+        switch (key.kind()) { // 키 타입에 맞는 태그와 원래 값만 기록한다.
+        case NUMBER:
+            out.writeByte(1);
+            out.writeDouble(key.numericValue());
+            break;
+        case DATE:
+            out.writeByte(2);
+            out.writeDouble(key.numericValue());
+            break;
+        case STRING:
+            out.writeByte(3);
+            CloneStorageFormat.writeString(out, key.stringValue());
+            break;
+        case BINARY:
+            out.writeByte(4);
+            CloneStorageFormat.writeBytes(out, key.binaryValue());
+            break;
+        case ARRAY:
+            out.writeByte(5);
+            out.writeInt(key.arrayValue().size());
+            for (IdbKey child : key.arrayValue()) { // 배열 키의 각 하위 키를 순서대로 기록한다.
+                writeKey(out, child);
+            }
+            break;
+        default:
+            throw new AssertionError(key.kind());
+        }
+    }
+
+    /** Reads a tagged storage key and checks array nesting. / 태그가 있는 저장 키를 읽고 배열의 중첩을 확인한다. */
+    private static IdbKey readKey(DataInputStream in, int depth) throws IOException {
+        if (depth > KEY_DEPTH) {
+            throw new IOException("Invalid IndexedDB key nesting");
+        }
+        switch (in.readUnsignedByte()) { // 파일 태그를 타입별 키 생성기로 변환한다.
+        case 1:
+            return IdbKey.number(in.readDouble());
+        case 2:
+            return IdbKey.date(in.readDouble());
+        case 3:
+            return IdbKey.string(CloneStorageFormat.readRequiredString(in));
+        case 4:
+            return IdbKey.binary(CloneStorageFormat.readBytes(in));
+        case 5:
+            int count = CloneStorageFormat.readLength(in, KEY_PARTS, 5);
+            List<IdbKey> children = new ArrayList<IdbKey>(count);
+            for (int i = 0; i < count; i++) { // 파일 범위와 중첩 깊이를 검증하며 하위 키를 읽는다.
+                children.add(readKey(in, depth + 1));
+            }
+            return IdbKey.array(children);
+        default:
+            throw new IOException("Invalid IndexedDB key tag");
+        }
     }
 
     /** Returns the owner origin. / 소유 오리진을 반환한다. */
@@ -187,6 +456,9 @@ public final class IdbDatabase {
             invalidated = true;
             committed.clear();
             version = 0;
+            if (file != null) {
+                file.forgetHandles();
+            }
             for (Transaction transaction : live) { // 이전 데이터베이스의 대기 및 실행 작업을 모두 중단한다.
                 transaction.discard(new IdbFailure("AbortError", "The IndexedDB catalog was cleared"));
                 transaction.collectReadiness(notifications);
@@ -584,11 +856,17 @@ public final class IdbDatabase {
                     if (mode != Mode.READONLY) {
                         checkQuota(0, 0);
                     }
-                    if (mode == Mode.VERSIONCHANGE) { // 스키마 및 버전은 한 번에 교체한다.
+                    if (mode == Mode.VERSIONCHANGE) { // 스키마 및 버전은 파일 쓰기 성공 후 한 번에 교체한다.
+                        database.save(requestedVersion, view);
                         database.committed.clear();
                         database.committed.putAll(view);
                         database.version = requestedVersion;
                     } else if (mode == Mode.READWRITE) { // 경합하지 않는 동시 쓰기의 결과는 해당 스코프 밖에 있으므로 유지한다.
+                        if (database.file != null) {
+                            Map<String, Store> snapshot = new TreeMap<String, Store>(database.committed);
+                            snapshot.putAll(view);
+                            database.save(database.version, snapshot);
+                        }
                         database.committed.putAll(view);
                     }
                     state = State.COMMITTED;

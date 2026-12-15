@@ -611,7 +611,7 @@ final class IndexedDbApi {
     }
 
     /** One open or delete request in the database's shared queue. / 데이터베이스 공유 큐의 열기 또는 삭제 요청 하나. */
-    private final class Open extends Request implements IdbOpenQueue.Task, Lifetime {
+    private final class Open extends Request implements IdbOpenQueue.Request, Lifetime {
         /** Requested database name. / 요청한 데이터베이스 이름. */
         final String name;
         /** Requested version, or zero for the default. / 요청 버전이며 기본값이면 0. */
@@ -626,6 +626,8 @@ final class IndexedDbApi {
         long previous;
         /** Version for an open request. / 열기 요청의 버전. */
         long wanted;
+        /** Whether this request dispatched a final event in its realm. / 요청이 자기 렐름에서 마지막 이벤트를 보냈는지 여부. */
+        boolean finished;
 
         /** Records an open or delete request before scheduling it. / 열기 또는 삭제 요청을 예약하기 전에 보관한다. */
         Open(String name, long requested, boolean deleting, IdbOpenQueue queue) {
@@ -648,8 +650,14 @@ final class IndexedDbApi {
 
         /** Chooses the version and sends version change events before modifying a database. / 데이터베이스를 변경하기 전에 버전을 선택하고 버전 변경 이벤트를 보낸다. */
         private void begin() {
+            if (!queue.isActive(this)) {
+                return;
+            }
             try {
-                backend = catalog.database(origin, name);
+                backend = catalog.database(origin, name, queue, this);
+                if (queue.isDisconnected(this)) {
+                    backend.reloadIfIdle();
+                }
                 previous = backend.version();
                 wanted = requested == 0 ? Math.max(1, previous) : requested;
                 if (!deleting && wanted < previous) {
@@ -693,9 +701,13 @@ final class IndexedDbApi {
 
         /** Deletes the backend or starts an exclusive upgrade transaction. / 저장 계층을 삭제하거나 단독 업그레이드 트랜잭션을 시작한다. */
         private void change() {
+            if (!queue.isActive(this)) {
+                return;
+            }
             try {
                 if (deleting) {
                     catalog.delete(backend);
+                    finished = true;
                     try {
                         succeed(Js.UNDEFINED, new VersionEvent("success", previous, null, false, false));
                     } finally {
@@ -740,11 +752,15 @@ final class IndexedDbApi {
 
         /** Completes an open after an optional version change. / 필요에 따른 버전 변경 후 열기를 완료한다. */
         void completeOpen(Database db) {
+            if (finished) {
+                return;
+            }
             tx = null;
             if (db.closePending) {
                 failOpen(web.domError("AbortError", "The connection closed during the version change"));
                 return;
             }
+            finished = true;
             try {
                 succeed(wrap(db), new Event("success"));
             } finally {
@@ -754,6 +770,10 @@ final class IndexedDbApi {
 
         /** Sends an open request error and releases its place in the queue. / 열기 요청 오류를 보내고 큐의 자리를 반환한다. */
         private void failOpen(JsException failure) {
+            if (finished) {
+                return;
+            }
+            finished = true;
             tx = null;
             try {
                 fail(failure.getValue(realm));
@@ -766,6 +786,16 @@ final class IndexedDbApi {
         public void release() {
             forget(this);
             queue.finish(this);
+        }
+
+        /** Schedules a host-aborted open result in the owning realm. / 열린 요청이 호스트에서 중단됐다는 결과를 소유 렐름에 예약한다. */
+        public void cleared() {
+            web.post(new Runnable() {
+                /** Completes the pending open with an abort error if it has not already ended. / 열기 요청이 아직 끝나지 않았으면 중단 오류로 완료한다. */
+                public void run() {
+                    failOpen(web.domError("AbortError", "IndexedDB storage was cleared"));
+                }
+            });
         }
     }
 
@@ -820,6 +850,18 @@ final class IndexedDbApi {
                     } finally {
                         delivered.run();
                     }
+                }
+            });
+        }
+
+        /** Forcibly closes this connection after host storage clearing. / 호스트의 저장소 삭제 후 이 연결을 강제로 닫는다. */
+        public void cleared() {
+            closePending = true;
+            web.post(new Runnable() {
+                /** Releases the connection and notifies its script listeners. / 연결을 놓고 스크립트 리스너에 알린다. */
+                public void run() {
+                    release();
+                    dispatchTrustedEvent(new Event("close"));
                 }
             });
         }
