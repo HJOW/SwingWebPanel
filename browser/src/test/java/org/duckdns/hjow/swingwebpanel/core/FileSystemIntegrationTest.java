@@ -131,6 +131,44 @@ public final class FileSystemIntegrationTest {
         }
     }
 
+    /** Checks the persistent volume lifetime through navigation, refresh and explicit component cleanup. / 탐색·새로고침 및 명시적인 컴포넌트 정리에서 영속 볼륨의 수명을 확인한다. */
+    public void testPersistentVolumeLifetime() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        SwingWebPanel replacement = new SwingWebPanel();
+        try {
+            server.routeFixed("/persist", TestHttpServer.Response.html(REPORT + "<script>requestFileSystem(PERSISTENT,50,function(fs){"
+                    + "fs.root.getFile('saved.txt',{create:true},function(f){f.createWriter(function(w){"
+                    + "w.onwriteend=function(){if(w.error)error(w.error);else report('stored');};w.write(new Blob(['persisted']));"
+                    + "},error);},error);},error);</script>"));
+            server.routeFixed("/lookup", TestHttpServer.Response.html(REPORT + "<script>requestFileSystem(PERSISTENT,0,function(fs){"
+                    + "fs.root.getFile('saved.txt',{},function(f){f.file(function(b){b.text().then(function(t){"
+                    + "var count=1+ +(sessionStorage.getItem('read-count')||0);sessionStorage.setItem('read-count',count);report(t+'|'+count);"
+                    + "},error);},error);},function(e){report(e.name);});},error);</script>"));
+            server.start();
+            panel.setFileSystemApiEnabled(true);
+            panel.setPage(server.url("/persist"));
+            Check.equal("stored", await(panel), "the persistent volume accepted a write");
+            panel.setPage(server.url("/lookup"));
+            Check.equal("persisted|1", await(panel, "persisted|1"), "same-origin navigation preserves the file");
+            panel.refresh(true);
+            Check.equal("persisted|2", await(panel, "persisted|2"), "refresh preserves the file and reopens its volume");
+            panel.clean();
+            panel.setPage(server.url("/lookup"));
+            Check.equal("NotFoundError", await(panel), "explicit clean clears the persistent volume while preserving the host policy");
+            panel.setPage(server.url("/persist"));
+            Check.equal("stored", await(panel, "stored"), "the volume can be allocated again after clean");
+            panel.dispose();
+            replacement.setFileSystemApiEnabled(true);
+            replacement.setPage(server.url("/lookup"));
+            Check.equal("NotFoundError", await(replacement), "a replacement component cannot recover data from a disposed component");
+        } finally {
+            panel.dispose();
+            replacement.dispose();
+            server.stop();
+        }
+    }
+
     /** Checks per-component exposure and the inherited frame and worker policy after reload. / 컴포넌트별 노출과 새로고침 후 프레임·Worker에 상속한 권한을 확인한다. */
     public void testExposureAcrossRefreshFramesAndWorkers() throws Exception {
         TestHttpServer server = new TestHttpServer();

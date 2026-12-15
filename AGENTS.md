@@ -2964,9 +2964,9 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P63-13-k1. `SwingWebPanel.setFileSystemApiEnabled(boolean)`·`isFileSystemApiEnabled()`으로 설정한 컴포넌트 정책을 페이지·프레임·Worker에 전달한다. 기본값 false, 새 환경에서 노출 갱신, 기존 함수와 객체의 권한 재검사, 두 컴포넌트 격리, 이동·새로고침·clean·dispose를 JRE 6에서 검증했다.
       - [x] P63-13-k1-a. Java 공개 설정과 컴포넌트별 스크립트 권한 기준을 구현하고 기본값·격리·정리·폐기를 JRE 6에서 확인했다.
       - [x] P63-13-k1-b. 실제 API를 연결하고 탐색·새로고침·하위 프레임·Worker의 노출 및 기존 동기·비동기 핸들의 작업 제한을 검증했다.
-    - [ ] P63-13-k2. `storage` 아래에 오리진과 임시·영속 저장 유형별 가상 파일 트리와 한도를 구현한다. 독립 오리진, 불투명 오리진, 루트 경계와 잘못된 경로, 중간 실패·용량 초과, 정리 뒤 기존 파일 참조를 검증한다.
+    - [x] P63-13-k2. `storage`에 오리진별·임시 및 영속 저장 유형별 가상 파일 트리와 한도를 구현했다. 독립 오리진, 불투명 오리진, 경로, 중간 실패·용량 초과 및 명시적 정리 뒤 기존 참조를 검증했다.
       - [x] P63-13-k2-a. `FileSystemStore`의 컴포넌트 내 오리진·저장 유형 분리, 파일 트리, 쓰기 한도, 복사·이동·삭제 및 권한 해제를 JRE 6에서 검증했다.
-      - [ ] P63-13-k2-b. PERSISTENT 볼륨의 컴포넌트 종료 이후 유지 범위와 정리 정책을 확정하고 증명한다.
+      - [x] P63-13-k2-b. 컴포넌트 수명 중 PERSISTENT 볼륨을 유지하고 공개 clean·dispose에서 정리하는 정책을 JRE 6에서 검증했다.
     - [x] P63-13-k3. `js.host`에 `requestFileSystem`·`webkitRequestFileSystem`, `navigator.getFileSystem` 호환 진입점과 URL 해석, `FileSystemEntry` 계열, 디렉터리 순회, 파일 읽기·쓰기와 Worker용 동기 API를 연결했다. 콜백·Promise·오류 및 파일 동작을 JRE 6 Swing 페이지와 Worker에서 검증했다.
       - [x] P63-13-k3-a. 페이지와 Worker의 비동기 볼륨 요청, Promise 기반 navigator 호환 진입점, URL, DirectoryEntry·FileEntry·DirectoryReader 및 읽기를 연결하고 JRE 6에서 검증했다.
       - [x] P63-13-k3-b. 비동기 FileWriter의 상태, 이벤트, 쓰기·탐색·절단 및 중단을 연결하고 JRE 6에서 검증했다.
