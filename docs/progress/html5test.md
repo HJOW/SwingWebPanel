@@ -445,6 +445,8 @@ JRE 6u45 기본 SwingWebPanel에서 실제 사이트 판 9의 `offline.serviceWo
 
 2026-12-16에 tools/webfetch와 JRE 25로 ATSC A/52:2018 문서 페이지를 확인했다. 연결된 ATSC PDF 요청은 403이었다. AC-3·E-AC-3의 프레임과 복호 기준을 대조할 수 있는 ETSI TS 102 366 V1.4.1(2017-09) PDF는 공개 응답으로 확보했다. [ATSC A/52](https://www.atsc.org/atsc-documents/a522012-digital-audio-compression-ac-3-e-ac-3-standard-12172012/) [ETSI TS 102 366](https://www.etsi.org/deliver/etsi_ts/102300_102399/102366/01.04.01_60/ts_102366v010401p.pdf)
 
+`DolbyDigitalHeaderTest`의 독립 입력은 FFmpeg에서 440 Hz 44.1 kHz AC-3와 530 Hz 48 kHz E-AC-3 사인파를 192 kbps 스테레오로 인코딩해 만들었다. ffprobe와 프레임 바이트 수, 표본율, 스테레오 채널 수 및 프레임당 표본 수를 대조했다. 제품 복호기로 아직 등록하지 않는다.
+
 AC-4는 기본 AC-4인 TS 103 190-1 V1.4.1과 몰입·개인화 음향인 TS 103 190-2 V1.3.1(두 판본 모두 2025-07)을 확인하고 각각 PDF를 확보했다. 기본 복호와 몰입·객체 렌더링의 구현 및 독립 PCM 대조가 필요하다. [ETSI Part 1](https://www.etsi.org/deliver/etsi_ts/103100_103199/10319001/01.04.01_60/ts_10319001v010401p.pdf) [ETSI Part 2](https://www.etsi.org/deliver/etsi_ts/103100_103199/10319002/01.03.01_60/ts_10319002v010301p.pdf)
 
 MPEG-H 3D Audio는 ISO/IEC 23008-3:2026(4판)으로 추적한다. MPEG 공개 회의 목록의 2024-07-20 DIS `w24059.zip`은 30,735,940바이트로 받았다. 참조 소프트웨어는 Part 6, 적합성 검사는 Part 9가 맡는다. 공개 DIS와 배포 가능한 코드·자료의 권한은 별개로 취급한다. DIS는 규격 대조 자료로 사용하며 코드나 PDF를 제품에 포함하지 않는다. 지원 프로필과 MP4 표본 진입점, 참조 파형을 연결하는 작업은 남아 있다. [ISO/IEC 23008-3:2026](https://www.iso.org/standard/90199.html) [MPEG 공개 문서 목록](https://www.mpeg.org/standards/MPEG-H/3/) [Part 6](https://www.mpeg.org/standards/MPEG-H/6/) [Part 9 적합성](https://www.iso.org/standard/81584.html)
