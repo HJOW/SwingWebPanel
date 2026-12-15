@@ -82,7 +82,15 @@ public final class ImageBitmapValue {
      * <p>
      * 화소를 해제한다(<code>ImageBitmap.close()</code>). 두 번 닫아도 아무 일도 없다.
      */
-    public void close() {
+    public synchronized void close() {
+        detach();
+    }
+
+    /** Releases and returns its immutable picture atomically. / 불변 그림을 원자적으로 떼어 반환한다.
+     * @return the detached picture, or null if unavailable / 떼어 낸 그림. 이미 떼었으면 null */
+    synchronized CanvasImage detach() {
+        CanvasImage pixels = image;
         image = null;
+        return pixels;
     }
 }

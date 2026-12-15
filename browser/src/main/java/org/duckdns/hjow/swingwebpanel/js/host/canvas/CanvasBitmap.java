@@ -203,6 +203,12 @@ public final class CanvasBitmap {
      * 모든 화소를 불투명한 검정 위에 합친다: 색에 알파를 곱하고 알파를 255 로 만든다.
      */
     public void flattenOverBlack() {
+        flattenOverBlack(pixels);
+    }
+
+    /** Composites mutable ARGB pixels onto opaque black in place. / 수정 가능한 ARGB 화소를 불투명한 검정 위에 합성한다.
+     * @param pixels pixels to modify / 수정할 화소 */
+    static void flattenOverBlack(int[] pixels) {
         // 화소마다 알파를 색에 곱한 뒤 알파를 255 로 올린다.
         for (int i = 0; i < pixels.length; i++) {
             int p = pixels[i];

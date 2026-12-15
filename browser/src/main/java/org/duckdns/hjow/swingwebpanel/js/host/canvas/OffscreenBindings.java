@@ -16,8 +16,8 @@ import org.duckdns.hjow.swingwebpanel.js.dom.HostObject;
  * The script interface of <code>OffscreenCanvas</code>, <code>ImageBitmap</code> and the global function <code>createImageBitmap()</code> (plan item
  * P20-05-b; HTML Standard 4.12.5.3 "The OffscreenCanvas interface" and 8.11.2 "The ImageBitmap interface", retrieved 2026-11-17). They exist in a page
  * and in a worker alike. <code>new OffscreenCanvas(width, height)</code> makes a bitmap that is not in any document; <code>getContext("2d")</code> gives
- * its <code>OffscreenCanvasRenderingContext2D</code> (the same engine and members as <code>CanvasRenderingContext2D</code>; every other context type is
- * null, because WebGL and WebGPU are not supported); <code>width</code> and <code>height</code> replace the bitmap by a transparent one (and reset the
+ * its <code>OffscreenCanvasRenderingContext2D</code> (the same engine and members as <code>CanvasRenderingContext2D</code>) and
+ * <code>getContext("bitmaprenderer")</code> gives a bitmap presentation context. <code>width</code> and <code>height</code> replace the bitmap (and reset the
  * context); <code>convertToBlob()</code> returns a promise of an encoded <code>Blob</code>; <code>transferToImageBitmap()</code> hands the picture over as an
  * <code>ImageBitmap</code> and leaves a blank bitmap. <code>createImageBitmap(source[, sx, sy, sw, sh][, options])</code> copies, crops, scales and flips an
  * image, canvas, offscreen canvas, bitmap, <code>ImageData</code> or <code>Blob</code> into an immutable <code>ImageBitmap</code>; a <code>video</code> element
@@ -27,7 +27,7 @@ import org.duckdns.hjow.swingwebpanel.js.dom.HostObject;
  * <code>OffscreenCanvas</code>, <code>ImageBitmap</code>, 전역 함수 <code>createImageBitmap()</code> 의 스크립트 인터페이스(계획 P20-05-b, HTML 표준 4.12.5.3
  * "The OffscreenCanvas interface"와 8.11.2 "The ImageBitmap interface", 조회 2026-11-17). 페이지와 worker 에 모두 있다. <code>new OffscreenCanvas(width, height)</code>
  * 는 어떤 문서에도 속하지 않는 비트맵을 만든다. <code>getContext("2d")</code> 는 그 <code>OffscreenCanvasRenderingContext2D</code> 를 주며(<code>CanvasRenderingContext2D</code>
- * 와 같은 엔진과 멤버), 다른 모든 컨텍스트 형식은 null 이다(WebGL 과 WebGPU 를 지원하지 않는다). <code>width</code>, <code>height</code> 는 비트맵을 투명한 것으로
+ * 와 같은 엔진과 멤버)를 주며, <code>getContext("bitmaprenderer")</code>는 비트맵 표시 컨텍스트를 준다. <code>width</code>, <code>height</code> 는 비트맵을
  * 바꾸고 컨텍스트를 초기화한다. <code>convertToBlob()</code> 은 인코딩된 <code>Blob</code> 의 프라미스를 반환한다. <code>transferToImageBitmap()</code> 은 그림을
  * <code>ImageBitmap</code> 으로 넘기고 빈 비트맵을 남긴다. <code>createImageBitmap(source[, sx, sy, sw, sh][, options])</code> 은 이미지, 캔버스, offscreen 캔버스,
  * 비트맵, <code>ImageData</code>, <code>Blob</code> 을 복사해 자르고 늘이고 뒤집어 바뀌지 않는 <code>ImageBitmap</code> 으로 만든다. <code>video</code> 요소는 비디오를
@@ -284,7 +284,10 @@ final class OffscreenBindings {
                 if (s == null) {
                     throw bridge.domError(DomException.invalidState("Cannot get a context from an OffscreenCanvas that has been transferred."));
                 }
-                // 2d 만 지원한다. bitmaprenderer, webgl, webgl2, webgpu 는 null 이다.
+                if ("bitmaprenderer".equals(id)) {
+                    return BitmapRenderingContext.select(bridge, s, Js.arg(args, 1));
+                }
+                // WebGL과 WebGPU 요청에는 컨텍스트를 제공하지 않는다.
                 if (!"2d".equals(id)) {
                     return Js.NULL;
                 }
@@ -293,6 +296,9 @@ final class OffscreenBindings {
                     // 컨텍스트 속성은 처음 컨텍스트를 만들 때만 읽는다. 오류가 나면 컨텍스트를 만들지 않는다.
                     if (fresh) {
                         ContextSettings.apply(s, args.length > 1 ? args[1] : Js.UNDEFINED);
+                    }
+                    if (s.bitmapContext() != null) {
+                        return Js.NULL;
                     }
                     Context2D ctx = s.getContext();
                     // 요소가 없으므로 상대 글꼴 크기는 기본 글꼴(10px)을 기준으로 삼는다.

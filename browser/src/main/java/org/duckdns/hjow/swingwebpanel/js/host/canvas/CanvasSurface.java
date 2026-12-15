@@ -60,6 +60,12 @@ public final class CanvasSurface {
      */
     private Context2D context;
 
+    /** The mutually exclusive bitmap rendering context, if selected. / 비트맵 표시 모드를 선택했을 때의 컨텍스트. */
+    private BitmapRenderingContext bitmapContext;
+
+    /** The transferred immutable picture, or null in blank mode. / 넘어온 불변 그림. 빈 비트맵 모드이면 null. */
+    private CanvasImage transferredImage;
+
     /**
      * False once a pixel that scripts must not read was drawn.
      * <p>
@@ -185,6 +191,11 @@ public final class CanvasSurface {
      * 이 그림을 가져간 뒤 이렇게 한다.
      */
     synchronized void blank() {
+        // 비트맵 컨텍스트에 전달된 화소는 다른 래퍼와 공유될 수 있어 새 빈 그림으로 교체한다.
+        if (bitmapContext != null) {
+            replaceImage(null);
+            return;
+        }
         if (disposed || bitmap.isEmpty()) {
             return;
         }
@@ -251,7 +262,56 @@ public final class CanvasSurface {
      * @return true after the first {@link #getContext()} / 첫 {@link #getContext()} 뒤에는 true
      */
     public synchronized boolean hasContext() {
-        return context != null;
+        return context != null || bitmapContext != null;
+    }
+
+    /** Gets the bitmap context without selecting a context mode. / 컨텍스트 모드를 선택하지 않고 비트맵 컨텍스트를 얻는다.
+     * @return existing bitmap context or null / 기존 비트맵 컨텍스트 또는 null */
+    synchronized BitmapRenderingContext bitmapContext() {
+        return bitmapContext;
+    }
+
+    /** Selects bitmap rendering while the canvas still has no context. / 아직 컨텍스트가 없는 캔버스의 비트맵 표시 모드를 선택한다.
+     * @param alpha whether the bitmap preserves transparency / 비트맵 투명도 보존 여부
+     * @return bitmap context or null if a 2D context already exists / 비트맵 컨텍스트. 2D 컨텍스트가 이미 있으면 null */
+    synchronized BitmapRenderingContext selectBitmapContext(boolean alpha) {
+        // 속성을 읽는 동안 다른 getContext가 먼저 모드를 정했을 수 있다.
+        if (context != null || disposed) {
+            return null;
+        }
+        if (bitmapContext == null) {
+            bitmapContext = new BitmapRenderingContext(this);
+            setOpaque(!alpha);
+        }
+        return bitmapContext;
+    }
+
+    /** Installs the bitmap renderer's output picture and origin flag. / 비트맵 표시 컨텍스트의 출력 그림과 오리진 표시를 설정한다.
+     * @param image immutable source, or null to restore a clean blank bitmap / 불변 원본. 깨끗한 빈 비트맵으로 바꾸려면 null */
+    synchronized void replaceImage(CanvasImage image) {
+        if (disposed) {
+            return;
+        }
+        // 불투명 합성에는 새 배열을 쓰고 투명 모드에서는 전달된 화소 배열을 그대로 참조한다.
+        if (image != null && opaque) {
+            int[] pixels = image.getPixels().clone();
+            CanvasBitmap.flattenOverBlack(pixels);
+            image = new CanvasImage(image.getWidth(), image.getHeight(), pixels, image.isOriginClean());
+        }
+        bitmap.dispose();
+        transferredImage = image;
+        bitmap = image == null ? new CanvasBitmap(width, height) : new CanvasBitmap(0, 0);
+        if (image == null && opaque) {
+            bitmap.fillOpaqueBlack();
+        }
+        originClean = image == null || image.isOriginClean();
+        markChanged();
+    }
+
+    /** Checks for zero dimensions of the active image. / 현재 출력 그림의 크기가 0인지 검사한다.
+     * @return true if either active dimension is zero / 한 치수가 0이면 true */
+    synchronized boolean hasZeroImageSize() {
+        return transferredImage == null && (width == 0 || height == 0);
     }
 
     /**
@@ -268,9 +328,14 @@ public final class CanvasSurface {
         if (disposed) {
             return;
         }
-        bitmap.dispose();
         width = w;
         height = h;
+        // HTML canvas의 유효한 전달 그림은 콘텐츠 속성이 바뀌어도 유지된다.
+        if (transferredImage != null && !(getOwner() instanceof OffscreenCanvasValue)) {
+            return;
+        }
+        transferredImage = null;
+        bitmap.dispose();
         bitmap = new CanvasBitmap(w, h);
         originClean = true;
         // 불투명 캔버스는 새 비트맵도 불투명한 검정으로 시작한다.
@@ -329,12 +394,13 @@ public final class CanvasSurface {
      */
     public synchronized DecodedImage snapshot() {
         notified = false;
-        if (disposed || context == null || bitmap.isEmpty()) {
+        if (disposed || !hasContext() || (transferredImage == null && bitmap.isEmpty())) {
             return null;
         }
         flattenIfOpaque();
         if (cached == null || cachedVersion != version) {
-            cached = bitmap.snapshot();
+            cached = transferredImage == null ? bitmap.snapshot()
+                    : new DecodedImage(transferredImage.getWidth(), transferredImage.getHeight(), transferredImage.getPixels());
             cachedVersion = version;
         }
         return cached;
@@ -452,6 +518,10 @@ public final class CanvasSurface {
      * @return the image, or null if the bitmap is empty / 이미지. 비트맵이 비었으면 null
      */
     public synchronized CanvasImage image(boolean copy) {
+        // 전달된 화소 배열은 스크립트의 그리기 연산으로 바뀌지 않는다.
+        if (transferredImage != null) {
+            return transferredImage;
+        }
         if (bitmap.isEmpty()) {
             return null;
         }
@@ -472,6 +542,8 @@ public final class CanvasSurface {
         bitmap.dispose();
         bitmap = new CanvasBitmap(0, 0);
         context = null;
+        bitmapContext = null;
+        transferredImage = null;
     }
 
     /**

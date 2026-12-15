@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-e 비트맵 표시 캔버스 컨텍스트 (2026-12-15) ===
+현재 작업 번호: P63-05-e 완료.
+완료한 내용: HTML 캔버스와 OffscreenCanvas에서 ImageBitmapRenderingContext를 선택할 수 있다. transferFromImageBitmap은 원본 래퍼를 분리하고 화소와 오리진 표시를 넘긴다. null로 빈 그림을 복구하고 alpha:false이면 검정에 합성한다. 2d 모드와 상호 배타적이며 WebGL·WebGPU는 기존 정책을 유지한다.
+변경 파일: CanvasBindings·OffscreenBindings, CanvasSurface·CanvasBitmap·ImageBitmapValue, BitmapRenderingContext, CanvasIntegrationTest·CanvasOffscreenTest, AGENTS.md 및 기능 표·진행 문서.
+검증 결과: JRE 6u45 Canvas 회귀 92건과 래퍼 수명 처리 후 BitmapRenderer 재시험 2건 통과. Swing 실제 그리기, 크기가 다른 출력 그림, 오리진 플래그, 분리 오류, 컨텍스트 상호 배제와 불투명 합성을 확인했다. HTML5test의 offscreen.context는 Yes였다. build/p63-05-e-canvas.log, build/p63-05-e-wrapper.log, build/p63-05-e-html5test/report.tsv.
+미해결 사항: OffscreenCanvas 2D의 instanceof 탐지는 P63-13-i에서 별도로 다룬다.
+다음 작업 번호: P63-05의 미완료 이미지 디코더 및 P63-13의 독립 작업.
+
 === P63-05-d 무손실 Canvas WebP 출력 (2026-12-15) ===
 현재 작업 번호: P63-05-d 완료.
 완료한 내용: 순수 Java VP8L로 알파를 포함한 화소를 무손실 인코딩한다. toDataURL, toBlob, OffscreenCanvas.convertToBlob에서 image/webp로 출력한다. 품질 0.5 이상은 앞 행까지 탐색해 압축을 시도하며 모든 품질 설정이 원본 화소를 보존한다.

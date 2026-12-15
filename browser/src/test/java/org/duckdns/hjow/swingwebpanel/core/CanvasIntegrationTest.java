@@ -241,6 +241,22 @@ public class CanvasIntegrationTest {
         }
     }
 
+    /** Renders transferred offscreen pixels in a regular Swing canvas. / 넘겨받은 오프스크린 화소를 Swing 캔버스에 표시한다.
+     * @throws Exception on failure / 실패 시 발생 */
+    public void testBitmapRendererPaintsTransferredImage() throws Exception {
+        SwingWebPanel panel = newPanel();
+        try {
+            panel.setContent("<!doctype html>" + RESET + "<canvas id=c width=10 height=10></canvas>"
+                    + "<script>var source=new OffscreenCanvas(4,4), painter=source.getContext('2d');"
+                    + "painter.fillStyle='#0010ff';painter.fillRect(0,0,4,4);var canvas=document.getElementById('c');"
+                    + "var renderer=canvas.getContext('bitmaprenderer');renderer.transferFromImageBitmap(source.transferToImageBitmap());"
+                    + "canvas.width=24;canvas.height=24;</script>", "text/html");
+            awaitPixel(panel, 2, 2, 0x0010FF, "attribute changes preserve the transferred picture");
+        } finally {
+            panel.dispose();
+        }
+    }
+
     /**
      * The bitmap is scaled to the CSS size of the box, the background of the canvas shows through transparent pixels, and the fallback
      * content between the tags is not shown.

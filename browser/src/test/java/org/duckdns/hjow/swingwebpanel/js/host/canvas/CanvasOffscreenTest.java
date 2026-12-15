@@ -98,7 +98,7 @@ public class CanvasOffscreenTest {
         Check.equal("true", js(f, "String(c instanceof OffscreenCanvasRenderingContext2D && !(c instanceof CanvasRenderingContext2D))"),
                 "it is not a CanvasRenderingContext2D");
         Check.equal("true,true,true,true", js(f, "[oc.getContext('bitmaprenderer'), oc.getContext('webgl'), oc.getContext('webgl2'), oc.getContext('webgpu')]"
-                + ".map(function (x) { return x === null; }).join()"), "WebGL, WebGPU and bitmaprenderer are not available");
+                + ".map(function (x) { return x === null; }).join()"), "a drawing context excludes every other context mode");
         Check.equal("TypeError", js(f, "try { oc.getContext('bogus') } catch (e) { e.name }"), "an unknown type is not in the enumeration");
         Check.equal("TypeError", js(f, "try { oc.getContext() } catch (e) { e.name }"), "the type is required");
         js(f, "c.fillStyle = '#ff0000'; c.fillRect(5, 5, 10, 10); c.fillStyle = 'rgba(0, 0, 255, 0.5)'; c.fillRect(20, 5, 10, 10);");
@@ -115,6 +115,32 @@ public class CanvasOffscreenTest {
         Check.equal("true", js(f, "var m = c.measureText('abc'); String(m.width > 0)"), "text can be measured");
         Check.equal("true,false,false", js(f, "var a = oc.getContext('2d', {}).getContextAttributes(); [a.alpha, a.willReadFrequently, a.desynchronized].join()"),
                 "the context attributes of a default context");
+    }
+
+    /** Exercises bitmap rendering mode, detached ownership, alpha and output replacement. / 비트맵 표시 모드, 분리된 소유권, 알파와 출력 교체를 확인한다. */
+    public void testBitmapRenderer() {
+        PageFixture f = page("");
+        js(f, "var input=new OffscreenCanvas(3,2), paint=input.getContext('2d');"
+                + "paint.fillStyle='rgba(0,0,255,0.5)'; paint.fillRect(0,0,3,2);"
+                + "var output=new OffscreenCanvas(5,4), display=output.getContext('bitmaprenderer',{alpha:false});"
+                + "var bitmap=input.transferToImageBitmap(); display.transferFromImageBitmap(bitmap);");
+        Check.equal("true,true,true,true,0", js(f, "[display instanceof ImageBitmapRenderingContext, display.canvas===output,"
+                + "display===output.getContext('bitmaprenderer'),output.getContext('2d')===null,bitmap.width].join()"),
+                "exclusive context and detached input");
+        Check.equal("InvalidStateError", js(f, "try{display.transferFromImageBitmap(bitmap)}catch(e){e.name}"), "no second transfer");
+        Check.equal("TypeError", js(f, "try{display.transferFromImageBitmap({})}catch(e){e.name}"), "requires an ImageBitmap");
+        Check.equal("TypeError", js(f, "try{display.transferFromImageBitmap()}catch(e){e.name}"), "requires an argument");
+        Check.equal("TypeError", js(f, "try{display.transferFromImageBitmap.call({},null)}catch(e){e.name}"), "checks receiver brand");
+        Check.equal("3x2:0,0,128,255", js(f, "var printed=output.transferToImageBitmap();"
+                + "printed.width+'x'+printed.height+':'+bpx(printed,1,1)"), "uses the supplied bitmap size and composites on black");
+        Check.equal("5x4:0,0,0,255", js(f, "display.transferFromImageBitmap(null); var blank=output.transferToImageBitmap();"
+                + "blank.width+'x'+blank.height+':'+bpx(blank,1,1)"), "null restores a blank image with the original size");
+        CanvasSurface surface = new CanvasSurface(1, 1, null);
+        surface.selectBitmapContext(true);
+        surface.replaceImage(new CanvasImage(1, 1, new int[] { 0xFF8010AA }, false));
+        Check.isFalse(surface.isOriginClean(), "replacing the bitmap propagates its origin-clean flag");
+        surface.replaceImage(null);
+        Check.isTrue(surface.isOriginClean(), "a blank replacement restores origin-clean");
     }
 
     /**
