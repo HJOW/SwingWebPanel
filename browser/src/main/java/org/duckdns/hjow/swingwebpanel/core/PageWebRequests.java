@@ -700,8 +700,12 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             String mode = request.getMode();
             String credentials = request.getCredentials();
             boolean withCredentials = WebRequest.CREDENTIALS_INCLUDE.equals(credentials);
+            String workerType = r.getServiceWorkerType();
             String type;
-            if (same) {
+            if (WebResponse.TYPE_BASIC.equals(workerType) || WebResponse.TYPE_CORS.equals(workerType)) {
+                // 워커가 받은 이미 필터링된 응답의 종류와 공개 헤더를 유지한다.
+                type = workerType;
+            } else if (same) {
                 type = WebResponse.TYPE_BASIC;
             } else if (WebRequest.MODE_SAME_ORIGIN.equals(mode)) {
                 return WebResponse.futileError("the request was redirected to the other origin " + finalUrl + " but the mode is same-origin");
@@ -709,7 +713,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
                 WebResponse opaque = new WebResponse(WebResponse.TYPE_OPAQUE);
                 return opaque;
             } else {
-                if (!OriginPolicy.mayScriptReadBody(initiator, finalOrigin, RequestPurpose.XHR, r, withCredentials)) {
+                if (workerType == null && !OriginPolicy.mayScriptReadBody(initiator, finalOrigin, RequestPurpose.XHR, r, withCredentials)) {
                     return WebResponse.futileError("blocked by CORS policy: no suitable Access-Control-Allow-Origin header for " + finalUrl);
                 }
                 type = WebResponse.TYPE_CORS;
@@ -719,7 +723,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             w.setUrl(finalUrl);
             w.setRedirected(redirected);
             w.setDeclaredLength(r.getDeclaredLength());
-            copyHeaders(r, w, type, withCredentials);
+            copyHeaders(r, w, WebResponse.TYPE_CORS.equals(workerType) ? WebResponse.TYPE_BASIC : type, withCredentials);
             if (full) {
                 w.setBody(r.getBody());
             }

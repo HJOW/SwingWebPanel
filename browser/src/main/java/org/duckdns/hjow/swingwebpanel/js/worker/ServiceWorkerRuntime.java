@@ -273,7 +273,7 @@ final class ServiceWorkerRuntime {
                     if (reply.latch.getCount() == 0) {
                         return;
                     }
-                    FetchEvent event = new FetchEvent(ServiceWorkerRuntime.this, web.serviceWorkerRequest(request), reply);
+                    FetchEvent event = new FetchEvent(ServiceWorkerRuntime.this, request, web.serviceWorkerRequest(request), reply);
                     event.dispatchingEvent = true;
                     worker.getGlobal().dispatchTrustedEvent(event);
                     event.dispatchingEvent = false;
@@ -492,6 +492,8 @@ final class ServiceWorkerRuntime {
     private static final class FetchEvent extends Extendable {
         /** Worker bindings owning the event. / 이벤트를 소유한 워커 바인딩. */
         private final ServiceWorkerRuntime runtime;
+        /** Native request carrying the client mode and redirect policy. / 클라이언트 모드와 리디렉션 정책을 담은 네이티브 요청. */
+        private final ResourceRequest source;
         /** Request wrapper exposed to listeners. / 리스너에 공개하는 요청 래퍼. */
         final JsValue request;
         /** Cross-thread result of network processing. / 네트워크 처리의 스레드 간 결과. */
@@ -500,9 +502,10 @@ final class ServiceWorkerRuntime {
         boolean responded;
 
         /** Associates the event with the pending request and its realm. / 이벤트를 대기 요청과 해당 렐름에 연결한다. */
-        FetchEvent(ServiceWorkerRuntime runtime, JsValue request, Reply reply) {
+        FetchEvent(ServiceWorkerRuntime runtime, ResourceRequest source, JsValue request, Reply reply) {
             super("fetch", runtime.worker.getRealm(), null);
             this.runtime = runtime;
+            this.source = source;
             this.request = request;
             this.reply = reply;
         }
@@ -522,7 +525,7 @@ final class ServiceWorkerRuntime {
             PromiseInterop.await(receiver, response, receiver.newFunction("", 1, new NativeFunction.Call() {
                 /** Validates the resolved response and transfers it to the network caller. / 완료한 응답을 검증하고 네트워크 호출자에 전달한다. */
                 public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                    runtime.web.readServiceWorkerResponse(reply.address, args[0], reply);
+                    runtime.web.readServiceWorkerResponse(source, args[0], reply);
                     return Js.UNDEFINED;
                 }
             }), receiver.newFunction("", 1, new NativeFunction.Call() {

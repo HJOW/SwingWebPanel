@@ -137,6 +137,46 @@ public final class ServiceWorkerIntegrationTest {
         }
     }
 
+    /** Checks cross-origin interception and preserves the headers authorized by Fetch. / 교차 오리진 가로채기에서 Fetch가 허용한 헤더만 공개하는지 검증한다. */
+    public void testCrossOriginResponseFiltering() throws Exception {
+        TestHttpServer local = new TestHttpServer();
+        TestHttpServer remote = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            remote.routeFixed("/allowed", TestHttpServer.Response.ok("text/plain", "network")
+                    .header("Access-Control-Allow-Origin", "*").header("Access-Control-Expose-Headers", "x-safe")
+                    .header("x-safe", "forwarded").header("x-secret", "hidden"));
+            remote.routeFixed("/blocked", TestHttpServer.Response.ok("text/plain", "unshared"));
+            remote.start();
+            String target = quote(remote.url("/"));
+            local.routeFixed("/register", TestHttpServer.Response.html(REPORT + "<script>(async function(){"
+                    + "var c=navigator.serviceWorker;await c.register('/worker.js');await c.ready;report('registered');})().catch(bad);</script>"));
+            local.routeFixed("/page", TestHttpServer.Response.html(REPORT + "<script>(async function(){var target=" + target + ";"
+                    + "async function inspect(r){return [r.type,r.status,r.headers.get('x-safe'),r.headers.get('x-secret'),await r.text()].join(',');}"
+                    + "var result=[await inspect(await fetch(target+'virtual')),await inspect(await fetch(target+'virtual',{mode:'no-cors'})),"
+                    + "await inspect(await fetch(target+'allowed'))];"
+                    + "for(var pair of [[target+'blocked','cors'],['/wrong-mode','same-origin']]){"
+                    + "try{await fetch(pair[0],{mode:pair[1]});result.push('FAIL');}catch(e){result.push(e.name);}}"
+                    + "report(result.join('|'));})().catch(bad);</script>"));
+            local.routeFixed("/worker.js", TestHttpServer.Response.ok("text/javascript", "var target=" + target + ";"
+                    + "self.onfetch=function(e){var url=e.request.url;"
+                    + "if(url===target+'virtual')e.respondWith(new Response('synthetic',{headers:{'x-safe':'visible','x-secret':'hidden',"
+                    + "'Access-Control-Expose-Headers':'x-safe'}}));"
+                    + "if(url===target+'allowed'||url===target+'blocked')e.respondWith(fetch(e.request));"
+                    + "if(new URL(url).pathname==='/wrong-mode')e.respondWith(fetch(target+'allowed'));};"));
+            local.start();
+            panel.setPage(local.url("/register"));
+            Check.equal("registered", await(panel), "worker controls the next document");
+            panel.setPage(local.url("/page"));
+            Check.equal("cors,200,visible,,synthetic|opaque,0,,,|cors,200,forwarded,,network|TypeError|TypeError",
+                    await(panel, "registered"), "synthetic and forwarded responses preserve allowed data without authorizing unshared resources");
+        } finally {
+            panel.dispose();
+            local.stop();
+            remote.stop();
+        }
+    }
+
     /** Verifies that an update waits for the last of two controlled frames to close. / 제어하는 프레임 두 개 중 마지막 프레임이 닫힐 때까지 갱신이 대기하는지 검증한다. */
     public void testUpdateWaitsForBothClients() throws Exception {
         final AtomicInteger revision = new AtomicInteger(1);

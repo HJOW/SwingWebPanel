@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-b3-b2-a 교차 오리진 Service Worker 응답 (2026-12-16) ===
+현재 작업 번호: P63-11-b3-b2-a 완료.
+완료한 내용: 제어 문서의 교차 오리진 HTTP Fetch를 워커에 전달하고, 같은 오리진 모드의 CORS 응답을 거부한다. 합성 응답을 호출자 모드로 필터링하고 워커가 가져온 CORS 응답의 공개 범위를 유지한다.
+변경 파일: ServiceWorkerRegistry, ServiceWorkerRuntime, ResourceResponse, WebApis, PageWebRequests, ServiceWorkerIntegrationTest, 공개 계약과 기능 표.
+검증 결과: JRE 6u45 Maven ServiceWorker 집중 시험 12건 통과(build/p63-11-b3-b2-a-focus.log). 두 HTTP 오리진에서 합성 응답, 원격 CORS 공개 헤더, no-cors 가림과 허용하지 않은 Fetch의 TypeError를 확인했다. WHATWG Fetch 본문의 main fetch 및 HTTP fetch 절을 2026-12-16에 tools/webfetch로 대조했다(원본 Last-Modified 2026-12-08).
+미해결 사항: 불투명 네트워크 응답을 보존한 전달, 스트리밍 본문과 네트워크 중단·재시작 시험.
+다음 작업 번호: P63-11-b3-b2 및 P63-13-g2-c2.
+
 === P63-11-b2-b2-c 서비스 워커 모듈 그래프 갱신 (2026-12-16) ===
 현재 작업 번호: P63-11-b2 완료.
 완료한 내용: 모듈 그래프의 의존 파일을 현재 워커의 가로채기와 분리해 가져온다. 진입점과 정적 모듈 파일의 응답 바이트 해시를 평가 전에 비교하며, 재시작에 설치한 그래프를 재사용한다.

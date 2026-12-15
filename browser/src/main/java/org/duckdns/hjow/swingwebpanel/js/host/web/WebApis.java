@@ -346,15 +346,23 @@ public final class WebApis {
     }
 
     /** Validates a Service Worker Response and consumes its body through the realm's Fetch implementation. / Service Worker Response를 확인하고 렐름의 Fetch 구현으로 본문을 소비한다. */
-    public void readServiceWorkerResponse(final String address, org.duckdns.hjow.swingwebpanel.js.JsValue value, final ServiceResponse result) {
+    public void readServiceWorkerResponse(final org.duckdns.hjow.swingwebpanel.net.ResourceRequest request,
+            org.duckdns.hjow.swingwebpanel.js.JsValue value, final ServiceResponse result) {
         if (!(value instanceof FetchApi.ResponseObject)) {
             result.complete(null);
             return;
         }
         FetchApi.ResponseObject response = (FetchApi.ResponseObject) value;
+        final String address = request.getUrl();
+        final String type = response.type;
+        final boolean redirected = response.redirected;
+        String mode = request.getFetchMode();
+        String redirect = request.getFetchRedirect();
+        // 내부 본문을 확보하지 못한 불투명 응답을 붙이지 않고 원래 요청 모드에 맞는 필터만 허용한다.
         if (response.status < 200 || response.type.equals("error") || response.type.equals("opaque") || response.type.equals("opaqueredirect")
-                || response.unusable() || response.url.length() > 0 && !org.duckdns.hjow.swingwebpanel.net.Origin.of(address)
-                        .isSameOrigin(org.duckdns.hjow.swingwebpanel.net.Origin.of(response.url))) {
+                || response.unusable() || "same-origin".equals(mode) && "cors".equals(type) || redirected && redirect != null && !"follow".equals(redirect)
+                || mode == null && response.url.length() > 0 && !org.duckdns.hjow.swingwebpanel.net.Origin.of(address)
+                    .isSameOrigin(org.duckdns.hjow.swingwebpanel.net.Origin.of(response.url))) {
             result.complete(null);
             return;
         }
@@ -372,7 +380,7 @@ public final class WebApis {
                             org.duckdns.hjow.swingwebpanel.js.JsValue[] args) {
                         byte[] bytes = org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrays.copyBytes(args[0]);
                         result.complete(org.duckdns.hjow.swingwebpanel.net.ResourceResponse.fromServiceWorker(address, url, status, statusText,
-                                headers, bytes));
+                                headers, bytes, type, redirected));
                         return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
                     }
                 }), realm.newFunction("", 1, new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {

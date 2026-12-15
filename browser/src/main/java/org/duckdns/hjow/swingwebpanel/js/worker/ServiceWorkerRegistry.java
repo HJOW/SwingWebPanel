@@ -219,7 +219,11 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
                 version = controllers.get(request.getRequestDocument());
             }
         }
-        if (version == null || !"activated".equals(version.state) || !version.policy.origin.isSameOrigin(Origin.of(request.getUrl()))) {
+        if (version == null || !"activated".equals(version.state)) {
+            return null;
+        }
+        // 스크립트 Fetch는 원래 모드를 보존해 교차 오리진 가로채기를 처리한다. 나머지 리소스는 같은 오리진으로 제한한다.
+        if (request.getFetchMode() == null && !version.policy.origin.isSameOrigin(Origin.of(request.getUrl()))) {
             return null;
         }
         ServiceWorkerRuntime runtime = version.runtime;

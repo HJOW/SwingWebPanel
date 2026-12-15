@@ -21,8 +21,12 @@ import java.util.Map;
 public final class ResourceResponse {
     /** Creates an in-memory response supplied by an active Service Worker. / 활성 Service Worker가 공급한 메모리 응답을 만든다. */
     public static ResourceResponse fromServiceWorker(String requestUrl, String url, int status, String reason,
-            List<String[]> headers, byte[] body) {
+            List<String[]> headers, byte[] body, String type, boolean redirected) {
         ResourceResponse response = new ResourceResponse(requestUrl);
+        response.serviceWorkerType = type;
+        if (redirected) {
+            response.addRedirect(requestUrl);
+        }
         response.setFinalUrl(url.length() == 0 ? requestUrl : url);
         response.setStatus(status, reason);
         for (String[] pair : headers) { // 응답 헤더 사본을 구성하며 세션 쿠키를 바꾸는 헤더는 반영하지 않는다.
@@ -36,6 +40,14 @@ public final class ResourceResponse {
         response.setDeclaredLength(body.length);
         response.setBody(body);
         return response;
+    }
+
+    /** Filtering tag retained from a Service Worker response. / Service Worker 응답에서 보존한 필터 종류. */
+    private String serviceWorkerType;
+
+    /** Returns a Service Worker response's original filtering tag, or null for ordinary network responses. / Service Worker 응답의 원래 필터 종류를 반환하며 일반 네트워크 응답이면 null이다. */
+    public String getServiceWorkerType() {
+        return serviceWorkerType;
     }
     /** Monotonic start of the final HTTP request. / 최종 HTTP 요청의 단조 시작 시각. */
     private long timingRequestNanos;
