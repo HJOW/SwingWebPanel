@@ -21,6 +21,36 @@ public final class RtcPeerConnectionApiTest {
     public RtcPeerConnectionApiTest() {
     }
 
+    /** Checks empty sender/receiver state, direction changes and inactive SDP after stop. /
+     * 비어 있는 송수신기 상태, 방향 변경, 중지 후 비활성 SDP를 확인한다. */
+    public void testAddTransceiverCreatesStableMediaAndDirections() throws Exception {
+        if (!RtcHostTransport.isDtlsAvailable()) {
+            Check.skip("Optional TLS module is needed for transceivers");
+        }
+        WebFixture fixture = new WebFixture();
+        try {
+            Check.equal("true,true,true,true,true,audio,true,recvonly,true", fixture.js(
+                    "var peer=new RTCPeerConnection(),t=peer.addTransceiver('audio',{direction:'recvonly'});"
+                    + "[t instanceof RTCRtpTransceiver,t.sender.track===null,t.mid===null,peer.getTransceivers()[0]===t,"
+                    + "peer.getReceivers()[0]===t.receiver,t.receiver.track.kind,t.receiver.track.muted,t.direction,t.currentDirection===null].join(',')"),
+                    "pre-negotiation transceiver, sender and muted receiver");
+            fixture.js("var offer='';peer.createOffer().then(o=>offer=o.sdp)");
+            waitFor(fixture, "offer.includes('m=audio')&&offer.includes('a=recvonly')");
+            fixture.js("t.direction='sendonly';offer='';peer.createOffer().then(o=>offer=o.sdp)");
+            waitFor(fixture, "offer.includes('m=audio')&&offer.includes('a=sendonly')");
+            Check.equal("TypeError,NotSupportedError,NotSupportedError", fixture.js("var errors=[];"
+                    + "try{t.direction='bad'}catch(e){errors.push(e.name)};"
+                    + "try{peer.addTransceiver('audio')}catch(e){errors.push(e.name)};"
+                    + "try{peer.addTransceiver('video')}catch(e){errors.push(e.name)};errors.join(',')"), "invalid direction and unavailable media sections");
+            Check.equal("stopped,true,ended", fixture.js("t.stop();t.stop();[t.direction,t.currentDirection===null,t.receiver.track.readyState].join(',')"),
+                    "stopping is idempotent and stops the receiver immediately");
+            fixture.js("offer='';peer.createOffer().then(o=>offer=o.sdp)");
+            waitFor(fixture, "offer.includes('m=audio')&&offer.includes('a=inactive')");
+        } finally {
+            fixture.scripts.dispose();
+        }
+    }
+
     /** Validates TURN URLs and credentials in the public constructor. / 공개 생성자에서 TURN URL과 인증 정보를 검증한다. */
     public void testInvalidTurnConfiguration() {
         WebFixture fixture = new WebFixture();

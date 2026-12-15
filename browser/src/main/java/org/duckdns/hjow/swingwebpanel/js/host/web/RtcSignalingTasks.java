@@ -146,6 +146,10 @@ final class RtcSignalingTasks {
     private RtcMsid audioSender;
     /** Whether future offers explicitly ask for incoming audio. / 다음 제안에서 오디오 수신을 명시적으로 요청할지 여부. */
     private boolean offerAudio;
+    /** Explicit audio transceiver direction when attached. / 연결한 오디오 트랜시버의 명시적 방향. */
+    private String audioDirection;
+    /** Explicit video transceiver direction when attached. / 연결한 비디오 트랜시버의 명시적 방향. */
+    private String videoDirection;
     /** Operations waiting for the previous result, in invocation order. / 이전 결과를 기다리는 작업을 호출 순서로 보관하는 큐. */
     private final ArrayDeque<Operation> operations = new ArrayDeque<Operation>();
     /** Monotonically increasing local description version. / 단조 증가하는 로컬 설명 판번호. */
@@ -292,6 +296,17 @@ final class RtcSignalingTasks {
             audioSender = association;
         } else {
             videoSender = association;
+        }
+        lastOffer = null;
+        lastAnswer = null;
+    }
+
+    /** Applies an explicit transceiver direction to the next local description. / 다음 로컬 설명에 트랜시버의 명시적 방향을 적용한다. */
+    void setTransceiverDirection(boolean audio, String direction) {
+        if (audio) {
+            audioDirection = direction;
+        } else {
+            videoDirection = direction;
         }
         lastOffer = null;
         lastAnswer = null;
@@ -506,20 +521,25 @@ final class RtcSignalingTasks {
      * @param restartIce whether this offer requested fresh credentials / 제안이 새 인증 정보를 요청하는지 여부
      * @return local SDP text or null while candidate gathering is pending / 로컬 SDP 텍스트. 후보 수집 대기 중에는 null */
     private String generate(Type type, boolean restartIce) {
-        boolean sendAudio = audioSender != null;
-        boolean sendVideo = videoSender != null && canReceiveVideo();
+        boolean videoAvailable = canReceiveVideo();
+        boolean sendAudio = audioDirection == null ? audioSender != null : sends(audioDirection);
+        boolean sendVideo = videoAvailable && (videoDirection == null ? videoSender != null : sends(videoDirection));
+        boolean receiveAudio = audioDirection == null || receives(audioDirection);
+        boolean receiveVideo = videoAvailable && (videoDirection == null || receives(videoDirection));
         if (type == Type.OFFER) {
             boolean restart = restartIce || restartRequested || (proposal != null && pendingOfferGeneration == proposal);
             offerGeneration = transport != null && restart ? freshGeneration() : transport;
             if (offerGeneration != null && !offerGeneration.gatherCandidates()) {
                 return null;
             }
-            if (offerGeneration != null && (sendAudio || offerAudio) && (sendVideo || offerVideo) && canReceiveVideo()) {
-                lastOffer = offerGeneration.createMediaOffer(++version, sendAudio, sendVideo);
-            } else if (offerGeneration != null && (sendAudio || offerAudio)) {
-                lastOffer = offerGeneration.createAudioOffer(++version, sendAudio, true);
-            } else if ((sendVideo || offerVideo) && canReceiveVideo()) {
-                lastOffer = offerGeneration.createVideoOffer(++version, sendVideo, true, true);
+            boolean includeAudio = offerGeneration != null && (sendAudio || offerAudio || audioDirection != null);
+            boolean includeVideo = videoAvailable && (sendVideo || offerVideo || videoDirection != null);
+            if (includeAudio && includeVideo) {
+                lastOffer = offerGeneration.createMediaOffer(++version, sendAudio, receiveAudio, sendVideo, receiveVideo);
+            } else if (includeAudio) {
+                lastOffer = offerGeneration.createAudioOffer(++version, sendAudio, receiveAudio);
+            } else if (includeVideo) {
+                lastOffer = offerGeneration.createVideoOffer(++version, sendVideo, receiveVideo, true);
             } else {
                 lastOffer = writerFor(offerGeneration).createOffer(++version);
             }
@@ -538,9 +558,8 @@ final class RtcSignalingTasks {
         // 재시작에서 유지하던 DTLS 역할은 새 답변에서도 가능한 경우 재사용한다.
         boolean passive = answerGeneration != null && answerGeneration != transport && usePassiveDtls();
         SdpDescription remoteSdp = remoteOffer.getSdp();
-        boolean receivesVideo = canReceiveVideo();
-        if (answerGeneration != null && receivesVideo) {
-            String bundled = answerGeneration.createMediaAnswer(version + 1, remoteSdp, passive, sendAudio, sendVideo);
+        if (answerGeneration != null && videoAvailable) {
+            String bundled = answerGeneration.createMediaAnswer(version + 1, remoteSdp, passive, sendAudio, receiveAudio, sendVideo, receiveVideo);
             if (bundled != null) {
                 version++;
                 lastAnswer = describeTracks(bundled);
@@ -549,17 +568,27 @@ final class RtcSignalingTasks {
             }
         }
         boolean acceptsAudio = answerGeneration != null && RtcHostTransport.offersAudio(remoteSdp);
-        boolean acceptsVideo = RtcHostTransport.offersVideo(remoteSdp, sendVideo, receivesVideo);
+        boolean acceptsVideo = RtcHostTransport.offersVideo(remoteSdp, sendVideo, receiveVideo);
         if (acceptsAudio && (sendAudio || !acceptsVideo || offerAudio && !sendVideo)) {
-            lastAnswer = answerGeneration.createAudioAnswer(++version, remoteSdp, passive, sendAudio, true);
+            lastAnswer = answerGeneration.createAudioAnswer(++version, remoteSdp, passive, sendAudio, receiveAudio);
         } else if (acceptsVideo) {
-            lastAnswer = answerGeneration.createVideoAnswer(++version, remoteSdp, passive, sendVideo, receivesVideo);
+            lastAnswer = answerGeneration.createVideoAnswer(++version, remoteSdp, passive, sendVideo, receiveVideo);
         } else {
             lastAnswer = writerFor(answerGeneration).createAnswer(++version, remoteSdp, passive);
         }
         lastAnswer = describeTracks(lastAnswer);
         answeredOffer = remoteOffer;
         return lastAnswer;
+    }
+
+    /** Tests whether a transceiver direction permits sending. / 트랜시버 방향이 송신을 허용하는지 확인한다. */
+    private static boolean sends(String direction) {
+        return "sendrecv".equals(direction) || "sendonly".equals(direction);
+    }
+
+    /** Tests whether a transceiver direction permits receiving. / 트랜시버 방향이 수신을 허용하는지 확인한다. */
+    private static boolean receives(String direction) {
+        return "sendrecv".equals(direction) || "recvonly".equals(direction);
     }
 
     /** Applies media stream identifiers to sending sections of the local description. / 로컬 설명의 송신 섹션에 미디어 스트림 식별자를 적용한다.

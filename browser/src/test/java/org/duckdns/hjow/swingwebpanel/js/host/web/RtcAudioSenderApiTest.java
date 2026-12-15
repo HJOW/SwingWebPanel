@@ -39,16 +39,18 @@ public final class RtcAudioSenderApiTest {
         f.env.captureProvider = microphoneProvider(microphone);
         RtcHostTransport remote = null;
         try {
-            f.js("var pc=new RTCPeerConnection(),track,sender,offer,errors=[];"
+            f.js("var pc=new RTCPeerConnection(),track,sender,transceiver,offer,errors=[];"
                     + "pc.onnegotiationneeded=()=>pc.setLocalDescription().then(()=>offer=pc.localDescription.sdp).catch(e=>errors.push(e.name));"
                     + "navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{track=s.getAudioTracks()[0];"
-                    + "sender=pc.addTrack(track,s)}).catch(e=>errors.push(e.name));");
+                    + "transceiver=pc.addTransceiver(track,{direction:'sendonly',streams:[s]});sender=transceiver.sender})"
+                    + ".catch(e=>errors.push(e.name));");
             await(f, "typeof offer==='string' || errors.length>0");
             Check.equal("", f.js("errors.join(',')"), "capture and local negotiation succeeded");
             Check.equal("true,true,true", f.js("[sender instanceof RTCRtpSender,sender.track===track,pc.getSenders()[0]===sender].join(',')"),
                     "branded sender describes the captured track");
             Check.equal("InvalidAccessError", f.js("try{pc.addTrack(track);'ok'}catch(e){e.name}"), "duplicate track is rejected");
             String offered = f.js("offer");
+            Check.isTrue(offered.indexOf("a=sendonly") >= 0 && offered.indexOf("a=msid:") >= 0, "capture transceiver advertises direction and stream");
             Matcher candidate = HOST.matcher(offered);
             Check.isTrue(candidate.find(), "the offer provides a local host candidate");
             remote = new RtcHostTransport(InetAddress.getByName(candidate.group(1)), new SecureRandom());

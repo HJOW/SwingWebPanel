@@ -426,7 +426,13 @@ public final class RtcHostTransport {
      * @param sendVideo whether to send local video / 로컬 비디오 송신 여부
      * @return proposed bundled SDP / 제안하는 번들 SDP */
     public String createMediaOffer(long version, boolean sendAudio, boolean sendVideo) {
-        return sdp.createMediaOffer(version, Direction.of(sendAudio, true), Direction.of(sendVideo, true), audioSource, mediaSource, mediaCname);
+        return createMediaOffer(version, sendAudio, true, sendVideo, true);
+    }
+
+    /** Creates a bundled offer with independent media directions. / 미디어별 독립 방향을 가진 번들 제안을 만든다. */
+    public String createMediaOffer(long version, boolean sendAudio, boolean receiveAudio, boolean sendVideo, boolean receiveVideo) {
+        return sdp.createMediaOffer(version, Direction.of(sendAudio, receiveAudio), Direction.of(sendVideo, receiveVideo),
+                audioSource, mediaSource, mediaCname);
     }
 
     /** Answers a supported audio/video offer on its common tagged path. / 지원 오디오·비디오 제안에 공통 태그 경로로 응답한다.
@@ -437,7 +443,13 @@ public final class RtcHostTransport {
      * @param sendVideo whether to send local video / 로컬 비디오 송신 여부
      * @return accepted bundled SDP or null for incompatible sections / 수락한 번들 SDP. 호환 섹션이 없으면 null */
     public String createMediaAnswer(long version, SdpDescription offer, boolean passive, boolean sendAudio, boolean sendVideo) {
-        return sdp.createMediaAnswer(version, offer, passive, Direction.of(sendAudio, true), Direction.of(sendVideo, true),
+        return createMediaAnswer(version, offer, passive, sendAudio, true, sendVideo, true);
+    }
+
+    /** Answers bundled audio and video according to their separate local directions. / 번들 오디오와 비디오의 독립 로컬 방향대로 응답한다. */
+    public String createMediaAnswer(long version, SdpDescription offer, boolean passive, boolean sendAudio, boolean receiveAudio,
+            boolean sendVideo, boolean receiveVideo) {
+        return sdp.createMediaAnswer(version, offer, passive, Direction.of(sendAudio, receiveAudio), Direction.of(sendVideo, receiveVideo),
                 audioSource, mediaSource, mediaCname);
     }
 

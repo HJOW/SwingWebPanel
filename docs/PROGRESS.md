@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-k4-a addTransceiver 구성과 SDP 방향 (2026-12-15) ===
+현재 작업 번호: P63-07-k4-a 완료.
+완료한 내용: 미디어 종류 또는 로컬 캡처 트랙으로 트랜시버를 등록하고 송수신 객체, 방향 및 중지 상태를 제공한다. 오디오와 비디오의 방향을 제안·응답 SDP에 각각 적용한다. 음성이 들어오기 전에는 종류가 확정된 음소거 수신 트랙을 제공한다.
+변경 파일: RtcPeerConnectionApi, RtcSignalingTasks, RtcHostTransport, MediaStreamApi, RtcPeerConnectionApiTest, RtcAudioSenderApiTest, 계획·진행 문서.
+검증 결과: JDK 6u45 컴파일, JRE 6u45 선택 TLS·비디오 포함 집중 회귀 18건 통과(build/p63-07-k4a-transceiver-focus.log), sourcecheck 위반 0건. 실제 녹음 시험 입력으로 sendonly SDP, 스트림 ID 및 보호 오디오 경로를 확인했다.
+미해결 사항: 협상한 원격 오디오·영상이 초기 수신 트랙과 같은 객체로 이어지도록 P63-07-k4-b에서 연결하고 실제 HTML5test를 확인한다.
+다음 작업 번호: P63-07-k4-b.
+
 === P63-07-k3-c RTCCertificate 구조화 복제와 발급 오리진 (2026-12-15) ===
 현재 작업 번호: P63-07-k3-c와 P63-07-k3 완료.
 완료한 내용: RTCCertificate를 생김새나 스크립트가 붙인 속성 대신 내부 슬롯으로 복제하고 발급 오리진과 불투명 서명기 핸들을 유지한다. 다른 오리진의 창은 공개 지문을 읽을 수 있으며 피어 인증서로 지정할 때 InvalidAccessError를 받는다.

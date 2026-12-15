@@ -22,6 +22,7 @@ import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
+import org.duckdns.hjow.swingwebpanel.js.JsString;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
@@ -33,6 +34,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
 import org.duckdns.hjow.swingwebpanel.js.host.WebRequestSource;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoEncoder;
+import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoProvider;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
 import org.duckdns.hjow.swingwebpanel.net.rtc.IceHostConnection;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcAudioPacketizer;
@@ -94,7 +96,7 @@ final class RtcPeerConnectionApi {
         bridge.defineInterface("RTCRtpReceiver", null, Receiver.class, new String[] { "a:track", "a:transport" });
         bridge.defineInterface("RTCRtpSender", null, Sender.class, new String[] { "a:track", "a:transport" });
         bridge.defineInterface("RTCRtpTransceiver", null, Transceiver.class, new String[] {
-                "a:mid", "a:receiver", "a:direction", "a:currentDirection" });
+                "a:mid", "a:sender", "a:receiver", "a:direction=", "a:currentDirection", "a:stopped", "m:stop()" });
         bridge.defineInterface("RTCTrackEvent", "Event", TrackEvent.class, new String[] {
                 "a:receiver", "a:track", "a:streams", "a:transceiver" });
         final JsObject peer = bridge.defineInterface("RTCPeerConnection", "EventTarget", Peer.class, new String[] {
@@ -111,6 +113,7 @@ final class RtcPeerConnectionApi {
         Natives.method(realm, peer, "createAnswer", 0, this, "createAnswer");
         Natives.method(realm, peer, "createDataChannel", 1, this, "createDataChannel");
         Natives.method(realm, peer, "addTrack", 1, this, "addTrack");
+        Natives.method(realm, peer, "addTransceiver", 1, this, "addTransceiver");
         Natives.method(realm, peer, "addIceCandidate", 0, this, "addIceCandidate");
         Natives.method(realm, peer, "setLocalDescription", 0, this, "setLocalDescription");
         Natives.method(realm, peer, "setRemoteDescription", 1, this, "setRemoteDescription");
@@ -342,11 +345,7 @@ final class RtcPeerConnectionApi {
         MediaStreamApi.Track track = MediaStreamApi.track(args[0]);
         List<String> streamIds = new ArrayList<String>(args.length - 1);
         for (int i = 1; i < args.length; i++) { // 선택 스트림 인수에도 MediaStream 객체 브랜드를 적용한다.
-            MediaStreamApi.Stream stream = MediaStreamApi.unwrap(args[i]);
-            if (stream == null) {
-                throw JsException.typeError("An associated MediaStream is required");
-            }
-            streamIds.add(stream.getId());
+            streamIds.add(streamId(args[i]));
         }
         if (target.tasks.getState() == State.CLOSED || !"live".equals(track.getReadyState())) {
             throw error("InvalidStateError", "The peer or track is closed");
@@ -356,13 +355,118 @@ final class RtcPeerConnectionApi {
         if (existing != null && existing.track == track) {
             throw error("InvalidAccessError", "This peer already sends the track");
         }
-        CaptureFeed capture = track.localCapture();
-        if (capture == null || existing != null || target.tasks.currentDescription(false) != null) {
+        Transceiver transceiver = target.localTransceivers.get(track.getKind());
+        if (existing != null && existing.track != null || transceiver == null && target.tasks.currentDescription(false) != null) {
             throw error("NotSupportedError", "The peer accepts one local capture track per kind before its initial negotiation");
+        }
+        Sender sender = existing == null ? new Sender(api, audio) : existing;
+        attachTrack(target, sender, track, streamIds);
+        if (existing == null) {
+            target.senders.add(sender);
+        } else if ("recvonly".equals(transceiver.direction)) {
+            transceiver.setDirection("sendrecv");
+        } else if ("inactive".equals(transceiver.direction)) {
+            transceiver.setDirection("sendonly");
+        }
+        target.mediaChanged();
+        return api.bridge().wrap(sender);
+    }
+
+    /** Creates a local transceiver from a media kind or captured track. / 미디어 종류나 캡처 트랙으로 로컬 트랜시버를 만든다. */
+    JsValue addTransceiver(JsValue self, JsValue[] args) {
+        Peer target = peer(self);
+        Natives.requireArgs(args, 1, "addTransceiver", "RTCPeerConnection");
+        if (target.tasks.getState() == State.CLOSED) {
+            throw error("InvalidStateError", "The peer is closed");
+        }
+        JsValue value = args[0];
+        MediaStreamApi.Track track = value instanceof JsString ? null : MediaStreamApi.track(value);
+        String kind = track == null ? Ops.toString(value) : track.getKind();
+        boolean audio = "audio".equals(kind);
+        if (!audio && !"video".equals(kind)) {
+            throw JsException.typeError("Expected audio, video or a MediaStreamTrack");
+        }
+        if (!audio && !(page.getEnvironment().getVideoProvider() instanceof LiveVideoProvider)) {
+            throw error("NotSupportedError", "Enable the optional video module for a video transceiver");
+        }
+        if (target.sender(audio) != null || target.incoming.containsKey(kind)) {
+            throw error("NotSupportedError", "The peer supports one transceiver of each media kind");
+        }
+        JsObject options = dictionary(Js.arg(args, 1));
+        JsValue configuredDirection = options == null ? Js.UNDEFINED : options.get("direction");
+        String direction = configuredDirection == Js.UNDEFINED ? "sendrecv" : checkedDirection(Ops.toString(configuredDirection));
+        List<String> streams = new ArrayList<String>();
+        if (options != null) {
+            readTransceiverInit(options, streams);
+        }
+        Sender sender = new Sender(api, audio);
+        if (track != null) {
+            if (!"live".equals(track.getReadyState())) {
+                throw error("InvalidStateError", "The track has ended");
+            }
+            attachTrack(target, sender, track, streams);
+        }
+        Receiver receiver = new Receiver(new MediaStreamApi.Track(new MediaStreamApi.Source(api, kind)), null);
+        Transceiver transceiver = new Transceiver(target, kind, sender, receiver, direction);
+        target.senders.add(sender);
+        target.localTransceivers.put(kind, transceiver);
+        target.tasks.setTransceiverDirection(audio, direction);
+        target.mediaChanged();
+        return api.bridge().wrap(transceiver);
+    }
+
+    /** Reads stream associations and rejects unsupported encoding overrides. / 스트림 연결을 읽고 미지원 인코딩 설정을 거부한다. */
+    private void readTransceiverInit(JsObject options, List<String> streams) {
+        JsValue values = options.get("streams");
+        if (values != Js.UNDEFINED) {
+            IteratorRecord iterator = IteratorRecord.from(api.realm(), values);
+            try {
+                JsValue next;
+                while ((next = iterator.stepValue()) != null) { // 연결할 스트림마다 브랜드를 확인하고 SDP ID를 기록한다.
+                    streams.add(streamId(next));
+                }
+            } catch (JsException invalid) {
+                iterator.closeOnError();
+                throw invalid;
+            }
+        }
+        JsValue encodings = options.get("sendEncodings");
+        if (encodings != Js.UNDEFINED) {
+            IteratorRecord iterator = IteratorRecord.from(api.realm(), encodings);
+            if (iterator.stepValue() != null) {
+                iterator.closeOnError();
+                throw error("NotSupportedError", "Configurable RTP encodings are unavailable");
+            }
+        }
+    }
+
+    /** Converts an associated MediaStream wrapper to its public ID. / 연결할 MediaStream 래퍼를 공개 ID로 변환한다. */
+    private static String streamId(JsValue value) {
+        MediaStreamApi.Stream stream = MediaStreamApi.unwrap(value);
+        if (stream == null) {
+            throw JsException.typeError("An associated MediaStream is required");
+        }
+        return stream.getId();
+    }
+
+    /** Checks a script-provided RTP direction. / 스크립트가 제공한 RTP 방향을 검사한다. */
+    private static String checkedDirection(String direction) {
+        if (!"sendrecv".equals(direction) && !"recvonly".equals(direction) && !"sendonly".equals(direction)
+                && !"inactive".equals(direction)) {
+            throw JsException.typeError("Unknown transceiver direction");
+        }
+        return direction;
+    }
+
+    /** Attaches a supported local capture track and its stream information. / 지원하는 로컬 캡처 트랙과 스트림 정보를 연결한다. */
+    private void attachTrack(Peer target, Sender sender, MediaStreamApi.Track track, List<String> streamIds) {
+        CaptureFeed capture = track.localCapture();
+        if (capture == null) {
+            throw error("NotSupportedError", "This peer sends local capture tracks");
         }
         VideoProvider provider = page.getEnvironment().getVideoProvider();
         LiveVideoEncoder encoder = null;
-        if (audio) {
+        if (sender.audio) {
             if (!RtcAudioPacketizer.supports(capture.audioFormat)) {
                 throw error("NotSupportedError", "The capture is not supported PCM audio");
             }
@@ -372,11 +476,8 @@ final class RtcPeerConnectionApi {
             throw error("NotSupportedError", "Enable the optional video encoder to send VP8");
         }
         try {
-            Sender sender = new Sender(api, track, capture, encoder);
-            target.senders.add(sender);
-            target.tasks.setSender(audio, new RtcMsid(track.getId(), streamIds));
-            target.queueNegotiation();
-            return api.bridge().wrap(sender);
+            sender.attach(track, capture, encoder);
+            target.tasks.setSender(sender.audio, new RtcMsid(track.getId(), streamIds));
         } catch (IllegalStateException unavailable) {
             throw error("InvalidStateError", unavailable.getMessage());
         }
@@ -530,12 +631,14 @@ final class RtcPeerConnectionApi {
         private static final short[] SILENCE = new short[G711Payload.DEFAULT_SAMPLES];
         /** Page services that track the capture subscription. / 캡처 구독을 추적하는 페이지 서비스. */
         private final WebApis api;
+        /** Whether the sender belongs to an audio media section. / 이 송신기가 오디오 미디어 섹션에 속하는지 여부. */
+        private final boolean audio;
         /** Captured media track. / 캡처 미디어 트랙. */
-        private final MediaStreamApi.Track track;
+        private volatile MediaStreamApi.Track track;
         /** Device source of that track. / 트랙의 장치 출처. */
-        private final CaptureFeed capture;
+        private CaptureFeed capture;
         /** Optional VP8 encoder for a video sender. / 비디오 송신기의 선택 VP8 인코더. */
-        private final LiveVideoEncoder encoder;
+        private LiveVideoEncoder encoder;
         /** Last black frame for a disabled camera, confined to its worker. / 카메라를 끈 경우 최근 검정 화면. 해당 작업자에서만 접근한다. */
         private byte[] blackFrame;
         /** Source width of the cached black frame. / 보관한 검정 화면의 출처 너비. */
@@ -547,21 +650,27 @@ final class RtcPeerConnectionApi {
         /** Negotiated DTLS transport exposed to the document. / 문서에 노출하는 협상 DTLS 전송. */
         private RtcTransportApi.Dtls transport;
 
-        /** Attaches the sender to the captured source and page cancellation. / 송신기를 캡처 출처와 페이지 취소에 연결한다.
+        /** Creates an idle sender for the chosen media kind. / 선택한 미디어 종류의 대기 송신기를 만든다.
          * @param api owning Window APIs / 소유 Window API
+         * @param audio audio sender when true / true이면 오디오 송신기 */
+        Sender(WebApis api, boolean audio) {
+            this.api = api;
+            this.audio = audio;
+        }
+
+        /** Attaches the sender to the captured source and page cancellation. / 송신기를 캡처 출처와 페이지 취소에 연결한다.
          * @param track local media track / 로컬 미디어 트랙
          * @param capture verified capture source / 검증한 캡처 출처
          * @param encoder enabled VP8 encoder for cameras, null for microphones / 카메라에 활성 VP8 인코더. 마이크는 null */
-        Sender(WebApis api, MediaStreamApi.Track track, CaptureFeed capture, LiveVideoEncoder encoder) {
-            this.api = api;
-            this.track = track;
-            this.capture = capture;
-            this.encoder = encoder;
-            if (encoder == null) {
+        synchronized void attach(MediaStreamApi.Track track, CaptureFeed capture, LiveVideoEncoder encoder) {
+            if (audio) {
                 capture.subscribeAudio(this);
             } else {
                 capture.subscribeVideo(this);
             }
+            this.track = track;
+            this.capture = capture;
+            this.encoder = encoder;
             api.track(this);
         }
 
@@ -578,13 +687,12 @@ final class RtcPeerConnectionApi {
 
         /** Publishes the active protected path. / 활성 보호 경로를 게시한다.
          * @param link current peer generation / 현재 피어 세대 */
-        void useRoute(RtcTransportApi.Link link) {
+        synchronized void useRoute(RtcTransportApi.Link link) {
             RtcHostTransport path = link.path;
-            boolean audio = encoder == null;
             String mid = audio ? path.getAudioMid() : path.getVideoMid();
             transport = mid == null ? null : link.dtls;
             boolean sends = audio ? path.canSendAudio() : path.canSendVideo();
-            route = sends && "connected".equals(path.getDtlsState()) ? path : null;
+            route = capture != null && sends && "connected".equals(path.getDtlsState()) ? path : null;
         }
 
         /** Sends a captured block after successful security negotiation. / 보안 협상이 성공한 뒤 캡처 블록을 보낸다.
@@ -643,10 +751,13 @@ final class RtcPeerConnectionApi {
         }
 
         /** Removes the subscription without ending the track. / 트랙을 끝내지 않고 구독을 해제한다. */
-        public void cancel() {
+        public synchronized void cancel() {
             route = null;
-            capture.unsubscribeAudio(this);
-            capture.unsubscribeVideo(this);
+            if (capture != null) {
+                capture.unsubscribeAudio(this);
+                capture.unsubscribeVideo(this);
+                capture = null;
+            }
             api.untrack(this);
         }
     }
@@ -678,29 +789,43 @@ final class RtcPeerConnectionApi {
         }
     }
 
-    /** Negotiated media transceiver with a receiving direction. / 수신 방향이 있는 협상 미디어 트랜시버. */
+    /** A persistent sender and receiver together with their requested and negotiated directions. / 송수신기 및 요청·협상 방향을 가진 트랜시버. */
     public static final class Transceiver {
+        /** Owning peer connection. / 소유 피어 연결. */
+        private final Peer owner;
+        /** Media type of the transceiver. / 트랜시버의 미디어 종류. */
+        private final String kind;
+        /** Sender belonging to this transceiver. / 이 트랜시버의 송신기. */
+        private final Sender sender;
         /** Negotiated media identifier. / 협상 미디어 식별자. */
-        private final String mid;
+        private String mid;
         /** Receiver belonging to this transceiver. / 이 트랜시버의 수신기. */
         private final Receiver receiver;
-        /** Whether the negotiated media can also be sent. / 협상 미디어를 송신할 수도 있는지 여부. */
-        private final boolean sends;
+        /** Requested direction before the next negotiation. / 다음 협상 전까지 요청한 방향. */
+        private String direction;
+        /** Negotiated direction or null before selection. / 협상한 방향. 선택 전이면 null. */
+        private String currentDirection;
+        /** Whether the transceiver has been permanently stopped. / 트랜시버를 영구 중지했는지 여부. */
+        private boolean stopped;
 
-        /** Captures a receiving media section. / 수신 미디어 섹션을 확보한다.
-         * @param mid negotiated MID / 협상 MID
-         * @param receiver track receiver / 트랙 수신기
-         * @param sends whether the same section also sends / 같은 섹션이 송신도 하는지 여부 */
-        Transceiver(String mid, Receiver receiver, boolean sends) {
-            this.mid = mid;
+        /** Owns both halves of one media section. / 미디어 섹션 하나의 송수신 양쪽을 소유한다. */
+        Transceiver(Peer owner, String kind, Sender sender, Receiver receiver, String direction) {
+            this.owner = owner;
+            this.kind = kind;
+            this.sender = sender;
             this.receiver = receiver;
-            this.sends = sends;
+            this.direction = direction;
         }
 
         /** Returns the media identifier. / 미디어 식별자를 반환한다.
          * @return media MID / 미디어 MID */
         public String getMid() {
             return mid;
+        }
+
+        /** Returns the persistent sender. / 같은 송신기 객체를 반환한다. */
+        public Sender getSender() {
+            return sender;
         }
 
         /** Returns the track receiver. / 트랙 수신기를 반환한다.
@@ -712,13 +837,50 @@ final class RtcPeerConnectionApi {
         /** Returns the configured direction. / 구성한 방향을 반환한다.
          * @return current media direction / 현재 미디어 방향 */
         public String getDirection() {
-            return sends ? "sendrecv" : "recvonly";
+            return stopped ? "stopped" : direction;
+        }
+
+        /** Sets the requested direction and queues the next negotiation. / 요청 방향을 정하고 다음 협상을 예약한다. */
+        public void setDirection(String value) {
+            String next = checkedDirection(value);
+            if (stopped || owner.tasks.getState() == State.CLOSED) {
+                throw owner.api.domError("InvalidStateError", "The transceiver is stopped");
+            }
+            if (!direction.equals(next)) {
+                direction = next;
+                owner.tasks.setTransceiverDirection("audio".equals(kind), next);
+                owner.mediaChanged();
+            }
         }
 
         /** Returns the direction that SDP negotiated. / SDP가 협상한 방향을 반환한다.
          * @return negotiated media direction / 협상 미디어 방향 */
         public String getCurrentDirection() {
-            return getDirection();
+            return stopped ? null : currentDirection;
+        }
+
+        /** Returns the terminal stopped flag. / 영구 중지 표시를 반환한다. */
+        public boolean isStopped() {
+            return stopped;
+        }
+
+        /** Stops both directions without stopping the sender's application track. / 앱의 송신 트랙을 중단하지 않고 양쪽 방향을 멈춘다. */
+        public void stop() {
+            if (!stopped && owner.tasks.getState() != State.CLOSED) {
+                stopped = true;
+                sender.cancel();
+                receiver.getTrack().stop();
+                owner.tasks.setTransceiverDirection("audio".equals(kind), "inactive");
+                owner.mediaChanged();
+            }
+        }
+
+        /** Records the selected section identifier and actual negotiated direction. / 선택한 섹션의 식별자와 실제 협상 방향을 기록한다. */
+        void negotiated(String mid, boolean sends, boolean receives) {
+            if (mid != null) {
+                this.mid = mid;
+                currentDirection = sends ? receives ? "sendrecv" : "sendonly" : receives ? "recvonly" : "inactive";
+            }
         }
     }
 
@@ -779,6 +941,8 @@ final class RtcPeerConnectionApi {
         private boolean negotiationQueued;
         /** Media receivers after negotiation, keyed by kind across ICE restarts. / 협상 이후의 미디어 수신기. ICE 재시작을 넘어 종류를 색인으로 쓴다. */
         private final Map<String, Transceiver> incoming = new LinkedHashMap<String, Transceiver>();
+        /** Application-requested transceivers in registration order. / 앱에서 요청한 트랜시버를 등록한 순서대로 보관한다. */
+        private final Map<String, Transceiver> localTransceivers = new LinkedHashMap<String, Transceiver>();
         /** Shared remote streams keyed by their explicitly negotiated identities. / 명시적으로 협상한 식별자별 공용 원격 스트림. */
         private final Map<String, MediaStreamApi.Stream> remoteStreams = new LinkedHashMap<String, MediaStreamApi.Stream>();
         /** Local microphone and camera senders, in registration order. / 등록 순서의 로컬 마이크·카메라 송신기. */
@@ -928,9 +1092,14 @@ final class RtcPeerConnectionApi {
         /** Returns the negotiated receiver set. / 협상한 수신기 집합을 반환한다.
          * @return independent set snapshot / 독립 집합 스냅샷 */
         public JsObject getReceivers() {
-            List<JsValue> values = new ArrayList<JsValue>(incoming.size());
-            for (Transceiver transceiver : incoming.values()) { // 각 수신기의 안정된 래퍼를 복사한다.
+            List<JsValue> values = new ArrayList<JsValue>(localTransceivers.size() + incoming.size());
+            for (Transceiver transceiver : localTransceivers.values()) { // 협상 전에도 앱이 등록한 수신기를 반환한다.
                 values.add(api.bridge().wrap(transceiver.receiver));
+            }
+            for (Map.Entry<String, Transceiver> item : incoming.entrySet()) { // 로컬 선언이 없는 원격 수신기도 반환한다.
+                if (!localTransceivers.containsKey(item.getKey())) {
+                    values.add(api.bridge().wrap(item.getValue().receiver));
+                }
             }
             return api.realm().newArray(values);
         }
@@ -950,7 +1119,7 @@ final class RtcPeerConnectionApi {
          * @return registered sender or null / 등록 송신기 또는 null */
         private Sender sender(boolean audio) {
             for (Sender current : senders) { // 종류별로 한 송신기만 등록한다.
-                if ((current.encoder == null) == audio) {
+                if (current.audio == audio) {
                     return current;
                 }
             }
@@ -960,9 +1129,14 @@ final class RtcPeerConnectionApi {
         /** Returns the negotiated transceiver set. / 협상한 트랜시버 집합을 반환한다.
          * @return independent set snapshot / 독립 집합 스냅샷 */
         public JsObject getTransceivers() {
-            List<JsValue> values = new ArrayList<JsValue>(incoming.size());
-            for (Transceiver transceiver : incoming.values()) { // 각 협상 수신 트랜시버를 복사한다.
+            List<JsValue> values = new ArrayList<JsValue>(localTransceivers.size() + incoming.size());
+            for (Transceiver transceiver : localTransceivers.values()) { // 앱에서 명시한 트랜시버 객체는 협상 전에도 반환한다.
                 values.add(api.bridge().wrap(transceiver));
+            }
+            for (Map.Entry<String, Transceiver> item : incoming.entrySet()) { // 같은 미디어의 로컬 선언이 없는 수신 트랜시버를 이어 붙인다.
+                if (!localTransceivers.containsKey(item.getKey())) {
+                    values.add(api.bridge().wrap(item.getValue()));
+                }
             }
             return api.realm().newArray(values);
         }
@@ -973,6 +1147,9 @@ final class RtcPeerConnectionApi {
             data.end();
             for (Sender sender : senders) { // 피어의 각 송신 구독을 입력과 독립적으로 해제한다.
                 sender.cancel();
+            }
+            for (Transceiver transceiver : localTransceivers.values()) { // 아직 입력에 연결하지 않은 수신 트랙을 정리한다.
+                transceiver.receiver.getTrack().stop();
             }
             tasks.close();
             final RtcTransportApi.Link closed = transportViews;
@@ -1015,6 +1192,15 @@ final class RtcPeerConnectionApi {
             }, 0);
         }
 
+        /** Requests an updated media description, retaining the existing active route until replacement. /
+         * 대체 경로가 준비될 때까지 기존 경로를 유지하며 미디어 설명 변경을 요청한다. */
+        private void mediaChanged() {
+            if (tasks.currentDescription(false) != null) {
+                tasks.requestIceRestart();
+            }
+            queueNegotiation();
+        }
+
         /** Publishes an authenticated path's negotiated track to the receiving document. / 인증 경로의 협상 트랙을 수신 문서에 게시한다.
          * @param stream incoming MediaStream / 수신 MediaStream */
         public void received(MediaStreamApi.Stream stream) {
@@ -1022,7 +1208,11 @@ final class RtcPeerConnectionApi {
             Receiver receiver = new Receiver(stream.firstTrack(), transportViews(route).dtls);
             boolean audio = "audio".equals(receiver.track.getKind());
             String mid = audio ? route.getAudioMid() : route.getVideoMid();
-            Transceiver transceiver = new Transceiver(mid, receiver, audio ? route.canSendAudio() : route.canSendVideo());
+            Sender sender = sender(audio);
+            boolean sends = audio ? route.canSendAudio() : route.canSendVideo();
+            Transceiver transceiver = new Transceiver(this, receiver.track.getKind(),
+                    sender == null ? new Sender(api, audio) : sender, receiver, sends ? "sendrecv" : "recvonly");
+            transceiver.negotiated(mid, sends, true);
             Transceiver previous = incoming.put(receiver.track.getKind(), transceiver);
             if (previous != null) {
                 for (MediaStreamApi.Stream oldStream : remoteStreams.values()) { // 재시작에서 같은 종류의 이전 트랙을 먼저 제거한다.
@@ -1083,6 +1273,11 @@ final class RtcPeerConnectionApi {
                 data.update(active.getDataTransport());
                 for (Sender sender : senders) { // 송신기마다 동일 인증 경로의 자기 종류를 사용한다.
                     sender.useRoute(views);
+                }
+                for (Transceiver transceiver : localTransceivers.values()) { // 실제 협상 방향을 앱에 전달한다.
+                    boolean audio = "audio".equals(transceiver.kind);
+                    transceiver.negotiated(audio ? active.getAudioMid() : active.getVideoMid(),
+                            audio ? active.canSendAudio() : active.canSendVideo(), audio ? active.canReceiveAudio() : active.canReceiveVideo());
                 }
                 views.refresh(active == tasks.getTransport() ? gathering : null);
             }

@@ -227,6 +227,8 @@ public final class MediaStreamApi {
     static final class Source implements Runnable {
         /** Page services used for thread-safe scheduling and event dispatch. / 스레드 안전 예약 및 이벤트 전달에 쓰는 페이지 서비스. */
         private final WebApis api;
+        /** Explicit receive kind for a track still awaiting negotiation. / 협상을 기다리는 트랙의 명시적 수신 종류. */
+        private final String receiveKind;
         /** Track views of this source. / 이 출처의 트랙 뷰. */
         private final WeakHashMap<Track, Boolean> tracks = new WeakHashMap<Track, Boolean>();
         /** Whether a snapshot delivery is already queued. / 스냅샷 전달이 이미 예약됐는지 여부. */
@@ -243,7 +245,13 @@ public final class MediaStreamApi {
         /** Creates a source before the decoder starts sending results. / 복호기가 결과를 보내기 전에 출처를 만든다.
          * @param api document APIs / 문서 API */
         Source(WebApis api) {
+            this(api, null);
+        }
+
+        /** Creates a muted receiving source with a known media kind. / 미디어 종류가 정해진 음소거 수신 출처를 만든다. */
+        Source(WebApis api, String receiveKind) {
             this.api = api;
+            this.receiveKind = receiveKind;
         }
 
         /** Coalesces cross-thread frame updates for the document queue. / 다른 스레드의 화면 갱신을 문서 큐에서 한 번에 처리한다. */
@@ -343,6 +351,9 @@ public final class MediaStreamApi {
         /** Returns the media kind. / 미디어 종류를 반환한다.
          * @return audio or video / audio 또는 video */
         public String getKind() {
+            if (source.receiveKind != null) {
+                return source.receiveKind;
+            }
             return source.audio != null || (source.capture != null && source.capture.audioFormat != null) ? "audio" : "video";
         }
 
