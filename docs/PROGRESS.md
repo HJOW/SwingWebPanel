@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-f3 Window 로컬 음성 인식 및 권한 (2026-12-16) ===
+현재 작업 번호: P63-13-f 완료.
+완료한 내용: 보안 Window의 SpeechRecognition과 결과·오류 이벤트를 호스트의 마이크 권한에 연결했다. 별도 캡처 작업자가 권한을 확인하고 발화 시작·종료와 결과를 전달한다. 장치 소유와 종료는 호스트 캡처 계약을 따른다.
+변경 파일: SpeechRecognitionApi, CommandCapture, WebApis, SpeechRecognitionIntegrationTest, 작업 계획과 공개 계약·기능 표.
+검증 결과: JRE 6u45 Maven SpeechRecognition 집중 시험 2건 통과(build/p63-13-f3-integration.log). 승인 서버에서 보류 화자의 yes 녹음을 인식하고, 입력을 정확히 한 번 열고 닫았으며 거부 이유별로 장치를 열지 않는 것을 확인했다. 실제 HTML5test 판 9에서 518/588, audio.speechrecognition 및 audio.speechsynthesis Yes(build/p63-13-f3-html5test/report.tsv).
+미해결 사항: 일반 받아쓰기와 원격 인식은 제공하지 않는다. 실제 마이크 검증은 현재 환경에서 생략했다.
+다음 작업 번호: P63-10-c3-b3-b 및 남은 P63 항목.
+
 === P63-13-f2 로컬 음성 명령어 인식 모델 (2026-12-16) ===
 현재 작업 번호: P63-13-f2 완료.
 완료한 내용: Java 6 학습 도구와 시간 정렬 멜 켑스트럼 분석, 클래스별 원형 모델을 구현했다. 미국 영어 down, go, left, no, right, stop, up, yes를 분류하며 모호하거나 무음인 입력은 거부할 수 있다.

@@ -533,6 +533,7 @@ public final class WebApis {
      * @param navigator the secure Window navigator / 보안 Window의 navigator */
     public void installMediaDevices(PageScripts page, JsObject navigator) {
         new MediaDevicesApi(page, this, navigator);
+        SpeechRecognitionApi.install(this, page);
     }
 
     /** Installs Credential Management on the secure Window navigator. / 보안 Window navigator에 자격 증명 관리를 설치한다. */

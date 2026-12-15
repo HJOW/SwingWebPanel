@@ -2996,10 +2996,10 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P63-13-e1. Web Speech 판본과 미국 영어 발음 사전의 출처·크기 및 재배포 조건을 검증한다.
     - [x] P63-13-e2. 미국 영어 발음과 합성 포먼트로 음성 PCM을 만드는 순수 Java 구현을 검증한다.
     - [x] P63-13-e3. Swing의 Web Speech 합성 객체와 Java Sound 출력 경로, 큐·이벤트·장치 오류를 검증하고 CSS Speech의 예외를 다시 판정했다. 실제 HTML5test에서 `audio.speechsynthesis`가 Yes다.
-  - [ ] P63-13-f. Web Speech API 음성 인식(`SpeechRecognition`, 권한, 결과·오류 이벤트). 순수 Java 인식기와 음향·언어 모델의 출처·이용 조건·규모를 먼저 조사해 기록한다. 입력 장치는 Java Sound 캡처(P55-05와 같은 권한 경계)를 사용한다.
+  - [x] P63-13-f. Web Speech API의 로컬 명령어 음성 인식(`SpeechRecognition`, 권한, 결과·오류 이벤트)을 구현했다. 입력 장치는 Java Sound 캡처(P55-05와 같은 권한 경계)를 사용한다. 미국 영어 명령어 여덟 단어와 기록용 출처를 검증했다.
     - [x] P63-13-f1. 음향 학습 자료의 이용 조건, 원본 크기 및 발음 범위를 확인한다.
     - [x] P63-13-f2. 화자가 겹치지 않는 학습·검증 자료로 순수 Java 인식기를 검증했다. 로컬 모델은 영어 명령어 여덟 단어를 지원하며 실제 검증 수치는 자료 기록에서 확인할 수 있다.
-    - [ ] P63-13-f3. 입력 장치의 권한과 수명 주기, 인식 API의 결과·오류 이벤트를 브라우저에 연결한다.
+    - [x] P63-13-f3. 입력 장치의 권한과 수명 주기, 인식 API의 결과·오류 이벤트를 브라우저에 연결했다. JRE 6u45의 Swing 페이지와 실제 HTML5test `audio.speechrecognition` Yes를 확인했다.
   - [ ] P63-13-g. 국제화 API `Intl`(ECMA-402 제13판 이상: `Collator`, `NumberFormat`, `DateTimeFormat`, `PluralRules`, `RelativeTimeFormat`, `ListFormat`, `Segmenter`, `DisplayNames`, `Locale`, `supportedValuesOf`)와 `toLocaleString` 계열의 연결. JRE 6 `java.text`·`java.util` 지역 자료로 가능한 범위와 번들해야 할 CLDR 자료의 크기·이용 조건을 정한다. 엔진 모듈의 무의존 경계를 지킨다. EXC-16을 해제한다.
     - [x] P63-13-g1. ECMA-402 제13판과 UTS #35의 로케일 태그 문법을 엔진에서 검증한다. `js.builtins.intl`에서 잘못된 구분자·변형·확장과 비공개 사용 및 반복 키의 허용 범위를 대조한다.
     - [ ] P63-13-g2. CLDR 별칭과 likelySubtags를 사용해 로케일을 정규화하고 `Intl.getCanonicalLocales` 및 `Intl.Locale`의 옵션과 변환을 연결한다.
