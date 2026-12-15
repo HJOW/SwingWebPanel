@@ -2848,7 +2848,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P63-06-d3-a. 문서와 섀도 루트의 작성자 시트를 분리하고 개별 시트·`styleSheets`를 해당 트리에 연결했다. 변경된 CSS, CSP, CSSOM과 JavaScript DOM 경계 검증 52건 통과(2026-12-15).
       - [x] P63-06-d3-b. `:host`, `:host()`, `:host-context()`와 호스트를 잇는 결합자, 문맥별 일반·중요 선언의 순서를 검증했다. JRE 6u45 CSSOM·CSP·DOM·섀도 집중 회귀 53건 통과(2026-12-15).
       - [x] P63-06-d3-c. `::slotted`와 `::part`, `exportparts` 별칭, 파트 상태와 생성 자식의 노출을 확인했다. JRE 6u45에서 CSS·DOM·Swing 집중 회귀 95건, 최종 화소를 포함한 SwingRenderingTest 13건 통과. 실제 HTML5test의 구성 요소 항목이 모두 Yes다(2026-12-15).
-- [ ] P63-07. 웹 플랫폼 API를 구현한다. 각 하위 항목은 규격의 조회 판본, 실제 페이지 시험과 기능 표 행을 갖춘다.
+- [x] P63-07. 웹 플랫폼 API의 하위 항목을 구현하고 규격의 조회 판본, 실제 페이지 시험과 기능 표를 기록했다(2026-12-15).
   - [x] P63-07-a. Fullscreen API(`requestFullscreen`, `exitFullscreen`, `fullscreenElement`, 이벤트, `:fullscreen`, `::backdrop`). 기본은 컴포넌트 영역 안 전체 화면이며 창 전체 화면은 재정의할 수 있는 확장 지점으로 둔다. 완료(2026-12-15): `js.host.FullscreenApi`, `dom.Document` 전체 화면 플래그와 최상위 계층, `:fullscreen`·`:modal`, UA 스타일, `fullscreen` 권한 정책(헤더·`allowfullscreen`·`allow`), 프레임 부모 전파, Esc 닫기 요청, 호스트 `isFullscreen()`·`exitFullscreen()`·`fullscreenChanged(boolean)`(계약 5.46, 기능 표 WEB-18·API-42). `FullscreenIntegrationTest` 6건이 JRE 6u45에서 통과했고 실제 HTML5test `output.requestFullScreen`이 컴포넌트·데스크톱 모두 Yes(420/588)다. 한계: 키보드 잠금·`display-mode: fullscreen`·비디오 컨트롤의 전체 화면 단추·팝오버 없음, 데스크톱 앱은 창 전체 화면을 재정의하지 않는다.
   - [x] P63-07-b. Pointer Lock(`requestPointerLock`, `movementX/Y`, Esc 해제). 잠금 대상에 이동·클릭을 전달하며 `java.awt.Robot`으로 보이는 뷰포트 중앙에 복귀시키고 투명 커서를 쓴다. JRE 6u45의 실제 Swing 창과 집중 시험 4건으로 이동량·뷰포트 가장자리·Esc를 확인했다. HTML5test의 `input.pointerLock`은 컴포넌트·데스크톱 모두 Yes다(2026-12-15). OS 전체 커서 고정과 원시 입력의 Java 한계는 계약 5.47에 기록했다.
   - [x] P63-07-c. Notifications API. 기본 거부 호스트 권한, 구조화 복제 `data`, 문서 큐의 신뢰 이벤트, 기본 비모달 대화상자와 표시 확장점을 구현했다. JRE 6u45 집중 시험 3건이 통과했다. 실제 Swing 알림 창을 열고 Open으로 스크립트 닫기를 실행했으며 HTML5test의 `output.notifications`는 컴포넌트·데스크톱 모두 Yes다(2026-12-15).
@@ -2886,11 +2886,13 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P63-07-k4. `addTransceiver`와 트랜시버의 송수신자·방향·중지 및 SDP 연결을 구현했다. 빈 미디어와 로컬 트랙, 협상·거절 및 실제 두 HTML5test 구성을 검증했다(2026-12-15).
       - [x] P63-07-k4-a. `addTransceiver`의 종류·로컬 트랙 인수, 고정 송수신 객체와 방향 변경·중지를 제안 SDP에 연결했다. 빈 오디오, 선택 비디오, 로컬 트랙 및 미지원 입력을 포함한 JRE 6u45 집중 회귀 18건을 통과했다(2026-12-15).
       - [x] P63-07-k4-b. 원격 미디어를 같은 수신 트랙에 연결하고 협상 방향과 수명을 검증했다. JRE 6u45 실제 피어 집중 27건과 실제 컴포넌트·데스크톱 HTML5test의 전송 행을 확인했다(2026-12-15).
-  - [ ] P63-07-l. Credential Management(`navigator.credentials`, `PasswordCredential`, `FederatedCredential`, 호스트 자격 증명 저장소). WebAuthn의 인증 장치(`PublicKeyCredential`)는 EXC-17로 제외한다.
+  - [x] P63-07-l. Credential Management의 암호·연합 자격 증명과 호스트 저장소·사용자 동의를 구현했다. 실제 두 HTML5test에서 Credential Management가 Yes였다. WebAuthn 인증 장치(`PublicKeyCredential`)는 EXC-17 범위다(2026-12-15).
     - [x] P63-07-l1. 보안 Window의 자격 증명 인터페이스와 `create`를 연결했다. 사전·HTML 폼의 암호와 연합 공급자, 오리진 및 타입 검증을 포함한 JRE 6u45 집중 시험 11건을 통과했다(2026-12-15).
-    - [ ] P63-07-l2. 호스트 저장소와 저장·선택 동의, `get`·`store`·`preventSilentAccess` 및 문서 수명을 연결한다. 서로 다른 오리진의 프레임, 사용자 거절·중단과 실제 HTML5test를 확인한다.
+    - [x] P63-07-l2. 호스트 저장소와 저장·선택 동의, `get`·`store`·`preventSilentAccess` 및 문서 수명을 연결했다. 교차 오리진 프레임과 사용자 거절·중단을 포함해 JRE 6u45 Maven 집중 시험 18건을 통과했다(2026-12-15).
 - [ ] P63-08. 미디어 요소와 스트리밍.
   - [ ] P63-08-a. `AudioTrackList`·`VideoTrackList`(`audioTracks`, `videoTracks`, 선택·활성 변경과 이벤트), 컨테이너 트랙 열거.
+    - [ ] P63-08-a1. `HTMLMediaElement`에서 정체성을 유지하는 목록과 읽기 전용 트랙 메타데이터를 제공한다. 비어 있는 요소, 인덱스·ID 조회, `TrackEvent`, 활성화 변경, 소스 교체 때 목록과 이벤트를 검증한다.
+    - [ ] P63-08-a2. 기본 오디오 컨테이너와 선택 비디오의 재생 가능한 트랙을 열거하고 기존 재생 경로에 ID로 연결한다. 여러 트랙의 다른 PCM·영상, 토글과 선택 시 재생 위치, 실패 소스와 실제 두 HTML5test 행을 검증한다.
   - [ ] P63-08-b. Media Source Extensions(`MediaSource`, `SourceBuffer`, `isTypeSupported`). WebM과 조각화 ISO BMFF의 지원 오디오 코덱, 모듈 활성 시 WebM VP8·VP9·AV1을 지원한다. MPEG-2 TS에는 지원 코덱 범위를 적용하며 AAC 바이트 스트림은 P63-09-a의 사용자 정책대로 거부한다.
   - [ ] P63-08-c. Encrypted Media Extensions와 Clear Key(`org.w3.clearkey`, CENC `cenc`·`cbcs` 복호). 다른 키 시스템은 지원하지 않는다고 응답한다. EXC-07의 EME 부분을 정정한다.
   - [ ] P63-08-d. HLS(m3u8)·DASH(MPD) 재생과 `canPlayType`(지원 코덱 범위 안에서).

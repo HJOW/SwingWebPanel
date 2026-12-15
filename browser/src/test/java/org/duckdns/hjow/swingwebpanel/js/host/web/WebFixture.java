@@ -3,6 +3,8 @@ package org.duckdns.hjow.swingwebpanel.js.host.web;
 import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.DisplayCaptureRequest;
+import org.duckdns.hjow.swingwebpanel.CredentialRequest;
+import org.duckdns.hjow.swingwebpanel.credential.CredentialStore;
 import org.duckdns.hjow.swingwebpanel.css.selector.CssSelectorEngine;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.html.HtmlMarkupSupport;
@@ -150,6 +152,14 @@ final class WebFixture {
         boolean allowDisplay;
         /** The last one-time chooser request from the fixture document. / 시험 문서의 최근 일회성 선택 요청. */
         DisplayCaptureRequest displayRequest;
+        /** Optional fixture credential storage. / 선택 시험 자격 증명 저장소. */
+        CredentialStore credentialStore;
+        /** The last account consent request. / 최근 계정 동의 요청. */
+        CredentialRequest credentialRequest;
+        /** Whether the origin requested credential mediation. / 오리진이 자격 증명 중재를 요청했는지 여부. */
+        boolean preventSilent;
+        /** Last published origin told to the host. / 호스트에 알린 최근 공개 오리진. */
+        String credentialSharedOrigin;
         /** Optional non-system PCM output. / 선택 비시스템 PCM 출력. */
         AudioOutputFactory audioOutputFactory;
 
@@ -170,6 +180,21 @@ final class WebFixture {
 
         /** Records the request for the test to answer. / 시험에서 답할 요청을 보관한다. */
         public void chooseDisplayCapture(DisplayCaptureRequest request) { displayRequest = request; }
+
+        /** Gets the optional credential backend. / 선택 자격 증명 백엔드를 반환한다. */
+        public CredentialStore getCredentialStore() { return credentialStore; }
+
+        /** Records an account choice for the test to accept or decline. / 시험에서 승인하거나 거절할 계정 선택을 보관한다. */
+        public void chooseCredential(CredentialRequest request) { credentialRequest = request; }
+
+        /** Records that silent access was blocked. / 묵시적 접근을 차단했음을 기록한다. */
+        public void preventSilentCredentials(String origin) { preventSilent = true; }
+
+        /** Gets the simulated component's blocking flag. / 모의 컴포넌트의 접근 차단 표시를 반환한다. */
+        public boolean blocksSilentCredentials(String origin) { return preventSilent; }
+
+        /** Records the share notification for inspection. / 시험에서 확인할 공유 알림을 기록한다. */
+        public void credentialShared(String origin) { credentialSharedOrigin = origin; }
 
         /** Grants the requested synthetic devices in capture-enabled fixtures. / 캡처를 켠 시험에서 요청한 합성 장치를 허용한다.
          * @param camera camera request / 카메라 요청

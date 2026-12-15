@@ -911,6 +911,14 @@ Permissions-Policy에서 금지한 종류는 제외한다. 문서의 첫 카메�
 
 `addTransceiver`는 미디어 종류 또는 지원하는 로컬 캡처 트랙을 받고, 오디오·비디오 각각의 송수신 방향을 SDP에 적용한다. 선택 비디오 모듈은 VP8 영상에 필요하다. 같은 종류의 미디어 섹션은 한 피어에 하나씩 지원하며 사용자 정의 전송 인코딩은 거부한다. 트랜시버가 협상 전 노출한 수신 트랙은 협상 뒤 원격 입력 및 복제 트랙과 수명을 공유한다. 연결 이후 방향 변경은 기존 경로를 연결 상태로 유지하면서 새 ICE 세대에서 협상한다. [W3C WebRTC REC 2025-03-13](https://www.w3.org/TR/2025/REC-webrtc-20250313/)
 
+### 5.60 자격 증명 관리 (P63-07-l)
+
+보안 Window는 `navigator.credentials`, `Credential`, `PasswordCredential`, `FederatedCredential`을 제공한다. 암호 자격 증명은 사전이나 HTML 폼에서 생성한다. 폼에서는 제출 가능한 입력의 `autocomplete` 의미를 읽으며 `new-password`를 우선한다. 연합 자격 증명은 HTTPS 공급자 오리진을 보관한다. 자격 증명의 오리진을 생략하면 현재 문서에 연결한다.
+
+호스트가 `SwingWebPanel.setCredentialStore(CredentialStore)`로 등록한 저장소는 호출 문서의 오리진에 따라 계정을 돌려주며 EDT와 스크립트 바깥에서 실행된다. 기본 Swing 동의 창은 사이트 주소와 계정 레이블을 표시하고 기본 버튼은 취소다. 임베더는 `chooseCredential(CredentialRequest)`을 재정의할 수 있다. 저장과 일반 계정 공유는 사용자 동의를 거친다. 저장소가 없거나 사용자가 공유를 거절하면 `get()`은 `null`을 반환한다. 무인 조회는 `CredentialStore.SilentAccess`가 명시적으로 허용한 단일 계정에 적용하며 `preventSilentAccess()`가 이 동작을 차단한다.
+
+저장·조회는 활성 상태이면서 조상 프레임과 같은 오리진인 문서에서 허용한다. 문서 이동과 `get()`의 중단 신호는 대기 중인 동의를 취소한다. 조건부 UI와 외부 연합 로그인 프로토콜은 구현 범위에서 제외하며 WebAuthn 인증 장치는 기능 표 EXC-17을 따른다. [W3C Credential Management WD 2026-11-22](https://www.w3.org/TR/2026/WD-credential-management-1-20261122/)
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

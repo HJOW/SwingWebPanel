@@ -3,6 +3,8 @@ package org.duckdns.hjow.swingwebpanel.js.host;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.HostMessageValues;
 import org.duckdns.hjow.swingwebpanel.core.Version;
 import org.duckdns.hjow.swingwebpanel.DisplayCaptureRequest;
+import org.duckdns.hjow.swingwebpanel.CredentialRequest;
+import org.duckdns.hjow.swingwebpanel.credential.CredentialStore;
 import org.duckdns.hjow.swingwebpanel.css.cascade.StyleResolver;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaEnvironment;
 import org.duckdns.hjow.swingwebpanel.css.media.MediaQueryList;
@@ -376,6 +378,29 @@ public abstract class HostEnvironment {
     /** Checks whether the document's permissions policy permits display capture. / 문서 권한 정책이 화면 캡처를 허용하는지 확인한다. */
     public boolean allowsDisplayCapture() {
         return false;
+    }
+
+    /** Returns the host credential store or null if none is installed. / 설치한 호스트 자격 증명 저장소 또는 null을 반환한다. */
+    public CredentialStore getCredentialStore() {
+        return null;
+    }
+
+    /** Opens the host account consent interface. / 호스트의 계정 동의 화면을 연다. */
+    public void chooseCredential(CredentialRequest request) {
+        request.reject();
+    }
+
+    /** Prevents silent account access for the document's origin. / 문서 오리진의 묵시적 계정 접근을 차단한다. */
+    public void preventSilentCredentials(String origin) {
+    }
+
+    /** Reports whether document policy has requested mediation for every future operation. / 문서 정책이 이후 모든 작업에서 동의를 요구하는지 반환한다. */
+    public boolean blocksSilentCredentials(String origin) {
+        return false;
+    }
+
+    /** Notifies the host that an origin was given an authorized account. / 오리진에 승인한 계정을 제공했음을 호스트에 알린다. */
+    public void credentialShared(String origin) {
     }
 
     /** Checks focus of the containing top-level window. / 문서를 담은 최상위 창의 포커스를 확인한다. */

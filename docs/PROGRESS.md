@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-07-l2 호스트 자격 증명 저장소와 사용자 동의 (2026-12-15) ===
+현재 작업 번호: P63-07-l2 및 P63-07-l 완료.
+완료한 내용: 보안 문서의 navigator.credentials.get·store·preventSilentAccess에 선택형 오리진별 CredentialStore와 Swing 저장·선택 동의를 연결했다. 활성 문서와 프레임의 오리진, 사용자 거절, AbortSignal, 문서 이동 및 늦은 동의 콜백을 처리한다. 저장소는 기본으로 등록하지 않으며 무인 조회는 호스트의 명시적 허용을 요구한다.
+변경 파일: CredentialRequest, CredentialStore, SwingCredentialConsent, CredentialOperations, CredentialApi, SwingWebPanel, BrowserSession, PageRuntime, HostEnvironment, AbortSignal, CredentialApiTest, WebFixture, 계획·진행·계약·기능 표·HTML5test 기록.
+검증 결과: JRE 6u45 Maven Credential 집중 18건 통과 및 데스크톱 기동(build/p63-07-l2-credential-maven.log). 실제 기본 컴포넌트·데스크톱은 각각 462/588이고 두 구성에서 security.credential가 Yes였다. security.authentication는 사이트의 navigator.credentials 탐지로 Yes이며 실제 문서의 PublicKeyCredential는 undefined다.
+미해결 사항: WebAuthn 인증 장치는 EXC-17에 해당한다. 연합 자격 증명은 호스트가 저장·공유하는 계정 정보이며 외부 로그인 프로토콜은 제공하지 않는다.
+다음 작업 번호: P63-08-a1.
+
 === P63-07-l1 보안 창의 암호·연합 자격 증명 객체 (2026-12-15) ===
 현재 작업 번호: P63-07-l1 완료.
 완료한 내용: 보안 Window의 Credential·PasswordCredential·FederatedCredential 및 navigator.credentials.create를 연결했다. HTML 폼의 실제 제출 항목과 autocomplete 토큰을 읽고 new-password를 우선한다. 사전의 origin을 생략한 이전 사용법에는 현재 문서의 오리진을 바인딩하며, 지정할 때는 호출 문서와 같은 오리진을 요구한다. Credential Management Level 1 WD 2026-11-22(https://www.w3.org/TR/2026/WD-credential-management-1-20261122/, 2026-12-15 조회)를 참고했다.

@@ -87,6 +87,8 @@ import org.duckdns.hjow.swingwebpanel.core.ZoomControl;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.capture.MediaCaptureProvider;
 import org.duckdns.hjow.swingwebpanel.media.capture.SwingDisplayCapture;
+import org.duckdns.hjow.swingwebpanel.credential.CredentialStore;
+import org.duckdns.hjow.swingwebpanel.credential.SwingCredentialConsent;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutput;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
@@ -906,6 +908,23 @@ public class SwingWebPanel extends JPanel implements Scrollable {
                 });
             }
         });
+        session.setCredentialHandler(new BrowserSession.CredentialHandler() {
+            /** Forwards the account decision to the component's EDT hook. / 계정 결정을 컴포넌트의 EDT 훅에 전달한다. */
+            public void choose(final CredentialRequest request) {
+                SwingUtilities.invokeLater(new Runnable() {
+                    /** Starts consent only if the request still belongs to a live document. / 요청이 활성 문서에 속할 때만 동의 화면을 시작한다. */
+                    public void run() {
+                        if (!disposed && request.isPending()) {
+                            try {
+                                chooseCredential(request);
+                            } catch (RuntimeException unavailable) {
+                                request.reject();
+                            }
+                        }
+                    }
+                });
+            }
+        });
         internalListeners.add(input);
         addMouseListener(input);
         addMouseMotionListener(input);
@@ -1619,6 +1638,20 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      * @throws IllegalStateException if disposed / 폐기된 경우 */
     public void setMediaCaptureProvider(MediaCaptureProvider provider) {
         session.setMediaCaptureProvider(provider);
+    }
+
+    /** Installs trusted host credential storage for this component. The default component has no store. /
+     * 이 컴포넌트의 신뢰할 수 있는 호스트 자격 증명 저장소를 설치한다. 기본 컴포넌트에는 저장소가 없다.
+     * @param store host store or null to detach it / 호스트 저장소 또는 연결을 해제할 null */
+    public void setCredentialStore(CredentialStore store) {
+        session.setCredentialStore(store);
+    }
+
+    /** Presents account save or sharing consent on the EDT; an application can override the UI. /
+     * EDT에서 계정 저장 또는 공유 동의를 표시한다. 애플리케이션이 화면을 재정의할 수 있다.
+     * @param request pending account consent request / 대기 중인 계정 동의 요청 */
+    protected void chooseCredential(CredentialRequest request) {
+        SwingCredentialConsent.show(SwingUtilities.getWindowAncestor(this), request);
     }
 
     /**

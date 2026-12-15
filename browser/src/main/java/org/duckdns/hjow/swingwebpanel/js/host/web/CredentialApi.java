@@ -25,6 +25,8 @@ final class CredentialApi {
     private final WebApis api;
     /** Origin binding of objects created in this Window. / 이 Window가 만든 객체의 오리진 범위. */
     private final Origin origin;
+    /** Document-side credential lookup, mediation and persistence. / 문서의 자격 증명 조회·중재·저장. */
+    private final CredentialOperations operations;
     /** Password credential subtype prototype. / 암호 자격 증명 하위 타입의 프로토타입. */
     private JsObject passwordPrototype;
     /** Federated credential subtype prototype. / 연합 자격 증명 하위 타입의 프로토타입. */
@@ -34,6 +36,7 @@ final class CredentialApi {
     CredentialApi(PageScripts page, WebApis api) {
         this.api = api;
         origin = Origin.of(page.getDocument().getOriginUrl());
+        operations = new CredentialOperations(page, api, origin, this);
     }
 
     /** Installs the native types and the Window's navigator property. / 네이티브 타입과 Window의 navigator 속성을 설치한다. */
@@ -50,7 +53,42 @@ final class CredentialApi {
         Natives.getter(realm, federatedPrototype, "protocol", this, "protocol");
         JsObject container = Natives.defineClass(realm, global, "CredentialsContainer", 0, null, illegalConstructor()).prototype;
         Natives.method(realm, container, "create", 0, this, "create");
+        Natives.method(realm, container, "get", 0, this, "get");
+        Natives.method(realm, container, "store", 1, this, "store");
+        Natives.method(realm, container, "preventSilentAccess", 0, this, "preventSilentAccess");
         navigator.defineData("credentials", new Container(container, this), false, true, true);
+    }
+
+    /** Requests a credential from the receiver's document. / 수신 객체의 문서에서 자격 증명을 요청한다. */
+    JsValue get(JsValue self, JsValue[] args) {
+        try {
+            return Natives.self(self, Container.class).owner.operations.get(Js.arg(args, 0), api);
+        } catch (JsException invalid) {
+            return Promises.rejected(api.realm(), invalid.getValue(api.realm()));
+        }
+    }
+
+    /** Requests consent to save a native credential. / 네이티브 자격 증명 저장에 대한 동의를 요청한다. */
+    JsValue store(JsValue self, JsValue[] args) {
+        try {
+            return Natives.self(self, Container.class).owner.operations.store(Natives.self(Js.arg(args, 0), Value.class), api);
+        } catch (JsException invalid) {
+            return Promises.rejected(api.realm(), invalid.getValue(api.realm()));
+        }
+    }
+
+    /** Disallows silent access for the receiver's document origin. / 수신 객체의 문서 오리진에서 묵시적 접근을 금지한다. */
+    JsValue preventSilentAccess(JsValue self, JsValue[] args) {
+        try {
+            return Natives.self(self, Container.class).owner.operations.prevent(api);
+        } catch (JsException invalid) {
+            return Promises.rejected(api.realm(), invalid.getValue(api.realm()));
+        }
+    }
+
+    /** Wraps an approved host record in the recipient navigator's realm. / 승인한 호스트 레코드를 수신 navigator의 렐름에서 감싼다. */
+    Value wrap(CredentialRecord record) {
+        return new Value(record.getPassword() == null ? federatedPrototype : passwordPrototype, origin, record);
     }
 
     /** Defines one credential subtype and its user-facing metadata. / 자격 증명 하위 타입과 사용자용 메타데이터를 정의한다. */
@@ -167,7 +205,7 @@ final class CredentialApi {
     }
 
     /** Reads a dictionary or uses an empty one for omitted options. / 사전을 읽고 생략된 선택 옵션은 빈 사전으로 처리한다. */
-    private JsObject dictionary(JsValue value, boolean optional) {
+    JsObject dictionary(JsValue value, boolean optional) {
         if (value instanceof JsObject) {
             return (JsObject) value;
         }
@@ -192,7 +230,7 @@ final class CredentialApi {
     }
 
     /** Canonicalizes the origin of a federated identity provider. / 연합 인증 공급자 오리진을 정규화한다. */
-    private static String provider(String value) {
+    static String provider(String value) {
         Origin origin = parseOrigin(value);
         if (origin.isOpaque() || !("http".equals(origin.getScheme()) || "https".equals(origin.getScheme()))) {
             throw JsException.typeError("The federated provider requires an HTTP or HTTPS origin");
@@ -247,7 +285,7 @@ final class CredentialApi {
     }
 
     /** Native script value with inaccessible immutable account data. / 스크립트에서 변경할 수 없는 불변 계정 정보를 가진 네이티브 값. */
-    private static final class Value extends JsObject {
+    static final class Value extends JsObject {
         /** Credential's fixed origin. / 자격 증명의 고정 오리진. */
         final Origin origin;
         /** Account information used by the getters. / 게터가 사용하는 계정 정보. */

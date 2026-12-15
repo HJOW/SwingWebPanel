@@ -168,8 +168,8 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 | `resource.preconnect` | No | 미구현 | relList.supports("preconnect") false | P63-07-f |
 | `resource.performance-observer` | No | 미구현 | PerformanceObserver 없음 | P63-07-g |
 | `security.crypto` | No | 미구현 | crypto.subtle 없음 | P63-07-h |
-| `security.authentication` | No | 미구현 | 사이트는 navigator.credentials만 검사. 실제 WebAuthn 인증 장치는 JRE 6에서 접근 불가 | P63-07-l(인증 장치는 EXC-17) |
-| `security.credential` | No | 미구현 | navigator.credentials 없음 | P63-07-l |
+| `security.authentication` | Yes | 사이트의 Credential Management 탐지 | 사이트는 navigator.credentials만 검사. 실제 문서의 PublicKeyCredential은 undefined | EXC-17 |
+| `security.credential` | Yes | 검증 완료 | 보안 문서의 암호·연합 자격 증명, 호스트 저장소와 사용자 동의 | P63-07-l |
 | `payments.payments` | No | Java 한계(제외) | PaymentRequest 없음. 결제 처리기·외부 서비스 필요 | EXC-17 |
 | `video.audiotracks` | No | 미구현 | audioTracks 없음 | P63-08-a |
 | `video.videotracks` | No | 미구현 | videoTracks 없음 | P63-08-a |
@@ -390,3 +390,7 @@ JRE 6u45 실제 컴포넌트·데스크톱 모두 `media.enumerateDevices`가 Ye
 ## WebRTC 전송 인터페이스 (P63-07-k, 2026-12-15)
 
 JRE 6u45 실제 컴포넌트·데스크톱의 클래스패스에 선택 TLS JAR을 추가해 확인했다. 두 구성에서 `rtc.objectrtc`가 Yes였고 총점은 456/588이었다. 실제 사이트 스크립트에서 발급한 인증서로 피어를 만들고, `addTransceiver('audio', {direction: 'recvonly'})`가 같은 지문과 수신 방향을 담은 SDP를 만드는 것을 확인했다. 원본은 `build/p63-07-k4-html5test-component/`와 `build/p63-07-k4-html5test-desktop/`에 있다.
+
+## 자격 증명 관리 (P63-07-l, 2026-12-15)
+
+JRE 6u45의 실제 컴포넌트와 데스크톱 기본 구성에서 모두 `security.credential`과 `security.authentication`이 Yes였고 총점은 462/588이었다. 같은 사이트 문서에서 암호 자격 증명 생성과 기본 무인 조회 결과 `null`을 확인했다. 사이트의 인증 행은 `navigator.credentials`를 탐지하며 두 구성에서 `PublicKeyCredential`은 `undefined`다. 원본은 `build/p63-07-l2-component/`와 `build/p63-07-l2-desktop/`에 있다.

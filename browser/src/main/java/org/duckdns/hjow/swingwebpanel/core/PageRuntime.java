@@ -9,6 +9,8 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.DisplayCaptureRequest;
+import org.duckdns.hjow.swingwebpanel.CredentialRequest;
+import org.duckdns.hjow.swingwebpanel.credential.CredentialStore;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.WebMessageEvent;
 import org.duckdns.hjow.swingwebpanel.content.ContentType;
@@ -1521,6 +1523,42 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
     @Override
     public boolean allowsDisplayCapture() {
         return !closed.get() && displayCaptureAllowed;
+    }
+
+    /** Retrieves the component's host credential store. / 컴포넌트의 호스트 자격 증명 저장소를 반환한다. */
+    @Override
+    public CredentialStore getCredentialStore() {
+        return session.credentialStore();
+    }
+
+    /** Asks the host to display an account selection or saving prompt. / 호스트에 계정 선택 또는 저장 동의 화면을 요청한다. */
+    @Override
+    public void chooseCredential(CredentialRequest request) {
+        if (closed.get()) {
+            request.cancel();
+        } else {
+            session.chooseCredential(request);
+        }
+    }
+
+    /** Forbids silent access for subsequent requests from the same origin. / 같은 오리진의 이후 요청에 묵시적 접근을 금지한다. */
+    @Override
+    public void preventSilentCredentials(String origin) {
+        session.preventSilentCredentials(origin);
+    }
+
+    /** Checks whether this component blocked silent credential access. / 이 컴포넌트가 묵시적 자격 증명 접근을 차단했는지 확인한다. */
+    @Override
+    public boolean blocksSilentCredentials(String origin) {
+        return session.blocksSilentCredentials(origin);
+    }
+
+    /** Reports sharing in the browser status text without displaying account information. / 계정 정보를 표시하지 않고 브라우저 상태에 공유를 알린다. */
+    @Override
+    public void credentialShared(String origin) {
+        if (!closed.get()) {
+            session.setStatusMessage("Credential shared with " + origin);
+        }
     }
 
     /** Checks focus and visibility of the owning Swing window. / 소유 Swing 창이 보이고 포커스를 가졌는지 확인한다. */

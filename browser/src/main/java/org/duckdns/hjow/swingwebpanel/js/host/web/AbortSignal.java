@@ -86,7 +86,7 @@ public final class AbortSignal extends EventTarget implements EventTarget.Listen
      *
      * @param algorithm the work / 작업
      */
-    public void addAlgorithm(Runnable algorithm) {
+    public synchronized void addAlgorithm(Runnable algorithm) {
         if (!aborted) {
             algorithms.add(algorithm);
         }
@@ -99,7 +99,7 @@ public final class AbortSignal extends EventTarget implements EventTarget.Listen
      *
      * @param algorithm the work / 작업
      */
-    public void removeAlgorithm(Runnable algorithm) {
+    public synchronized void removeAlgorithm(Runnable algorithm) {
         algorithms.remove(algorithm);
     }
 
@@ -112,13 +112,16 @@ public final class AbortSignal extends EventTarget implements EventTarget.Listen
      * @param why the reason, or undefined for the default <code>AbortError</code> / 이유. undefined 이면 기본 <code>AbortError</code>
      */
     void signalAbort(JsValue why) {
-        if (aborted) {
-            return;
+        List<Runnable> copy;
+        synchronized (this) {
+            if (aborted) {
+                return;
+            }
+            reason = why == null || why.isUndefined() ? api.abort.defaultReason() : why;
+            aborted = true;
+            copy = new ArrayList<Runnable>(algorithms);
+            algorithms.clear();
         }
-        aborted = true;
-        reason = why == null || why.isUndefined() ? api.abort.defaultReason() : why;
-        List<Runnable> copy = new ArrayList<Runnable>(algorithms);
-        algorithms.clear();
         // 등록된 내부 알고리즘을 순서대로 실행한다. 하나의 실패가 나머지를 막지 않는다.
         for (int i = 0; i < copy.size(); i++) {
             try {

@@ -587,6 +587,8 @@ P63-07-i의 `MediaDevicesApi`는 활성 문서에서 화면 선택을 시작하�
 
 P63-07-j의 `MediaDeviceEnumeration`은 문서마다 한 개의 작업으로 공급자 목록을 조회한다. `JavaSoundCapture`와 선택형 `MediaCaptureProvider.Catalog`가 원본 스냅샷을 공급한다. 문서 작업에서 프레임 정책, 가시성, 실제 캡처와 호스트 권한을 적용한 뒤 장치 레코드를 만든다. 장치 ID에 컴포넌트와 오리진을 사용하고, 그룹 ID에는 해당 문서만의 salt를 사용한다. 변경 감시는 공개한 스냅샷을 비교하며 문서 폐기 또는 리스너 해제 후 새 탐색을 예약하지 않는다.
 
+P63-07-l의 `CredentialOperations`는 보안 문서의 작업을 제한된 백그라운드 풀로 전달한다. `PageRuntime`과 `BrowserSession`이 동일 오리진 조상과 활성 문서, 현재 등록한 호스트 저장소, 세션의 무인 조회 차단 상태를 연결한다. `CredentialRequest`의 선택 항목은 계정 레이블이며 승인과 취소는 한 번만 전달한다. `SwingCredentialConsent`는 EDT에서 표시하며 결과는 문서의 스케줄러에 되돌아간다.
+
 ## CSS-I, 캔버스 확장, 서버 전송 이벤트·포인터·페이지 수명의 구성 (P10-08, P20-05-b, P20-13, 2026-11-17)
 
 - **CSS(CSS-I, `docs/progress/cssg.md` 19~29절)**: `css.cascade.PageStyles` 가 `@page` 쪽 문맥의 계단식을 계산한다(쪽 상자는 배치하지 않는다). 그리기 컨텍스트(`PaintContext.surface`)가 그려지는 이미지를 알며,

@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.core;
 
 import org.duckdns.hjow.swingwebpanel.DisplayCaptureRequest;
+import org.duckdns.hjow.swingwebpanel.CredentialRequest;
+import org.duckdns.hjow.swingwebpanel.credential.CredentialStore;
 
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
@@ -129,6 +131,12 @@ public final class BrowserSession implements FormSubmitSink {
 
         /** Offers the request to the host chooser. / 호스트 선택 창에 요청을 제안한다. */
         void choose(DisplayCaptureRequest request);
+    }
+
+    /** Opens a host-operated account consent interface. / 호스트가 조작하는 계정 동의 화면을 연다. */
+    public interface CredentialHandler {
+        /** Offers an account choice or storage consent to the user. / 사용자에게 계정 선택 또는 저장 동의를 제안한다. */
+        void choose(CredentialRequest request);
     }
 
     /**
@@ -338,6 +346,12 @@ public final class BrowserSession implements FormSubmitSink {
     private volatile MediaCaptureProvider mediaCaptureProvider = JavaSoundCapture.INSTANCE;
     /** Private component salt used by origin-scoped device identifiers. / 오리진별 장치 식별자에 쓰는 컴포넌트 비공개 salt. */
     private final String mediaDeviceIdSalt = java.util.UUID.randomUUID().toString();
+    /** Host-supplied credential storage, absent by default. / 호스트가 제공한 자격 증명 저장소. 기본값은 없음. */
+    private volatile CredentialStore credentialStore;
+    /** Host's account consent handler. / 호스트의 계정 동의 처리기. */
+    private volatile CredentialHandler credentialHandler;
+    /** Origins whose documents explicitly disabled silent access. / 문서가 묵시적 접근을 명시적으로 막은 오리진. */
+    private final Set<String> blockedSilentCredentials = new HashSet<String>();
 
     /**
      * The request number of the navigation that produced the confirmed page. While it is still the current request number nothing else is
@@ -1421,6 +1435,53 @@ public final class BrowserSession implements FormSubmitSink {
         synchronized (lock) {
             checkAlive();
             mediaCaptureProvider = provider == null ? JavaSoundCapture.INSTANCE : provider;
+        }
+    }
+
+    /** Installs a host storage provider for subsequent credential requests. / 이후 자격 증명 요청에 쓰는 호스트 저장소를 설치한다. */
+    public void setCredentialStore(CredentialStore store) {
+        synchronized (lock) {
+            checkAlive();
+            credentialStore = store;
+        }
+    }
+
+    /** Returns the current credential provider. / 현재 자격 증명 공급자를 반환한다. */
+    CredentialStore credentialStore() {
+        return credentialStore;
+    }
+
+    /** Sets the host handler that presents user mediation. / 사용자 동의를 표시하는 호스트 처리기를 지정한다. */
+    public void setCredentialHandler(CredentialHandler handler) {
+        synchronized (lock) {
+            checkAlive();
+            credentialHandler = handler;
+        }
+    }
+
+    /** Offers consent to the host or declines when no UI is available. / 호스트에 동의를 요청하며 화면이 없으면 거절한다. */
+    void chooseCredential(CredentialRequest request) {
+        CredentialHandler handler = credentialHandler;
+        if (handler == null) {
+            request.reject();
+        } else {
+            handler.choose(request);
+        }
+    }
+
+    /** Remembers an origin's request to require future mediation. / 이후 동의를 요구하는 오리진의 요청을 기록한다. */
+    void preventSilentCredentials(String origin) {
+        synchronized (lock) {
+            if (!disposed) {
+                blockedSilentCredentials.add(origin);
+            }
+        }
+    }
+
+    /** Checks the component's override before consulting the host's persistent preference. / 호스트의 영속 설정보다 먼저 컴포넌트의 접근 제한을 확인한다. */
+    boolean blocksSilentCredentials(String origin) {
+        synchronized (lock) {
+            return disposed || blockedSilentCredentials.contains(origin);
         }
     }
 
