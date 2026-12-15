@@ -212,7 +212,7 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 | `streaming.audio.codecs.webm.vorbis` | Yes | 검증 완료 | WebM Vorbis 스트림 | P63-08-b |
 | `streaming.audio.codecs.webm.opus` | Yes | 검증 완료 | WebM Opus 스트림 | P63-08-b |
 | `svg.image` | No | 결함+data: 스킴 | data: 이미지 차단(사용자 명시). blob:으로는 불러오지만 img.width/height가 0(naturalWidth 42) | P63-03-a, P63-13-b |
-| `svg.foreignobject` | No | 미구현 | SVGForeignObjectElement 인터페이스 없음(일반 SVGElement) | P63-10 |
+| `svg.foreignobject` | Yes | 구현 | SVGForeignObjectElement 기하와 HTML/CSS 스냅샷 그리기 | P63-10-a |
 | `svg.filters` | No | 미구현 | SVGFE* 필터 요소 인터페이스 없음 | P63-10 |
 | `canvas.hittest` | Yes | 구현 | 2015 Canvas 2D 히트 영역과 MouseEvent.region. JRE 6 Swing 클릭 검증 | P63-13-h |
 | `canvas.jpegxr` | No | 미구현 | toDataURL("image/vnd.ms-photo") 인코더 없음 | P63-05-c |

@@ -235,7 +235,7 @@ final class SvgBounds {
             if (tb != null) {
                 a.addRect(tb, m);
             }
-        } else if ("image".equals(n)) {
+        } else if ("image".equals(n) || "foreignObject".equals(n)) {
             double x = SvgRenderer.lengthAttr(e, "x", st, 0, 0);
             double y = SvgRenderer.lengthAttr(e, "y", st, 0, 1);
             double w = SvgRenderer.lengthAttr(e, "width", st, 0, 0);

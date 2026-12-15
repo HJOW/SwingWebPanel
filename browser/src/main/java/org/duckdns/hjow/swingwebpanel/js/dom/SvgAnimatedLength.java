@@ -34,18 +34,19 @@ final class SvgAnimatedLength {
     private final Value animated = new Value(true);
 
     /**
-     * Binds one SVG root dimension or position to a pair of length objects.
-     * SVG 루트 치수 또는 위치 하나를 길이 객체 한 쌍과 연결한다.
-     * @param owner the SVG root / SVG 루트
+     * Binds one SVG dimension or position to a pair of length objects.
+     * SVG 치수 또는 위치 하나를 길이 객체 한 쌍과 연결한다.
+     * @param owner the SVG element / SVG 요소
      * @param attribute the reflected attribute / 반영할 특성
      * @param env the page environment or null / 페이지 환경. 없으면 null
+     * @param defaultValue default length spelling / 기본 길이 표기
      */
-    SvgAnimatedLength(Element owner, String attribute, HostEnvironment env) {
+    SvgAnimatedLength(Element owner, String attribute, HostEnvironment env, String defaultValue) {
         this.owner = owner;
         this.attribute = attribute;
         this.env = env;
         horizontal = "x".equals(attribute) || "width".equals(attribute);
-        initial = SvgLength.parse(attribute.length() == 1 ? "0" : "100%");
+        initial = SvgLength.parse(defaultValue);
     }
 
     /**

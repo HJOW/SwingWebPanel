@@ -33,7 +33,7 @@ final class SvgDomBindings {
     /** Group and other graphical element interfaces. 그룹과 기타 그래픽 요소의 인터페이스. */
     private static final String[][] GRAPHICS = {
         {"svg", "SVGSVGElement"}, {"g", "SVGGElement"}, {"a", "SVGAElement"}, {"switch", "SVGSwitchElement"},
-        {"use", "SVGUseElement"}, {"text", "SVGTextElement"}, {"image", "SVGImageElement"}
+        {"use", "SVGUseElement"}, {"text", "SVGTextElement"}, {"image", "SVGImageElement"}, {"foreignObject", "SVGForeignObjectElement"}
     };
 
     /** Reflected class string of one SVG element. SVG 요소 하나의 반영된 class 문자열. */
@@ -122,6 +122,10 @@ final class SvgDomBindings {
         installClassName(bridge, element);
         installViewBox(bridge, root);
         installLengths(bridge, root, env);
+        JsObject foreign = bridge.getInterface("SVGForeignObjectElement").getPrototype();
+        for (String name : new String[] {"x", "y", "width", "height"}) { // HTML 콘텐츠 사각형의 실시간 SVG 치수를 반영한다.
+            installLength(bridge, foreign, env, "foreignObject", name, "0");
+        }
         element.defineAccessor("ownerSVGElement", realm.newFunction("get ownerSVGElement", 0, new NativeFunction.Call() {
             /**
              * Returns the nearest ancestor SVG root. 가장 가까운 조상 SVG 루트를 반환한다.
@@ -335,7 +339,7 @@ final class SvgDomBindings {
         });
         // 네 위치와 치수에 같은 실시간 반영을 지정한다.
         for (String name : new String[] {"x", "y", "width", "height"}) {
-            installLength(bridge, prototype, env, name);
+            installLength(bridge, prototype, env, "svg", name, name.length() == 1 ? "0" : "100%");
         }
     }
 
@@ -343,11 +347,14 @@ final class SvgDomBindings {
      * Installs the live accessor of one SVG geometry attribute.
      * SVG 기하 특성 하나의 실시간 접근자를 설치한다.
      * @param bridge DOM bridge / DOM 브리지
-     * @param prototype SVG root prototype / SVG 루트 프로토타입
+     * @param prototype SVG element prototype / SVG 요소 프로토타입
      * @param env the page environment or null / 페이지 환경. 없으면 null
+     * @param tag required SVG local name / 필수 SVG 로컬 이름
      * @param name the attribute name / 특성 이름
+     * @param initial default length spelling / 기본 길이 표기
      */
-    private static void installLength(final DomBridge bridge, JsObject prototype, final HostEnvironment env, final String name) {
+    static void installLength(final DomBridge bridge, JsObject prototype, final HostEnvironment env, final String tag, final String name,
+            final String initial) {
         final Map<Element, WeakReference<SvgAnimatedLength>> lengths = new WeakHashMap<Element, WeakReference<SvgAnimatedLength>>();
         prototype.defineAccessor(name, bridge.getRealm().newFunction("get " + name, 0, new NativeFunction.Call() {
             /**
@@ -359,11 +366,14 @@ final class SvgDomBindings {
              * @return the animated length / 애니메이션 길이
              */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                Element owner = requireElement(self, true);
+                Element owner = requireElement(self, false);
+                if (!tag.equals(owner.getLocalName())) {
+                    throw JsException.typeError("Illegal invocation");
+                }
                 WeakReference<SvgAnimatedLength> entry = lengths.get(owner);
                 SvgAnimatedLength length = entry == null ? null : entry.get();
                 if (length == null) {
-                    length = new SvgAnimatedLength(owner, name, env);
+                    length = new SvgAnimatedLength(owner, name, env, initial);
                     lengths.put(owner, new WeakReference<SvgAnimatedLength>(length));
                 }
                 return bridge.toJs(length);

@@ -114,6 +114,19 @@ public class DomBindingTest {
                 "absent height uses the initial viewport percentage");
     }
 
+    /** Checks the live SVG foreignObject rectangle in parsed and detached content. / 파싱 및 분리 콘텐츠의 SVG foreignObject 실시간 사각형을 확인한다. */
+    public void testSvgForeignObjectInterface() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg viewBox='0 0 80 40'><foreignObject id='o' "
+                + "x='25%' y='5' width='40' height='12'><div id='html-child'>HTML</div></foreignObject></svg>");
+        Check.equal("true|true|true|20|5|40|12", e.eval("var o=document.getElementById('o');"
+                + "[o instanceof SVGForeignObjectElement,o instanceof SVGGraphicsElement,"
+                + "document.getElementById('html-child') instanceof HTMLDivElement,o.x.baseVal.value,"
+                + "o.getBBox().y,o.getBBox().width,o.getBBox().height].join('|')"), "foreignObject geometry and HTML integration point");
+        Check.equal("60|60|true|0", e.eval("o.width.baseVal.value=60;var detached=document.createElementNS("
+                + "'http://www.w3.org/2000/svg','foreignObject');[o.getBBox().width,o.getAttribute('width'),"
+                + "detached instanceof SVGForeignObjectElement,detached.height.baseVal.value].join('|')"), "live mutation and detached type");
+    }
+
     /**
      * Checks renderer-backed boxes of shape, group, reference and detached SVG elements.
      * 도형·그룹·참조·분리 SVG 요소의 렌더러 경계 상자를 확인한다.

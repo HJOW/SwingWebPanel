@@ -961,6 +961,12 @@ WebM 오디오는 Opus·Vorbis, 조각화 MP4 오디오는 FLAC을 지원한다.
 
 컴포넌트의 포인터가 캔버스의 콘텐츠 영역에 닿으면 CSS 크기와 변환을 적용한 비트맵 위치에서 ID를 조회한다. `MouseEvent.region`의 기본값은 null이며 생성자에서 명시할 수 있다. 포인터 입력은 캔버스에 전달된다. 컨트롤을 지정해도 OS 접근성 API에 가상 영역을 노출하지는 않는다. [W3C HTML Canvas 2D Context REC 2015 §13](https://www.w3.org/TR/2015/REC-2dcontext-20151119/#hit-regions)
 
+### 5.67 SVG foreignObject의 HTML 내용 (P63-10-a)
+
+`SVGForeignObjectElement`는 `SVGGraphicsElement`를 상속하고 `x`, `y`, `width`, `height`의 실시간 `SVGAnimatedLength`를 제공한다. 사각형 값의 변경은 `getBBox()`와 인라인 SVG의 뒤이은 그리기에 반영된다.
+
+인라인 SVG와 SVG 이미지에서 XHTML 네임스페이스 콘텐츠를 기존 HTML/CSS 배치기로 그린다. SVG의 위치와 변환, 배치 사각형의 클리핑을 적용한다. 렌더러는 삽입 HTML 하위 트리의 스타일과 SVG에서 물려받은 글꼴·글자색을 사용한다. 그림을 만드는 동안에는 외부 콘텐츠를 요청하거나 스크립트를 실행하지 않는다. 인라인 SVG의 포인터 대상은 바깥 SVG로 유지된다. [SVG 2 §12.4·12.5.2](https://www.w3.org/TR/SVG2/embedded.html#ForeignObjectElement)
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

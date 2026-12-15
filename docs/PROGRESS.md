@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-a SVG foreignObject (2026-12-16) ===
+현재 작업 번호: P63-10-a 완료.
+완료한 내용: SVGForeignObjectElement의 실시간 치수와 getBBox를 연결했다. 인라인 SVG와 SVG 이미지에서 XHTML·CSS를 SVG 좌표에 그리며 스냅샷은 외부 리소스 연결 없이 구성한다.
+변경 파일: SvgDomBindings, SvgAnimatedLength, SvgBounds, SvgRenderer, SvgForeignContent, DomBindingTest, SvgDecoderTest, MixedDocumentsIntegrationTest, 계획·기능 표·계약·HTML5test 문서.
+검증 결과: JRE 6u45 집중 시험 52건(build/p63-10-a-focus.log), Maven verify(Svg 필터, 비디오·PDF 프로필) 브라우저 87건 및 데스크톱 기동 통과(build/p63-10-a-maven.log). 실제 HTML5test 컴포넌트와 데스크톱은 각각 475/588이고 svg.foreignobject Yes다(build/p63-10-a-component, build/p63-10-a-desktop). SVG 2 §12(https://www.w3.org/TR/SVG2/embedded.html)를 2026-12-16 tools/webfetch로 조회했다.
+미해결 사항: 스냅샷 스타일, 포인터 및 외부 리소스의 범위는 API 계약 5.67에 기록했다.
+다음 작업 번호: P63-10-b.
+
 === P63-13-h 캔버스 히트 영역 (2026-12-16) ===
 현재 작업 번호: P63-13-h 완료.
 완료한 내용: 캔버스 영역 등록·제거·영역 초기화를 추가했다. 기본 경로와 클립 및 투명 사각형을 반영하며 CSS 변환·크기를 적용한 포인터 위치에 MouseEvent.region을 채운다.
@@ -9022,6 +9030,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P63-10-a | SVG foreignObject 기하·HTML 그리기 | JRE 6u45 집중 시험 52건, Maven Svg 시험 및 HTML5test 양쪽 475/588
 
 - 2026-12-16 | P63-13-h | 캔버스 히트 영역과 신뢰 포인터 입력 | JRE 6u45 직접 시험 18건, Maven Canvas 시험 및 HTML5test 양쪽 474/588
 

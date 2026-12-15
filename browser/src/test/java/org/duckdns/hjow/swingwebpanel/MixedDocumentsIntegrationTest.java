@@ -292,6 +292,28 @@ public class MixedDocumentsIntegrationTest {
         awaitPixel(60, 5, 0x00ff00, "the enlarged SVG paints over the extra width");
     }
 
+    /** Checks that mutating inline foreignObject geometry repaints the embedded HTML. / 인라인 foreignObject의 기하를 바꾸면 삽입 HTML을 다시 그리는지 확인한다. */
+    public void testSvgForeignObjectRepaintsEmbeddedHtml() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg width='60' height='20'>"
+                + "<foreignObject id='embedded' x='4' y='2' width='20' height='16'>"
+                + "<div style='background:#00ff00;width:100%;height:100%'>hi</div></foreignObject></svg>" + REPORT
+                + "<script>window.onload=function(){document.body.onclick=function(){var o=document.getElementById('embedded');"
+                + "o.width.baseVal.value=50;put('new-width',o.getBBox().width);};put('done','1');};</script>";
+        open("/svg-foreign-object", "text/html; charset=UTF-8", html);
+        await("done");
+        awaitPixel(16, 10, 0x00ff00, "initial foreignObject HTML background");
+        awaitPixel(42, 10, 0xffffff, "initial foreignObject width");
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Requests the inline SVG change. / 인라인 SVG 변경을 요청한다. */
+            public void run() {
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0,
+                        16, 10, 1, false, MouseEvent.BUTTON1));
+            }
+        });
+        Check.equal("50", await("new-width"), "getBBox observes the reflected width immediately");
+        awaitPixel(42, 10, 0x00ff00, "embedded HTML grows along with the SVG region");
+    }
+
     /**
      * Checks SVG element style, data, focus and event handling on a published page.
      * 게시된 페이지에서 SVG 요소의 스타일, 데이터, 포커스와 이벤트를 확인한다.

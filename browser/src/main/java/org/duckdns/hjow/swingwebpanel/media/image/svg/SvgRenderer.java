@@ -501,7 +501,7 @@ final class SvgRenderer {
     static boolean isGraphicalName(String n) {
         return "g".equals(n) || "svg".equals(n) || "a".equals(n) || "switch".equals(n) || "use".equals(n) || "rect".equals(n)
                 || "circle".equals(n) || "ellipse".equals(n) || "line".equals(n) || "polyline".equals(n) || "polygon".equals(n)
-                || "path".equals(n) || "text".equals(n) || "image".equals(n);
+                || "path".equals(n) || "text".equals(n) || "image".equals(n) || "foreignObject".equals(n);
     }
 
     /**
@@ -1019,6 +1019,8 @@ final class SvgRenderer {
             renderUse(e, st);
         } else if ("image".equals(n)) {
             renderImage(e, st);
+        } else if ("foreignObject".equals(n)) {
+            renderForeignContent(e, st);
         } else if ("text".equals(n)) {
             SvgText.render(this, e, st);
         } else {
@@ -1036,6 +1038,25 @@ final class SvgRenderer {
             if (shape != null) {
                 paintGeometry(e, st, shape, path);
             }
+        }
+    }
+
+    /** Lays out embedded XHTML in the local SVG positioning rectangle. / 로컬 SVG 배치 사각형에 삽입된 XHTML을 배치한다. */
+    private void renderForeignContent(SvgElement element, SvgStyle style) {
+        double width = lengthAttr(element, "width", style, 0, 0);
+        double height = lengthAttr(element, "height", style, 0, 1);
+        if (!style.visible() || !(width > 0) || !(height > 0)) {
+            return;
+        }
+        double x = lengthAttr(element, "x", style, 0, 0);
+        double y = lengthAttr(element, "y", style, 0, 1);
+        Graphics2D local = (Graphics2D) g.create();
+        try {
+            local.translate(x, y);
+            local.clip(new Rectangle2D.Double(0, 0, width, height));
+            SvgForeignContent.paint(element, style, local, width, height);
+        } finally {
+            local.dispose();
         }
     }
 

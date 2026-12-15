@@ -37,6 +37,21 @@ public class SvgDecoderTest {
     public SvgDecoderTest() {
     }
 
+    /** Checks embedded XHTML layout, SVG transforms, clipping and namespace isolation. / XHTML 배치와 SVG 변환·클리핑 및 이름 공간 격리를 검증한다. */
+    public void testForeignObjectUsesHtmlLayout() throws Exception {
+        DecodedImage image = SvgTestKit.decode(SvgTestKit.doc(48, 24,
+                "<rect width='48' height='24' fill='blue'/>"
+                + "<g transform='translate(5 2)'><foreignObject x='3' y='3' width='14' height='12'>"
+                + "<div xmlns='http://www.w3.org/1999/xhtml'><style>.tile{width:50%;height:8px;background:#00ff00}"
+                + "p{margin:0;width:100px;height:20px;background:#ff0000}</style><div class='tile'/><p>text</p></div>"
+                + "<div style='width:500px;height:500px;background:black'/></foreignObject></g>"));
+        Check.equal(0xff00ff00, SvgTestKit.px(image, 9, 6), "embedded percentage CSS and SVG translation");
+        Check.equal(0xff0000ff, SvgTestKit.px(image, 17, 6), "percentage width comes from foreignObject");
+        Check.equal(0xffff0000, SvgTestKit.px(image, 19, 15), "HTML block stacking inside the rectangle");
+        Check.equal(0xff0000ff, SvgTestKit.px(image, 23, 15), "overflow is clipped by the SVG viewport");
+        Check.equal(0xff0000ff, SvgTestKit.px(image, 19, 19), "height clips the embedded document");
+    }
+
     /**
      * The registry finds the SVG decoder by content, ignores a wrong MIME hint and lists the MIME type.
      * <p>
