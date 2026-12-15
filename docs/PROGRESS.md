@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-08-c2-b MP4 암호 표본 색인과 FLAC PCM (2026-12-15) ===
+현재 작업 번호: P63-08-c2-b 및 P63-08-c2 완료.
+완료한 내용: MP4 FLAC의 enca·sinf·tenc로 방식을 식별하고 규격의 연속 pssh·senc·saiz·saio·seig 그룹 정보를 보존했다. 표본별 키 조회와 복호를 FLAC 프레임에 적용하며 대기 뒤 같은 표본부터 진행할 수 있다.
+변경 파일: Mp4File·Mp4Track·Mp4Encryption, Mp4FlacSource·FlacDecoder·BlockPcmSource, MediaKeySource, Mp4EncryptionTest·Mp4TestBuilder·cenc-ctr.mp4, 계획·진행·HTML5test 문서.
+검증 결과: JDK/JRE 6u45 집중 시험 48건 통과(build/p63-08-c2-b-focus.log), sourcecheck 위반 0건. FFmpeg가 쓴 CENC MP4와 Java 6 표준 AES가 암호화한 CBCS 조각을 독립 FFmpeg PCM 해시와 대조했다. 별도 saiz·saio, 조각별 키 교체, 누락 키 재시도, 일부 입력 손상을 확인했다.
+미해결 사항: MP4 FLAC의 보호 설명은 샘플 항목 하나를 사용한다. HTMLMediaElement 및 SourceBuffer에서 키 요청·대기·복호 후 재생 재개는 P63-08-c3에 남아 있다.
+다음 작업 번호: P63-08-c3.
+
 === P63-08-c2-a CENC 표본 복호 (2026-12-15) ===
 현재 작업 번호: P63-08-c2-a 완료.
 완료한 내용: ISO/IEC 23001-7:2016 §9–10에 맞춰 CENC의 8·16바이트 IV와 평문 사이를 이어가는 64비트 AES-CTR, CBCS의 서브샘플별 IV 초기화와 crypt/skip 패턴, 불완전한 블록 보존을 구현했다. 키 대기와 손상된 데이터를 구분한다.
@@ -8950,6 +8958,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-15 | P63-08-c2-b | MP4 CENC·CBCS 표본 정보, FLAC 복호와 키 교체 | JRE 6u45 집중 시험 48건 통과
 
 - 2026-12-15 | P63-08-c2-a | CENC AES-CTR와 CBCS AES-CBC 표본 복호 및 손상 검증 | JRE 6u45 집중 시험 23건 통과
 

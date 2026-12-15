@@ -6,6 +6,8 @@ import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.Bytes;
 import org.duckdns.hjow.swingwebpanel.media.audio.mp4.Mp4File;
 import org.duckdns.hjow.swingwebpanel.media.audio.mp4.Mp4Track;
+import org.duckdns.hjow.swingwebpanel.media.encryption.MediaKeySource;
+import org.duckdns.hjow.swingwebpanel.media.encryption.SampleEncryption;
 
 /**
  * Decodes and seeks a FLAC track using its ISO base media sample table and edit window.
@@ -18,6 +20,8 @@ final class Mp4FlacSource extends FlacPcmSource {
 
     /** Track with packet offsets and lengths. / 패킷의 위치와 길이가 있는 트랙. */
     private final Mp4Track track;
+    /** Key lookup provided by the player, when present. / 있을 경우 재생기가 전달한 키 조회. */
+    private final MediaKeySource keys;
 
     /** Starting PCM frame of each packet and the end of the last packet. / 패킷마다 첫 PCM 프레임 및 마지막 패킷 뒤 위치. */
     private final long[] starts;
@@ -36,15 +40,16 @@ final class Mp4FlacSource extends FlacPcmSource {
      * @return the PCM source / PCM 소스
      * @throws MediaException for malformed or incompatible input / 손상되었거나 호환되지 않는 입력이면 발생 */
     static Mp4FlacSource open(ByteSource data) throws MediaException {
-        return open(data, Mp4File.parseSource(data).firstAudioTrack());
+        return open(data, Mp4File.parseSource(data).firstAudioTrack(), null);
     }
 
     /** Opens a chosen ISO base media audio track. / 선택한 ISO 기본 미디어 오디오 트랙을 연다.
      * @param data encoded input / 인코딩 입력
      * @param track selected track / 선택 트랙
+     * @param keys optional source of decryption keys / 선택적인 복호 키의 공급원
      * @return FLAC PCM source / FLAC PCM 소스
      * @throws MediaException if the track is malformed or incomplete / 트랙이 손상되거나 불완전하면 */
-    static Mp4FlacSource open(ByteSource data, Mp4Track track) throws MediaException {
+    static Mp4FlacSource open(ByteSource data, Mp4Track track, MediaKeySource keys) throws MediaException {
         if (track == null || !"fLaC".equals(track.getFormat())) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "the MP4 file has no FLAC audio track");
         }
@@ -69,7 +74,7 @@ final class Mp4FlacSource extends FlacPcmSource {
         long first = Math.min(length, Math.max(0L, Math.round(track.getEditStart() * framesPerTick)));
         long editLength = Math.round(track.getEditDurationInMediaUnits() * framesPerTick);
         long end = editLength > 0 ? first + Math.min(editLength, length - first) : length;
-        return new Mp4FlacSource(data, info, track, starts, first, end);
+        return new Mp4FlacSource(data, info, track, starts, first, end, keys);
     }
 
     /** Validates the metadata blocks and obtains the mandatory STREAMINFO. / 메타데이터 블록을 검사하고 필수 STREAMINFO를 얻는다.
@@ -106,13 +111,16 @@ final class Mp4FlacSource extends FlacPcmSource {
      * @param track sample table / 샘플 표
      * @param starts PCM frame index / PCM 프레임 색인
      * @param first first presented frame / 처음 재생할 프레임
-     * @param end exclusive end frame / 재생할 프레임의 끝 */
-    private Mp4FlacSource(ByteSource data, FlacStreamInfo info, Mp4Track track, long[] starts, long first, long end) {
+     * @param end exclusive end frame / 재생할 프레임의 끝
+     * @param keys optional source of decryption keys / 선택적인 복호 키의 공급원 */
+    private Mp4FlacSource(ByteSource data, FlacStreamInfo info, Mp4Track track, long[] starts, long first, long end,
+            MediaKeySource keys) {
         super(data, info, end - first);
         this.track = track;
         this.starts = starts;
         this.first = first;
         this.end = end;
+        this.keys = keys;
         seekTo(0);
     }
 
@@ -133,6 +141,18 @@ final class Mp4FlacSource extends FlacPcmSource {
             throw new MediaException(MediaException.Kind.CORRUPT, "invalid MP4 FLAC packet extent");
         }
         byte[] encoded = Bytes.copy(data, offset, size);
+        SampleEncryption protection = track.protectionAt(packet);
+        // 필요한 키가 없으면 패킷 위치를 그대로 두어 같은 표본을 다시 읽을 수 있게 한다.
+        if (protection != null) {
+            byte[] key = keys == null ? null : keys.keyFor(protection.keyId());
+            try {
+                encoded = protection.decrypt(encoded, key);
+            } finally {
+                if (key != null) {
+                    Arrays.fill(key, (byte) 0);
+                }
+            }
+        }
         try {
             FlacFrameDecoder.Header header = decoder.parseHeader(encoded, 0, size);
             long next = starts[packet + 1];

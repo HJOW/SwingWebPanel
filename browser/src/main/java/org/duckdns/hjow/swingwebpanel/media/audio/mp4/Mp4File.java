@@ -24,9 +24,17 @@ public final class Mp4File {
 
     /** Largest retained codec initialization record. / 보관할 코덱 초기화 레코드의 최대 크기. */
     private static final int MAX_CODEC_CONFIG = 64 * 1024;
+    /** Maximum retained PSSH size in one contiguous group. / 연속 그룹 하나에서 보존하는 최대 PSSH 크기. */
+    private static final int MAX_PROTECTION_HEADER = 1024 * 1024;
 
     /** The data. / 데이터. */
     private final ByteSource d;
+    /** Reader for encryption metadata in the same input. / 같은 입력의 암호 메타데이터 판독기. */
+    private final Mp4Encryption encryption;
+    /** Known PSSH groups as [parent body offset, start, end]. / 부모 본문 위치, 시작, 끝으로 표현한 PSSH 그룹. */
+    private final List<int[]> protectionHeaders = new ArrayList<int[]>();
+    /** Auxiliary tables for the regular samples of the current track. / 현재 트랙의 일반 표본에 관한 보조 표. */
+    private Mp4Encryption.Auxiliary trackAux;
     /** Tracks found. / 찾은 트랙. */
     private final List<Mp4Track> tracks = new ArrayList<Mp4Track>();
     /** Movie time scale. / 영상 시간 단위. */
@@ -39,6 +47,8 @@ public final class Mp4File {
     private int[] stscFirst = new int[0];
     /** Samples per chunk of each run. / 구간별 청크당 샘플 수. */
     private int[] stscCount = new int[0];
+    /** Sample description index of each chunk run. / 청크 런별 표본 설명 번호. */
+    private int[] stscDescription = new int[0];
 
     /**
      * Private constructor. / 비공개 생성자.
@@ -47,6 +57,7 @@ public final class Mp4File {
      */
     private Mp4File(ByteSource d) {
         this.d = d;
+        this.encryption = new Mp4Encryption(d);
     }
 
     /**
@@ -119,6 +130,38 @@ public final class Mp4File {
      */
     public List<Mp4Track> getTracks() {
         return tracks;
+    }
+
+    /** Returns consecutive PSSH boxes grouped by location for EME initialization. / EME 초기화에 사용할 연속 PSSH 상자 그룹을 반환한다.
+     * @return copied cenc initialization data groups / 복사한 cenc 초기화 데이터 그룹
+     * @throws MediaException if the underlying metadata cannot be read / 메타데이터를 읽을 수 없으면 */
+    public List<byte[]> protectionHeaders() throws MediaException {
+        List<byte[]> result = new ArrayList<byte[]>(protectionHeaders.size());
+        try {
+            // 그룹 단위로 원본 상자 전체를 복사한다.
+            for (int[] range : protectionHeaders) {
+                result.add(Bytes.copy(d, range[1], range[2] - range[1]));
+            }
+        } catch (ByteSourceException failure) {
+            throw failure.toMediaException();
+        }
+        return result;
+    }
+
+    /** Records a PSSH box and joins contiguous siblings. / PSSH 상자를 기록하고 연속 형제 상자를 합친다. */
+    private void recordProtectionHeader(int parent, int start, int end) throws MediaException {
+        int[] last = protectionHeaders.isEmpty() ? null : protectionHeaders.get(protectionHeaders.size() - 1);
+        if (last != null && last[0] == parent && last[2] == start) {
+            if (end - last[1] > MAX_PROTECTION_HEADER) {
+                throw new MediaException(MediaException.Kind.TOO_LARGE, "PSSH initialization data exceeds the limit");
+            }
+            last[2] = end;
+        } else {
+            if (end - start > MAX_PROTECTION_HEADER) {
+                throw new MediaException(MediaException.Kind.TOO_LARGE, "PSSH initialization data exceeds the limit");
+            }
+            protectionHeaders.add(new int[] {parent, start, end});
+        }
     }
 
     /**
@@ -240,9 +283,16 @@ public final class Mp4File {
                 chunkOffsets = new long[0];
                 stscFirst = new int[0];
                 stscCount = new int[0];
+                stscDescription = new int[0];
+                trackAux = new Mp4Encryption.Auxiliary();
                 boxes(body, boxEnd, depth + 1, trk);
                 finishTrack(trk);
+                trackAux = null;
                 tracks.add(trk);
+            } else if ("pssh".equals(t) && ctx == null) {
+                recordProtectionHeader(start, p, boxEnd);
+            } else if (ctx != null && isAuxiliary(t)) {
+                encryption.collect(trackAux, t, body, boxEnd);
             } else if ("mvhd".equals(t)) {
                 need(body, 24, boxEnd);
                 int v = d.get(body);
@@ -380,6 +430,12 @@ public final class Mp4File {
             return;
         }
         int cp = q + entryHeader;
+        if ("enca".equals(trk.format)) {
+            trk.protection = encryption.defaults(cp, entryEnd);
+            if (trk.protection != null) {
+                trk.format = "fLaC";
+            }
+        }
         while (cp <= entryEnd - 8) { // 샘플 엔트리 안의 하위 박스(esds, dOps ...)를 읽는다
             long bs = u32(d, cp);
             if (bs < 8 || cp + bs > entryEnd) {
@@ -556,9 +612,11 @@ public final class Mp4File {
         }
         stscFirst = new int[(int) count];
         stscCount = new int[(int) count];
+        stscDescription = new int[(int) count];
         for (int i = 0; i < count; i++) { // 항목마다 첫 청크와 청크당 샘플 수를 읽는다
             stscFirst[i] = (int) u32(d, p + 8 + 12 * i);
             stscCount[i] = (int) u32(d, p + 12 + 12 * i);
+            stscDescription[i] = (int) u32(d, p + 16 + 12 * i);
         }
     }
 
@@ -627,16 +685,29 @@ public final class Mp4File {
     private void finishTrack(Mp4Track trk) throws MediaException {
         int n = trk.sizes.length;
         trk.offsets = new long[n];
+        if (trk.protection != null) {
+            trk.groups = encryption.descriptions(trackAux, trk.protection.scheme);
+        }
+        List<Integer> runs = trk.protection == null ? null : new ArrayList<Integer>();
         if (n == 0) {
+            if (runs != null) {
+                encryption.index(trk, trackAux, trk.groups, 0, 0, runs);
+            }
             return;
         }
         int sample = 0;
         for (int c = 0; c < chunkOffsets.length && sample < n; c++) { // 청크마다 그 청크의 샘플 수를 구해 위치를 계산한다
             int perChunk = 1;
-            for (int r = 0; r < stscFirst.length; r++) {
+            int description = 1;
+            for (int r = 0; r < stscFirst.length; r++) { // 현재 청크에 적용되는 마지막 런을 찾는다.
                 if (stscFirst[r] <= c + 1) {
                     perChunk = stscCount[r];
+                    description = stscDescription[r];
                 }
+            }
+            if (runs != null && perChunk > 0) {
+                requireFirstDescription(description);
+                runs.add(Integer.valueOf(sample));
             }
             long off = chunkOffsets[c];
             for (int i = 0; i < perChunk && sample < n; i++) { // 청크 안의 샘플마다 위치를 계산한다
@@ -657,6 +728,22 @@ public final class Mp4File {
             }
             trk.durations = dur;
         }
+        if (runs != null) {
+            encryption.index(trk, trackAux, trk.groups, 0, 0, runs);
+        }
+    }
+
+    /** Recognizes boxes that may contribute protected sample metadata. / 보호 표본 메타데이터를 제공하는 상자 종류를 확인한다. */
+    private static boolean isAuxiliary(String type) {
+        return "senc".equals(type) || "saiz".equals(type) || "saio".equals(type)
+                || "sgpd".equals(type) || "sbgp".equals(type);
+    }
+
+    /** Checks that the run uses the indexed protected FLAC entry. / 런이 색인한 보호 FLAC 항목을 사용하는지 검사한다. */
+    private static void requireFirstDescription(int description) throws MediaException {
+        if (description != 1) {
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "Multiple protected FLAC sample descriptions");
+        }
     }
 
     /**
@@ -671,13 +758,17 @@ public final class Mp4File {
      */
     private void readMoof(int moofStart, int p, int end) throws MediaException {
         int q = p;
+        long nextBase = moofStart;
         while (q <= end - 8) { // moof 안의 traf 를 찾는다
             long size = u32(d, q);
             if (size < 8 || q + size > end) {
                 throw new MediaException(MediaException.Kind.CORRUPT, "invalid fragment box");
             }
-            if ("traf".equals(type(d, q + 4))) {
-                readTraf(moofStart, q + 8, (int) (q + size));
+            String kind = type(d, q + 4);
+            if ("traf".equals(kind)) {
+                nextBase = readTraf(moofStart, nextBase, q + 8, (int) (q + size));
+            } else if ("pssh".equals(kind)) {
+                recordProtectionHeader(p, q, (int) (q + size));
             }
             q += (int) size;
         }
@@ -689,18 +780,23 @@ public final class Mp4File {
      * 트랙 조각을 읽는다.
      *
      * @param moofStart start of the moof box / moof 박스 시작
+     * @param implicitBase preceding fragment's final data position, or the moof start / 이전 트랙 조각 데이터의 끝 또는 moof 시작
      * @param p         body start / 본문 시작
      * @param end       box end / 박스 끝
+     * @return data end to use for the next track fragment / 다음 트랙 조각에서 사용할 데이터 끝
      * @throws MediaException on a damaged fragment / 조각이 손상되었을 때
      */
-    private void readTraf(int moofStart, int p, int end) throws MediaException {
+    private long readTraf(int moofStart, long implicitBase, int p, int end) throws MediaException {
         int trackId = 0;
-        long baseOffset = moofStart;
+        long baseOffset = implicitBase;
         int defDur = 0;
         int defSize = 0;
         int q = p;
         Mp4Track target = null;
         long dataCursor = -1;
+        int first = 0;
+        List<Integer> runs = new ArrayList<Integer>();
+        Mp4Encryption.Auxiliary aux = new Mp4Encryption.Auxiliary();
         while (q <= end - 8) { // tfhd 와 trun 박스를 차례로 읽는다
             long size = u32(d, q);
             if (size < 8 || q + size > end) {
@@ -719,11 +815,15 @@ public final class Mp4File {
                 if ((flags & 1) != 0) {
                     baseOffset = u64(r);
                     r += 8;
-                }
-                if ((flags & 2) != 0) {
-                    r += 4;
+                } else if ((flags & 0x20000) != 0) {
+                    baseOffset = moofStart;
                 }
                 int[] tx = trex.get(Integer.valueOf(trackId));
+                int description = tx != null ? tx[0] : 1;
+                if ((flags & 2) != 0) {
+                    description = (int) u32(d, r);
+                    r += 4;
+                }
                 defDur = tx != null ? tx[1] : 0;
                 defSize = tx != null ? tx[2] : 0;
                 if ((flags & 8) != 0) {
@@ -736,13 +836,29 @@ public final class Mp4File {
                 for (Mp4Track tr : tracks) { // 트랙 id 로 대상 트랙을 찾는다
                     if (tr.id == trackId) {
                         target = tr;
+                        first = tr.sizes.length;
+                        if (tr.protection != null) {
+                            requireFirstDescription(description);
+                        }
+                        break;
                     }
                 }
             } else if ("trun".equals(t) && target != null) {
+                int before = target.sizes.length;
                 dataCursor = readTrun(body, boxEnd, target, baseOffset, dataCursor, defDur, defSize);
+                if (target.protection != null && target.sizes.length > before) {
+                    runs.add(Integer.valueOf(before - first));
+                }
+            } else if (isAuxiliary(t)) {
+                encryption.collect(aux, t, body, boxEnd);
             }
             q += (int) size;
         }
+        if (target != null && target.protection != null) {
+            Mp4Encryption.Descriptions descriptions = encryption.descriptions(aux, target.protection.scheme);
+            encryption.index(target, aux, descriptions, first, baseOffset, runs);
+        }
+        return dataCursor >= 0 ? dataCursor : implicitBase;
     }
 
     /**

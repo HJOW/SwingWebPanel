@@ -266,7 +266,15 @@ public abstract class BlockPcmSource implements PcmSource {
                     }
                     throw failure;
                 }
-                refill();
+                try {
+                    refill();
+                } catch (MediaException pendingKey) {
+                    // 이미 준비된 PCM은 전달하고 다음 읽기에서 키가 필요한 표본을 재시도한다.
+                    if (copied == 0) {
+                        throw pendingKey;
+                    }
+                    break;
+                }
                 continue;
             }
             int n = Math.min(length - copied, bufEnd - bufPos);
@@ -281,11 +289,13 @@ public abstract class BlockPcmSource implements PcmSource {
     }
 
     /**
-     * Asks the subclass for the next block and records the end of stream or the failure.
+     * Asks the subclass for the next block and records end of stream or a permanent failure.
      * <p>
-     * 하위 클래스에 다음 블록을 요청하고 스트림의 끝이나 실패를 기록한다.
+     * 하위 클래스에 다음 블록을 요청하고 스트림의 끝이나 영구 오류를 기록한다.
+     *
+     * @throws MediaException if the next block needs a key / 다음 블록에 키가 필요하면
      */
-    private void refill() {
+    private void refill() throws MediaException {
         bufPos = 0;
         bufEnd = 0;
         try {
@@ -298,6 +308,9 @@ public abstract class BlockPcmSource implements PcmSource {
                 bufEnd = n;
             }
         } catch (MediaException e) {
+            if (e.getKind() == MediaException.Kind.KEY_REQUIRED) {
+                throw e;
+            }
             failure = e;
         }
     }

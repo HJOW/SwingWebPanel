@@ -36,6 +36,12 @@ public final class Mp4TestBuilder {
     public int perFragment = 10;
     /** Samples per chunk in the sample table. / 샘플 표의 청크당 샘플 수. */
     public int perChunk = 4;
+    /** Optional custom sample entry child boxes. / 선택적으로 지정하는 표본 항목의 자식 상자들. */
+    byte[] entryBoxes;
+    /** Optional boxes inside a track fragment. / 트랙 조각 안에 추가할 상자들. */
+    byte[] fragmentBoxes = new byte[0];
+    /** Optional boxes inside the movie next to its tracks. / 영상의 트랙 옆에 들어가는 선택 상자들. */
+    byte[] movieBoxes = new byte[0];
 
     /**
      * Writes a 32-bit big-endian value. / 32비트 빅 엔디언 값을 쓴다.
@@ -128,7 +134,9 @@ public final class Mp4TestBuilder {
         u32(e, 0);
         u32(e, (long) sampleRate << 16);
         byte[] cfg;
-        if ("mp4a".equals(format)) {
+        if (entryBoxes != null) {
+            cfg = entryBoxes;
+        } else if ("mp4a".equals(format)) {
             byte[] dsi = cat(new byte[] { 5, (byte) config.length }, config);
             byte[] dcd = cat(new byte[] { 4, (byte) (13 + dsi.length), (byte) objectType, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, dsi);
             byte[] sl = new byte[] { 6, 1, 2 };
@@ -234,7 +242,8 @@ public final class Mp4TestBuilder {
         u32(trex, 0);
         u32(trex, 0);
         byte[] moov = box("moov", box("mvhd", mvhd.toByteArray()), box("trak", box("tkhd", tkhd.toByteArray()),
-                box("mdia", box("mdhd", mdhd.toByteArray()), box("hdlr", hdlr.toByteArray()), box("minf", stbl))), box("mvex", box("trex", trex.toByteArray())));
+                box("mdia", box("mdhd", mdhd.toByteArray()), box("hdlr", hdlr.toByteArray()), box("minf", stbl))),
+                box("mvex", box("trex", trex.toByteArray())), movieBoxes);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.write(ftyp, 0, ftyp.length);
         out.write(moov, 0, moov.length);
@@ -250,9 +259,10 @@ public final class Mp4TestBuilder {
                 body.write(samples.get(i + j), 0, samples.get(i + j).length);
             }
             byte[] tfhd = box("tfhd", vf(0, 0x20000), new byte[] { 0, 0, 0, 1 });
+            byte[] tfdt = box("tfdt", vf(0, 0), word((long) i * sampleDuration));
             byte[] mfhd = box("mfhd", vf(0, 0), new byte[] { 0, 0, 0, (byte) (i / perFragment + 1) });
             byte[] trunBox = box("trun", trun.toByteArray());
-            byte[] moofNoOffset = box("moof", mfhd, box("traf", tfhd, trunBox));
+            byte[] moofNoOffset = box("moof", mfhd, box("traf", tfhd, tfdt, trunBox, fragmentBoxes));
             // trun 의 data_offset 은 moof 시작에서 mdat 본문까지의 거리이다.
             byte[] trunFixed = trun.toByteArray();
             long off = moofNoOffset.length + 8;
@@ -260,7 +270,7 @@ public final class Mp4TestBuilder {
             trunFixed[9] = (byte) (off >> 16);
             trunFixed[10] = (byte) (off >> 8);
             trunFixed[11] = (byte) off;
-            byte[] moof = box("moof", mfhd, box("traf", tfhd, box("trun", trunFixed)));
+            byte[] moof = box("moof", mfhd, box("traf", tfhd, tfdt, box("trun", trunFixed), fragmentBoxes));
             byte[] md = box("mdat", body.toByteArray());
             out.write(moof, 0, moof.length);
             out.write(md, 0, md.length);
@@ -313,6 +323,13 @@ public final class Mp4TestBuilder {
         } else {
             trak = box("trak", box("tkhd", tkhd.toByteArray()), mdia);
         }
-        return box("moov", box("mvhd", mvhd.toByteArray()), trak);
+        return box("moov", box("mvhd", mvhd.toByteArray()), trak, movieBoxes);
+    }
+
+    /** Encodes a big-endian 32-bit word. / 빅 엔디언 32비트 워드를 인코딩한다. */
+    private static byte[] word(long value) {
+        ByteArrayOutputStream result = new ByteArrayOutputStream(4);
+        u32(result, value);
+        return result.toByteArray();
     }
 }

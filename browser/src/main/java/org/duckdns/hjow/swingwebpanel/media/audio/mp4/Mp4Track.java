@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.media.audio.mp4;
 
+import org.duckdns.hjow.swingwebpanel.media.encryption.SampleEncryption;
+
 /**
  * One track of an MP4 / ISO base media file: its sample entry (codec, channels, sampling frequency, codec configuration) and the sample
  * table (position, size and duration of every sample), with the edit list start offset. Filled by {@link Mp4File}.
@@ -43,6 +45,24 @@ public final class Mp4Track {
     long editDuration;
     /** Movie time scale used by the edit list. / 편집 목록이 쓰는 영상 시간 단위. */
     int movieTimescale = 1;
+    /** Track's default protection settings, if supported. / 지원하는 트랙 기본 보호 설정. */
+    Mp4Encryption.Defaults protection;
+    /** Track-level sample group descriptions. / 트랙 수준의 표본 그룹 설명. */
+    Mp4Encryption.Descriptions groups;
+    /** Protection metadata indexed by sample. / 표본으로 색인한 보호 메타데이터. */
+    SampleEncryption[] encryption = new SampleEncryption[0];
+
+    /** Returns protection settings for a sample. / 지정한 표본의 보호 설정을 반환한다.
+     * @param index zero-based sample index / 0부터 세는 표본 번호
+     * @return settings or null for a clear sample / 보호 설정, 평문 표본이면 null */
+    public SampleEncryption protectionAt(int index) {
+        return index < encryption.length ? encryption[index] : null;
+    }
+
+    /** Reports whether the sample entry is of a supported protected format. / 표본 항목의 지원 보호 형식 사용 여부를 반환한다. */
+    public boolean hasProtection() {
+        return protection != null;
+    }
 
     /**
      * Returns the track id. / 트랙 id 를 반환한다.

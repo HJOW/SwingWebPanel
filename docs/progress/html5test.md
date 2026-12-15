@@ -407,6 +407,8 @@ JRE 6u45의 실제 컴포넌트와 데스크톱 기본 구성은 `video.audiotra
 
 `flac/stream-fragments.mp4`는 FFmpeg `lavfi sine=frequency=620:sample_rate=8000:duration=1.05`와 `-c:a flac -strict -2 -movflags +empty_moov+default_base_moof+frag_keyframe -frag_duration 250000`으로 만들었다. `MediaSegmentsTest`는 실제 WebM·MP4를 작은 조각으로 추가하고 경계, 타임스탬프, 입력 잘림·리셋을 확인한다. 조각화 FLAC은 재구성한 8,400 표본을 전체 파일의 직접 복호와 대조했다.
 
+`flac/cenc-ctr.mp4`는 같은 신호를 FFmpeg `-c:a copy -strict -2 -encryption_scheme cenc-aes-ctr -encryption_key 2b7e151628aed2a6abf7158809cf4f3c -encryption_kid 00112233445566778899aabbccddeeff`로 복사해 만들었다. `Mp4EncryptionTest`는 Java 6 AES로 별도 CBCS 조각을 생성하고 CENC 파일의 8,400 표본과 CBCS의 첫 2,048 표본을 독립 FFmpeg PCM16 SHA-256과 대조한다.
+
 JRE 6u45의 컴포넌트 기본, 컴포넌트 선택 비디오 활성 및 데스크톱 기본 설정에서 `streaming.mediasource`·WebM Opus·Vorbis가 Yes였고 세 점수는 471/588이었다. 선택 비디오를 켠 컴포넌트와 비디오를 포함한 데스크톱 실행 JAR에서는 VP8·VP9·AV1 스트리밍 행이 Yes였다. 같은 사이트 문서에서 추가한 MP4 FLAC은 세 구성에서 `ended:1:1.05`를 반환했다. AAC의 MP4와 TS 스트리밍 행은 세 구성 모두 No였다. 원본은 `build/p63-08-b-component/`·`build/p63-08-b-desktop/`·`build/p63-08-b-optional/`에 있다.
 
 별도 Java 6 시험에서 종료 전 PCM, 다음 조각을 추가한 뒤 재생 재개, 영상 VP8 두 트랙의 정지 위치 전환, 별도 FLAC 트랙의 늦은 추가 및 VP9·AV1의 최초 Swing 화면을 확인했다. `late-source-buffer.mp4`는 위 FLAC 시험 자료와 같은 옵션에 870 Hz·0.72초 사인파를 입력했다.

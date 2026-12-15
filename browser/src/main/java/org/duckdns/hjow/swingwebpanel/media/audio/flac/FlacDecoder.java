@@ -10,6 +10,7 @@ import org.duckdns.hjow.swingwebpanel.media.audio.Bytes;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.mp4.Mp4File;
 import org.duckdns.hjow.swingwebpanel.media.audio.mp4.Mp4Track;
+import org.duckdns.hjow.swingwebpanel.media.encryption.MediaKeySource;
 import org.duckdns.hjow.swingwebpanel.media.audio.ogg.OggPacket;
 import org.duckdns.hjow.swingwebpanel.media.audio.ogg.OggPacketStream;
 import org.duckdns.hjow.swingwebpanel.media.audio.ogg.OggReader;
@@ -130,7 +131,17 @@ public final class FlacDecoder extends ByteAudioDecoder {
      * @return PCM decoder / PCM 복호기
      * @throws MediaException if the track is invalid / 트랙이 올바르지 않으면 */
     public static PcmSource openMp4Track(ByteSource data, Mp4Track track) throws MediaException {
-        return Mp4FlacSource.open(data, track);
+        return Mp4FlacSource.open(data, track, null);
+    }
+
+    /** Opens a selected MP4 FLAC track with a live key lookup. / 키를 그때그때 조회하며 선택한 MP4 FLAC 트랙을 연다.
+     * @param data input owned by the decoder on success / 성공하면 복호기가 소유할 입력
+     * @param track chosen sample table / 선택한 샘플 표
+     * @param keys optional source of decryption keys / 선택적인 복호 키의 공급원
+     * @return PCM decoder / PCM 복호기
+     * @throws MediaException if the track is invalid / 트랙이 올바르지 않으면 */
+    public static PcmSource openMp4Track(ByteSource data, Mp4Track track, MediaKeySource keys) throws MediaException {
+        return Mp4FlacSource.open(data, track, keys);
     }
 
     /**
