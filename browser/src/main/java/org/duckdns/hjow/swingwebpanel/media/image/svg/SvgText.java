@@ -1073,7 +1073,7 @@ final class SvgText {
         }
     }
 
-    /** Adjusts a contiguous horizontal text segment by its shaped width. / 연속 가로 텍스트 구간을 조판 너비에 따라 보정한다. */
+    /** Adjusts horizontal text before absolute character positions are applied. / 문자의 절대 위치를 적용하기 전에 가로 텍스트를 보정한다. */
     private static void adjustLength(List<Run> runs, List<Ch> chars, LengthAdjustment request, int first, int last) {
         int gaps = 0;
         double width = 0;
@@ -1081,9 +1081,10 @@ final class SvgText {
         for (int i = first; i <= last; i++) { // 이미 보정한 자손 내부는 간격을 재분배하지 않는다.
             Run run = runs.get(i);
             if (i > first) {
-                if (startsChunk(run, chars) || run.path != runs.get(first).path) {
-                    return; // 절대 위치가 지정된 별도 덩어리와 경로 경계는 기존 배치를 유지한다.
+                if (run.path != runs.get(first).path) {
+                    return; // 다른 경로로 전환하는 경계는 공통 수평 축에 맞추지 않는다.
                 }
+                // SVG 2 좌표 적용 순서에 따라 x·y 재지정은 뒤의 배치에서 보정 위치에 적용한다.
                 offsets += chars.get(run.first).dx;
             }
             width += run.advance;

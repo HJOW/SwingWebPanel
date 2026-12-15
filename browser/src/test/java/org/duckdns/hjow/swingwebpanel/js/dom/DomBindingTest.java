@@ -304,6 +304,18 @@ public class DomBindingTest {
                 "glyph scaling affects the geometry and parent spacing preserves the child width");
     }
 
+    /** Checks length adjustment before assigning absolute x and y to separate chunks. / 분리된 덩어리에 절대 x·y를 지정하기 전에 길이를 보정하는지 확인한다. */
+    public void testSvgTextLengthAcrossChunks() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg viewBox='0 0 300 100'>"
+                + "<text id='scale' x='10 90' y='20 60' font-family='monospace' textLength='100' lengthAdjust='spacingAndGlyphs'>HH</text>"
+                + "<text id='space' x='10 90' y='20 60' font-family='monospace' textLength='100'>HH</text></svg>");
+        Check.equal("10,20,90,60,50,50,100,true", e.eval("var x=document.getElementById('scale'),y=document.getElementById('space');"
+                + "var a=x.getStartPositionOfChar(0),b=x.getStartPositionOfChar(1);"
+                + "[a.x,a.y,b.x,b.y,Math.round(x.getEndPositionOfChar(0).x-a.x),Math.round(x.getEndPositionOfChar(1).x-b.x),"
+                + "Math.round(x.getComputedTextLength()),x.getExtentOfChar(0).width>y.getExtentOfChar(0).width].join()"),
+                "absolute positioned chunks retain coordinates while their glyph advances share the requested length");
+    }
+
     /** Checks DOM selection endpoints through collapsed white space and nested SVG text. / 축약 공백 및 중첩 SVG 텍스트를 지나는 DOM 선택 끝점을 확인한다. */
     public void testSvgSelectSubString() {
         DomTestEnv e = new DomTestEnv("<!doctype html><svg><text id='t'>  A  <tspan id='u'> B&#x1f600;C</tspan></text></svg>");
