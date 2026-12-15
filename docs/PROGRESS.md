@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-09-a AAC 배포 제외와 commercialCodecs 이관 (2026-12-15) ===
+현재 작업 번호: P63-09-a 완료.
+완료한 내용: Via LA AAC 프로그램, 2026년 3분기 특허 목록 및 SEC 공개 계약을 조사했다. 사용자 결정에 따라 AAC-LC와 HE-AAC를 기본 지원에서 제외했다. 기존 AAC-LC 소스와 전용 시험을 Maven 외부의 commercialCodecs로 이관했다. AAC 디코더의 이름 기반 자동 등록을 제거하고 MP4 FLAC 등록을 기존 FLAC 디코더에 명시했다.
+변경 파일: commercialCodecs, AudioDecoders, FlacDecoder, AudioBufferDecoder, 기본 미디어·Web Audio 시험, README·구조·계약·기능 표·HTML5test 기록.
+검증 결과: 깨끗하게 빌드한 브라우저 합본 JAR에 AAC 클래스가 없고 별도 JAR에만 AacDecoder가 있음을 확인했다. JRE 6u45의 기본 지원 여부·복호 거부 전용 시험 2건과 별도 AAC 전용 15건(ADTS·MP4 참조 25개 포함)이 통과했다. 별도 sh·bat 빌드와 sourcecheck 위반 0건을 확인했다.
+미해결 사항: Maven 전체 회귀를 실행 중이다(build/p63-aac-exclusion-verify.log). AAC No는 사용자 지정 제외로 본다.
+다음 작업 번호: P63-06-b의 파서 반응 확인.
+
 === P63-06-b 내장 확장과 DOM 반응 중간 검증 (2026-12-15) ===
 현재 작업 번호: P63-06-b 진행 중.
 완료한 내용: 내장 확장의 등록 및 HTML 상위 생성자, 파서와 createElement의 is 식별자, DOM 공개 연산의 반응 큐와 adoptedCallback을 연결했다.

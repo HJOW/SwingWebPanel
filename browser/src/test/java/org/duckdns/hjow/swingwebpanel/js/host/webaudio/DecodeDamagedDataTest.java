@@ -11,6 +11,7 @@ import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.ConsoleEvent;
 import org.duckdns.hjow.swingwebpanel.ConsoleListener;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
+import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.AudioBuffer;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.decode.AudioBufferDecoder;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.decode.DecodeResult;
@@ -287,6 +288,9 @@ public class DecodeDamagedDataTest {
         // 형식마다 전체 길이를 구하고 70 % 에서 자른 사본을 페이지에서 디코딩해 대조한다.
         for (int i = 0; i < LONG_FILES.length; i++) {
             String name = (String) LONG_FILES[i][0];
+            if (name.endsWith(".aac") && !AudioDecoders.isSupportedMime("audio/aac")) {
+                continue;
+            }
             int rate = ((Integer) LONG_FILES[i][1]).intValue();
             byte[] data = resource("trunc/" + name);
             int whole = AudioBufferDecoder.decodeResult(data, null, rate, null).getBuffer().getLength();
@@ -313,6 +317,9 @@ public class DecodeDamagedDataTest {
         // 형식마다 가운데 300 바이트를 0 으로 만든 사본을 페이지에서 디코딩해 대조한다.
         for (int i = 0; i < LONG_FILES.length; i++) {
             String name = (String) LONG_FILES[i][0];
+            if (name.endsWith(".aac") && !AudioDecoders.isSupportedMime("audio/aac")) {
+                continue;
+            }
             int rate = ((Integer) LONG_FILES[i][1]).intValue();
             byte[] bad = resource("trunc/" + name);
             Arrays.fill(bad, bad.length / 2, bad.length / 2 + 300, (byte) 0);
@@ -397,7 +404,9 @@ public class DecodeDamagedDataTest {
         // 3) 손실 코덱: 채널 수와 프레임 수가 인코더가 쓴 것이고 채널마다 자기 참조와 가깝다(Vorbis 는 ffmpeg 가 1792 프레임을 주지만 파일이 알리는 길이는 2048 이다. 앞 1792 프레임을 비교한다).
         referenceCompare("opus51", "opus/opus_audio_96k_48000_51.opus", "ref/opus_audio_96k_48000_51", 6, 48000, 2880, 2880, 2e-4);
         referenceCompare("vorbis51", "vorbis/vorbis_q4_16000_51.ogg", "ref/vorbis_q4_16000_51", 6, 16000, 2048, 1792, 2e-4);
-        referenceCompare("aac6", "aac/aac_adts_16000_6ch.aac", "ref/aac_adts_16000_6ch", 6, 16000, 3072, 3072, 2e-4);
+        if (AudioDecoders.isSupportedMime("audio/aac")) {
+            referenceCompare("aac6", "aac/aac_adts_16000_6ch.aac", "ref/aac_adts_16000_6ch", 6, 16000, 3072, 3072, 2e-4);
+        }
     }
 
     /**

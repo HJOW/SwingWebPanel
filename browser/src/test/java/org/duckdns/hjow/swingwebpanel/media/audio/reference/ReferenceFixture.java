@@ -230,7 +230,7 @@ public final class ReferenceFixture {
      * @return true for a file that has to be refused / 거부해야 하는 파일이면 true
      */
     public boolean isRefused() {
-        return kind.equals("refuse");
+        return kind.equals("refuse") || group.equals("aac") && !AudioDecoders.isSupportedMime("audio/aac");
     }
 
     /**

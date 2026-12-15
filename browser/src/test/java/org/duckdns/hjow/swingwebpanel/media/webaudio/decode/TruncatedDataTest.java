@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.AudioBuffer;
 import org.duckdns.hjow.swingwebpanel.media.webaudio.AudioException;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -120,6 +121,9 @@ public class TruncatedDataTest {
         // 파일마다 전체와 여러 위치에서 자른 사본을 디코딩한다.
         for (int i = 0; i < FILES.length; i++) {
             String name = (String) FILES[i][0];
+            if (name.endsWith(".aac") && !AudioDecoders.isSupportedMime("audio/aac")) {
+                continue;
+            }
             float rate = ((Integer) FILES[i][1]).floatValue();
             boolean announces = ((Boolean) FILES[i][2]).booleanValue();
             byte[] data = resource(name);
@@ -176,6 +180,9 @@ public class TruncatedDataTest {
         // 파일마다 가운데 300 바이트를 0 으로 만든 사본을 디코딩한다.
         for (int i = 0; i < FILES.length; i++) {
             String name = (String) FILES[i][0];
+            if (name.endsWith(".aac") && !AudioDecoders.isSupportedMime("audio/aac")) {
+                continue;
+            }
             float rate = ((Integer) FILES[i][1]).floatValue();
             byte[] data = resource(name);
             DecodeResult whole = AudioBufferDecoder.decodeResult(data, null, rate, null);
@@ -220,6 +227,9 @@ public class TruncatedDataTest {
         // 파일마다 머리 안(앞 40 바이트)에서 자른 사본을 확인한다.
         for (int i = 0; i < FILES.length; i++) {
             String name = (String) FILES[i][0];
+            if (name.endsWith(".aac") && !AudioDecoders.isSupportedMime("audio/aac")) {
+                continue;
+            }
             byte[] data = resource(name);
             try {
                 AudioBufferDecoder.decode(Arrays.copyOf(data, 40), null, 44100f, null);

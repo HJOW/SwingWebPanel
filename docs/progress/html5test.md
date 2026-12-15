@@ -176,7 +176,7 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 | `video.codecs.webm.av1` | No (모듈 활성 시 통과) | 설정 기본값 | 모듈 활성 시 "probably"로 통과 확인. 컴포넌트·데스크톱 기본값은 모듈 비활성 | P63-02 |
 | `audio.speechrecognition` | No | 미구현 | SpeechRecognition·speechSynthesis 없음. JRE 6 음성 API 없음(EXC-09) | P63-13-e·f |
 | `audio.speechsynthesis` | No | 미구현 | SpeechRecognition·speechSynthesis 없음. JRE 6 음성 API 없음(EXC-09) | P63-13-e·f |
-| `audio.codecs.aac` | No | 실제 차이 | audio/aac·audio/x-aac가 "maybe". HE-AAC의 SBR/PS 미구현 | P63-09-a |
+| `audio.codecs.aac` | No | 사용자 지정 미지원 | AAC-LC와 HE-AAC를 제외한다. 기존 복호 코드는 Maven 밖 `commercialCodecs`에 보관 | P63-09-a |
 | `audio.codecs.mp4.ac3` | No | 미구현 | AC-3·E-AC-3·AC-4·MPEG-H 디코더 없음 | P63-09 |
 | `audio.codecs.mp4.ec3` | No | 미구현 | AC-3·E-AC-3·AC-4·MPEG-H 디코더 없음 | P63-09 |
 | `audio.codecs.mp4.ac4` | No | 미구현 | AC-3·E-AC-3·AC-4·MPEG-H 디코더 없음 | P63-09 |
@@ -349,3 +349,12 @@ WIC의 23×21 다성분 파일 세 개는 `0x20`의 3채널 8비트, `0x30`의 5
 품질 0.25에서 같은 277×35 알파 영상이 53,470바이트에서 19,712바이트로 줄었다. Java와 JxrDecApp의 손실 색·알파가 9,695화소에서 일치했으며 원래 알파는 정확히 보존됐다. 품질 1과 미지정·범위 밖 인수는 무손실을 사용한다.
 
 JRE 6u45에서 JPEG XR 전용 Maven 검증 74건과 데스크톱 실행 시험을 통과했다(`build/p63-05-c3-b4-mvn.log`). 실제 HTML5test를 컴포넌트와 새 데스크톱 기본 설정에서 실행했고 두 구성 모두 `canvas.jpegxr`가 Yes, 총점은 415/588이었다(`build/p63-05-c3-html5test-component/`, `build/p63-05-c3-html5test/`).
+## AAC 라이선스 조사 (P63-09-a, 2026-12-15)
+
+현재 SwingWebPanel Java 디코더는 ADTS·MP4/M4A의 AAC-LC를 재생한다. HE-AAC에서 복호하는 범위는 저대역 코어이며 SBR과 PS는 구현하지 않았다. 프로젝트의 Apache 2.0 소스 라이선스와 제3자 코덱 특허의 실시·배포 조건은 별개로 확인해야 한다. [AAC-LC 검증 범위](../FEATURE_MATRIX.md#82-오디오)
+
+- Via LA의 현행 AAC 프로그램은 AAC-LC, HE-AAC v1·v2와 추가 프로필을 포함하며 인코더 또는 디코더 제품 개발자·제조사를 대상으로 한다. FAQ에서 AAC 비트스트림의 전송·배포 요금과 디코더 제품 배포의 라이선스를 구분한다. 공개 요금표와 별개로 PC 소프트웨어 가격은 Via LA의 승인을 받은 제품에 적용된다고 설명한다. 이 프로젝트의 무상 JAR에 해당 조건이나 요율이 적용되는지는 공개 자료에서 확인되지 않았다. [Via LA AAC 프로그램 및 FAQ](https://www.via-la.com/licensing-programs/aac/)
+- 2020년 SEC에 공개된 특정 사업자의 2017년 양식 계약에는 무상 이전이 `Otherwise Supply` 범위에 포함된다. 개별 계약 사례이며 현행 계약이나 이 프로젝트의 조건을 확정하지 않는다. 연구에서 배포 JAR의 가격이 0이라는 사실만으로 라이선스 적용 여부를 판단할 근거는 확보하지 못했다. [SEC 공개 계약 §1.17·§4](https://www.sec.gov/Archives/edgar/data/1649009/000121390020021035/filename14.htm)
+- 최신 공개 목록 링크의 판본은 2026년 3분기다. 풀의 프로필 목록이나 과거 특허의 만료만으로 특정 구현과 국가에 남는 청구항을 판정할 수 없다. 검토 시 실제 지원 도구, 배포·사용 국가, 공개 소스와 JAR의 배포 형태, 다운스트림 재배포를 확인할 필요가 있다. [Via LA AAC 특허 목록 2026년 3분기](https://www.via-la.com/wp-content/uploads/2026/09/26Q3-AAC-Patent-List-website.pdf)
+
+자료 조회는 `tools/webfetch` 및 JRE 25로 수행했다. 사용자 결정에 따라 AAC-LC·HE-AAC를 기본 배포에서 제외하고 기존 복호 코드를 `commercialCodecs`에 이관했다. AAC MIME 및 `mp4a.40.*`의 `canPlayType`은 빈 문자열로 응답한다. MP4의 FLAC은 계속 확인한다. [별도 보관 코덱](../../commercialCodecs/README.md)

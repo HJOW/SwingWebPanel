@@ -2859,7 +2859,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
   - [ ] P63-08-d. HLS(m3u8)·DASH(MPD) 재생과 `canPlayType`(지원 코덱 범위 안에서).
   - [ ] P63-08-e. `MediaRecorder`(오디오 인코더 선택, 모듈 활성 시 VP8 영상, WebM 출력, 데이터 이벤트와 수명).
 - [ ] P63-09. 오디오 코덱. 각 코덱은 기능 표 8.2절에 행을 추가하고 독립 디코더 출력과 PCM을 비교한다.
-  - [ ] P63-09-a. HE-AAC v1·v2(SBR, PS). 완료하면 `audio/aac`·`audio/x-aac`의 `canPlayType`을 `"probably"`로 올린다.
+  - [x] P63-09-a. AAC-LC·HE-AAC를 기본 브라우저의 지원 제외로 처리했다(2026-12-15 사용자 결정). 기존 AAC-LC 소스를 Maven 빌드 외부의 `commercialCodecs`로 옮겼다. JRE 6u45에서 기본 JAR의 AAC 미포함, AAC MIME·MP4 코덱 미광고와 복호 거부, MP4 FLAC 광고 유지, 별도 AAC 전용 15건을 확인했다. [AAC 조사 기록](docs/progress/html5test.md#aac-라이선스-조사-p63-09-a-2026-12-15)
   - [ ] P63-09-b. AC-3(ATSC A/52)과 E-AC-3. MP4 `ac-3`·`ec-3`, MPEG-2 TS 안의 스트림.
   - [ ] P63-09-c. AC-4(ETSI TS 103 190)와 MPEG-H 3D Audio(ISO/IEC 23008-3). 규격 입수 가능성·이용 조건과 규모를 먼저 확인해 기록한다.
 - [ ] P63-10. SVG DOM 인터페이스. `SVGForeignObjectElement`와 HTML 내용 표시, `SVGFilterElement`와 `SVGFE*Element`(상수와 애니메이션 속성), SVG 1.1/2 IDL 목록의 나머지 요소 인터페이스. 완료 조건: 인터페이스 대조와 그리기 시험, html5test `svg.foreignobject`·`svg.filters` 통과.

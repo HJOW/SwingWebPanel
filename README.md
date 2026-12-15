@@ -245,7 +245,7 @@ Override `protected DownloadHandle createDownloadPopup(DownloadRequest, Download
 
 Direct audio and video addresses display in the page, frame or popup. For supported media, the controls offer play, pause, seeking and download. The right-click menu also offers Download, including for the unsupported-video display. An unsupported audio format opens the download dialog. For plain text, CSV, JSON, XML and log files, View Source shows the received text.
 
-The `<audio>` element decodes PCM/WAV, AIFF, AU, MP3, AAC, FLAC and Ogg Vorbis/Opus, including Vorbis or Opus in WebM. It outputs through Java Sound and reports an error if no usable device is available. An inaccessible image or audio address is shown in its place with alternative text when available.
+The `<audio>` element decodes PCM/WAV, AIFF, AU, MP3, FLAC and Ogg Vorbis/Opus, including Vorbis or Opus in WebM. It outputs through Java Sound and reports an error if no usable device is available. An inaccessible image or audio address is shown in its place with alternative text when available. AAC is unsupported in the distributed browser. The separate [commercialCodecs](commercialCodecs/README.md) source project sits outside the Maven build.
 
 For WebM playback, add `video/target/swingwebpanel-video.jar` to the browser classpath and call `panel.setVideoModuleEnabled(true)` before loading the page. The Java 6 module decodes supported VP8, AV1 Main and VP9 Profile 0/2 SDR streams on the CPU, including inter frames and seeking. Disabled or unsupported video displays a placeholder. [Module setup and limits](video/README.md)
 

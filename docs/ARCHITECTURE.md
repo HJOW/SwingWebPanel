@@ -51,6 +51,7 @@ browser/src/test/             브라우저 시험 java/와 resources/
 examples/src/main/            예제 java/와 resources/
 tls13/                        Java 6·7용 TLS 1.3·1.2 클라이언트 선택 모듈(P32, 순수 Java). 엔진·브라우저와 컴파일 의존성 없음, 제품 JAR 에 넣지 않음. 설계는 docs/progress/tls13.md
 desktopapp/                   SwingWebPanel로 만든 Swing 웹 브라우저 앱. 선택 TLS 모듈을 실행 JAR에 합치고 Java 6·7에서 활성화한다.
+commercialCodecs/             기존 AAC-LC 복호 소스와 전용 시험을 보관한다. Maven 모듈, 기본 런타임 등록과 배포 조립에 포함되지 않는다.
 tools/<도구>/                 개발 보조 도구(제품 reactor와 분리, Java 6)
 <모듈>/target/                Maven 생성물
 build/                        도구 작업 자료

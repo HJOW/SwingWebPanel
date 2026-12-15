@@ -121,6 +121,9 @@ public class WideAccuracyTest {
             String name = (String) REFS[i][0];
             int ch = ((Integer) REFS[i][1]).intValue();
             ReferenceFixture f = fixture(name);
+            if (f.isRefused()) {
+                continue;
+            }
             float[][] ref = floats(resource("/media/audio/wide/" + name + ".f32"), ch);
             float[][] wide = WideKit.wide(f.readFile(), f.mime);
             if (wide.length != ch) {

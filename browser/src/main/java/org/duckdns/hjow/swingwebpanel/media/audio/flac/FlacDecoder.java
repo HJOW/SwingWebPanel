@@ -53,7 +53,7 @@ public final class FlacDecoder extends ByteAudioDecoder {
      * @return MIME types / MIME 타입
      */
     public String[] getMimeTypes() {
-        return new String[] { "audio/flac", "audio/x-flac" };
+        return new String[] { "audio/flac", "audio/x-flac", "audio/mp4", "audio/x-m4a", "audio/m4a" };
     }
 
     /**

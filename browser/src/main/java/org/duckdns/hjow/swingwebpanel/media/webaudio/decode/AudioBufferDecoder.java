@@ -14,7 +14,7 @@ import org.duckdns.hjow.swingwebpanel.media.webaudio.WebAudioLimits;
  * rate of the context out. It reuses the audio decoders of the media layer through their <em>wide path</em>
  * ({@link AudioDecoders#openWide}), which choose the decoder from the <em>signature of the data</em> (the MIME type is only a hint, the specification
  * says the type is determined by sniffing), so every format the media elements play is decoded here too: WAV (PCM, float, mu-law, A-law, ADPCM),
- * AIFF/AIFF-C, AU, FLAC (native and in Ogg), MP3, AAC (ADTS and MP4), Ogg Vorbis, Opus and WebM audio.
+ * AIFF/AIFF-C, AU, FLAC (native, Ogg and MP4), MP3, Ogg Vorbis, Opus and WebM audio.
  * <p>
  * <b>Channels and samples.</b> The buffer has <em>every channel of the file</em> (up to 32; a 5.1 file gives six channels) with the precision of the file: an N bit
  * integer sample is exactly <code>sample / 2^(N-1)</code>, floating point samples are kept, and a lossy codec delivers its own float output without the
@@ -41,7 +41,7 @@ import org.duckdns.hjow.swingwebpanel.media.webaudio.WebAudioLimits;
  * <code>decodeAudioData</code> 의 디코딩 파이프라인(계획 P25-05): 인코딩된 오디오 파일 데이터가 들어가고 컨텍스트의 표본율인 {@link AudioBuffer} 가 나온다.
  * 미디어 계층의 오디오 디코더를 <em>넓은 경로</em>({@link AudioDecoders#openWide})로 재사용하며, 그 디코더는 <em>데이터의 시그니처</em>로 디코더를 고른다(MIME 타입은
  * 힌트일 뿐이며 규격도 타입을 스니핑으로 정한다고 한다). 그래서 미디어 요소가 재생하는 모든 형식을 여기서도 디코딩한다: WAV(PCM, 부동 소수점, mu-law, A-law, ADPCM),
- * AIFF/AIFF-C, AU, FLAC(네이티브와 Ogg), MP3, AAC(ADTS와 MP4), Ogg Vorbis, Opus, WebM 오디오.
+ * AIFF/AIFF-C, AU, FLAC(네이티브, Ogg, MP4), MP3, Ogg Vorbis, Opus, WebM 오디오.
  * <p>
  * <b>채널과 표본.</b> 버퍼는 <em>파일의 모든 채널</em>(최대 32개. 5.1 파일은 채널 여섯 개)을 파일의 정밀도로 가진다. N비트 정수 표본은 정확히 <code>표본 / 2^(N-1)</code>,
  * 부동 소수점 표본은 그대로이고, 손실 코덱은 16비트 반올림과 클리핑 없이 자기 float 출력을 준다(그래서 값이 브라우저에서처럼 -1 ~ 1 범위를 벗어날 수 있다). 채널 순서는 Web Audio 스피커

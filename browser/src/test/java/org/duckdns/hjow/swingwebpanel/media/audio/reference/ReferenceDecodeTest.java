@@ -17,7 +17,6 @@ import org.duckdns.hjow.swingwebpanel.media.audio.FloatPcmSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.media.audio.PcmSource;
-import org.duckdns.hjow.swingwebpanel.media.audio.aac.AacDecoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.flac.FlacDecoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.mp3.Mp3Decoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.opus.OpusDecoder;
@@ -257,7 +256,7 @@ public class ReferenceDecodeTest {
      * @param group the group / 그룹
      * @throws Exception on unexpected errors / 예상 밖의 오류
      */
-    private void checkGroup(String group) throws Exception {
+    void checkGroup(String group) throws Exception {
         List<ReferenceFixture> all = ReferenceFixture.ofGroup(group);
         Check.isTrue(all.size() > 0, "no fixtures of the group " + group);
         StringBuilder log = new StringBuilder();
@@ -403,46 +402,6 @@ public class ReferenceDecodeTest {
     }
 
     /**
-     * Checks file-backed AAC for ADTS, edited MP4, multichannel audio and an ADTS header with CRC bytes.
-     * <p>
-     * ADTS, 편집한 MP4, 다채널 오디오와 CRC 바이트를 가진 ADTS 헤더의 파일 디코딩을 확인한다.
-     * @throws Exception on I/O or decode failure / 입출력 또는 해독에 실패하면
-     */
-    public void testAacFilePcmMatchesArrayPcm() throws Exception {
-        int count = 0;
-        AacDecoder decoder = new AacDecoder();
-        // 거부 대상으로 기록된 ALAC를 제외한 모든 ADTS·MP4 음원을 비교한다.
-        for (ReferenceFixture fixture : ReferenceFixture.ofGroup("aac")) {
-            if (fixture.isRefused()) {
-                continue;
-            }
-            byte[] data = fixture.readFile();
-            compareFileSources(decoder, fixture.name, data, true);
-            if (fixture.name.equals("aac_adts_44100_mono_24k")) {
-                int size = ((data[3] & 3) << 11) | ((data[4] & 255) << 3) | ((data[5] & 255) >> 5);
-                byte[] protectedFrame = new byte[data.length + 2];
-                System.arraycopy(data, 0, protectedFrame, 0, 7);
-                System.arraycopy(data, 7, protectedFrame, 9, data.length - 7);
-                protectedFrame[1] &= 0xFE;
-                protectedFrame[3] = (byte) ((protectedFrame[3] & 0xFC) | ((size + 2) >> 11));
-                protectedFrame[4] = (byte) ((size + 2) >> 3);
-                protectedFrame[5] = (byte) ((protectedFrame[5] & 0x1F) | (((size + 2) & 7) << 5));
-                compareFileSources(decoder, fixture.name + " with CRC field", protectedFrame, true);
-                PcmSource ordinary = decoder.open(data, DecodeLimits.DEFAULT);
-                PcmSource withCrc = decoder.open(protectedFrame, DecodeLimits.DEFAULT);
-                try {
-                    Check.isTrue(Arrays.equals(AudioKit.readAll(ordinary), AudioKit.readAll(withCrc)), "ADTS skips the CRC field before decoding");
-                } finally {
-                    ordinary.close();
-                    withCrc.close();
-                }
-            }
-            count++;
-        }
-        Check.equal(25, count, "all reference AAC files were checked");
-    }
-
-    /**
      * Compares file-backed Ogg Vorbis and Opus including an Opus chain that changes channel layout.
      * <p>
      * 파일에서 Ogg Vorbis와 Opus를 해독해 비교한다. 채널 배치가 바뀌는 Opus 체인도 포함한다.
@@ -539,7 +498,7 @@ public class ReferenceDecodeTest {
      * @param wide whether to check all float channels / 모든 float 채널을 확인할지 여부
      * @throws Exception on I/O or decode failure / 입출력 또는 해독에 실패하면
      */
-    private void compareFileSources(ByteAudioDecoder decoder, String label, byte[] data, boolean wide) throws Exception {
+    void compareFileSources(ByteAudioDecoder decoder, String label, byte[] data, boolean wide) throws Exception {
         File file = File.createTempFile("swp-reference-audio-", ".data");
         try {
             FileOutputStream out = new FileOutputStream(file);
@@ -627,17 +586,6 @@ public class ReferenceDecodeTest {
         } catch (ByteSourceException expected) {
             Check.equal(MediaException.Kind.ACCESS_FAILED, expected.toMediaException().getKind(), label + " closed source access");
         }
-    }
-
-    /**
-     * AAC files of ffmpeg's native encoder: ADTS and MP4, sampling frequency indexes, channel configurations.
-     * <p>
-     * ffmpeg 기본 인코더가 만든 AAC 파일: ADTS 와 MP4, 샘플링 주파수 인덱스, 채널 구성.
-     *
-     * @throws Exception on failure / 실패 시
-     */
-    public void testAacMatchesFfmpeg() throws Exception {
-        checkGroup("aac");
     }
 
     /**

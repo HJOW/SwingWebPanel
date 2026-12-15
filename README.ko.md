@@ -268,8 +268,9 @@ panel.setPage("https://example.com/");
 
 오디오나 비디오 주소를 직접 열면 페이지, 프레임 또는 팝업에 표시됩니다. 지원 형식의 조작부에는 재생·일시정지, 탐색 막대와 다운로드 단추가 있습니다. 미지원 비디오 표시를 포함해 미디어 영역의 우클릭 메뉴에서도 내려받을 수 있습니다. 미지원 오디오 형식은 다운로드 대화 상자가 열립니다. 평문·CSV·JSON·XML·로그의 소스 보기에서는 수신한 텍스트를 확인할 수 있습니다.
 
-`<audio>` 는 PCM/WAV/AIFF/AU/MP3/AAC/FLAC/Ogg Vorbis/Opus(WebM 안의 Vorbis·Opus 포함)를 순수 Java 디코더로 재생하며 Java Sound 로 출력합니다(`protected AudioOutputFactory createAudioOutputFactory()` 를 재정의해
+`<audio>` 는 PCM/WAV/AIFF/AU/MP3/FLAC/Ogg Vorbis/Opus(WebM 안의 Vorbis·Opus 포함)를 순수 Java 디코더로 재생하며 Java Sound 로 출력합니다(`protected AudioOutputFactory createAudioOutputFactory()` 를 재정의해
 출력을 바꿀 수 있고, 장치가 없으면 `error` 이벤트가 됩니다).
+기본 브라우저는 AAC를 지원하지 않습니다. 기존 AAC-LC 소스는 Maven 빌드와 분리된 [commercialCodecs](commercialCodecs/README.md)에 보관합니다.
 
 WebM을 재생하려면 `video/target/swingwebpanel-video.jar`를 브라우저 클래스패스에 추가하고 페이지를 열기 전에 `panel.setVideoModuleEnabled(true)`를 호출합니다. Java 6에서 지원 범위의 VP8, AV1 Main과 VP9 Profile 0·2 SDR을 CPU로 복호하며 인터 프레임 재생과 탐색을 지원합니다. 기능을 끄거나 지원하지 않는 소스이면 영상 자리에 미지원 문구가 나옵니다. [모듈 사용법과 제약](video/README.md)
 이미지/오디오 주소에 접근하지 못하면 그 자리에 미지원 URL 과 `alt` 가 표시됩니다.

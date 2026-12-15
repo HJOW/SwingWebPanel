@@ -849,6 +849,10 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 
 JPEG XL 화소 복호를 보류한 동안 `img`나 인라인 이미지 문서의 이미지 자리에 `JPEG XL 미지원` 안내를 표시한다. URL과 작성자가 제공한 `alt`도 표시하며 DOM에는 로드 실패로 알린다. 명시적인 다운로드 첨부는 기존 계약을 따른다. `image/jxl`은 이미지 선택과 Accept에 지원 타입으로 광고하지 않는다. `picture`에 지원 형식의 대체 소스가 있으면 그 소스를 선택할 수 있다.
 
+### 5.52 AAC 재생 제외 (P63-09-a)
+
+기본 브라우저와 데스크톱은 AAC-LC·HE-AAC를 재생하지 않는다. `canPlayType`은 AAC MIME 및 `mp4a.40.*` 코덱에 빈 문자열을 반환한다. 인라인 오디오의 AAC 데이터는 기존 미지원 형식 경로를 따르며 Web Audio 디코딩은 `EncodingError`로 실패한다. 다른 코덱이 든 MP4의 재생 가능 여부는 해당 코덱에 따른다. 기존 AAC-LC 코드는 별도 `commercialCodecs` 서브프로젝트에 보관되며 기본 Maven 빌드와 배포 파일에 포함되지 않는다.
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 예정)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

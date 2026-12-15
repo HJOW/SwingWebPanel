@@ -23,12 +23,12 @@ import org.duckdns.hjow.swingwebpanel.media.audio.vorbis.VorbisDecoder;
  * The registry of audio decoders and the single entry point of the audio pipeline (plan items P18-01, P18-02, P18-07): it chooses the
  * decoder from the <em>signature of the data</em> and uses the MIME type of the response only as a hint (a decoder that names the hinted
  * MIME type is asked first), so the same extension or MIME type with a different real codec is decoded correctly and a wrong MIME type
- * does not make a valid file fail. Decoders of the other audio families (MP3, AAC, Opus, WebM) are found by name when their classes
+ * does not make a valid file fail. Decoders of the other audio families (MP3, Opus, WebM) are found by name when their classes
  * exist; a missing class is skipped silently. The registry is thread-safe.
  * <p>
  * 오디오 디코더 등록부이자 오디오 파이프라인의 유일한 진입점(계획 P18-01, P18-02, P18-07): 디코더를 <em>데이터의 시그니처</em>로 고르고 응답의 MIME 타입은
  * 힌트로만 쓴다(힌트의 MIME 타입을 선언한 디코더에게 먼저 묻는다). 그래서 확장자나 MIME 타입이 같아도 실제 코덱이 다른 경우를 올바르게 디코딩하고
- * 잘못된 MIME 타입 때문에 올바른 파일이 실패하지 않는다. 다른 계열(MP3, AAC, Opus, WebM)의 디코더는 클래스가 있으면 이름으로 찾으며 없으면 조용히
+ * 잘못된 MIME 타입 때문에 올바른 파일이 실패하지 않는다. 다른 계열(MP3, Opus, WebM)의 디코더는 클래스가 있으면 이름으로 찾으며 없으면 조용히
  * 건너뛴다. 등록부는 스레드 안전하다.
  */
 public final class AudioDecoders {
@@ -41,7 +41,7 @@ public final class AudioDecoders {
      * <p>
      * 다른 오디오 계열의 선택적 디코더 클래스 이름. 있으면 리플렉션으로 불러온다.
      */
-    private static final String[] OPTIONAL_DECODERS = { "org.duckdns.hjow.swingwebpanel.media.audio.mp3.Mp3Decoder", "org.duckdns.hjow.swingwebpanel.media.audio.aac.AacDecoder",
+    private static final String[] OPTIONAL_DECODERS = { "org.duckdns.hjow.swingwebpanel.media.audio.mp3.Mp3Decoder",
             "org.duckdns.hjow.swingwebpanel.media.audio.opus.OpusDecoder", "org.duckdns.hjow.swingwebpanel.media.audio.webm.WebmDecoder" };
 
     /**
@@ -92,14 +92,12 @@ public final class AudioDecoders {
         codec("flac", "audio/ogg", "flac");
         codec("flac", "audio/mp4", "flac");
         codec("flac", "audio/x-m4a", "flac");
+        codec("flac", "audio/m4a", "flac");
         codec("vorbis", "audio/ogg", "vorbis");
         codec("opus", "audio/ogg", "opus");
         codec("opus", "audio/opus", "opus");
         codec("mp3", "audio/mpeg", "mp3");
         codec("mp3", "audio/mp3", "mp3");
-        codec("aac", "audio/aac", "mp4a.40.2", "mp4a.40.5", "mp4a.40.29");
-        codec("aac", "audio/mp4", "mp4a.40.2", "mp4a.40.5", "mp4a.40.29");
-        codec("aac", "audio/x-m4a", "mp4a.40.2", "mp4a.40.5", "mp4a.40.29");
         codec("mp3", "audio/mp4", "mp3", "mp4a.6b", "mp4a.69");
         codec("webm", "audio/webm", "vorbis", "opus");
     }

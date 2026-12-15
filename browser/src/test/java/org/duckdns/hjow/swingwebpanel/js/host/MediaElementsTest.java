@@ -569,6 +569,12 @@ public class MediaElementsTest {
         Check.equal("maybe", js(f, "document.getElementById('a').canPlayType('audio/wav')"), "supported type");
         Check.equal("probably", js(f, "document.getElementById('a').canPlayType('audio/wav; codecs=\"1\"')"), "with a known codec");
         Check.equal("", js(f, "document.getElementById('a').canPlayType('audio/wav; codecs=\"vorbis\"')"), "with an unknown codec");
+        Check.equal("", js(f, "document.getElementById('a').canPlayType('audio/aac')"), "no AAC in the default browser");
+        Check.equal("", js(f, "document.getElementById('a').canPlayType('audio/x-aac')"), "no AAC alias in the default browser");
+        Check.equal("", js(f, "document.getElementById('a').canPlayType('audio/mp4; codecs=\"mp4a.40.2\"')"), "no AAC-LC in MP4");
+        Check.equal("", js(f, "document.getElementById('a').canPlayType('audio/mp4; codecs=\"mp4a.40.5\"')"), "no HE-AAC in MP4");
+        Check.equal("", js(f, "document.getElementById('a').canPlayType('audio/mp4; codecs=\"mp4a.40.29\"')"), "no HE-AAC v2 in MP4");
+        Check.equal("probably", js(f, "document.getElementById('a').canPlayType('audio/mp4; codecs=\"flac\"')"), "MP4 FLAC stays available");
         Check.equal("", js(f, "document.getElementById('a').canPlayType('video/mp4')"), "video type");
         Check.equal("", js(f, "document.getElementById('a').canPlayType('')"), "empty");
         Check.equal("", js(f, "document.getElementById('a').canPlayType('application/octet-stream')"), "octet stream");
