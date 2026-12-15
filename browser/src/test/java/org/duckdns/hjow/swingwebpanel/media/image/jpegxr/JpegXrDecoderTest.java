@@ -4,7 +4,6 @@ import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.core.frames.FrameTestSupport;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
-import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -92,18 +91,15 @@ public final class JpegXrDecoderTest {
         }
     }
 
-    /** Checks unsupported status for the remaining two-level filtering mode.
-     * 아직 구현하지 않은 두 단계 겹침 필터 모드에 미지원 상태를 반환하는지 확인한다.
-     * @throws Exception on reading failure / 읽기 실패 시 발생 */
-    public void testTwoLevelDcFilteringRemainsUnsupported() throws Exception {
-        byte[] source = fixture();
-        source[0x9F] = 0x46;
-        try {
-            new JpegXrDecoder().decode(source, DecodeLimits.DEFAULT);
-            Check.fail("two-level filtering must wait for first-level reconstruction");
-        } catch (MediaException unsupported) {
-            Check.equal(MediaException.Kind.UNSUPPORTED_FORMAT, unsupported.getKind(), "two-level filtered JPEG XR status");
-        }
+    /** Verifies the extra filter between the two transforms against the Windows output.
+     * 두 역변환 사이에 추가한 필터를 Windows 출력과 대조한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testTwoLevelDcFilteringMatchesWindows() throws Exception {
+        byte[] content = JpegXrContainerTest.fixture("wic-gray-padded-dc-mode2.wdp", 192);
+        JpegXrContainer container = JpegXrContainer.parse(content, DecodeLimits.DEFAULT);
+        JpegXrImageHeader header = new JpegXrCodestream(content, container.image, DecodeLimits.DEFAULT).image;
+        Check.equal(2, header.overlapMode, "both transform levels use overlap filtering");
+        compareFilteredImage("wic-gray-padded-dc-mode2", 192, 47, 29);
     }
 
     /** Loads one JPEG XR image through HTML, CSS, Canvas 2D and createImageBitmap. / HTML, CSS, Canvas 2D 및 createImageBitmap에서 JPEG XR 영상 하나를 읽는다.

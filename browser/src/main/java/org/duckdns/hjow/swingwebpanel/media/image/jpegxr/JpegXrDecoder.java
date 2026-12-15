@@ -7,8 +7,8 @@ import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ExifOrientation;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoder;
 
-/** Decodes tag-based JPEG XR files containing 8-bit grayscale DC-only images with up to one overlap level.
- * 태그 기반 JPEG XR 파일의 8비트 회색 DC 전용 영상을 겹침 필터 한 단계까지 복호한다. */
+/** Decodes tag-based JPEG XR files containing 8-bit grayscale DC-only images.
+ * 태그 기반 JPEG XR 파일의 8비트 회색 DC 전용 영상을 복호한다. */
 public final class JpegXrDecoder implements ImageDecoder {
     /** Byte representation of the 8bppGray pixel format UUID. / 8bppGray 픽셀 형식 UUID의 바이트 표현. */
     private static final byte[] GRAY8 = { 0x24, (byte) 0xC3, (byte) 0xDD, 0x6F, 0x03, 0x4E, (byte) 0xFE, 0x4B,
@@ -49,10 +49,8 @@ public final class JpegXrDecoder implements ImageDecoder {
         JpegXrCodestream stream = new JpegXrCodestream(data, container.image, limits);
         JpegXrImageHeader header = stream.image;
         if (!Arrays.equals(container.pixelFormat, GRAY8) || container.alpha != null || stream.alpha != null
-                || stream.primary.color != 0 || stream.primary.bands != 1 || header.outputColor != 0 || header.outputDepth != 1
-                || header.overlapMode > 1) {
-            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT,
-                    "JPEG XR: only 8-bit grayscale DC images with up to one overlap level are supported");
+                || stream.primary.color != 0 || stream.primary.bands != 1 || header.outputColor != 0 || header.outputDepth != 1) {
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: only 8-bit grayscale DC images are supported");
         }
         boolean rotates = container.orientation >= 4;
         if (container.width != (rotates ? header.height : header.width) || container.height != (rotates ? header.width : header.height)) {
@@ -64,18 +62,25 @@ public final class JpegXrDecoder implements ImageDecoder {
         if (count > Integer.MAX_VALUE) {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "JPEG XR: pixel buffer would exceed the array limit");
         }
-        int[] samples = new int[(int) count];
+        int blockStride = codedWidth / 4;
+        int[] blockDc = new int[blockStride * (codedHeight / 4)];
         int columns = header.tileColumns.length - 1;
         int rows = header.tileRows.length - 1;
         // 타일마다 DC 부호화 문맥을 따로 시작한다.
         for (int y = 0; y < rows; y++) {
             // 같은 행의 타일은 왼쪽부터 처리한다.
             for (int x = 0; x < columns; x++) {
-                decodeTile(stream, x, y, columns, samples, codedWidth);
+                decodeTile(stream, x, y, columns, blockDc, blockStride);
             }
         }
-        // 두 번째 역변환의 출력에 부호화된 타일 경계 정책을 적용한다.
-        if (header.overlapMode == 1) {
+        // 모드 2에서는 첫 단계의 DC 블록 격자에도 타일 경계 필터를 적용한다.
+        if (header.overlapMode == 2) {
+            JpegXrOverlap.apply(blockDc, header, 4);
+        }
+        int[] samples = new int[(int) count];
+        reconstructPixels(blockDc, blockStride, samples, codedWidth);
+        // 두 번째 역변환의 겹침 필터는 모드 1과 모드 2에 공통으로 적용한다.
+        if (header.overlapMode != 0) {
             JpegXrOverlap.apply(samples, header, 16);
         }
         int[] pixels = formatPixels(samples, header, codedWidth, stream.primary.scaled);
@@ -83,15 +88,15 @@ public final class JpegXrDecoder implements ImageDecoder {
         return ExifOrientation.apply(decoded, TIFF_ORIENTATION[container.orientation]);
     }
 
-    /** Restores and paints the DC macroblocks in one tile. / 한 타일의 DC 매크로블록을 복원하고 그린다.
+    /** Restores the first inverse transform's DC blocks in one tile. / 한 타일에서 첫 역변환의 DC 블록을 복원한다.
      * @param stream parsed stream / 해석한 스트림
      * @param column tile column / 타일 열
      * @param row tile row / 타일 행
      * @param columns total tile columns / 총 타일 열 수
-     * @param samples coded sample plane including padding / 여백을 포함한 부호화 표본 평면
-     * @param stride sample plane width / 표본 평면 폭
+     * @param blockDc intermediate DC plane with one entry per 4×4 pixel block / 화소 4×4 블록마다 항목 하나를 가진 중간 DC 평면
+     * @param stride width in blocks / 블록 단위 너비
      * @throws MediaException for invalid packets or cancellation / 패킷 오류 또는 취소 시 발생 */
-    private static void decodeTile(JpegXrCodestream stream, int column, int row, int columns, int[] samples, int stride)
+    private static void decodeTile(JpegXrCodestream stream, int column, int row, int columns, int[] blockDc, int stride)
             throws MediaException {
         JpegXrImageHeader header = stream.image;
         JpegXrBits packet = stream.packet(row * columns + column);
@@ -110,7 +115,6 @@ public final class JpegXrDecoder implements ImageDecoder {
         int[] diagonal = { 0 };
         int[] dc = { 0 };
         long[] first = new long[16];
-        long[] second = new long[16];
         long[] scratch = new long[16];
         int multiplier = JpegXrInverse.quantizer(tile.primary.dc[0], stream.primary.scaled, 1);
         // 이전 매크로블록 행의 복원 값만 유지하며 위쪽에서 아래쪽으로 읽는다.
@@ -129,17 +133,39 @@ public final class JpegXrDecoder implements ImageDecoder {
                 Arrays.fill(first, 0);
                 first[0] = (long) dc[0] * multiplier;
                 JpegXrInverse.inverse4x4(first, scratch);
-                // 첫 단계 표본은 두 번째 단계에서 각 4×4 블록의 DC 계수로 쓰인다.
+                int offset = ((tileY + y) * stride + tileX + x) * 4;
+                // 첫 단계 표본은 각 4×4 화소 블록의 두 번째 단계 DC 계수다.
                 for (int block = 0; block < first.length; block++) {
-                    Arrays.fill(second, 0);
-                    second[0] = first[block];
-                    JpegXrInverse.inverse4x4(second, scratch);
-                    int px = (tileX + x) * 16 + (block & 3) * 4;
-                    int py = (tileY + y) * 16 + (block >>> 2) * 4;
-                    // 필터에 필요한 여백 표본도 최종 영상과 함께 보존한다.
-                    for (int i = 0; i < second.length; i++) {
-                        samples[(py + (i >>> 2)) * stride + px + (i & 3)] = JpegXrOverlap.sample(second[i]);
-                    }
+                    blockDc[offset + (block >>> 2) * stride + (block & 3)] = JpegXrOverlap.sample(first[block]);
+                }
+            }
+        }
+    }
+
+    /** Expands the intermediate DC plane to visible and padded pixel samples. / 중간 DC 평면을 표시 영역과 여백의 화소 표본으로 펼친다.
+     * @param blockDc one DC coefficient per block / 블록마다 DC 계수 하나
+     * @param blockStride width in blocks / 블록 단위 너비
+     * @param samples fully reconstructed image plane / 전체 복원 영상 평면
+     * @param stride width in pixels / 화소 단위 너비
+     * @throws MediaException if interrupted or if reconstructed samples overflow / 취소되었거나 복원 표본 범위를 넘으면 발생 */
+    private static void reconstructPixels(int[] blockDc, int blockStride, int[] samples, int stride) throws MediaException {
+        long[] coefficients = new long[16];
+        long[] scratch = new long[16];
+        int rows = blockDc.length / blockStride;
+        // 먼저 복원한 DC 블록을 한 행씩 펼친다.
+        for (int y = 0; y < rows; y++) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new MediaException(MediaException.Kind.CANCELLED, "JPEG XR: decoding interrupted");
+            }
+            // 각 블록의 역변환 뒤 여백을 포함해 결과의 네 행을 복사한다.
+            for (int x = 0; x < blockStride; x++) {
+                Arrays.fill(coefficients, 0);
+                coefficients[0] = blockDc[y * blockStride + x];
+                JpegXrInverse.inverse4x4(coefficients, scratch);
+                int offset = (y * stride + x) * 4;
+                // 겹침 처리에 쓸 부호 있는 값을 보관한다.
+                for (int i = 0; i < coefficients.length; i++) {
+                    samples[offset + (i >>> 2) * stride + (i & 3)] = JpegXrOverlap.sample(coefficients[i]);
                 }
             }
         }
