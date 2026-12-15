@@ -8,7 +8,6 @@ import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedFrame;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ExifOrientation;
-import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
 import org.duckdns.hjow.swingwebpanel.media.image.jpegxl.JpegXlFrameHeader.Blend;
 
 /**
@@ -25,12 +24,12 @@ final class JpegXlModularImage {
     /** Index of the first alpha plane, or -1 for opaque images. / 첫 알파 평면 인덱스. 불투명 이미지이면 -1. */
     private final int alpha;
     /** Color profile used for pixels delivered to the browser. / 브라우저로 보내는 화소의 색 프로파일. */
-    private final ColorProfile profile;
+    private final JpegXlDisplayColor displayColor;
     /** Reference canvases saved by previous frames. / 이전 프레임이 저장한 참조 캔버스. */
     private final float[][][] references = new float[4][][];
 
     /** Initializes the color plane count, alpha channel and output profile. / 색 평면 수, 알파 채널과 출력 프로파일을 준비한다. */
-    private JpegXlModularImage(JpegXlImageMetadata image, byte[] embedded) {
+    private JpegXlModularImage(JpegXlImageMetadata image, byte[] embedded) throws MediaException {
         this.image = image;
         color = image.color.space == 1 ? 1 : 3;
         int firstAlpha = -1;
@@ -41,8 +40,7 @@ final class JpegXlModularImage {
             }
         }
         alpha = firstAlpha;
-        ColorProfile icc = ColorProfile.fromIcc(embedded);
-        profile = icc == null ? ColorProfile.SRGB : icc;
+        displayColor = new JpegXlDisplayColor(image, color, embedded);
     }
 
     /** Reads a Modular image or animation, including its displayed frame delays and orientation. / 표시 프레임 지연과 방향을 포함한 Modular 이미지 또는 애니메이션을 읽는다. */
@@ -220,10 +218,7 @@ final class JpegXlModularImage {
         for (int index = 0; index < count; index++) {
             float opacity = alpha < 0 ? 1 : clamp(planes[alpha][index]);
             float divisor = associated ? Math.max(1e-6f, opacity) : 1;
-            float red = planes[0][index] / divisor;
-            float green = color == 1 ? red : planes[1][index] / divisor;
-            float blue = color == 1 ? red : planes[2][index] / divisor;
-            result[index] = profile.convertEncoded(red, green, blue, (int) (opacity * 255 + 0.5f));
+            result[index] = displayColor.pixel(planes, index, divisor, (int) (opacity * 255 + 0.5f));
         }
         return result;
     }

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-d2-a JPEG XL 화면 원색과 ICC·별색 표시 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-d2-a 완료.
+완료한 내용: 색도, 별도 백색점, 부호화 감마와 전달 함수를 공통 색 변환에 연결했다. ICC 행렬·TRC 또는 조회 변환을 사용하고 CMYK의 검정 평면과 반전 잉크 값을 복원한다. 별색의 농도와 강도를 색에 합성한다.
+변경 파일: JpegXlDisplayColor, JpegXlModularImage, ColorProfile, Transfer, ColorProfileTest 및 작업 문서.
+검증 결과: JDK 6u45와 JRE 6u45 JPEG XL 시험 51건, 공통 색 프로파일 시험 13건 통과(build/p63-jxl-color-focus.log, build/p63-jxl-display-profile-focus.log). 공개 cmyk_layers의 화면과 비교한 8비트 RGBA 최대 편차는 9·2·1·0이다. spot의 ProPhoto 참조 PNG를 Little CMS로 sRGB로 변환한 뒤 비교한 최대 편차는 15·12·7·0이고 RGB 평균 절대 편차는 0.109·0.199·0.108이었다(build/p63-jxl-display-color-srgb.log).
+미해결 사항: 참조 화면과의 최대 편차 및 렌더링 인텐트의 차이. XYB·YCbCr, 업샘플링·필터와 VarDCT.
+다음 작업 번호: P63-05-a3-d2-b.
+
 === P63-14-b HLS 시험 수정 후 전체 Maven 회귀 (2026-12-16) ===
 현재 작업 번호: P63-14-b 진행 중.
 완료한 내용: 20261216-092 작업 단위까지 비디오·PDF 프로필로 Maven 전체 회귀를 다시 실행했다. 이전에 오디오 장치를 열지 못했던 HLS 시험이 통과했다.

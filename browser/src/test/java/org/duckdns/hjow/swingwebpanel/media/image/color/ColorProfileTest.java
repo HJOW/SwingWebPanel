@@ -80,6 +80,19 @@ public class ColorProfileTest {
     public ColorProfileTest() {
     }
 
+    /** Checks separate chromaticities and exact transfer selection for JPEG XL. / JPEG XL의 독립 색도와 정확한 전달 함수 선택을 검증한다. */
+    public void testExplicitChromaticitiesAndTransfer() {
+        double[][] primaries = {{0.64, 0.33}, {0.30, 0.60}, {0.15, 0.06}};
+        double[] white = {0.3127, 0.3290};
+        ColorProfile rec709 = ColorProfile.fromChromaticities(primaries, white, 1, 0);
+        Check.equal(0xff8b8b8b, rec709.convertEncoded(0.5, 0.5, 0.5, 255), "Rec. 709 nonlinear branch");
+        Check.equal(0xff181818, rec709.convertEncoded(0.04, 0.04, 0.04, 255), "Rec. 709 linear branch");
+        ColorProfile linear = ColorProfile.fromChromaticities(primaries, white, 8, 0);
+        Check.equal(0xffbcbcbc, linear.convertEncoded(0.5, 0.5, 0.5, 255), "linear light to sRGB");
+        ColorProfile gamma = ColorProfile.fromChromaticities(primaries, white, 1, 1);
+        Check.equal(linear.convertEncoded(0.5, 0.5, 0.5, 255), gamma.convertEncoded(0.5, 0.5, 0.5, 255), "gamma overrides the transfer");
+    }
+
     /**
      * The sRGB decoding function (IEC 61966-2-1).
      * <p>

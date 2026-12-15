@@ -636,17 +636,46 @@ public final class ColorProfile {
         // prim 은 {빨강 x, y, 초록 x, y, 파랑 x, y, 백색 x, y} 순서의 한 줄이다.
         double[][] p = { { prim[0][0], prim[0][1] }, { prim[0][2], prim[0][3] }, { prim[0][4], prim[0][5] } };
         double[] white = { prim[0][6], prim[0][7] };
-        double[][] m = ColorMath.toSrgb(p, white);
+        return fromTransfer(p, white, t, transfer == 18);
+    }
+
+    /**
+     * Builds a conversion for explicit chromaticities with an exact transfer curve or file gamma.
+     * <p>
+     * 명시 색도 및 정확한 전달 곡선 또는 파일 감마로 색 변환을 만든다.
+     *
+     * @param primaries explicit red, green, and blue xy pairs / 명시 빨강, 초록, 파랑 xy 쌍
+     * @param white explicit white xy pair / 명시 백색 xy 쌍
+     * @param transfer H.273 transfer number, except when gamma is positive / 감마가 양수가 아닐 때 H.273 전달 함수 번호
+     * @param gamma file gamma or zero for an enumerated transfer / 파일 감마. 열거한 전달 함수면 0
+     * @return sRGB conversion, or null if there is no usable matrix / sRGB 변환. 행렬을 사용할 수 없으면 null
+     */
+    public static ColorProfile fromChromaticities(double[][] primaries, double[] white, int transfer, double gamma) {
+        Transfer curve;
+        if (gamma > 0) {
+            curve = Transfer.gamma(1.0 / gamma);
+        } else if (transfer == 1) {
+            curve = Transfer.BT709;
+        } else if (transfer == 17) {
+            curve = Transfer.gamma(2.6);
+        } else {
+            curve = cicpTransfer(transfer);
+        }
+        return curve == null ? null : fromTransfer(primaries, white, curve, gamma == 0 && transfer == 18);
+    }
+
+    /** Builds the matrix and optional HLG luma weights for a transfer. / 전달 함수의 행렬과 선택 HLG 휘도 가중치를 만든다. */
+    private static ColorProfile fromTransfer(double[][] primaries, double[] white, Transfer curve, boolean hlg) {
+        double[][] m = ColorMath.toSrgb(primaries, white);
         if (m == null) {
             return null;
         }
-        boolean hlg = transfer == 18;
         double[] luma = null;
         if (hlg) {
             // HLG 의 시스템 감마는 소스 원색의 휘도(RGB 에서 XYZ 로 가는 행렬의 Y 행)로 계산한다.
-            luma = ColorMath.primariesToXyz(p, white)[1];
+            luma = ColorMath.primariesToXyz(primaries, white)[1];
         }
-        return create(new Transfer[] { t, t, t }, m, false, hlg, luma);
+        return create(new Transfer[] {curve, curve, curve}, m, false, hlg, luma);
     }
 
     /**

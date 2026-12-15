@@ -103,6 +103,14 @@ abstract class Transfer {
         }
     };
 
+    /** Inverse Rec. 709 curve for formats that specify the exact transfer function. / 정확한 전달 함수를 지정하는 형식에 적용하는 Rec. 709 역곡선. */
+    static final Transfer BT709 = new Transfer() {
+        /** Evaluates Rec. 709's linear and power intervals. / Rec. 709의 선형 및 거듭제곱 구간을 계산한다. */
+        double toLinear(double v) {
+            return v < 0.081 ? v / 4.5 : Math.pow((v + 0.099) / 1.099, 1.0 / 0.45);
+        }
+    };
+
     /**
      * The identity: the samples are linear light.
      * <p>
