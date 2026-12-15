@@ -7,8 +7,8 @@ import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ExifOrientation;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoder;
 
-/** Decodes tagged 8-bit grayscale and low-pass YUV444 JPEG XR images with optional separate opacity.
- * 태그 기반 8비트 회색과 YUV444 저역 JPEG XR 영상을 별도 알파와 함께 복호한다. */
+/** Decodes tagged 8-bit grayscale and YUV444 JPEG XR images with optional separate opacity.
+ * 태그 기반 8비트 회색과 YUV444 JPEG XR 영상을 별도 알파와 함께 복호한다. */
 public final class JpegXrDecoder implements ImageDecoder {
     /** Prefix of the TIFF-ordered UUIDs for common JPEG XR pixel formats. / 일반 JPEG XR 픽셀 형식 UUID의 TIFF 순서 접두부. */
     private static final byte[] PIXEL_FORMAT_PREFIX = { 0x24, (byte) 0xC3, (byte) 0xDD, 0x6F, 0x03, 0x4E, (byte) 0xFE, 0x4B,
@@ -58,8 +58,8 @@ public final class JpegXrDecoder implements ImageDecoder {
         boolean opaqueGray = format == GRAY8 && stream.primary.color == 0 && header.outputColor == 0;
         boolean alphaFormat = format == BGRA || format == PBGRA;
         boolean rgb = (format >= 0x0C && format <= 0x10) && header.outputColor == 7
-                && (stream.primary.color == 0 || stream.primary.color == 3 && stream.primary.bands <= 2);
-        // 현재 구현은 회색 또는 저역 YUV444 색 평면과 별도 저장한 알파를 처리한다.
+                && (stream.primary.color == 0 || stream.primary.color == 3);
+        // 현재 구현은 회색 또는 YUV444 색 평면과 별도 저장한 알파를 처리한다.
         if ((!opaqueGray && !rgb) || header.outputDepth != 1 || stream.alpha != null) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: unsupported image plane or pixel format");
         }
@@ -161,9 +161,9 @@ public final class JpegXrDecoder implements ImageDecoder {
         int blockStride = stride / 4;
         int components = stream.primary.components;
         JpegXrLowpassReader lowpass = packets.lowpass == null ? null : new JpegXrLowpassReader(tileWidth, components);
-        JpegXrHighpassReader highpass = packets.highpass == null ? null : new JpegXrHighpassReader(tileWidth);
+        JpegXrHighpassReader highpass = packets.highpass == null ? null : new JpegXrHighpassReader(tileWidth, components);
         int[][] lp = lowpass == null ? null : new int[components][16];
-        int[] hp = highpass == null ? null : new int[256];
+        int[][] hp = highpass == null ? null : new int[components][256];
         int[][] previous = new int[tileWidth][components];
         int[] diagonal = new int[components];
         int[] dc = new int[components];
@@ -200,13 +200,16 @@ public final class JpegXrDecoder implements ImageDecoder {
                 }
                 // 복원한 저역 계수에 따라 고역 탐색 방향과 예측 위치를 결정한다.
                 if (highpass != null) {
-                    int hpDirection = JpegXrHighpassReader.direction(lp[0]);
+                    int hpDirection = JpegXrHighpassReader.direction(lp);
                     highpass.read(packets.highpass, packets.flex, packets.trim, x, y, hpDirection, hp);
-                    JpegXrHighpassReader.predict(hp, hpDirection);
-                    int q = packets.hpQuantizers.sets == null ? lpQuantizers[0] : packets.hpQuantizers.sets[hpIndex][0];
-                    int hpMultiplier = JpegXrInverse.quantizer(q, scaled, 1);
+                    int[] hpQuantizers = packets.hpQuantizers.sets == null ? lpQuantizers : packets.hpQuantizers.sets[hpIndex];
                     int start = ((tileY + y) * stride + tileX + x) * 16;
-                    storeHighpass(hp, samples[0], start, stride, hpMultiplier);
+                    // 모든 전체 해상도 성분의 고역 예측은 같은 방향과 각 성분의 양자화 배율을 사용한다.
+                    for (int i = 0; i < components; i++) {
+                        JpegXrHighpassReader.predict(hp[i], hpDirection);
+                        int hpMultiplier = JpegXrInverse.quantizer(hpQuantizers[i], scaled, 1);
+                        storeHighpass(hp[i], samples[i], start, stride, hpMultiplier);
+                    }
                 }
                 int offset = ((tileY + y) * blockStride + tileX + x) * 4;
                 // 각 성분의 DC와 저역에서 중간 표본을 복원한다.

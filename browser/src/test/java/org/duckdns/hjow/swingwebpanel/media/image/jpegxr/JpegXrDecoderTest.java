@@ -114,31 +114,61 @@ public final class JpegXrDecoderTest {
      * YUV444 저역 색과 별도 알파를 WIC의 주파수 패킷 복호 결과와 비교한다.
      * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
     public void testFrequencyColorLowpassMatchesWindows() throws Exception {
-        compareColorLowpass("wic-bgra-lp-freq.wdp", 825, true);
+        compareColorBands("wic-bgra-lp-freq.wdp", 825, "wic-bgra-lp.raw", 2, true);
     }
 
     /** Compares YUV444 low-pass color and separate alpha with the WIC spatial packet results.
      * YUV444 저역 색과 별도 알파를 WIC의 공간 패킷 복호 결과와 비교한다.
      * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
     public void testSpatialColorLowpassMatchesWindows() throws Exception {
-        compareColorLowpass("wic-bgra-lp-spatial.wdp", 805, false);
+        compareColorBands("wic-bgra-lp-spatial.wdp", 805, "wic-bgra-lp.raw", 2, false);
+    }
+
+    /** Compares all YUV444 and separate alpha bands with WIC frequency-ordered output.
+     * YUV444와 별도 알파의 모든 대역을 WIC의 주파수 순서 복호 출력과 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testFrequencyColorAllBandsMatchWindows() throws Exception {
+        compareColorBands("wic-bgra-full-freq.wdp", 3980, "wic-bgra-full.raw", 4, true);
+    }
+
+    /** Compares all YUV444 and separate alpha bands with WIC spatially ordered output.
+     * YUV444와 별도 알파의 모든 대역을 WIC의 공간 순서 복호 출력과 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testSpatialColorAllBandsMatchWindows() throws Exception {
+        compareColorBands("wic-bgra-full-spatial.wdp", 3939, "wic-bgra-full.raw", 4, false);
+    }
+
+    /** Compares lossy YUV444 with full-color high-pass data and two overlap filters.
+     * 전체 색 고역과 두 단계 겹침 필터를 쓰는 손실 YUV444 영상을 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testLossyColorAllBandsMatchWindows() throws Exception {
+        byte[] contents = JpegXrContainerTest.fixture("wic-bgr-lossy-full.wdp", 5351);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
+        Check.equal(3, stream.primary.color, "full-resolution luma and chroma");
+        Check.equal(4, stream.primary.bands, "all four color bands");
+        Check.equal(2, stream.image.overlapMode, "two overlap levels in the color planes");
+        Check.isTrue(stream.primary.scaled, "scaled color samples");
+        compareColorPixels(contents, "wic-bgr-lossy-full.raw", 49, 37);
     }
 
     /** Checks the ordering and bands of a color fixture and compares the independent pixels. / 색 시험 자료의 순서와 대역을 확인하고 독립 화소를 비교한다.
      * @param file fixture file name / 시험 자료 파일 이름
      * @param length encoded file length / 부호화 파일 길이
+     * @param raw WIC BGRA output fixture / WIC BGRA 출력 시험 자료
+     * @param bands expected number of frequency bands / 기대 주파수 대역 개수
      * @param frequency expected packet ordering mode / 기대 패킷 정렬 모드
      * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
-    private static void compareColorLowpass(String file, int length, boolean frequency) throws Exception {
+    private static void compareColorBands(String file, int length, String raw, int bands, boolean frequency) throws Exception {
         byte[] contents = JpegXrContainerTest.fixture(file, length);
         JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
         JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
         JpegXrCodestream alpha = new JpegXrCodestream(contents, container.alpha, DecodeLimits.DEFAULT);
         Check.equal(3, stream.primary.color, "full-resolution luma and chroma");
-        Check.equal(2, stream.primary.bands, "low-pass color image");
-        Check.equal(2, alpha.primary.bands, "separate low-pass alpha");
+        Check.equal(bands, stream.primary.bands, "color band count");
+        Check.equal(bands, alpha.primary.bands, "separate alpha band count");
         Check.isTrue(frequency == stream.image.frequencyMode && frequency == alpha.image.frequencyMode, "expected packet ordering");
-        compareColorPixels(contents, "wic-bgra-lp.raw", 35, 33);
+        compareColorPixels(contents, raw, 35, 33);
     }
 
     /** Compares WIC BGRA samples with the decoder's ARGB pixels. / WIC의 BGRA 표본과 복호기의 ARGB 화소를 비교한다.

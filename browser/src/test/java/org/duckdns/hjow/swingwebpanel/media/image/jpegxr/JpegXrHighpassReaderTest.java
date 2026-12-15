@@ -14,25 +14,25 @@ public final class JpegXrHighpassReaderTest {
      * 수직·수평 탐색의 첫 계수가 놓이는 서로 다른 행 우선 위치를 확인한다.
      * @throws Exception on unexpected read failure / 예상하지 않은 읽기 오류 시 발생 */
     public void testScanOrientation() throws Exception {
-        int[] coefficients = new int[256];
+        int[][] coefficients = new int[1][256];
         StringBuilder codes = new StringBuilder("1");
         // 첫 매크로블록은 패턴의 예측값으로 모든 하위 블록이 표시된다.
         for (int i = 0; i < 16; i++) {
             codes.append(" 00010 0");
         }
-        new JpegXrHighpassReader(1).read(JpegXrRunLevelTest.bits(codes.toString()), null, 0, 0, 0, JpegXrHighpassReader.TOP, coefficients);
-        Check.equal(1, coefficients[1], "first vertical position");
-        Check.equal(0, coefficients[4], "no horizontal coefficient in a vertical scan");
-        new JpegXrHighpassReader(1).read(JpegXrRunLevelTest.bits(codes.toString()), null, 0, 0, 0, JpegXrHighpassReader.NONE, coefficients);
-        Check.equal(1, coefficients[4], "first horizontal position");
-        Check.equal(0, coefficients[1], "no vertical coefficient in a horizontal scan");
+        new JpegXrHighpassReader(1, 1).read(JpegXrRunLevelTest.bits(codes.toString()), null, 0, 0, 0, JpegXrHighpassReader.TOP, coefficients);
+        Check.equal(1, coefficients[0][1], "first vertical position");
+        Check.equal(0, coefficients[0][4], "no horizontal coefficient in a vertical scan");
+        new JpegXrHighpassReader(1, 1).read(JpegXrRunLevelTest.bits(codes.toString()), null, 0, 0, 0, JpegXrHighpassReader.NONE, coefficients);
+        Check.equal(1, coefficients[0][4], "first horizontal position");
+        Check.equal(0, coefficients[0][1], "no vertical coefficient in a horizontal scan");
     }
 
     /** Exercises more than one macroblock so that the flexbits model acquires a nonzero width.
      * 플렉스비트 모델에 0이 아닌 너비가 생기도록 매크로블록을 둘 이상 읽는다.
      * @throws Exception on unexpected read failure / 예상하지 않은 읽기 오류 시 발생 */
     public void testSeparateAndInterleavedFlexbits() throws Exception {
-        int[] values = new int[256];
+        int[][] values = new int[1][256];
         String mask = "01 00 1 00";
         StringBuilder flexBits = new StringBuilder("11");
         // 첫 계수의 음수 보정 비트와 나머지 0 값을 구성한다.
@@ -42,12 +42,12 @@ public final class JpegXrHighpassReaderTest {
         JpegXrHighpassReader frequency = primedReader(values);
         JpegXrBits refinement = JpegXrRunLevelTest.bits(flexBits.toString());
         frequency.read(JpegXrRunLevelTest.bits(mask), refinement, 0, 0, 1, JpegXrHighpassReader.NONE, values);
-        Check.equal(-1, values[4], "a previously zero VLC coefficient takes its own sign");
+        Check.equal(-1, values[0][4], "a previously zero VLC coefficient takes its own sign");
         Check.equal(241L, refinement.bitPosition(), "separate flexbits are read for all subblocks");
         JpegXrHighpassReader spatial = primedReader(values);
         JpegXrBits interleaved = JpegXrRunLevelTest.bits(mask + " " + flexBits);
         spatial.read(interleaved, interleaved, 0, 0, 1, JpegXrHighpassReader.NONE, values);
-        Check.equal(-1, values[4], "shared packet supplies the same coefficient");
+        Check.equal(-1, values[0][4], "shared packet supplies the same coefficient");
         Check.equal(248L, interleaved.bitPosition(), "all fields were consumed in block order");
         try {
             primedReader(values).read(JpegXrRunLevelTest.bits(mask), JpegXrRunLevelTest.bits("1"),
@@ -78,7 +78,7 @@ public final class JpegXrHighpassReaderTest {
      * @param values scratch coefficient array / 임시 계수 배열
      * @return reader positioned after the first macroblock / 첫 매크로블록을 읽은 복호 객체
      * @throws Exception on unexpected read failure / 예상하지 않은 읽기 오류 시 발생 */
-    private static JpegXrHighpassReader primedReader(int[] values) throws Exception {
+    private static JpegXrHighpassReader primedReader(int[][] values) throws Exception {
         StringBuilder codes = new StringBuilder("1");
         // 각 하위 블록의 AC 계수 열다섯 개를 모두 1로 채운다.
         for (int i = 0; i < 16; i++) {
@@ -89,9 +89,9 @@ public final class JpegXrHighpassReaderTest {
             }
             codes.append(" 0 0");
         }
-        JpegXrHighpassReader reader = new JpegXrHighpassReader(1);
+        JpegXrHighpassReader reader = new JpegXrHighpassReader(1, 1);
         reader.read(JpegXrRunLevelTest.bits(codes.toString()), null, 0, 0, 0, JpegXrHighpassReader.NONE, values);
-        Check.equal(1, values[255], "last coefficient of the dense macroblock");
+        Check.equal(1, values[0][255], "last coefficient of the dense macroblock");
         return reader;
     }
 }
