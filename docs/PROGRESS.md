@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-a3-a IndexedDB 스크립트 바인딩 (2026-12-16) ===
+현재 작업 번호: P63-11-a3-a 완료.
+완료한 내용: Window와 Worker에 팩토리, 요청·연결 이벤트, 버전 변경 큐와 객체 저장소·인덱스·커서를 연결했다. 요청과 완결 이벤트는 렐름의 작업 큐에서 전달하며 마이크로태스크 검사점에서 활성 상태를 정리한다. Blob·File 바이트, ArrayBuffer 및 순환 참조는 구조화 복제한다.
+변경 파일: IndexedDbApi, IndexedDbRecords, IndexedDbKeys, IdbOpenQueue, IdbCatalog, IdbDatabase, LocalStorageManager, WebApis, WorkerScope, BrowserSession, BlobApi, StructuredClone, IndexedDbIntegrationTest, 작업 계획 및 지원 문서.
+검증 결과: JRE 6u45에서 `mvn -B -o -pl browser -am '-Dtest.filter=IndexedDb' '-Dswp.test.jvmArgs=-XX:MaxPermSize=256m' test` 7건 통과(build/p63-11-a3-recheck.log). 첫 실행에서 파생 이벤트 브랜드가 기본 Event에 가려진 문제를 우선순위 분류기로 수정했다. 실제 페이지와 Worker에서 업그레이드·연결 차단·삭제, 생성 키·오류 취소, 인덱스 역순 커서·요청 재사용, 순환·File·ArrayBuffer 복제를 확인했다.
+미해결 사항: 스키마 이름 변경과 요청이 남은 상태의 스키마 변경, 처리기 예외 이후 자동 중단, 프로세스 임시 파일, HTML5test, Service Worker·Cache API.
+다음 작업 번호: P63-11-a4-a 및 P63-11-a3-b.
+
 === P63 일시 중지 전 회귀 검증 (2026-12-16) ===
 현재 작업 번호: 사용자 요청에 따라 P63-11-a2-c까지 마치고 일시 중지한다. P63 전체 완료 조건인 P63-14는 아직 남아 있다.
 완료한 내용: IndexedDB의 키·키 경로, 카탈로그, 트랜잭션 예약, 객체 저장소와 인덱스, 커서의 저장 계층까지 검증했다. Pointer Lock의 실제 마우스 시험이 잠금 성공 표시와 이후 이동을 함께 보관하도록 수정했다.

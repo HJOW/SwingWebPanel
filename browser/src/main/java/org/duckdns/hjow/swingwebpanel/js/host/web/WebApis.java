@@ -329,6 +329,9 @@ public final class WebApis {
     /** Secure Window EME bindings, when present. / 설치된 보안 Window EME 바인딩. */
     private ClearKeyApi clearKey;
 
+    /** IndexedDB bindings and connection lifetime for this realm. / 이 렐름의 IndexedDB 바인딩과 연결 수명. */
+    private IndexedDbApi indexedDb;
+
     /** Stores the document realm's branded RTC descriptions. / 문서 렐름의 브랜드가 있는 RTC 설명을 보관한다. */
     RtcSessionDescriptionApi rtcDescriptions;
 
@@ -365,9 +368,32 @@ public final class WebApis {
     public static WebApis install(PageScripts page) {
         BrowsingContext current = page.getEnvironment().getBrowsingContext();
         boolean secure = HostEnvironment.isSecureContext(page.getDocument().getOriginUrl(), current == null ? null : current.getParent());
-        WebApis installed = install(new PageHost(page), secure);
+        final WebApis installed = install(new PageHost(page), secure);
         installed.installFileSystem(page.getEnvironment(), org.duckdns.hjow.swingwebpanel.net.Origin.of(page.getDocument().getOriginUrl()));
+        installed.installIndexedDb(page.getEnvironment(), org.duckdns.hjow.swingwebpanel.net.Origin.of(page.getDocument().getOriginUrl()));
+        page.onTaskEnd(new Runnable() {
+            /** Deactivates the IndexedDB transactions used by the completed page task. / 끝난 페이지 작업의 IndexedDB 트랜잭션을 비활성화한다. */
+            public void run() {
+                installed.finishIndexedDbTask();
+            }
+        });
         return installed;
+    }
+
+    /** Installs the IndexedDB interfaces for a page or worker. / 페이지 또는 Worker에 IndexedDB 인터페이스를 설치한다. */
+    public void installIndexedDb(HostEnvironment environment, org.duckdns.hjow.swingwebpanel.net.Origin origin) {
+        org.duckdns.hjow.swingwebpanel.storage.LocalStorageManager storage = environment.getLocalStorage();
+        if (storage != null) {
+            indexedDb = new IndexedDbApi(this, storage.getIndexedDb(), origin);
+            indexedDb.install();
+        }
+    }
+
+    /** Ends the current IndexedDB task after promise jobs have run. / Promise 작업 이후 현재 IndexedDB 작업을 끝낸다. */
+    public void finishIndexedDbTask() {
+        if (indexedDb != null) {
+            indexedDb.finishTask();
+        }
     }
 
     /** Installs the legacy virtual FileSystem API when the component grants it. / 컴포넌트가 허용하면 레거시 가상 FileSystem API를 설치한다. */
@@ -704,6 +730,9 @@ public final class WebApis {
             calls.clear();
         }
         blobUrls.close();
+        if (indexedDb != null) {
+            indexedDb.dispose();
+        }
         // 복사본의 요청을 하나씩 취소한다. 취소는 기다리지 않고 요청 스레드가 알아서 끝난다.
         for (int i = 0; i < copy.size(); i++) {
             try {

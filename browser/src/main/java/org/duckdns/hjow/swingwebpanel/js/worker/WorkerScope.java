@@ -642,6 +642,7 @@ final class WorkerScope implements ScriptContext {
         web = WebApis.install(new WorkerWebHost(this, env, loop), isSecureContext());
         Origin workerOrigin = Origin.of(scriptUrl);
         web.installFileSystem(env, workerOrigin.isSameOrigin(ownerOrigin) ? ownerOrigin : Origin.opaque());
+        web.installIndexedDb(env, workerOrigin.isSameOrigin(ownerOrigin) ? ownerOrigin : Origin.opaque());
         BroadcastApi.install(this, hub);
     }
 
@@ -995,6 +996,9 @@ final class WorkerScope implements ScriptContext {
         } finally {
             limits.endTask();
             depth--;
+            if (depth == 0 && web != null) {
+                web.finishIndexedDbTask();
+            }
         }
         // self.close() 를 부른 worker 는 현재 작업이 끝나면 끝난다.
         if (depth == 0 && closing) {

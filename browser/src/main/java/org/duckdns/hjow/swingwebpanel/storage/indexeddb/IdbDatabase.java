@@ -354,14 +354,14 @@ public final class IdbDatabase {
         /** Resolves the key path of an object store in the current view. / 현재 뷰에 있는 객체 저장소의 키 경로를 구한다. */
         public IdbKeyPath keyPath(String name) {
             synchronized (database) {
-                return store(name).path;
+                return schema(name).path;
             }
         }
 
         /** Returns the key generator setting for the store. / 스토어의 키 생성기 설정을 반환한다. */
         public boolean autoIncrement(String name) {
             synchronized (database) {
-                return store(name).autoIncrement;
+                return schema(name).autoIncrement;
             }
         }
 
@@ -424,7 +424,7 @@ public final class IdbDatabase {
         public List<IndexDefinition> indexes(String name) {
             synchronized (database) {
                 List<IndexDefinition> result = new ArrayList<IndexDefinition>();
-                for (Index index : store(name).indexes.values()) { // 복사 가능한 불변 인덱스 정의만 반환한다.
+                for (Index index : schema(name).indexes.values()) { // 복사 가능한 불변 인덱스 정의만 반환한다.
                     result.add(index.definition);
                 }
                 return result;
@@ -629,6 +629,17 @@ public final class IdbDatabase {
                 throw new IdbFailure("NotFoundError", "The object store is not in this transaction's scope");
             }
             return target;
+        }
+
+        /** Reads schema metadata before this transaction has started when its scope is already known. / 트랜잭션 시작 전에도 정해진 범위의 스키마를 읽는다. */
+        private Store schema(String name) {
+            if (state == State.WAITING && scope.contains(name)) {
+                Store target = database.committed.get(name);
+                if (target != null) {
+                    return target;
+                }
+            }
+            return store(name);
         }
 
         /** Rejects an operation outside a started backend transaction. / 시작된 저장 계층 트랜잭션 밖에서 수행하는 작업을 거부한다. */

@@ -14,6 +14,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrays;
+import org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredCloneException;
 import org.duckdns.hjow.swingwebpanel.net.RequestBody;
 
 /**
@@ -28,7 +29,56 @@ import org.duckdns.hjow.swingwebpanel.net.RequestBody;
  * 로 읽는다. 사용자가 선택한 파일과 그 조각은 디스크 스냅샷을 참조한다.
  * <code>File</code> 은 이름과 수정 시간을 더하며 Java 쪽은 페이지가 로컬 디스크 경로의 <code>File</code> 을 만들게 하지 않는다.
  */
-final class BlobApi {
+public final class BlobApi {
+    /** Intrinsic Blob prototype used when a structured clone creates a new wrapper. / 구조화 복제가 새 래퍼를 만들 때 사용하는 Blob 프로토타입 내부 이름. */
+    private static final String BLOB_PROTOTYPE = "%Blob.prototype%";
+    /** Intrinsic File prototype used when a structured clone creates a new wrapper. / 구조화 복제가 새 래퍼를 만들 때 사용하는 File 프로토타입 내부 이름. */
+    private static final String FILE_PROTOTYPE = "%File.prototype%";
+
+    /** Returns the size charged for cloning a Blob or File, or -1 for another object. / Blob 또는 File 복제 사용량을 반환하며 다른 객체이면 -1이다. */
+    public static long cloneSize(JsObject object) {
+        if (!(object instanceof BlobObject)) {
+            return -1;
+        }
+        BlobObject blob = (BlobObject) object;
+        int nameLength = object instanceof FileObject ? ((FileObject) object).name.length() : 0;
+        return 16L + blob.size() + 2L * (blob.type.length() + (long) nameLength);
+    }
+
+    /** Copies Blob bytes after the caller has charged the size budget. / 호출자가 크기 예산을 차감한 뒤 Blob 바이트를 복사한다. */
+    public static byte[] cloneBytes(JsObject object) {
+        try {
+            BlobObject blob = (BlobObject) object;
+            byte[] bytes = blob.readBytes();
+            return blob.file == null ? bytes.clone() : bytes;
+        } catch (IOException unavailable) {
+            throw new StructuredCloneException("The Blob is no longer readable");
+        }
+    }
+
+    /** Returns the Blob's MIME type for a structured clone. / 구조화 복제용 Blob MIME 타입을 반환한다. */
+    public static String cloneType(JsObject object) {
+        return ((BlobObject) object).type;
+    }
+
+    /** Returns the File name, or null for a plain Blob. / File 이름을 반환하고 일반 Blob이면 null을 반환한다. */
+    public static String cloneName(JsObject object) {
+        return object instanceof FileObject ? ((FileObject) object).name : null;
+    }
+
+    /** Returns the File timestamp, or zero for a plain Blob. / File 시각을 반환하고 일반 Blob이면 0을 반환한다. */
+    public static double cloneModified(JsObject object) {
+        return object instanceof FileObject ? ((FileObject) object).lastModified : 0;
+    }
+
+    /** Creates a realm-local wrapper around immutable cloned bytes and optional File metadata. / 불변 복제 바이트와 선택 File 메타데이터를 렐름의 래퍼로 감싼다. */
+    public static JsObject restoreClone(JsRealm realm, byte[] bytes, String type, String name, double modified) {
+        JsObject prototype = realm.getIntrinsic(name == null ? BLOB_PROTOTYPE : FILE_PROTOTYPE);
+        if (prototype == null) {
+            throw new StructuredCloneException("Blob or File is unavailable in the receiving context");
+        }
+        return name == null ? new BlobObject(prototype, bytes, type) : new FileObject(prototype, bytes, type, name, modified);
+    }
 
     /**
      * The script object of a <code>Blob</code>.
@@ -223,6 +273,7 @@ final class BlobApi {
             }
         });
         blobProto = b.prototype;
+        realm.setIntrinsic(BLOB_PROTOTYPE, blobProto);
         Natives.getter(realm, b.prototype, "size", this, "blobSize");
         Natives.getter(realm, b.prototype, "type", this, "blobType");
         Natives.method(realm, b.prototype, "slice", 0, this, "blobSlice");
@@ -236,6 +287,7 @@ final class BlobApi {
         });
         f.constructor.setPrototypeOf(b.constructor);
         fileProto = f.prototype;
+        realm.setIntrinsic(FILE_PROTOTYPE, fileProto);
         Natives.getter(realm, f.prototype, "name", this, "fileName");
         Natives.getter(realm, f.prototype, "lastModified", this, "fileLastModified");
     }

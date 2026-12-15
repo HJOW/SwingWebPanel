@@ -268,6 +268,11 @@ final class IndexedDbKeys {
         return new IdbKeyRange(single, single, false, false);
     }
 
+    /** Checks whether a value implements the IDBKeyRange interface. / 값이 IDBKeyRange 인터페이스를 구현하는지 확인한다. */
+    boolean isRange(JsValue value) {
+        return value instanceof RangeObject;
+    }
+
     /** Compares two required JavaScript keys using IndexedDB ordering. / 필수 자바스크립트 키 두 개를 IndexedDB 순서로 비교한다. */
     JsValue compare(JsValue self, JsValue[] args) {
         Natives.requireArgs(args, 2, "cmp", "IDBFactory");

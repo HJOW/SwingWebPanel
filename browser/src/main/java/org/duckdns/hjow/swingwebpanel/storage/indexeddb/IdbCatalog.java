@@ -11,9 +11,42 @@ import org.duckdns.hjow.swingwebpanel.net.Origin;
 public final class IdbCatalog {
     /** Per-origin databases keyed by their case-sensitive names. / 대소문자를 구분한 이름으로 저장하는 오리진별 데이터베이스. */
     private final Map<Origin, Map<String, IdbDatabase>> origins = new HashMap<Origin, Map<String, IdbDatabase>>();
+    /** Open and delete queues keyed by origin and database name. / 오리진과 데이터베이스 이름별 열기 및 삭제 큐. */
+    private final Map<Origin, Map<String, IdbOpenQueue>> queues = new HashMap<Origin, Map<String, IdbOpenQueue>>();
 
     /** Creates an empty in-memory catalog. / 빈 메모리 카탈로그를 만든다. */
     public IdbCatalog() {
+    }
+
+    /** Returns the request queue shared by realms of this origin. / 이 오리진의 렐름이 공유하는 요청 큐를 반환한다. */
+    public synchronized IdbOpenQueue queue(Origin origin, String name) {
+        requireOrigin(origin);
+        Map<String, IdbOpenQueue> names = queues.get(origin);
+        if (names == null) {
+            names = new HashMap<String, IdbOpenQueue>();
+            queues.put(origin, names);
+        }
+        IdbOpenQueue queue = names.get(name);
+        if (queue == null) {
+            queue = new IdbOpenQueue();
+            names.put(name, queue);
+        }
+        return queue;
+    }
+
+    /** Deletes the expected backend after its open connections have closed. / 열린 연결이 종료된 뒤 지정한 저장 계층을 삭제한다. */
+    public void delete(IdbDatabase database) {
+        synchronized (this) {
+            Map<String, IdbDatabase> names = origins.get(database.origin());
+            if (names == null || names.get(database.name()) != database) {
+                throw new IdbFailure("AbortError", "The database was cleared");
+            }
+            names.remove(database.name());
+            if (names.isEmpty()) {
+                origins.remove(database.origin());
+            }
+        }
+        database.invalidate();
     }
 
     /** Gets an existing backend or creates an unversioned backend for an open request. / 기존 저장 계층을 얻거나 열기 요청에 쓸 버전 없는 저장 계층을 만든다. */
@@ -55,6 +88,7 @@ public final class IdbCatalog {
                 old.addAll(databases.values());
             }
             origins.clear();
+            queues.clear();
         }
         for (IdbDatabase database : old) { // 호출자 작업 통지를 카탈로그 잠금 밖으로 보낸다.
             database.invalidate();
