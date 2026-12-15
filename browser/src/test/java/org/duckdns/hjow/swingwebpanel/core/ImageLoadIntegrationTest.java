@@ -135,6 +135,35 @@ public class ImageLoadIntegrationTest {
         return out.toByteArray();
     }
 
+    /** Checks the rendered and intrinsic image dimensions through a live page. / 실제 페이지의 렌더링 치수와 이미지 고유 치수를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testImageDimensions() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            server.routeFixed("/picture.png", new TestHttpServer.Response(200).bytes("image/png", png(42, 24)));
+            server.routeFixed("/broken.png", new TestHttpServer.Response(404).text("text/plain", "not found"));
+            server.routeFixed("/size", TestHttpServer.Response.html("<!doctype html><img id=a src=picture.png>"
+                    + "<img id=b srcset='picture.png 2x' style='display:none'><img id=c src=broken.png>"
+                    + "<script>function size(i){return i.width+'x'+i.height;}"
+                    + "window.onload=function(){var a=document.getElementById('a'), b=document.getElementById('b'),"
+                    + "c=document.getElementById('c'), values=[size(a),size(b),size(c),size(new Image())];"
+                    + "a.width=55; a.height=22; values.push(a.getAttribute('width')+'x'+a.getAttribute('height'),size(a));"
+                    + "a.style.cssText='width:70px;height:33px;padding:4px;border:2px solid;transform:scale(2)';"
+                    + "values.push(size(a)); a.style.width='0px'; values.push(size(a));"
+                    + "a.parentNode.removeChild(a); values.push(size(a)); b.style.display='inline'; values.push(size(b));"
+                    + "a.width=-1; values.push(a.getAttribute('width'));"
+                    + "sessionStorage.setItem('order',values.join(','));};</script>"));
+            server.start();
+            panel.setPage(server.url("/size"));
+            awaitOrder(panel, "42x24,21x12,0x0,0x0,55x22,55x22,70x33,0x33,42x24,21x12,0",
+                    "the layout uses the content size; hidden and detached images use their density-corrected intrinsic size");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /**
      * A slow image: the page is confirmed and <code>DOMContentLoaded</code> fires without waiting for it, the window <code>load</code> event
      * comes after the <code>load</code> event of the image, scripts read the natural size, and the layout and the load of the event share one

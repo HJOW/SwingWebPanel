@@ -148,11 +148,13 @@ public class ImageLoadsTest {
         Check.equal("true,false", f.scripts.evaluate("[img instanceof HTMLImageElement, img.complete].join(',')", "t"), "an Image is an HTMLImageElement");
         images.ok(0, 12, 8);
         drain(f);
-        Check.equal("src-set|load:5x6:12|decoded", f.scripts.evaluate("log.join('|')", "t"), "load, then the decode promise resolves");
+        Check.equal("5,6", f.scripts.evaluate("[img.getAttribute('width'),img.getAttribute('height')].join(',')", "t"),
+                "the constructor sets the content attributes");
+        Check.equal("src-set|load:12x8:12|decoded", f.scripts.evaluate("log.join('|')", "t"), "a detached image reports its natural size");
         f.scripts.evaluate("var bad = new Image(); bad.src = 'bad.png'; bad.decode().then(function () { log.push('bad-decoded'); }, function (e) { log.push('bad:' + e.name); });", "t");
         images.fail(1);
         drain(f);
-        Check.equal("src-set|load:5x6:12|decoded|bad:EncodingError", f.scripts.evaluate("log.join('|')", "t"), "a failed image rejects decode() with EncodingError");
+        Check.equal("src-set|load:12x8:12|decoded|bad:EncodingError", f.scripts.evaluate("log.join('|')", "t"), "a failed image rejects decode() with EncodingError");
         Check.equal("true,true", f.scripts.evaluate("[new Image().complete, document.createElement('img').complete].join(',')", "t"),
                 "an image without a source is complete");
     }

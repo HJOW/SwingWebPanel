@@ -708,6 +708,18 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
                 presentation.isParsing() ? new java.awt.Point() : frame != null ? frame.scrollPosition() : view.viewportPosition());
     }
 
+    /** Reads one dimension of the image's content box before transforms. / 변환 전 이미지 콘텐츠 상자의 한 치수를 읽는다.
+     * @param element image element / 이미지 요소
+     * @param horizontal true for width, false for height / 너비이면 true, 높이이면 false
+     * @return dimension in CSS pixels or -1 without a layout box / CSS 픽셀 단위 치수. 배치 상자가 없으면 -1 */
+    public double getRenderedImageDimension(Element element, boolean horizontal) {
+        org.duckdns.hjow.swingwebpanel.layout.LayoutBox box = presentation.renderedImageBox(element, getViewportWidth(), getViewportHeight());
+        if (box == null) {
+            return -1;
+        }
+        return horizontal ? box.getContentWidth() : box.getContentHeight();
+    }
+
     /** Returns the client rectangles of a range in viewport coordinates. / 뷰포트 좌표로 범위의 클라이언트 사각형을 반환한다.
      * @param range the range / 범위
      * @return rectangles of x, y, width, height / x·y·폭·높이 사각형 목록 */

@@ -1642,7 +1642,7 @@ public final class DomInterfaces {
             "r:shape::string" });
         bridge.defineInterface("HTMLImageElement", "HTMLElement", Element.class, new String[] { "r:src::url", "r:alt::string",
             "r:srcset::string", "r:sizes::string", "r:crossOrigin:crossorigin:string", "r:useMap:usemap:string", "r:isMap:ismap:bool",
-            "r:width::uint", "r:height::uint", "r:name::string", "r:align::string", "r:loading::string", "r:decoding::string",
+            "r:name::string", "r:align::string", "r:loading::string", "r:decoding::string",
             "r:referrerPolicy:referrerpolicy:string", "r:lowsrc::url", "r:hspace::uint", "r:vspace::uint", "r:border::string",
             "r:longDesc:longdesc:url", "r:fetchPriority:fetchpriority:string" });
         // 폼 요소(form, label, input, textarea, select, option, button 등)의 인터페이스는 상태를 읽고 쓰므로 FormBindings 가 설치한다.

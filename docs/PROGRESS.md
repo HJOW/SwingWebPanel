@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-03-a 이미지 크기 IDL (2026-12-15) ===
+현재 작업 번호: P63-03-a 완료.
+완료한 내용: HTMLImageElement.width·height는 레이아웃의 콘텐츠 치수, 밀도를 보정한 고유 치수, 0 순으로 결정한다. 대입과 Image 생성자 인수는 HTML5 2014 unsigned long 반영으로 콘텐츠 속성에 기록한다.
+변경 파일: DomInterfaces, ElementExtras, HostEnvironment, PageRuntime, PagePresentation, ImageLoadsTest, ImageLoadIntegrationTest, AGENTS.md, docs/FEATURE_MATRIX.md 및 이 문서.
+검증 결과: JRE 6u45에서 mvn -B -o -pl browser -am -Dtest.filter=Image test를 실행해 이미지 시험 180건이 통과했다. 실제 HTTP 페이지에서 숨김·분리·깨진 이미지, 2x, CSS·테두리·변환·0px, 속성 대입을 확인했다. build/p63-03-a-image.log.
+미해결 사항: HTML5test의 SVG data URL 검사는 P63-13-b와 함께 확인한다.
+다음 작업 번호: P63-03-b.
+
 === P63-02 데스크톱 비디오 기본값 (2026-12-15) ===
 현재 작업 번호: P63-02 완료.
 완료한 내용: 선택 비디오 모듈이 있는 데스크톱 앱에서 재생을 기본으로 켠다. 이전 설정 파일은 자동 저장한 false와 직접 고른 false를 구별할 수 없어 저장된 값을 보존한다. 모듈이 없는 실행 JAR에서 체크 상자는 해제·비활성화되고 다른 설정을 저장해도 기존 비디오 값은 유지된다.

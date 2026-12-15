@@ -933,16 +933,34 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         if (element.getOwnerDocument() != document) {
             return null;
         }
-        RenderedPage page = render(width, height);
-        if (page != null) {
-            for (LayoutBox box : page.getLayout().getBoxes(element)) { // 배치된 그림의 콘텐츠 상자를 사용한다.
-                if (box.getReplacedContent() != null) {
-                    return new FormHost.ImageMetrics(box.getContentWidth(), box.getContentHeight(), box.getPaddingLeft(), box.getPaddingTop());
-                }
-            }
+        LayoutBox box = renderedImageBox(element, width, height);
+        if (box != null) {
+            return new FormHost.ImageMetrics(box.getContentWidth(), box.getContentHeight(), box.getPaddingLeft(), box.getPaddingTop());
         }
         ReplacedContent image = new ImageReplacedResolver(resources, width, height).getReplacedContent(element);
         return image == null ? null : new FormHost.ImageMetrics(image.getNaturalWidth(), image.getNaturalHeight(), 0, 0);
+    }
+
+    /** Finds the content box of an image with a visual layout. / 시각 배치가 있는 이미지의 콘텐츠 상자를 찾는다.
+     * @param element queried image / 조회할 이미지
+     * @param width viewport width / 뷰포트 너비
+     * @param height viewport height / 뷰포트 높이
+     * @return its box or null / 이미지 상자 또는 null */
+    synchronized LayoutBox renderedImageBox(Element element, int width, int height) {
+        // 분리된 이미지의 치수 조회는 현재 문서의 배치를 강제하지 않는다.
+        if (element.getOwnerDocument() != document || !element.isConnected()) {
+            return null;
+        }
+        RenderedPage page = render(width, height);
+        // 대체 문구가 있더라도 실제 이미지의 콘텐츠 상자만 반환한다.
+        if (page != null) {
+            for (LayoutBox box : page.getLayout().getBoxes(element)) {
+                if (box.getReplacedContent() != null) {
+                    return box;
+                }
+            }
+        }
+        return null;
     }
 
     /** Tells whether a media query matches the page now (<code>window.matchMedia</code>), using the media environment of the style engine. / 미디어 질의가 지금 페이지에 일치하는지 알려 준다(<code>window.matchMedia</code>). 스타일 엔진의 미디어 환경을 쓴다.

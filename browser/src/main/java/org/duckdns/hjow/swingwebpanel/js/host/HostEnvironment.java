@@ -694,6 +694,14 @@ public abstract class HostEnvironment {
         return new double[4];
     }
 
+    /** Reads one dimension of an image's rendered content box in CSS pixels. / 이미지에 배치된 콘텐츠 상자의 한 치수를 CSS 픽셀로 읽는다.
+     * @param element image element / 이미지 요소
+     * @param horizontal true for width, false for height / 너비이면 true, 높이이면 false
+     * @return rendered dimension or -1 without a box / 배치된 치수. 상자가 없으면 -1 */
+    public double getRenderedImageDimension(Element element, boolean horizontal) {
+        return -1;
+    }
+
     /**
      * Returns the client rectangles of a range in viewport pixels, each as <code>{x, y, width, height}</code> (the layout hook for
      * <code>Range.getClientRects</code>): the real geometry of the selected characters, one rectangle per line, and the border boxes of

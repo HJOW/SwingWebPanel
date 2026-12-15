@@ -863,6 +863,52 @@ final class ElementExtras {
      */
     private JsValue decodeHelper;
 
+    /** Checks the receiver of an image dimension accessor. / 이미지 치수 접근자의 수신자를 검사한다.
+     * @param self this value / this 값
+     * @return HTML image element / HTML 이미지 요소 */
+    private static Element imageElement(JsValue self) {
+        Element image = element(self);
+        if (!Namespaces.HTML.equals(image.getNamespaceURI()) || !"img".equals(image.getLocalName())) {
+            throw JsException.typeError("Illegal invocation");
+        }
+        return image;
+    }
+
+    /** Installs a rendered dimension getter and the matching reflected setter. / 배치 치수를 읽는 접근자와 대응하는 반영 설정자를 설치한다.
+     * @param proto image prototype / 이미지 프로토타입
+     * @param name content and IDL attribute name / 콘텐츠 및 IDL 속성 이름
+     * @param horizontal true for width, false for height / 너비이면 true, 높이이면 false */
+    private void imageDimension(JsObject proto, final String name, final boolean horizontal) {
+        accessor(proto, name, new NativeFunction.Call() {
+            /** Reads a rendered size or the density-corrected intrinsic size. / 렌더링 크기 또는 밀도를 보정한 고유 크기를 읽는다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                Element image = imageElement(self);
+                double rendered = page.getEnvironment().getRenderedImageDimension(image, horizontal);
+                // 크기가 0인 콘텐츠 상자도 시각 배치가 존재한다.
+                if (rendered >= 0) {
+                    return Js.num(Math.round(rendered));
+                }
+                return Js.num(horizontal ? page.images().naturalWidth(image) : page.images().naturalHeight(image));
+            }
+        }, new NativeFunction.Call() {
+            /** Stores the dimension using HTML unsigned long reflection. / HTML의 unsigned long 반영 규칙으로 치수를 저장한다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                Element image = imageElement(self);
+                setImageDimension(image, name, Js.arg(args, 0));
+                return Js.UNDEFINED;
+            }
+        });
+    }
+
+    /** Converts and stores an unsigned dimension attribute. / 부호 없는 치수 속성으로 변환해 저장한다.
+     * @param image image element / 이미지 요소
+     * @param name attribute name / 속성 이름
+     * @param input IDL unsigned long input / IDL unsigned long 입력 */
+    private static void setImageDimension(Element image, String name, JsValue input) {
+        long value = Ops.toUint32(input);
+        image.setAttribute(name, Long.toString(value <= Integer.MAX_VALUE ? value : 0));
+    }
+
     /**
      * Installs the members of <code>HTMLImageElement</code> that depend on the image loading of the page: <code>complete</code>,
      * <code>naturalWidth</code>, <code>naturalHeight</code>, <code>currentSrc</code>, <code>decode()</code>, and the <code>Image</code>
@@ -877,6 +923,8 @@ final class ElementExtras {
         final DomBridge bridge = page.getBridge();
         final JsRealm realm = page.getRealm();
         final JsObject img = bridge.getInterface("HTMLImageElement").getPrototype();
+        imageDimension(img, "width", true);
+        imageDimension(img, "height", false);
         accessor(img, "complete", new NativeFunction.Call() {
             /**
              * An image without a source is complete; others are complete when their load ended.
@@ -987,10 +1035,10 @@ final class ElementExtras {
                 Element e = page.getDocument().createElement("img");
                 // 인수로 너비와 높이가 오면 속성으로 반영한다.
                 if (args.length > 0 && args[0] != Js.UNDEFINED) {
-                    e.setAttribute("width", String.valueOf((long) Ops.toNumber(args[0])));
+                    setImageDimension(e, "width", args[0]);
                 }
                 if (args.length > 1 && args[1] != Js.UNDEFINED) {
-                    e.setAttribute("height", String.valueOf((long) Ops.toNumber(args[1])));
+                    setImageDimension(e, "height", args[1]);
                 }
                 return (JsObject) bridge.toJs(e);
             }
