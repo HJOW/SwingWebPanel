@@ -286,3 +286,5 @@ WIC의 23×21 다성분 파일 세 개는 `0x20`의 3채널 8비트, `0x30`의 5
 16비트 YCC444 파일에 BT.2020 상수 휘도, PQ ICtCp, HLG ICtCp의 PTM 태그를 적용한 세 자료도 작성했다. WIC 원래 RGB48 자료로부터 YCC 표본을 계산하고, 상수 휘도에서는 부호에 따른 색차 배율을, ICtCp에서는 T.832의 두 행렬의 역을 각각 계산했다. PQ 기준 백색 203 cd/m²와 HLG 기준 백색·1000 cd/m² 최고 휘도를 적용한 뒤 원색 변환으로 계산한 기준 출력과 JRE 6u45의 969화소를 색 채널 최대 1 이내로 비교했다.
 
 `jpegxr-icc-gray16.wdp`는 선형 회색 곡선, `jpegxr-icc-rgba64.wdp`와 `jpegxr-icc-ycc444-alpha.wdp`는 D50에 맞춘 Adobe RGB 원색과 선형 곡선을 갖는 검증용 ICC를 넣었다. 원래 WIC 표본 또는 원시 YCC의 행렬을 거쳐 복원한 RGB에 ICC 곡선·색 행렬과 Bradford 백색점 변환을 독립적으로 계산해 기준 BGRA를 작성했다. JRE 6u45의 알파는 일치했고 1,801화소의 색 채널은 허용 편차 1 이내였다.
+
+`jpegxr-icc-rgb-lookup.wdp`는 RGBA64에 3축 LUT16을 넣었고 `jpegxr-icc-5-spot.wdp`와 `jpegxr-icc-8-spot.wdp`는 WIC 다성분 파일에 각각 5축·8축 mAB를 넣었다. 마지막 별색 축에 독립 가중치를 주어 표에 명시된 별색이 화면의 밝기를 바꾸는지 검증했다. ICC의 축 가중합·Lab 중립색을 수식으로 계산한 표시 기준에 1,289개 화소가 허용 차이 1 이내로 일치했으며 알파는 원래 표본과 일치했다.

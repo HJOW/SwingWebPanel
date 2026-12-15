@@ -83,11 +83,13 @@ final class IccProfile {
         }
     }
 
-    /** Reads a CMYK profile's perceptual lookup transform. / CMYK 프로파일의 지각 인텐트 조회 변환을 읽는다.
+    /** Reads a device profile's perceptual lookup transform. / 장치 프로파일의 지각 인텐트 조회 변환을 읽는다.
      * @param data ICC profile bytes / ICC 프로파일 바이트
+     * @param channels expected device channels / 기대 장치 채널 수
      * @return conversion or null for an unsupported or invalid profile / 변환. 미지원 또는 잘못된 프로파일이면 null. */
-    static CmykColorProfile parseCmyk(byte[] data) {
-        if (data == null || data.length < HEADER + 4 || !"acsp".equals(ascii(data, 36, 4)) || !"CMYK".equals(ascii(data, 16, 4))) {
+    static IccLookupProfile parseLookup(byte[] data, int channels) {
+        if (data == null || data.length < HEADER + 4 || !"acsp".equals(ascii(data, 36, 4)) || channels < 1 || channels > 8
+                || channels != deviceChannels(ascii(data, 16, 4))) {
             return null;
         }
         String connectionSpace = ascii(data, 20, 4);
@@ -106,52 +108,74 @@ final class IccProfile {
             return null;
         }
         int offset = tag[0];
-        if (data[offset + 8] != 4 || data[offset + 9] != 3) {
+        if (data[offset + 8] != channels || data[offset + 9] != 3) {
             return null;
         }
         String type = ascii(data, offset, 4);
         if ("mAB ".equals(type)) {
-            return profile.aToB(tag, lab);
+            return profile.aToB(tag, channels, lab);
         }
         // lut8Type의 PCSXYZ는 ICC에서 8비트 저장 형식을 정의하지 않았다.
         if ("mft1".equals(type) && lab) {
-            return profile.fixedLut(tag, 1, true);
+            return profile.fixedLut(tag, channels, 1, true);
         }
-        return "mft2".equals(type) ? profile.fixedLut(tag, 2, lab) : null;
+        return "mft2".equals(type) ? profile.fixedLut(tag, channels, 2, lab) : null;
+    }
+
+    /** Returns the supported device channel count from the color signature. / 색 식별자에서 지원하는 장치 채널 개수를 구한다.
+     * @param space device color signature / 장치 색 식별자
+     * @return channel count or zero for unsupported signatures / 채널 개수. 미지원 식별자는 0. */
+    private static int deviceChannels(String space) {
+        if ("RGB ".equals(space)) {
+            return 3;
+        }
+        if ("GRAY".equals(space)) {
+            return 1;
+        }
+        if ("CMYK".equals(space)) {
+            return 4;
+        }
+        return space.endsWith("CLR") && space.charAt(0) >= '2' && space.charAt(0) <= '8' ? space.charAt(0) - '0' : 0;
     }
 
     /** Reads a legacy lut8Type or lut16Type transform. / 이전 lut8Type 또는 lut16Type 변환을 읽는다.
      * @param tag offset and length of the transform / 변환의 오프셋과 길이
+     * @param channels number of input channels / 입력 채널 수
      * @param bytes size of a table entry / 표 항목의 바이트 수
      * @param lab whether PCS is Lab / 연결 공간이 Lab인지 여부
      * @return parsed transformation or null / 해석한 변환 또는 null */
-    private CmykColorProfile fixedLut(int[] tag, int bytes, boolean lab) {
+    private IccLookupProfile fixedLut(int[] tag, int channels, int bytes, boolean lab) {
         int start = tag[0];
         int header = bytes == 1 ? 48 : 52;
         if (tag[1] < header) {
             return null;
         }
-        int grid = d[start + 10] & 255;
+        int extent = d[start + 10] & 255;
         int inputs = bytes == 1 ? 256 : u16(d, start + 48);
         int outputs = bytes == 1 ? 256 : u16(d, start + 50);
-        long cells = 3L * grid * grid * grid * grid;
-        long total = header + bytes * (4L * inputs + cells + 3L * outputs);
-        if (grid < 2 || inputs < 2 || outputs < 2 || inputs > 4096 || outputs > 4096 || total > tag[1]) {
+        int[] grid = new int[channels];
+        // 이전 표 형식은 모든 입력 축에 같은 개수의 점을 둔다.
+        for (int i = 0; i < grid.length; i++) {
+            grid[i] = extent;
+        }
+        int cells = gridLength(grid, (tag[1] - header) / bytes - inputs * channels - outputs * 3);
+        if (inputs < 2 || outputs < 2 || inputs > 4096 || outputs > 4096 || cells == 0) {
             return null;
         }
-        int gridOffset = start + header + bytes * 4 * inputs;
-        Transfer[] inCurves = tableCurves(start + header, bytes, inputs, 4);
-        Transfer[] outCurves = tableCurves(gridOffset + (int) cells * bytes, bytes, outputs, 3);
-        char[] gridValues = colorGrid(gridOffset, bytes, (int) cells);
-        return new CmykColorProfile(gridValues, new int[] { grid, grid, grid, grid }, inCurves, null, null, outCurves, lab, bytes == 2);
+        int gridOffset = start + header + bytes * channels * inputs;
+        Transfer[] inCurves = tableCurves(start + header, bytes, inputs, channels);
+        Transfer[] outCurves = tableCurves(gridOffset + cells * bytes, bytes, outputs, 3);
+        char[] gridValues = colorGrid(gridOffset, bytes, cells);
+        return new IccLookupProfile(gridValues, grid, inCurves, null, null, outCurves, lab, bytes == 2);
     }
 
     /** Reads the curve, color grid and optional matrix stages of an ICC lutAToBType transform.
      * ICC lutAToBType 변환의 곡선·색 격자·선택 행렬을 읽는다.
      * @param tag offset and length of the transform / 변환의 오프셋과 길이
+     * @param channels number of input channels / 입력 채널 수
      * @param lab whether PCS is Lab / 연결 공간이 Lab인지 여부
      * @return parsed transformation or null / 해석한 변환 또는 null */
-    private CmykColorProfile aToB(int[] tag, boolean lab) {
+    private IccLookupProfile aToB(int[] tag, int channels, boolean lab) {
         int start = tag[0];
         int[] offsets = new int[5];
         // 순서대로 B, 행렬, M, 색 격자, A 단계를 가리키는 태그 내부 오프셋이다.
@@ -162,30 +186,14 @@ final class IccProfile {
             }
             offsets[i] = (int) offset;
         }
-        if (offsets[0] == 0 || offsets[3] == 0 || offsets[4] == 0 || (offsets[1] == 0) != (offsets[2] == 0)) {
-            return null;
-        }
-        int gridEnd = elementEnd(offsets, offsets[3], tag[1]);
-        int beginGrid = start + offsets[3];
-        if (gridEnd - offsets[3] < 20) {
-            return null;
-        }
-        int[] grid = new int[4];
-        long cells = 3;
-        // mAB는 각 입력 채널에 서로 다른 격자 폭을 지정할 수 있다.
-        for (int i = 0; i < grid.length; i++) {
-            grid[i] = d[beginGrid + i] & 255;
-            if (grid[i] < 2) {
-                return null;
-            }
-            cells *= grid[i];
-        }
-        int bytes = d[beginGrid + 16] & 255;
-        if (bytes < 1 || bytes > 2 || 20 + cells * bytes > gridEnd - offsets[3]) {
+        boolean hasGrid = offsets[3] != 0;
+        if (offsets[0] == 0 || !hasGrid && channels != 3 || hasGrid != (offsets[4] != 0) || (offsets[1] == 0) != (offsets[2] == 0)) {
             return null;
         }
         Transfer[] outCurves = curveSet(start, offsets[0], elementEnd(offsets, offsets[0], tag[1]), 3);
-        Transfer[] inCurves = curveSet(start, offsets[4], elementEnd(offsets, offsets[4], tag[1]), 4);
+        if (outCurves == null) {
+            return null;
+        }
         Transfer[] midCurves = null;
         double[] matrix = null;
         // 행렬과 M은 한 쌍이다. 아핀 오프셋 세 개가 행렬 아홉 성분 다음에 온다.
@@ -200,10 +208,47 @@ final class IccProfile {
                 matrix[i] = s15(start + offsets[1] + i * 4);
             }
         }
-        if (inCurves == null || outCurves == null) {
+        // 세 장치 채널이 연결 공간의 세 채널로 대응할 때는 격자 없는 변환도 허용된다.
+        if (!hasGrid) {
+            return new IccLookupProfile(null, null, null, midCurves, matrix, outCurves, lab, false);
+        }
+        int gridEnd = elementEnd(offsets, offsets[3], tag[1]);
+        int beginGrid = start + offsets[3];
+        if (gridEnd - offsets[3] < 20) {
             return null;
         }
-        return new CmykColorProfile(colorGrid(beginGrid + 20, bytes, (int) cells), grid, inCurves, midCurves, matrix, outCurves, lab, false);
+        int bytes = d[beginGrid + 16] & 255;
+        if (bytes != 1 && bytes != 2) {
+            return null;
+        }
+        int[] grid = new int[channels];
+        // mAB는 입력 채널마다 서로 다른 격자 폭을 지정할 수 있다.
+        for (int i = 0; i < channels; i++) {
+            grid[i] = d[beginGrid + i] & 255;
+        }
+        int cells = gridLength(grid, (gridEnd - offsets[3] - 20) / bytes);
+        Transfer[] inCurves = curveSet(start, offsets[4], elementEnd(offsets, offsets[4], tag[1]), channels);
+        if (cells == 0 || inCurves == null) {
+            return null;
+        }
+        return new IccLookupProfile(colorGrid(beginGrid + 20, bytes, cells), grid, inCurves, midCurves, matrix, outCurves, lab, false);
+    }
+
+    /** Counts three output samples per color grid point with a bound on their encoded storage.
+     * 색 격자점마다 출력 표본 세 개를 세며 부호화 저장소 크기를 넘는지 확인한다.
+     * @param extents grid points on each device axis / 장치 축마다의 격자점 개수
+     * @param available remaining encoded samples / 사용할 수 있는 부호화 표본 수
+     * @return required number of samples, or zero if outside the bound / 필요한 표본 개수. 범위를 벗어나면 0. */
+    private static int gridLength(int[] extents, int available) {
+        int samples = 3;
+        // 다음 축을 곱하기 전에 파일의 남은 범위를 검사하여 정수 넘침을 막는다.
+        for (int extent : extents) {
+            if (extent < 2 || samples > available / extent) {
+                return 0;
+            }
+            samples *= extent;
+        }
+        return samples;
     }
 
     /** Finds the end of a transform element at the next higher offset. / 다음 높은 오프셋으로 변환 요소의 끝을 찾는다.

@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.media.image.jpegxr;
 
 import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
+import org.duckdns.hjow.swingwebpanel.media.image.color.IccLookupProfile;
 
 /** Converts native YCC output using the JPEG XR color metadata (T.832 Annex A.7.21).
  * JPEG XR 색 메타데이터(T.832 부속서 A.7.21)에 따라 원래 YCC 출력을 변환한다. */
@@ -27,6 +28,8 @@ final class JpegXrYcc {
     private final double kg;
     /** Transform from the signaled primaries and transfer curve to sRGB. / 명시한 원색·전달 곡선에서 sRGB로의 변환. */
     private final ColorProfile profile;
+    /** Optional embedded RGB lookup mapper. / 선택 내장 RGB 조회 변환기. */
+    private final IccLookupProfile.Mapper mapper;
     /** Transfer function used by matrices that operate in linear light. / 선형 광을 사용하는 행렬의 전달 함수. */
     private final JpegXrYccTransfer hdr;
     /** Blue color difference scale for values below zero. / 0보다 작은 청색 차이 배율. */
@@ -42,8 +45,10 @@ final class JpegXrYcc {
      * 원래 YCC 출력의 행렬과 신호 범위 및 표시 변환을 읽는다.
      * @param depth JPEG XR output depth identifier / JPEG XR 출력 깊이 번호
      * @param info optional packed PTM color metadata / 선택 PTM 색 메타데이터
-     * @param embedded embedded RGB conversion or null / 내장 RGB 변환 또는 null */
-    JpegXrYcc(int depth, int info, ColorProfile embedded) {
+     * @param embedded embedded RGB conversion or null / 내장 RGB 변환 또는 null
+     * @param mapper embedded RGB lookup transform or null / 내장 RGB 조회 변환 또는 null */
+    JpegXrYcc(int depth, int info, ColorProfile embedded, IccLookupProfile.Mapper mapper) {
+        this.mapper = mapper;
         signed = depth == 3;
         matrix = info == 0 && signed ? 8 : (info >>> 16) & 255;
         int white = depth == 1 ? 256 : depth == 9 ? 1024 : 65536;
@@ -133,7 +138,7 @@ final class JpegXrYcc {
             blue = luma + 2 * (1 - kb) * u / chromaRange;
             green = (luma - kr * red - kb * blue) / kg;
         }
-        return profile.convertEncoded(red, green, blue, alpha);
+        return mapper == null ? profile.convertEncoded(red, green, blue, alpha) : mapper.convertRgb(red, green, blue, alpha);
     }
 
     /** Converts a YCC signal that requires linear-light matrix operations.
@@ -160,6 +165,9 @@ final class JpegXrYcc {
             red = 3.436606694333 * l - 2.506452118656 * m + 0.069845424323 * s;
             green = -0.791329555599 * l + 1.983600451792 * m - 0.192270896193 * s;
             blue = -0.025949899691 * l - 0.098913714712 * m + 1.124863614402 * s;
+        }
+        if (mapper != null) {
+            return mapper.convertRgb(hdr.encodeDisplay(red), hdr.encodeDisplay(green), hdr.encodeDisplay(blue), alpha);
         }
         return profile.convertLinear(red, green, blue, alpha);
     }

@@ -62,6 +62,15 @@ final class JpegXrYccTransfer {
         }
     }
 
+    /** Encodes linear reference light in the device range for an embedded ICC lookup.
+     * 내장 ICC 조회에 쓸 수 있도록 선형 기준 광을 장치 범위로 부호화한다.
+     * @param light linear reference light / 선형 기준 광
+     * @return encoded device value / 부호화한 장치 값 */
+    double encodeDisplay(double light) {
+        double deviceLight = code == 16 ? light * 203 / 10000 : light;
+        return encode(Math.max(0, Math.min(1, deviceLight)));
+    }
+
     /** Decodes a signal to linear reference light, using 203 cd/m² as PQ's display reference white.
      * 신호를 선형 기준 광으로 바꾼다. PQ의 표시 기준 백색은 203 cd/m²이다.
      * @param value encoded signal / 부호화한 신호

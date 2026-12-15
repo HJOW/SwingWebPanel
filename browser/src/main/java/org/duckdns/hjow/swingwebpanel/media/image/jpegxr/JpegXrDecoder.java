@@ -6,8 +6,8 @@ import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ExifOrientation;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoder;
-import org.duckdns.hjow.swingwebpanel.media.image.color.CmykColorProfile;
 import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
+import org.duckdns.hjow.swingwebpanel.media.image.color.IccLookupProfile;
 
 /** Decodes grayscale, YUV, YUVK and multicomponent tagged JPEG XR images.
  * 회색, YUV, YUVK 및 다성분 태그 기반 JPEG XR 영상을 복호한다. */
@@ -158,22 +158,26 @@ public final class JpegXrDecoder implements ImageDecoder {
         int[] alphaSamples = interleaved ? planes[stream.primary.components] : (alpha == null ? null : reconstruct(alpha)[0]);
         JpegXrContainer.Stream profile = container.icc;
         byte[] embedded = profile == null ? null : Arrays.copyOfRange(data, profile.offset, profile.offset + profile.length);
-        CmykColorProfile cmykProfile = null;
+        int profileChannels = components != 0 ? components : cmyk ? 4 : gray ? 1 : 3;
+        IccLookupProfile lookup = format == RGBE ? null : IccLookupProfile.fromIcc(embedded, profileChannels);
+        int spotChannels = components > 3 && lookup != null ? components : 0;
+        boolean ink = cmyk || components > 3;
         ColorProfile rgbProfile = null;
         // 내장 CMYK 색 변환이 읽히지 않으면 T.832 부속서 C의 기본 색 변환을 사용한다.
-        if (cmyk || components > 3) {
-            cmykProfile = CmykColorProfile.forImage(embedded);
-            if (cmykProfile == null) {
+        if (ink && lookup == null) {
+            lookup = IccLookupProfile.defaultCmyk();
+            if (lookup == null) {
                 throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XR: CMYK display profile is unavailable");
             }
-        } else if (embedded != null && format != RGBE) {
+        } else if (lookup == null && embedded != null && format != RGBE) {
             rgbProfile = ColorProfile.fromIcc(embedded);
             if (rgbProfile != null && rgbProfile.isGray() && !gray) {
                 rgbProfile = null;
             }
         }
-        JpegXrYcc ycc = rawYcc ? new JpegXrYcc(depth, container.colorInfo, rgbProfile) : null;
-        int[] pixels = formatPixels(planes, stream, alphaSamples, alpha, premultiplied, cmykProfile, rgbProfile, ycc);
+        IccLookupProfile.Mapper mapper = lookup == null ? null : lookup.mapper();
+        JpegXrYcc ycc = rawYcc ? new JpegXrYcc(depth, container.colorInfo, rgbProfile, mapper) : null;
+        int[] pixels = formatPixels(planes, stream, alphaSamples, alpha, premultiplied, ink, spotChannels, mapper, rgbProfile, ycc);
         DecodedImage decoded = new DecodedImage(header.width, header.height, pixels);
         return ExifOrientation.apply(decoded, TIFF_ORIENTATION[container.orientation]);
     }
@@ -419,13 +423,15 @@ public final class JpegXrDecoder implements ImageDecoder {
      * @param opacity reconstructed alpha samples, or null / 복원한 알파 표본. 없으면 null.
      * @param alpha separate alpha stream, or null / 별도 알파 스트림. 없으면 null.
      * @param premultiplied whether the color channels already contain the alpha multiplication / 색 채널에 알파가 미리 곱해졌는지 여부
-     * @param cmyk successful CMYK conversion, or null for other color formats / 선택한 CMYK 변환. 다른 색 형식이면 null.
+     * @param ink whether the image needs an ink lookup / 잉크 조회가 필요한 영상인지 여부
+     * @param spots number of raw ink channels used in an embedded lookup, or zero / 내장 표에 사용하는 원래 채널 수. 해당하지 않으면 0.
+     * @param mapper ICC lookup mapper, or null / ICC 조회 변환기 또는 null
      * @param color embedded RGB or gray profile, or null / 내장 RGB 또는 회색조 프로파일. 없으면 null.
      * @param ycc native YCC display transform, or null for other colors / 원래 YCC 색의 표시 변환. 다른 색이면 null.
      * @return visible ARGB pixels / 표시 영역의 ARGB 화소
      * @throws MediaException if interrupted / 취소되면 발생 */
     private static int[] formatPixels(int[][] samples, JpegXrCodestream stream, int[] opacity, JpegXrCodestream alpha, boolean premultiplied,
-            CmykColorProfile cmyk, ColorProfile color, JpegXrYcc ycc) throws MediaException {
+            boolean ink, int spots, IccLookupProfile.Mapper mapper, ColorProfile color, JpegXrYcc ycc) throws MediaException {
         JpegXrImageHeader header = stream.image;
         int stride = header.width + header.leftMargin + header.rightMargin;
         JpegXrSampleFormat colorFormat = new JpegXrSampleFormat(header.outputDepth, stream.primary);
@@ -438,6 +444,7 @@ public final class JpegXrDecoder implements ImageDecoder {
                 alpha == null ? stream.alpha : alpha.primary);
         int count = header.width * header.height;
         int[] pixels = count == samples[0].length ? samples[0] : new int[count];
+        double[] device = spots == 0 ? null : new double[spots];
         // 표시 영역의 시작은 상단·좌측 여백을 건너뛴 위치다.
         for (int y = 0; y < header.height; y++) {
             if (Thread.currentThread().isInterrupted()) {
@@ -449,16 +456,24 @@ public final class JpegXrDecoder implements ImageDecoder {
             for (int x = 0; x < header.width; x++) {
                 int location = offset + x;
                 // ICC 변환은 네 장치 색 채널에만 적용하고 알파는 원래대로 유지한다.
-                if (cmyk != null) {
+                if (ink) {
+                    int a = opacity == null ? 255 : alphaFormat.display(opacity[alphaOffset + x], false);
+                    // 내장 별색 조회 표가 모든 잉크 축을 정의하면 각 축의 원래 표본을 전달한다.
+                    if (device != null) {
+                        for (int c = 0; c < device.length; c++) {
+                            device[c] = colorFormat.normalized(samples[c][location], false);
+                        }
+                        pixels[y * header.width + x] = mapper.convertDevice(device, a);
+                        continue;
+                    }
                     long y0 = samples[0][location];
                     long u = samples[1][location];
                     long v = samples[2][location];
                     long k = samples[3][location];
                     // 부속서 C의 다성분 기본 해석은 첫 네 성분을 이미 CMYK 순서로 간주한다.
-                    long ink = header.outputColor == 6 ? colorFormat.inkChannels(y0, u, v, k)
+                    long packed = header.outputColor == 6 ? colorFormat.inkChannels(y0, u, v, k)
                             : colorFormat.cmyk(y0, u, v, k, header.outputColor == 5);
-                    int a = opacity == null ? 255 : alphaFormat.display(opacity[alphaOffset + x], false);
-                    pixels[y * header.width + x] = a << 24 | (cmyk.convert(ink) & 0xFFFFFF);
+                    pixels[y * header.width + x] = mapper.convertInk(packed, a);
                     continue;
                 }
                 long green = samples[0][location];
@@ -508,13 +523,19 @@ public final class JpegXrDecoder implements ImageDecoder {
                     continue;
                 }
                 // 내장 장치 프로파일에는 표시값으로 줄이기 전의 원래 정밀도와 사전 곱셈을 제거한 색을 전달한다.
-                if (color != null) {
+                if (color != null || mapper != null) {
                     int rawAlpha = opacity == null ? 0 : opacity[alphaOffset + x];
                     double divisor = premultiplied ? alphaFormat.normalized(rawAlpha, false) : 1;
                     int a = opacity == null ? 255 : alphaFormat.linearOutput()
                             ? JpegXrSampleFormat.linearOpacity(alphaFormat.linear(rawAlpha)) : alphaFormat.display(rawAlpha, false);
-                    pixels[y * header.width + x] = divisor <= 0 ? a << 24 : color.convertEncoded(colorFormat.normalized(red, false) / divisor,
-                            colorFormat.normalized(green, true) / divisor, colorFormat.normalized(blue, false) / divisor, a);
+                    int argb = a << 24;
+                    if (divisor > 0) {
+                        double r = colorFormat.normalized(red, false) / divisor;
+                        double g = colorFormat.normalized(green, true) / divisor;
+                        double b = colorFormat.normalized(blue, false) / divisor;
+                        argb = mapper == null ? color.convertEncoded(r, g, b, a) : mapper.convertRgb(r, g, b, a);
+                    }
+                    pixels[y * header.width + x] = argb;
                     continue;
                 }
                 int a;

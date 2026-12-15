@@ -428,6 +428,24 @@ public final class JpegXrDecoderTest {
         compareLinear("jpegxr-icc-ycc444-alpha", 4268, 35, 33, 1);
     }
 
+    /** Confirms that lookup profiles use all original device channels and preserve opacity.
+     * 조회 프로파일이 장치의 모든 원래 채널을 사용하고 알파를 보존하는지 확인한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testEmbeddedRgbAndSpotInkLookups() throws Exception {
+        compareLinear("jpegxr-icc-rgb-lookup", 3100, 19, 17, 2);
+        compareLinear("jpegxr-icc-5-spot", 4252, 23, 21, 1);
+        compareLinear("jpegxr-icc-8-spot", 10384, 23, 21, 2);
+        byte[] contents = JpegXrContainerTest.fixture("jpegxr-icc-8-spot.wdp", 10384);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        // 색 프로파일의 채널 수가 원래 영상과 다르면 SWOP 기본 해석을 사용한다.
+        contents[container.icc.offset + 16] = '5';
+        byte[] plain = JpegXrContainerTest.fixture("wic-ncomponent-2b.wdp", 8544);
+        JpegXrDecoder decoder = new JpegXrDecoder();
+        int[] fallback = decoder.decode(contents, DecodeLimits.DEFAULT).getFrames().get(0).getArgb();
+        int[] expected = decoder.decode(plain, DecodeLimits.DEFAULT).getFrames().get(0).getArgb();
+        Check.isTrue(java.util.Arrays.equals(expected, fallback), "the fallback uses the first four SWOP inks");
+    }
+
     /** Compares the original component values including unreproduced spot inks and opacity.
      * 화면에서 생략한 별색과 알파를 포함한 원래 성분 값을 대조한다.
      * @param name fixture basename / 시험 자료 이름
