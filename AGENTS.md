@@ -2990,6 +2990,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
         - [x] P63-11-b3-b1. 버퍼에 담긴 요청 본문과 Fetch 옵션을 워커 렐름으로 전달하고, 보안 문맥의 스코프에 해당하는 iframe 탐색을 검증한다. 이진 POST의 복제, 불변 헤더, iframe 탐색 대상과 응답 문서를 Swing에서 대조한다.
         - [ ] P63-11-b3-b2. 교차 오리진 요청과 응답 필터, 스트리밍 본문 및 네트워크 중단·재시작을 검증한다.
           - [x] P63-11-b3-b2-a. 서로 다른 두 HTTP 오리진에서 제어 문서 Fetch의 합성 응답과 CORS 통과·실패, no-cors 응답의 비공개 본문, same-origin 응답 필터를 검증했다.
+          - [x] P63-11-b3-b2-b. 반복해서 읽을 수 있는 Blob 요청 본문을 워커의 독립적인 ReadableStream으로 제공하고 복제 및 가로채기 없는 실제 업로드를 검증했다.
   - 메모: Push API와 Web SQL의 미지원 동작은 EXC-17·18에 기록한다. 기본 비활성 FileSystem API는 P63-13-k에서 구현한다.
 - [ ] P63-12. WebAssembly. 순수 Java 해석기(WebAssembly 2.0 core)와 JS API(`compile`, `instantiate`, `Module`, `Instance`, `Memory`, `Table`, `Global`, 스트리밍)를 엔진 경계 규칙에 맞춰 구현한다. 완료 조건: 공식 시험 자료(`tools/`로 내려받고 판본 기록)와 실제 페이지 시험. 2026-12-16 사용자 지시로 현재 목표의 작업 범위에서 제외한다.
 - [ ] P63-13. P63-04 결정에 따른 구현. 각 하위 항목은 규격의 조회 판본, `docs/API_CONTRACT.md`와 기능 표의 갱신, JRE 6 시험을 갖춘다.

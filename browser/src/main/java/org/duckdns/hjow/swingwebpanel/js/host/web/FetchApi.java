@@ -652,7 +652,7 @@ final class FetchApi {
         return response;
     }
 
-    /** Creates an immutable-header Request for a controlled same-origin resource fetch. / 제어하는 같은 오리진 리소스 요청에 불변 헤더의 Request를 만든다. */
+    /** Creates an immutable-header Request for a controlled resource fetch. / 제어하는 리소스 요청에 불변 헤더의 Request를 만든다. */
     RequestObject serviceWorkerRequest(org.duckdns.hjow.swingwebpanel.net.ResourceRequest source) {
         RequestObject request = newRequest(Js.str(source.getUrl()), Js.UNDEFINED, requestProto);
         request.method = source.getMethod();
@@ -679,6 +679,7 @@ final class FetchApi {
         // Worker가 본문을 읽더라도 응답을 넘겨받지 않은 요청의 원본은 계속 전송할 수 있어야 한다.
         byte[] body = source.getBody();
         request.body = body == null ? null : body.clone();
+        request.streaming = source.getStreamingBody();
         request.headers = api.headers.create(headers, "immutable");
         return request;
     }

@@ -275,8 +275,8 @@ public final class ResourceFetcher {
         case HTTP:
         case HTTPS:
             Interceptor serviceWorker = interceptor;
-            // 버퍼에 담긴 본문을 워커에서 읽을 수 있으며, 스트림 감싸기는 이후에 연결한다.
-            if (serviceWorker != null && !req.isSkipServiceWorker() && req.getStreamingBody() == null) {
+            // 불변 전송 본문도 별도 읽기 위치를 사용하면 워커와 네트워크에서 각각 소비할 수 있다.
+            if (serviceWorker != null && !req.isSkipServiceWorker()) {
                 ResourceResponse response = serviceWorker.intercept(req);
                 if (response != null) {
                     return HttpCache.applyHandler(req, handler, response, track);

@@ -467,7 +467,7 @@ public final class ResourceRequest {
 
     /** Returns a source for a streaming upload. / 스트리밍 업로드 원본을 반환한다.
      * @return request body source or null / 요청 본문 원본 또는 null */
-    RequestBody getStreamingBody() {
+    public RequestBody getStreamingBody() {
         return streamingBody;
     }
 

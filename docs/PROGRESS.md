@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-b3-b2-b Service Worker Blob 업로드 (2026-12-16) ===
+현재 작업 번호: P63-11-b3-b2-b 완료.
+완료한 내용: 전송 계층의 불변 반복 요청 본문을 워커 Request에 연결하고 기존 ReadableStream 범위 읽기를 사용한다. 워커에서 읽은 위치는 직접 네트워크 전송에 영향을 주지 않는다.
+변경 파일: FetchApi, ResourceFetcher, ResourceRequest, ServiceWorkerIntegrationTest, 계획과 공개 계약.
+검증 결과: JRE 6u45 Maven ServiceWorker 집중 시험 13건 통과(build/p63-11-b3-b2-b-focus.log). 70,010바이트를 서로 독립적인 두 본문으로 읽고, 가로채지 않는 요청은 실제 HTTP 서버에서 같은 길이와 경계를 받았다.
+미해결 사항: 스트리밍 응답과 불투명 원격 응답의 전달, 네트워크 중단의 추가 대조.
+다음 작업 번호: P63-11-b3-b2 및 P63-14.
+
 === P63-14 Intl 내장 객체 전수 검사 보완 (2026-12-16) ===
 현재 작업 번호: P63-14 진행 중.
 완료한 내용: 전체 Maven 회귀의 누락 보고에 따라 ECMA-402 Intl과 Locale의 실제 프로퍼티 이름·기술자·길이를 내장 객체 대조표에 추가했다.

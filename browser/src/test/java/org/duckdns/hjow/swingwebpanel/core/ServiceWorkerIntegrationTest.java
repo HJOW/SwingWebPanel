@@ -137,6 +137,44 @@ public final class ServiceWorkerIntegrationTest {
         }
     }
 
+    /** Checks independent reader positions for replayable Blob uploads. / 반복할 수 있는 Blob 업로드의 독립 읽기 위치를 검증한다. */
+    public void testReplayableUploadAndNetworkFallback() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            server.routeFixed("/register", TestHttpServer.Response.html(REPORT + "<script>(async function(){"
+                    + "var c=navigator.serviceWorker;await c.register('/worker.js');await c.ready;report('registered');})().catch(bad);</script>"));
+            server.routeFixed("/page", TestHttpServer.Response.html(REPORT + "<script>(async function(){"
+                    + "var body=new Blob(['begin-',new Uint8Array(70000),'-end'],{type:'application/octet-stream'});"
+                    + "var read=await fetch('/read',{method:'POST',body:body});var echo=await fetch('/fallback',{method:'POST',body:body});"
+                    + "report((await read.text())+'|'+await echo.text());})().catch(bad);</script>"));
+            server.routeFixed("/worker.js", TestHttpServer.Response.ok("text/javascript", "self.onfetch=function(e){"
+                    + "var path=new URL(e.request.url).pathname;"
+                    + "if(path==='/read')e.respondWith((async function(){var copy=e.request.clone();"
+                    + "var reader=e.request.body.getReader();var first=await reader.read();var second=await reader.read();var end=await reader.read();"
+                    + "var other=await copy.text();return new Response([e.request.headers.get('content-type'),first.value.length,"
+                    + "second.value.length,end.done,other.slice(0,6),other.slice(-4),e.request.bodyUsed].join(','));})());"
+                    + "if(path==='/fallback')e.waitUntil(e.request.text());};"));
+            server.route("/fallback", new TestHttpServer.Handler() {
+                /** Verifies that the transport still sees the full upload. / 전송 계층에서 여전히 업로드 전체를 읽는지 확인한다. */
+                public TestHttpServer.Response handle(TestHttpServer.Request request) {
+                    String body = request.bodyText();
+                    return TestHttpServer.Response.ok("text/plain", body.length() + "," + body.substring(0, 6)
+                            + "," + body.substring(body.length() - 4));
+                }
+            });
+            server.start();
+            panel.setPage(server.url("/register"));
+            Check.equal("registered", await(panel), "worker controls the next document");
+            panel.setPage(server.url("/page"));
+            Check.equal("application/octet-stream,65536,4474,true,begin-,-end,true|70010,begin-,-end",
+                    await(panel, "registered"), "worker readers and a later network upload have independent cursors");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Checks cross-origin interception and preserves the headers authorized by Fetch. / 교차 오리진 가로채기에서 Fetch가 허용한 헤더만 공개하는지 검증한다. */
     public void testCrossOriginResponseFiltering() throws Exception {
         TestHttpServer local = new TestHttpServer();
