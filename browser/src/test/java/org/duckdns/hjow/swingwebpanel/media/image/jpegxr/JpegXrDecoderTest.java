@@ -9,8 +9,8 @@ import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
-/** Checks grayscale JPEG XR output in the image registry and the real Swing browser.
- * 이미지 등록부와 실제 Swing 브라우저에서 JPEG XR 회색 출력을 검증한다. */
+/** Checks JPEG XR output in the image registry and the real Swing browser.
+ * 이미지 등록부와 실제 Swing 브라우저에서 JPEG XR 출력을 검증한다. */
 public final class JpegXrDecoderTest {
     /** Creates the suite. / 시험 모음을 만든다. */
     public JpegXrDecoderTest() {
@@ -94,6 +94,30 @@ public final class JpegXrDecoderTest {
         JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
         Check.equal(3, stream.primary.bands, "high-pass without a refinement band");
         compareFilteredImage(name, 1627, 48, 37);
+    }
+
+    /** Compares DC-only RGB and the separately encoded alpha values against WIC.
+     * DC 전용 RGB와 별도로 부호화한 알파 값을 WIC와 비교한다.
+     * @throws Exception on reading or decoding failure / 읽기 또는 복호 실패 시 발생 */
+    public void testSeparateAlphaAndColorDcMatchWindows() throws Exception {
+        byte[] contents = JpegXrContainerTest.fixture("wic-bgra-dc.wdp", 290);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        JpegXrCodestream stream = new JpegXrCodestream(contents, container.image, DecodeLimits.DEFAULT);
+        JpegXrCodestream alpha = new JpegXrCodestream(contents, container.alpha, DecodeLimits.DEFAULT);
+        Check.equal(3, stream.primary.color, "full-resolution luma and chroma");
+        Check.equal(1, stream.primary.bands, "DC only color image");
+        Check.equal(1, alpha.primary.bands, "separate DC only alpha");
+        DecodedImage image = new JpegXrDecoder().decode(contents, DecodeLimits.DEFAULT);
+        Check.equal(34, image.getWidth(), "color width matches WIC");
+        Check.equal(31, image.getHeight(), "color height matches WIC");
+        byte[] expected = JpegXrContainerTest.fixture("wic-bgra-dc.raw", 34 * 31 * 4);
+        int[] pixels = image.getFrames().get(0).getArgb();
+        // WIC에서 추출한 BGRA 순서와 Java의 ARGB 정수 표현을 맞춰 비교한다.
+        for (int i = 0; i < pixels.length; i++) {
+            int p = i * 4;
+            int wic = (expected[p + 3] & 255) << 24 | (expected[p + 2] & 255) << 16 | (expected[p + 1] & 255) << 8 | (expected[p] & 255);
+            Check.equal(wic, pixels[i], "color and alpha pixel " + i);
+        }
     }
 
     /** Verifies all-band input and compares its decoded pixels with WIC. / 전체 대역 입력을 확인하고 복호한 화소를 WIC와 비교한다.
