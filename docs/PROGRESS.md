@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-k4 FileSystem 실제 HTML5test 검증 (2026-12-16) ===
+현재 작업 번호: P63-13-k4 및 P63-13-k 완료.
+완료한 내용: tools/html5test에 컴포넌트의 FileSystem API를 페이지 이동 전에 켜는 --file-system을 추가하고 실행 및 사용자 안내를 갱신했다.
+변경 파일: Html5TestCheck, tools/html5test의 AGENTS·README, README, 개발 계획·진행 문서·기능 표·HTML5test 기록.
+검증 결과: JRE 6u45 Maven FileSystem 집중 회귀 10건과 전체 reactor 빌드 성공(build/p63-13-k-maven.log). 실제 HTML5test 기본 컴포넌트와 데스크톱에서 두 FileSystem 행은 No, 활성 컴포넌트에서 두 행은 Yes였다. 세 구성 모두 476/588점이고 Web SQL은 미노출이다. 활성 구성에서 파일 생성, Blob으로 쓰기, 다시 읽기, navigator 루트 동일성 및 삭제를 확인했다(build/p63-13-k-component/, build/p63-13-k-enabled/, build/p63-13-k-desktop/).
+미해결 사항: 최종 전체 회귀 및 네 가지 HTML5test 구성 재검사는 P63-14에서 수행한다.
+다음 작업 번호: P63-11-a IndexedDB 저장소와 트랜잭션.
+
 === P63-13-k2-b FileSystem 볼륨 수명 검증 (2026-12-16) ===
 현재 작업 번호: P63-13-k2-b 및 P63-13-k2 완료.
 완료한 내용: 같은 컴포넌트의 같은 오리진에서 PERSISTENT가 페이지 이동과 새로고침에 유지되는지 검증했다. 공개 clean은 볼륨을 비우고 활성 상태를 유지하며, 공개 dispose가 파일 데이터를 정리하므로 교체 컴포넌트의 볼륨은 빈 상태다. 기본 가상 저장소 계약은 컴포넌트 메모리 범위다.

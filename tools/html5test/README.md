@@ -24,6 +24,9 @@ HTML5test 사이트(https://html5test.co/)를 실제 SwingWebPanel 컴포넌트�
 # 브라우저 컴포넌트(기본 설정)로 확인
 tools/html5test/run.sh --out build/html5test/component
 
+# Java 호스트에서 FileSystem API를 활성화한 컴포넌트로 확인
+tools/html5test/run.sh --file-system --out build/html5test/filesystem
+
 # 데스크톱 앱으로 확인(설정은 지정한 임시 홈에 저장)
 tools/html5test/run.sh --mode desktop --home build/html5test/home --out build/html5test/desktop
 
@@ -37,6 +40,7 @@ tools/html5test/run.sh --out build/html5test/probe --probe probes.txt
 - `--mode component|desktop`: 컴포넌트 또는 데스크톱 앱(기본 component)
 - `--url URL`: 시험 주소(기본 https://html5test.co/)
 - `--video`: 컴포넌트에서 선택 비디오 모듈을 켭니다.
+- `--file-system`: 컴포넌트에서 레거시 FileSystem API를 활성화합니다. 기본 컴포넌트와 데스크톱 설정에서는 꺼져 있습니다.
 - `--ua AGENT`: 컴포넌트의 기본 User-Agent 뒤에 텍스트를 붙입니다. 사이트의 브라우저 판정이 결과에 주는 영향을 확인할 때 씁니다.
 - `--timeout 초`: 점수를 기다릴 시간(기본 900초)
 - `--probe FILE`: 한 줄에 하나씩 적은 JavaScript 식을 점수 표시 뒤에 실행합니다. `#`으로 시작하는 줄은 주석이고, `@wait 3000`처럼 쓴 줄은 이미지 적재 같은 비동기 작업을 기다립니다(밀리초).

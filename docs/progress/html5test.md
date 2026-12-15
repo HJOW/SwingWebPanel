@@ -235,8 +235,8 @@ JRE 6u45에서 `WritableStream`의 기본 작성기, 큐 크기 전략과 `ready
 | `storage.indexedDB.blob` | No | 미구현 | indexedDB 없음 | P63-11-a |
 | `storage.indexedDB.arraybuffer` | No | 미구현 | indexedDB 없음 | P63-11-a |
 | `storage.sqlDatabase` | No | 사용자 명시 미지원 | `window.openDatabase` 미노출. IndexedDB 지원 시 배점에서 빠짐 | P63-13-j, EXC-18 |
-| `files.getFileSystem` | No | 기본 비활성(구현 예정) | 검사 대상은 `navigator.getFileSystem` 계열. 호스트 활성 구성에서 Yes 검증 | P63-13-k |
-| `files.fileSystem` | No | 기본 비활성(구현 예정) | 검사 대상은 `window.requestFileSystem` 계열. 호스트 활성 구성에서 Yes 검증 | P63-13-k |
+| `files.getFileSystem` | 기본 No / 활성 Yes | 기본 비활성 | `navigator.getFileSystem`을 Java 호스트 활성 구성에서 검증 | P63-13-k |
+| `files.fileSystem` | 기본 No / 활성 Yes | 기본 비활성 | `window.requestFileSystem`과 활성 구성의 실제 파일 작업을 검증 | P63-13-k |
 | `scripting.es6.i18n` | No | 미구현 | Intl 없음(EXC-16) | P63-13-g |
 
 ## 6. 재현
@@ -267,6 +267,8 @@ tools/html5test/run.sh --mode desktop --home build/html5test/home --out build/ht
 Web SQL은 미지원으로 확정했다(P63-13-j). FileSystem API는 호스트가 Java 메서드로 켤 수 있게 구현하며 기본값은 비활성이다(P63-13-k). HTML5test 엔진 9와 W3C 자료를 `tools/webfetch`로 JRE 25에서 2026-12-15에 조회했다. 레거시 디렉터리·파일 동작은 2012년 작업 초안을 기준으로 하고, 2014년 노트에 작업 중단이 기록되어 있다. [HTML5test 검사 코드](https://html5test.co/scripts/9/engine.js) [2012년 작업 초안](https://www.w3.org/TR/2012/WD-file-system-api-20120417/) [2014년 중단 노트](https://www.w3.org/TR/2014/NOTE-file-system-api-20140424/)
 
 JRE 6u45 데스크톱 기본 실행에서 세 행이 모두 No였다. 같은 페이지에서 `openDatabase`와 `openDatabaseSync`, `requestFileSystem`과 `webkitRequestFileSystem`, `navigator.getFileSystem`, `resolveLocalFileSystemURL`이 모두 `undefined`임을 확인했다(`build/p63-filesystem-default/`). FileSystem API 활성 구성에서는 두 파일 시스템 행과 실제 파일 읽기·쓰기를 검증한다.
+
+2026-12-16의 완료 재검사에서 JRE 6u45 기본 컴포넌트·기본 데스크톱은 두 행 모두 No였고 `--file-system` 컴포넌트에서는 두 행 모두 Yes였다. 세 구성의 점수는 476/588이었다. 활성 페이지의 확인 식으로 파일을 생성해 `P63 FileSystem` 문자열을 쓰고 다시 읽은 뒤 삭제했다. `navigator.getFileSystem()`이 같은 임시 루트를 반환했고, 기본 구성에서 두 진입점은 `undefined`였다. 보고서: `build/p63-13-k-component/`, `build/p63-13-k-enabled/`, `build/p63-13-k-desktop/`.
 
 ## 8. 데이터 URL 구현 확인(2026-12-15)
 

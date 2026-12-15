@@ -388,6 +388,8 @@ The provider also registers `swingwebpanel-javascript`, the `swjs` extension and
 
 `sessionStorage` is in memory per component and origin. `localStorage` is shared within the JVM, separated by origin and stored in a process-specific temporary file. A missing storage file starts empty and an invalid file is reset. `clean()` clears shared local storage across components in that process.
 
+Call `setFileSystemApiEnabled(true)` before loading a page to enable the legacy FileSystem API. It is disabled by default. A component keeps its origin-private virtual files in memory until `clean()` or `dispose()`. [FileSystem API contract](docs/API_CONTRACT.md)
+
 ## Documentation
 
 | Document | Contents |

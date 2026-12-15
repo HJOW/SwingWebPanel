@@ -35,7 +35,7 @@ import org.duckdns.hjow.swingwebpanel.devtools.ConsoleValue;
  * detected browser through the developer tools evaluation path, and writes them as UTF-8 files. Optional probe expressions are evaluated
  * in the same page afterwards so that a failed item can be checked against the browser's actual behaviour.
  * <p>
- * Usage: <code>Html5TestCheck --out DIR [--mode component|desktop] [--url URL] [--video] [--ua AGENT] [--timeout SECONDS]
+ * Usage: <code>Html5TestCheck --out DIR [--mode component|desktop] [--url URL] [--video] [--file-system] [--ua AGENT] [--timeout SECONDS]
  * [--probe FILE] [--home DIR]</code>. Exit code 0 when the score was read, 1 when the page failed or timed out, 2 for wrong arguments, 3 without a
  * display.
  * <p>
@@ -92,6 +92,7 @@ public final class Html5TestCheck {
         String home = null;
         String agent = null;
         boolean video = false;
+        boolean fileSystem = false;
         long timeout = 900L;
         // 인수를 순서대로 읽는다.
         for (int i = 0; i < args.length; i++) {
@@ -112,6 +113,8 @@ public final class Html5TestCheck {
                 agent = args[++i];
             } else if ("--video".equals(a)) {
                 video = true;
+            } else if ("--file-system".equals(a)) {
+                fileSystem = true;
             } else {
                 System.err.println("Unknown argument: " + a);
                 usage();
@@ -120,6 +123,10 @@ public final class Html5TestCheck {
         }
         if (out == null || (!"component".equals(mode) && !"desktop".equals(mode))) {
             usage();
+            System.exit(2);
+        }
+        if (fileSystem && !"component".equals(mode)) { // 데스크톱 기본값 검사는 컴포넌트 설정에 의한 활성화와 구별한다.
+            System.err.println("--file-system requires --mode component.");
             System.exit(2);
         }
         if (GraphicsEnvironment.isHeadless()) {
@@ -131,13 +138,13 @@ public final class Html5TestCheck {
             System.err.println("Cannot create " + dir);
             System.exit(2);
         }
-        int code = run(mode, url, dir, probe, home, agent, video, timeout);
+        int code = run(mode, url, dir, probe, home, agent, video, fileSystem, timeout);
         System.exit(code);
     }
 
     /** Prints the usage line. / 사용법을 출력한다. */
     private static void usage() {
-        System.err.println("Usage: Html5TestCheck --out DIR [--mode component|desktop] [--url URL] [--video] [--ua AGENT]"
+        System.err.println("Usage: Html5TestCheck --out DIR [--mode component|desktop] [--url URL] [--video] [--file-system] [--ua AGENT]"
                 + " [--timeout SECONDS] [--probe FILE] [--home DIR]");
     }
 
@@ -153,12 +160,13 @@ public final class Html5TestCheck {
      * @param home user home for the desktop settings / 데스크톱 설정에 쓸 사용자 홈
      * @param agent User-Agent for the component, or null for the default / 컴포넌트의 User-Agent, 기본값이면 null
      * @param video whether the component enables the optional video module / 컴포넌트에서 선택 비디오 모듈을 켤지 여부
+     * @param fileSystem whether the component grants the FileSystem API / 컴포넌트에서 FileSystem API를 활성화할지 여부
      * @param timeout seconds to wait for the score / 점수를 기다릴 초
      * @return exit code / 종료 코드
      * @throws Exception when interrupted / 인터럽트되면
      */
     private static int run(String mode, final String url, File dir, String probe, String home, final String agent, final boolean video,
-            long timeout)
+            final boolean fileSystem, long timeout)
             throws Exception {
         final Writer console = new OutputStreamWriter(new FileOutputStream(new File(dir, "console.txt")), "UTF-8");
         final ConsoleListener listener = new ConsoleListener() {
@@ -215,6 +223,7 @@ public final class Html5TestCheck {
                     if (video && SwingWebPanel.isVideoModuleAvailable()) {
                         p.setVideoModuleEnabled(true);
                     }
+                    p.setFileSystemApiEnabled(fileSystem);
                     JFrame frame = new JFrame("html5test check");
                     frame.getContentPane().add(new JScrollPane(p), BorderLayout.CENTER);
                     frame.setSize(1100, 800);
@@ -250,6 +259,7 @@ public final class Html5TestCheck {
         summary.append("mode=").append(mode).append('\n');
         summary.append("url=").append(url).append('\n');
         summary.append("java=").append(System.getProperty("java.version")).append('\n');
+        summary.append("fileSystem=").append(panel.isFileSystemApiEnabled()).append('\n');
         summary.append("seconds=").append(elapsed).append('\n');
         List<String> missing = new ArrayList<String>();
         String[] lines = report.split("\n");
