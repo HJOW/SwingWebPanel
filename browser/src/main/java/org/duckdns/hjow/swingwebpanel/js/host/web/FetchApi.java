@@ -59,6 +59,9 @@ final class FetchApi {
         /** The mode: cors, same-origin or no-cors. / 모드: cors, same-origin, no-cors. */
         String mode = "cors";
 
+        /** Fetch destination of an intercepted navigation, or empty for script requests. / 가로챈 탐색의 Fetch 대상이며 스크립트 요청이면 빈 문자열. */
+        String destination = "";
+
         /** The credentials mode. / 자격 증명 모드. */
         String credentials = "same-origin";
 
@@ -654,14 +657,28 @@ final class FetchApi {
         RequestObject request = newRequest(Js.str(source.getUrl()), Js.UNDEFINED, requestProto);
         request.method = source.getMethod();
         request.referrer = source.getReferrer() == null ? "no-referrer" : source.getReferrer();
-        request.credentials = source.isSendCredentials() ? "same-origin" : "omit";
-        if (source.getPurpose() == org.duckdns.hjow.swingwebpanel.net.RequestPurpose.DOCUMENT) {
+        request.credentials = !source.isSendCredentials() ? "omit" : source.isSameOriginCredentialsOnly() ? "same-origin" : "include";
+        request.destination = source.getNavigationDestination();
+        if (request.destination.length() != 0) {
             request.mode = "navigate";
+            request.redirect = "manual";
+        } else if (source.getFetchMode() != null) {
+            request.mode = source.getFetchMode();
+            request.redirect = source.getFetchRedirect();
         }
         List<String[]> headers = new ArrayList<String[]>();
-        for (Map.Entry<String, String> header : source.getCorsAuthorHeaders().entrySet()) { // 호스트의 전용 헤더를 제외하고 원래 작성자 헤더만 노출한다.
+        Map<String, String> author = source.getCorsAuthorHeaders();
+        boolean hasType = false;
+        for (Map.Entry<String, String> header : author.entrySet()) { // 호스트의 전용 헤더를 제외하고 원래 작성자 헤더만 노출한다.
+            hasType |= "content-type".equalsIgnoreCase(header.getKey());
             headers.add(new String[] {header.getKey(), header.getValue()});
         }
+        if (source.getBodyContentType() != null && !hasType) {
+            headers.add(new String[] {"content-type", source.getBodyContentType()});
+        }
+        // Worker가 본문을 읽더라도 응답을 넘겨받지 않은 요청의 원본은 계속 전송할 수 있어야 한다.
+        byte[] body = source.getBody();
+        request.body = body == null ? null : body.clone();
         request.headers = api.headers.create(headers, "immutable");
         return request;
     }
@@ -807,17 +824,16 @@ final class FetchApi {
     }
 
     /**
-     * Returns <code>request.destination</code>: always "" for requests that a page makes with <code>fetch()</code>.
+     * Returns the Fetch destination, or an empty string for a script request.
      * <p>
-     * <code>request.destination</code> 을 반환한다: 페이지가 <code>fetch()</code> 로 만든 요청은 항상 "".
+     * Fetch 대상을 반환한다. 스크립트 요청에는 빈 문자열을 반환한다.
      *
      * @param self this value / this 값
      * @param args arguments / 인수
-     * @return "" / ""
+     * @return destination / 대상
      */
     JsValue requestDestination(JsValue self, JsValue[] args) {
-        Natives.self(self, RequestObject.class);
-        return Js.str("");
+        return Js.str(Natives.self(self, RequestObject.class).destination);
     }
 
     /**
@@ -984,6 +1000,7 @@ final class FetchApi {
         c.url = s.url;
         c.method = s.method;
         c.mode = s.mode;
+        c.destination = s.destination;
         c.credentials = s.credentials;
         c.cache = s.cache;
         c.redirect = s.redirect;

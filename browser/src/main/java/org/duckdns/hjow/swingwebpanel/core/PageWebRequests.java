@@ -591,6 +591,7 @@ final class PageWebRequests implements WebRequestSource, StreamingWebRequestSour
             ResourceRequest rr = new ResourceRequest(url).setMethod(request.getMethod()).setUserAgent(context.userAgent).setExtraHeaders(extra)
                     .setCookies(cookies).setCancelToken(token).setInitiator(initiator)
                     .setRequestDocument(context.requestDocument)
+                    .setFetchOptions(request.getMode(), request.getRedirect())
                     .setSkipServiceWorker(request.isServiceWorker() || stream != null)
                     .setTimingListener(timings)
                     .setRequestSource(request.getApi() == null ? null : request.getApi().name())

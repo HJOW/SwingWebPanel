@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-11-b3-b1 Service Worker POST 및 iframe 응답 (2026-12-16) ===
+현재 작업 번호: P63-11-b3-b1 완료.
+완료한 내용: 제어 문서의 버퍼 요청 본문과 모드·자격 증명·리디렉션 옵션을 FetchEvent에 연결했다. 보안 문맥을 유지하는 프레임은 해당 탐색 주소의 등록을 사용하고 Fetch 대상에 frame 또는 iframe을 기록한다.
+변경 파일: ResourceRequest, ResourceFetcher, PageWebRequests, NetworkPageLoader, ServiceWorkerRegistry, FetchApi, ServiceWorkerIntegrationTest 및 작업 문서.
+검증 결과: JRE 6u45 Maven ServiceWorker 집중 시험 7건 통과(build/p63-11-b3-b1-focus.log). Swing 페이지의 이진 POST 원본·복제에서 동일한 바이트를 읽고 불변 헤더를 확인했다. 서버에 없는 iframe 주소는 워커 응답을 문서로 표시했다.
+미해결 사항: 교차 오리진 응답 필터, 스트리밍 본문, 네트워크 중단·재시작과 복수 클라이언트 등록 수명.
+다음 작업 번호: P63-11-b3-b2 및 P63-11-b2-b2.
+
 === P63-05-a3-a2 JPEG XL 색 부호화와 확장 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-a2 완료.
 완료한 내용: JPEG XL ImageMetadata 묶음의 XYB 플래그, 색 공간과 색도, 전달 함수, ICC 사용 여부, 톤 매핑 및 확장의 비트 길이를 읽는다. libjxl v0.11.1의 image_metadata.cc와 color_encoding_internal.cc로 값과 순서를 대조했다.

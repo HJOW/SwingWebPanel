@@ -68,16 +68,12 @@ public final class ServiceWorkerRegistry implements ResourceFetcher.Interceptor 
                 || purpose == RequestPurpose.CSP_REPORT || purpose == RequestPurpose.CSP_REPORT_CORS) {
             return null;
         }
-        String method = request.getMethod();
-        if (!"GET".equals(method) && !"HEAD".equals(method)) {
-            return null;
-        }
         if (javax.swing.SwingUtilities.isEventDispatchThread() || request.getCancelToken() != null && request.getCancelToken().isCancelled()) {
             return null;
         }
         Version version;
         synchronized (this) {
-            if (purpose == RequestPurpose.DOCUMENT) {
+            if (purpose == RequestPurpose.DOCUMENT || purpose == RequestPurpose.FRAME) {
                 Registration registration = match(request.getUrl(), true);
                 version = registration == null ? null : registration.active;
             } else {

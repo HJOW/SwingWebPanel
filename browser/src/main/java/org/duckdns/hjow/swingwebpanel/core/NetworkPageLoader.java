@@ -206,6 +206,9 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
             PageRuntime ownerRuntime = frame.owner.runtime;
             ContentSecurityPolicy parentPolicy = request.getFrameSourcePolicy();
             req.setPurpose(RequestPurpose.FRAME).setEmbedderOrigin(Origin.of(frame.owner.document.getOriginUrl()))
+                    .setNavigationDestination(frame.element.getLocalName())
+                    .setSkipServiceWorker(!frame.flags().allowsSameOrigin()
+                            || !org.duckdns.hjow.swingwebpanel.js.host.HostEnvironment.isSecureContext(url, frame.getParent()))
                     .setEmbedderPolicy(frame.owner.presentation.embedderPolicy())
                     .setContentSecurityPolicy(parentPolicy);
             if (parentPolicy != null) {

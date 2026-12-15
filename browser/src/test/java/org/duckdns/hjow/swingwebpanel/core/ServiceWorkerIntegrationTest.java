@@ -98,6 +98,44 @@ public final class ServiceWorkerIntegrationTest {
         }
     }
 
+    /** Checks independent POST bodies, immutable headers and iframe navigation. / 독립 POST 본문, 불변 헤더 및 iframe 탐색을 검증한다. */
+    public void testBufferedPostAndIframe() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            server.routeFixed("/register", TestHttpServer.Response.html(REPORT + "<script>(async function(){"
+                    + "await navigator.serviceWorker.register('/worker.js');await navigator.serviceWorker.ready;report('registered');"
+                    + "})().catch(bad);</script>"));
+            String page = REPORT + "<script>(async function(){"
+                    + "var r=await fetch('/post',{method:'POST',mode:'same-origin',credentials:'omit',redirect:'error',"
+                    + "headers:{'Content-Type':'application/octet-stream'},body:new Uint8Array([0,128,255])});"
+                    + "var frame=document.createElement('iframe');var loaded=new Promise(resolve=>frame.onload=resolve);"
+                    + "frame.src='/virtual-frame';document.body.appendChild(frame);await loaded;"
+                    + "report((await r.text())+'|'+frame.contentDocument.getElementById('result').textContent);"
+                    + "})().catch(bad);</script>";
+            String source = "self.onfetch=function(e){var req=e.request,path=new URL(req.url).pathname;"
+                    + "if(path==='/post')e.respondWith((async function(){var clone=req.clone(),immutable=false;"
+                    + "try{req.headers.set('content-type','text/plain');}catch(error){immutable=error instanceof TypeError;}"
+                    + "var a=Array.from(new Uint8Array(await req.arrayBuffer())).join(',');"
+                    + "var b=Array.from(new Uint8Array(await clone.arrayBuffer())).join(',');"
+                    + "return new Response([req.method,req.mode,req.credentials,req.redirect,req.headers.get('content-type'),"
+                    + "immutable,a,b,req.bodyUsed].join('|'));})());"
+                    + "if(path==='/virtual-frame')e.respondWith(new Response('<p id=result>'+req.mode+'/'+req.destination+'/'+"
+                    + "req.clone().destination+'</p>',{headers:{'content-type':'text/html'}}));};";
+            server.routeFixed("/page", TestHttpServer.Response.html(page));
+            server.routeFixed("/worker.js", TestHttpServer.Response.ok("text/javascript", source));
+            server.start();
+            panel.setPage(server.url("/register"));
+            Check.equal("registered", await(panel), "worker installed for the next navigation");
+            panel.setPage(server.url("/page"));
+            Check.equal("POST|same-origin|omit|error|application/octet-stream|true|0,128,255|0,128,255|true|navigate/iframe/iframe",
+                    await(panel, "registered"), "worker receives original POST bytes and supplies the missing iframe");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
     /** Quotes the page HTML as a JavaScript string without allowing a line break inside it. / 줄바꿈 없이 페이지 HTML을 자바스크립트 문자열로 인용한다. */
     private static String quote(String text) {
         return '"' + text.replace("\\", "\\\\").replace("\"", "\\\"") + '"';

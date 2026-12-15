@@ -95,6 +95,13 @@ public final class ResourceRequest {
      * 본문의 Content-Type.
      */
     private String bodyContentType;
+
+    /** Mode supplied by a scripted Fetch request. / 스크립트 Fetch 요청이 지정한 모드. */
+    private String fetchMode;
+    /** Redirect option supplied by a scripted Fetch request. / 스크립트 Fetch 요청이 지정한 리디렉션 옵션. */
+    private String fetchRedirect;
+    /** Navigation element's Fetch destination when it differs from document. / 탐색 요소의 Fetch 대상이 document와 다를 때의 값. */
+    private String navigationDestination;
     /**
      * User-Agent value.
      * <p>
@@ -265,6 +272,9 @@ public final class ResourceRequest {
         c.body = body;
         c.streamingBody = streamingBody;
         c.bodyContentType = bodyContentType;
+        c.fetchMode = fetchMode;
+        c.fetchRedirect = fetchRedirect;
+        c.navigationDestination = navigationDestination;
         c.userAgent = userAgent;
         c.extraHeaders = extraHeaders == null ? null : extraHeaders.copy();
         c.cookies = cookies;
@@ -395,6 +405,37 @@ public final class ResourceRequest {
      */
     public String getBodyContentType() {
         return bodyContentType;
+    }
+
+    /** Retains Fetch API options when bridging to the native request. / 호스트 요청으로 바꿀 때 Fetch API 옵션을 보존한다. */
+    public ResourceRequest setFetchOptions(String mode, String redirect) {
+        fetchMode = mode;
+        fetchRedirect = redirect;
+        return this;
+    }
+
+    /** Returns the scripted request's mode, or null for an internal request. / 스크립트 요청의 모드를 반환하며 내부 요청이면 null을 반환한다. */
+    public String getFetchMode() {
+        return fetchMode;
+    }
+
+    /** Returns the scripted request's redirect mode, or null for an internal request. / 스크립트 요청의 리디렉션 모드를 반환하며 내부 요청이면 null을 반환한다. */
+    public String getFetchRedirect() {
+        return fetchRedirect;
+    }
+
+    /** Records whether a frame navigation targets a frame or iframe. / 프레임 탐색의 대상이 frame인지 iframe인지 기록한다. */
+    public ResourceRequest setNavigationDestination(String destination) {
+        navigationDestination = destination;
+        return this;
+    }
+
+    /** Returns the Fetch navigation destination, or the empty string for subresources. / Fetch 탐색 대상을 반환하며 하위 리소스면 빈 문자열을 반환한다. */
+    public String getNavigationDestination() {
+        if (navigationDestination != null) {
+            return navigationDestination;
+        }
+        return purpose == RequestPurpose.DOCUMENT ? "document" : "";
     }
 
     /**
