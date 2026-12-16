@@ -59,7 +59,7 @@ public final class PdfMissingFontTest {
      * @return complete PDF bytes / 완성 PDF 바이트
      * @throws IOException on fixture output errors / 시험 자료 출력 오류 시
      */
-    private static byte[] simple(String body, String encoding, String unicode) throws IOException {
+    static byte[] simple(String body, String encoding, String unicode) throws IOException {
         PdfFixture pdf = new PdfFixture();
         int root = pdf.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
         int pages = pdf.object(2, 0, "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 60 70] >>");
@@ -81,7 +81,7 @@ public final class PdfMissingFontTest {
      * @return complete PDF bytes / 완성 PDF 바이트
      * @throws IOException on fixture output errors / 시험 자료 출력 오류 시
      */
-    private static byte[] composite(String encoding, String ordering, String input, int y, String unicode) throws IOException {
+    static byte[] composite(String encoding, String ordering, String input, int y, String unicode) throws IOException {
         PdfFixture pdf = new PdfFixture();
         int root = pdf.object(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
         int pages = pdf.object(2, 0, "<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 60 70] >>");
@@ -111,7 +111,7 @@ public final class PdfMissingFontTest {
      * @param actual fallback render / 대체 렌더
      * @return whether the rasters match / 래스터가 같은지 여부
      */
-    private static boolean equal(BufferedImage expected, BufferedImage actual) {
+    static boolean equal(BufferedImage expected, BufferedImage actual) {
         // 대체 글꼴의 모양과 PDF 위치를 비교하려고 각 이미지의 모든 화소를 검사한다.
         for (int y = 0; y < expected.getHeight(); y++) {
             // 같은 좌표에서 하나라도 다르면 모양 또는 위치가 달라진 것이다.

@@ -1798,6 +1798,37 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         return !disposed && view.getPdfProvider() != null;
     }
 
+    /** Replaces this panel's fallback font files for subsequent PDF responses. / 이 패널의 이후 PDF 응답에 적용할 대체 글꼴 파일을 교체한다.
+     * Enable the PDF module before registering files. Files are read synchronously. Call with no arguments to clear.
+     * 파일을 등록하기 전에 PDF 모듈을 켠다. 파일을 동기로 읽으며 등록을 해제하려면 인수 없이 호출한다.
+     * @param files single-face TrueType outline files in fallback order / 사용 순서대로 지정한 단일 TrueType 외곽선 글꼴 파일
+     * @throws IOException if a file cannot be read or loaded / 파일을 읽거나 글꼴을 불러올 수 없을 때
+     * @throws IllegalArgumentException for a null list, null element or too many files / 목록이나 요소가 null이거나 파일 수를 초과할 때
+     * @throws IllegalStateException if disposed or the required PDF provider is disabled / 폐기했거나 필요한 PDF 공급자가 꺼져 있을 때
+     */
+    public void setPdfFallbackFontFiles(File... files) throws IOException {
+        checkAlive();
+        if (files == null) {
+            throw new IllegalArgumentException("The PDF fallback font list is required.");
+        }
+        PdfProvider provider = view.getPdfProvider();
+        if (provider == null && files.length == 0) {
+            return;
+        }
+        if (!(provider instanceof PdfProvider.FontFiles)) {
+            throw new IllegalStateException("Enable the optional PDF module before registering fallback font files.");
+        }
+        PdfProvider replacement = ((PdfProvider.FontFiles) provider).withFallbackFontFiles(files);
+        synchronized (internalListeners) {
+            checkAlive();
+            // 파일을 읽는 사이 모듈을 끈 경우 설정으로 다시 켜지 않도록 한다.
+            if (view.getPdfProvider() == null) {
+                throw new IllegalStateException("The optional PDF module was disabled while loading fallback font files.");
+            }
+            view.setPdfProvider(replacement);
+        }
+    }
+
     /** Loads the PDF implementation without a browser compile dependency. / 브라우저 컴파일 의존성 없이 PDF 구현을 불러온다.
      * @return provider instance or null if unavailable / 공급자 인스턴스 또는 쓸 수 없으면 null
      */

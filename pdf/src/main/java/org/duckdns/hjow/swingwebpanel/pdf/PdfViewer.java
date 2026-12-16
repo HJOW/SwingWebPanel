@@ -172,11 +172,15 @@ public class PdfViewer extends JPanel {
     private volatile double zoom = 1;
     /** Immediate disposal guard for calls from any thread. / 모든 스레드에서 호출하는 즉시 폐기 검사. */
     private volatile boolean disposed;
+    /** Registered outline sources for subsequently selected documents. / 이후 선택할 문서의 등록 외곽선 원본. */
+    private volatile PdfFallbackFonts fallbackFonts = PdfFallbackFonts.EMPTY;
 
     /** Generation selected by the event thread and read by callers submitting passwords. / 이벤트 스레드가 정하고 암호 제출 호출자가 읽는 원본의 세대. */
     private volatile long generation;
     /** Source for the current document or password retry, owned by the event thread. / 이벤트 스레드가 소유하는 현재 문서 또는 암호 재시도 원본. */
     private PdfViewerSource source;
+    /** Outline snapshot for the current source and its password retries. / 현재 원본과 암호 재시도에 사용하는 외곽선 구성. */
+    private PdfFallbackFonts sourceFonts = PdfFallbackFonts.EMPTY;
     /** Viewer ownership of the file and backing source. / 파일과 원본에 대한 뷰어 소유권. */
     private PdfViewerDocument document;
     /** Renderer belonging to the current file. / 현재 파일의 렌더러. */
@@ -234,6 +238,23 @@ public class PdfViewer extends JPanel {
         messages.add(outputLabel, BorderLayout.SOUTH);
         outputLabel.setVisible(false);
         add(messages, BorderLayout.SOUTH);
+    }
+
+    /** Replaces this viewer's fallback font files for subsequent documents. / 이 뷰어가 이후에 열 문서의 대체 글꼴 파일을 교체한다.
+     * Files are read synchronously. Call with no arguments to clear the registration.
+     * 파일을 동기로 읽는다. 등록을 해제하려면 인수 없이 호출한다.
+     * @param files single-face TrueType outline files in fallback order / 사용 순서대로 지정한 단일 TrueType 외곽선 글꼴 파일
+     * @throws IOException if a file cannot be read or loaded / 파일을 읽거나 글꼴을 불러올 수 없을 때
+     * @throws IllegalArgumentException for a null list, null element or too many files / 목록이나 요소가 null이거나 파일 수를 초과할 때
+     * @throws IllegalStateException if the viewer is disposed / 뷰어를 폐기했을 때
+     */
+    public void setFallbackFontFiles(File... files) throws IOException {
+        checkAlive();
+        PdfFallbackFonts replacement = PdfFallbackFonts.load(files);
+        synchronized (this) {
+            checkAlive();
+            fallbackFonts = replacement;
+        }
     }
 
     /** Opens a PDF from a URL on the document worker. / 문서 작업 스레드에서 URL의 PDF를 연다.
@@ -1193,6 +1214,7 @@ public class PdfViewer extends JPanel {
             return;
         }
         disposed = true;
+        fallbackFonts = PdfFallbackFonts.EMPTY;
         onEdt(new Runnable() {
             /** Releases the document and password controls on the EDT. / EDT에서 문서와 암호 컨트롤을 해제한다. */
             public void run() {
@@ -1226,6 +1248,7 @@ public class PdfViewer extends JPanel {
      */
     private void select(final PdfViewerSource selected) {
         checkAlive();
+        final PdfFallbackFonts fonts = fallbackFonts;
         onEdt(new Runnable() {
             /** Updates source ownership before scheduling the open operation. / 열기 작업을 예약하기 전에 원본 소유권을 갱신한다. */
             public void run() {
@@ -1234,6 +1257,7 @@ public class PdfViewer extends JPanel {
                     cancelOpening();
                     releaseSource();
                     source = selected;
+                    sourceFonts = fonts;
                     publishPages(0, 0);
                     if (!disposed && generation == ticket) {
                         startOpen(selected, new char[0]);
@@ -1249,11 +1273,12 @@ public class PdfViewer extends JPanel {
      */
     private void startOpen(final PdfViewerSource selected, final char[] secret) {
         final long ticket = generation;
+        final PdfFallbackFonts fonts = sourceFonts;
         pendingPassword = secret;
         opening = worker.submit(new Runnable() {
             /** Opens the source and delivers an EDT-owned result. / 원본을 열고 EDT가 소유할 결과를 전달한다. */
             public void run() {
-                open(ticket, selected, secret);
+                open(ticket, selected, secret, fonts);
             }
         });
         setStatus(Status.LOADING, "Opening PDF...");
@@ -1263,8 +1288,9 @@ public class PdfViewer extends JPanel {
      * @param ticket source generation / 원본 세대
      * @param selected selected source / 선택한 원본
      * @param secret viewer-owned password copy / 뷰어가 소유한 암호 사본
+     * @param fonts outline configuration selected with the source / 원본과 함께 선택한 외곽선 구성
      */
-    private void open(long ticket, PdfViewerSource selected, char[] secret) {
+    private void open(long ticket, PdfViewerSource selected, char[] secret, PdfFallbackFonts fonts) {
         PdfViewerSource prepared = selected;
         PdfFile opened = null;
         PdfPageRenderer ready = null;
@@ -1273,7 +1299,7 @@ public class PdfViewer extends JPanel {
         try {
             prepared = selected.prepare();
             opened = prepared.open(secret);
-            ready = new PdfPageRenderer(opened);
+            ready = new PdfPageRenderer(opened, fonts);
             try {
                 metadata = ready.catalog().pageLabels();
             } catch (PdfException invalidLabels) {
@@ -1407,6 +1433,7 @@ public class PdfViewer extends JPanel {
     private void releaseSource() {
         cancelSearch();
         query = "";
+        sourceFonts = PdfFallbackFonts.EMPTY;
         canvas.configure(null, zoom);
         if (document != null) {
             document.release();

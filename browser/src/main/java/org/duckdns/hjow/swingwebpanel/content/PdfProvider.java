@@ -3,12 +3,23 @@ package org.duckdns.hjow.swingwebpanel.content;
 import java.awt.Dimension;
 import java.awt.image.BufferedImage;
 import java.awt.print.Pageable;
+import java.io.File;
 import java.io.Closeable;
 import java.io.IOException;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 
 /** Browser-owned service boundary for an optional PDF renderer. / 선택 PDF 렌더러를 위한 브라우저 소유 서비스 경계. */
 public interface PdfProvider {
+    /** Optional provider configuration for caller-owned fallback font files. / 호출자가 지정한 대체 글꼴 파일에 대한 공급자의 선택 구성. */
+    interface FontFiles extends PdfProvider {
+        /** Creates a provider with a new immutable outline source configuration. / 새 불변 외곽선 원본 구성을 사용하는 공급자를 만든다.
+         * @param files ordered single-face TrueType outline files / 순서대로 지정한 단일 TrueType 외곽선 글꼴 파일
+         * @return configured provider for subsequent PDF responses / 이후 PDF 응답에 사용할 구성된 공급자
+         * @throws IOException if a font cannot be read or loaded / 글꼴을 읽거나 불러올 수 없을 때
+         */
+        PdfProvider withFallbackFontFiles(File... files) throws IOException;
+    }
+
     /** Opens the original response with a caller-supplied password, if needed. / 필요한 경우 호출자가 제공한 암호로 원래 응답을 연다.
      * @param source browser-owned original encoded response / 브라우저가 소유한 원래 인코딩 응답
      * @param password optional password / 선택 암호

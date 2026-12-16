@@ -11,9 +11,29 @@ import org.duckdns.hjow.swingwebpanel.media.audio.ByteSourceException;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 
 /** Exposes the optional PDF engine through the browser's service boundary. / 브라우저 서비스 경계에 선택 PDF 엔진을 제공한다. */
-public final class SwingPdfProvider implements PdfProvider {
+public final class SwingPdfProvider implements PdfProvider.FontFiles {
+    /** Fallback fonts supplied for this provider's documents. / 이 공급자의 문서에 제공한 대체 글꼴. */
+    private final PdfFallbackFonts fallbackFonts;
+
     /** Creates the reflectively loaded optional provider. / 리플렉션으로 불러오는 선택 공급자를 만든다. */
     public SwingPdfProvider() {
+        this(PdfFallbackFonts.EMPTY);
+    }
+
+    /** Creates a provider for a fixed fallback font registration. / 고정 대체 글꼴 등록으로 공급자를 만든다.
+     * @param fallbackFonts host outline fonts / 호스트 외곽선 글꼴
+     */
+    private SwingPdfProvider(PdfFallbackFonts fallbackFonts) {
+        this.fallbackFonts = fallbackFonts;
+    }
+
+    /** Loads all fallback font files without changing this provider. / 이 공급자를 변경하지 않고 대체 글꼴 파일을 모두 읽는다.
+     * @param files ordered single-face TrueType outline files / 순서대로 지정한 단일 TrueType 외곽선 글꼴 파일
+     * @return configured provider for new PDF responses / 새 PDF 응답에 사용할 구성된 공급자
+     * @throws IOException if a font cannot be read or loaded / 글꼴을 읽거나 불러올 수 없을 때
+     */
+    public PdfProvider withFallbackFontFiles(File... files) throws IOException {
+        return new SwingPdfProvider(PdfFallbackFonts.load(files));
     }
 
     /** Opens the browser-owned PDF response without changing its lifetime. / 브라우저가 소유한 PDF 응답의 수명을 바꾸지 않고 연다.
@@ -31,7 +51,7 @@ public final class SwingPdfProvider implements PdfProvider {
             PdfFile file = path == null ? PdfFile.open(read(source), password) : PdfFile.open(path, password);
             boolean accepted = false;
             try {
-                Document opened = new ResponseDocument(file);
+                Document opened = new ResponseDocument(file, fallbackFonts);
                 accepted = true;
                 return opened;
             } finally {
@@ -87,11 +107,12 @@ public final class SwingPdfProvider implements PdfProvider {
 
         /** Prepares the page tree and display labels. / 쪽 트리와 표시 레이블을 준비한다.
          * @param file open source file / 열린 원본 파일
+         * @param fallbackFonts host outline fonts / 호스트 외곽선 글꼴
          * @throws IOException when the PDF cannot be prepared / PDF를 준비할 수 없을 때
          */
-        ResponseDocument(PdfFile file) throws IOException {
+        ResponseDocument(PdfFile file, PdfFallbackFonts fallbackFonts) throws IOException {
             this.file = file;
-            renderer = new PdfPageRenderer(file);
+            renderer = new PdfPageRenderer(file, fallbackFonts);
             PdfPageLabels loaded;
             try {
                 loaded = renderer.catalog().pageLabels();

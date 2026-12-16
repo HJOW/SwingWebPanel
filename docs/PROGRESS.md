@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P64-05-b PDF 대체 글꼴 파일 로드와 렌더링 연결 (2026-12-16) ===
+현재 작업 번호: P64-05-b 완료.
+완료한 내용: 독립 뷰어와 브라우저의 파일 목록 등록·교체·해제, 단순 글꼴과 CID 글꼴의 외곽선 대체를 연결했다. 문서·팝업·인쇄가 받은 글꼴 구성을 보유한다.
+변경 파일: pdf 모듈의 PdfFallbackFonts, PdfViewer, SwingPdfProvider, PdfPageRenderer, PdfContent, PdfFont, PdfCidFont, 관련 시험과 browser 모듈의 SwingWebPanel, PdfProvider, PageView 및 PdfNavigationLoadTest. AGENTS.md, API 계약, 기능 표와 이 문서.
+검증 결과: Windows JRE 6u45에서 mvn -B -pl pdf -am "-Dtest.filter=Pdf" test 성공. PDF 446건 및 브라우저 PDF 경계 3건 통과, 실패·건너뜀 0건. 합성 TrueType 두 파일의 순서와 문자별 선택, PDF 폭과 세로 위치, 손상·누락 파일, 독립 뷰어 인쇄와 실제 브라우저 주 문서·iframe 페인트를 확인했다(build/p64-05-font-tests-2.log).
+미해결 사항: 팝업 상속과 독립 뷰어 화면, 한글 환경의 재현 조건 및 전체 회귀를 P64-05-c에서 기록한다.
+다음 작업 번호: P64-05-c.
+
 === P64-05-a PDF 대체 글꼴 파일 API 설계 (2026-12-16) ===
 현재 작업 번호: P64-05-a 완료.
 완료한 내용: 독립 뷰어와 브라우저의 등록 API, 단일 TrueType 파일 범위, 기존 글꼴과 파일 우선순위, 문서별 적용 시점, 예외와 해제 계약을 정했다.

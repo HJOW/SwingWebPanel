@@ -168,14 +168,13 @@ final class PdfCidFont {
     PdfFont.Glyph glyph(PdfCMap.Code code, String unicode) throws IOException {
         int cid = encoding.cid(code);
         if (substitute != null) {
-            String text = unicode == null || unicode.length() == 0 ? "\uFFFD" : unicode;
-            Shape outline = replacements.get(text);
+            Shape outline = replacements.get(unicode);
             if (outline == null) {
-                outline = PdfFont.logicalGlyph(substitute, text).outline;
+                outline = PdfFont.logicalGlyph(substitute, unicode, content.fallbackFonts()).outline;
                 if (replacements.size() == MAX_GLYPHS) {
                     replacements.remove(replacements.keySet().iterator().next());
                 }
-                replacements.put(text, outline);
+                replacements.put(unicode, outline);
             }
             return metrics.glyph(outline, cid < 0 ? encoding.notdef(code) : cid, encoding.vertical);
         }

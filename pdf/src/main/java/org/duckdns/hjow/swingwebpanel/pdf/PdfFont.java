@@ -254,22 +254,37 @@ final class PdfFont {
         return new Font(family, style, 1000);
     }
 
-    /** Generates a normalized Java logical font glyph for an unavailable embedded outline. / 사용할 수 없는 내장 외곽선에 정규화한 Java 논리 글꼴 글리프를 만든다.
+    /** Selects a normalized substitute while preserving the base font's advance. / 기본 글꼴의 전진값을 유지하며 정규화한 대체 글리프를 선택한다.
      * @param fallback selected Java logical face / 선택한 Java 논리 글꼴
      * @param text available Unicode text for this glyph / 이 글리프에 대응하는 사용 가능한 유니코드 텍스트
-     * @return replacement outline and the logical font's natural advance / 대체 외곽선과 논리 글꼴의 기본 전진 폭
+     * @param files host file fonts shared by the document / 문서에서 공유하는 호스트 파일 글꼴
+     * @return replacement outline and the original logical advance / 대체 외곽선과 원래 논리 글꼴의 전진 폭
      */
-    static Glyph logicalGlyph(Font fallback, String text) {
+    static Glyph logicalGlyph(Font fallback, String text, PdfFallbackFonts files) {
         String printable = text == null || text.length() == 0 ? "\uFFFD" : text;
-        Font selected = fallback;
         if (fallback.canDisplayUpTo(printable) >= 0) {
             Font logical = new Font(Font.DIALOG, fallback.getStyle(), fallback.getSize());
             // 시스템 선택 글꼴에 없는 문자는 논리 글꼴이 제공하는 글리프를 확인한다.
             if (logical.canDisplayUpTo(printable) < 0) {
-                selected = logical;
+                return javaGlyph(logical, printable);
             }
+            Glyph original = javaGlyph(fallback, printable);
+            Shape supplied = files.outline(fallback, logical, text);
+            if (supplied != null) {
+                return new Glyph(supplied, original.advance);
+            }
+            return original;
         }
-        GlyphVector vector = selected.createGlyphVector(DESIGN, printable);
+        return javaGlyph(fallback, printable);
+    }
+
+    /** Returns a Java outline in upward, normalized PDF units. / Java 외곽선을 위 방향으로 정규화한 PDF 단위로 반환한다.
+     * @param face Java font at 1000 design units / 설계 단위 1,000 크기의 Java 글꼴
+     * @param text display text / 표시 텍스트
+     * @return normalized shape and natural advance / 정규화한 외곽선과 기본 전진 폭
+     */
+    static Glyph javaGlyph(Font face, String text) {
+        GlyphVector vector = face.createGlyphVector(DESIGN, text);
         return new Glyph(TO_PDF.createTransformedShape(vector.getOutline()), vector.getGlyphPosition(vector.getNumGlyphs()).getX() / 1000);
     }
 
@@ -367,7 +382,7 @@ final class PdfFont {
                         text = mapped;
                     }
                 }
-                embedded = logicalGlyph(fallback, text);
+                embedded = logicalGlyph(fallback, text, content.fallbackFonts());
             }
             double advance;
             // 명시 폭을 먼저 사용하고 표준 AFM과 설명자 및 대체 폭을 차례로 확인한다.

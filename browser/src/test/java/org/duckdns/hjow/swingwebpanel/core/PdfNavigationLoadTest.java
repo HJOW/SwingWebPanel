@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.core;
 import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
+import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.content.ContentClassifier;
 import org.duckdns.hjow.swingwebpanel.content.ContentKind;
 import org.duckdns.hjow.swingwebpanel.content.ContentType;
@@ -23,6 +24,28 @@ import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 public final class PdfNavigationLoadTest {
     /** Creates the PDF navigation loader test suite. / PDF 탐색 로더 시험 모음을 만든다. */
     public PdfNavigationLoadTest() {
+    }
+
+    /** Keeps the browser and the empty registration API usable without a PDF module. / PDF 모듈 없이 브라우저와 빈 등록 API가 동작하는지 확인한다.
+     * @throws IOException on an unexpected font file read / 예상하지 않은 글꼴 파일 읽기 시
+     */
+    public void testFallbackFontWithoutOptionalPdfModule() throws IOException {
+        if (SwingWebPanel.isPdfModuleAvailable()) {
+            Check.skip("this boundary test requires a classpath without the PDF provider");
+        }
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            panel.setPdfFallbackFontFiles();
+            try {
+                panel.setPdfFallbackFontFiles(new File("unused.ttf"));
+                Check.fail("an unavailable PDF module accepted a font registration");
+            } catch (IllegalStateException expected) {
+                Check.isFalse(panel.isPdfModuleEnabled(), "registering did not enable the absent module");
+            }
+            Check.equal("about:blank", panel.getPage(), "browser remains available");
+        } finally {
+            panel.dispose();
+        }
     }
 
     /** Exercises PDF classification with and without a provider. / 공급자 유무에 따라 PDF 판정을 확인한다.

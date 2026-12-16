@@ -78,7 +78,26 @@ final class PdfContent {
      * @param file source document / 원본 문서
      */
     PdfContent(PdfFile file) {
+        this(file, PdfFallbackFonts.EMPTY);
+    }
+
+    /** Host outline fonts for this page's PDF rendering. / 이 쪽의 PDF 렌더링에 사용하는 호스트 외곽선 글꼴. */
+    private final PdfFallbackFonts fallbackFonts;
+
+    /** Starts a new per-page budget with the document's outline configuration. / 문서 외곽선 구성으로 쪽 작업 한도를 만든다.
+     * @param file source document / 원본 문서
+     * @param fallbackFonts document fallback fonts / 문서 대체 글꼴
+     */
+    PdfContent(PdfFile file, PdfFallbackFonts fallbackFonts) {
         this.file = file;
+        this.fallbackFonts = fallbackFonts;
+    }
+
+    /** Returns the outline configuration for font resources in this page. / 쪽의 글꼴 리소스에 적용할 외곽선 구성을 반환한다.
+     * @return document fallback fonts / 문서 대체 글꼴
+     */
+    PdfFallbackFonts fallbackFonts() {
+        return fallbackFonts;
     }
 
     /** Charges a batch of text glyphs against the shared page budget. / 여러 텍스트 글리프를 공유 쪽 예산에서 차감한다.

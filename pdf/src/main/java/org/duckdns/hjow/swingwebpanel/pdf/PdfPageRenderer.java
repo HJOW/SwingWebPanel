@@ -53,6 +53,8 @@ final class PdfPageRenderer {
 
     /** Open document supporting page data and stream reads. / 쪽 정보와 스트림을 읽을 열린 문서. */
     private final PdfFile file;
+    /** Local outline configuration for every render of this document. / 이 문서의 모든 렌더링에 적용하는 외곽선 구성. */
+    private final PdfFallbackFonts fallbackFonts;
     /** Metadata already resolved from the page tree. / 쪽 트리에서 이미 해석한 메타데이터. */
     private final PdfCatalog catalog;
     /** Cached page annotations and navigation geometry. / 캐시에 보관하는 쪽 주석과 이동 영역. */
@@ -63,7 +65,17 @@ final class PdfPageRenderer {
      * @throws IOException if catalog or page tree loading fails / 카탈로그나 쪽 트리 읽기 실패 시
      */
     PdfPageRenderer(PdfFile file) throws IOException {
+        this(file, PdfFallbackFonts.EMPTY);
+    }
+
+    /** Loads the page tree and keeps the host's fallback configuration. / 쪽 트리를 읽고 호스트의 대체 글꼴 구성을 보관한다.
+     * @param file open PDF document / 열린 PDF 문서
+     * @param fallbackFonts fallback fonts selected for this document / 이 문서에 선택한 대체 글꼴
+     * @throws IOException if catalog or page tree loading fails / 카탈로그나 쪽 트리 읽기 실패 시
+     */
+    PdfPageRenderer(PdfFile file, PdfFallbackFonts fallbackFonts) throws IOException {
         this.file = file;
+        this.fallbackFonts = fallbackFonts;
         this.catalog = new PdfCatalog(file);
         this.annotations = new PdfAnnotations(file, catalog);
     }
@@ -272,7 +284,7 @@ final class PdfPageRenderer {
             canvas.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             canvas.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
             canvas.setColor(Color.BLACK);
-            painter.paint(canvas, image, new PdfContent(file), page);
+            painter.paint(canvas, image, new PdfContent(file, fallbackFonts), page);
             // 쪽 그룹 안의 혼합을 모두 끝낸 다음에 출력 매체의 흰색을 뒤에 넣는다.
             canvas.setTransform(new AffineTransform());
             canvas.setClip(null);

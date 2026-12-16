@@ -820,6 +820,7 @@ public final class PageView {
     /** Stops this view permanently; repeated calls are safe. / 이 뷰를 영구 중지하며 반복 호출은 안전하다. */
     public synchronized void dispose() {
         disposed = true;
+        pdfProvider = null;
         cspReports.close();
         clear();
         workers.shutdownNow();

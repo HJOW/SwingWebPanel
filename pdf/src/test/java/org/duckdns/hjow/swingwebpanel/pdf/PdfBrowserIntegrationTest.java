@@ -52,6 +52,35 @@ public final class PdfBrowserIntegrationTest {
     public PdfBrowserIntegrationTest() {
     }
 
+    /** Applies font files to navigated PDFs and nested documents, then clears the panel registration. / 탐색한 PDF와 하위 문서에 파일 글꼴을 적용하고 패널 등록을 해제한다.
+     * @throws Exception if loading, painting or switching documents fails / 읽기·그리기·문서 전환 실패 시
+     */
+    public void testRegisteredFallbackFontInPageAndFrame() throws Exception {
+        PdfFallbackFontTest.assumeNoSystemGlyph(PdfFallbackFontTest.FIRST);
+        File font = PdfFallbackFontTest.face(new int[] { PdfFallbackFontTest.FIRST }, 650);
+        TestHttpServer server = new TestHttpServer();
+        MenuBrowser panel = browser();
+        try {
+            server.routeFixed("/font.pdf", new TestHttpServer.Response(200).bytes("application/pdf", PdfFallbackFontTest.coloredSquare()));
+            server.routeFixed("/frame", TestHttpServer.Response.html("<!doctype html><iframe src='/font.pdf' style='width:300px;height:250px'></iframe>"));
+            server.start();
+            panel.setPdfFallbackFontFiles(font);
+            panel.setPage(server.url("/font.pdf"));
+            awaitPage(panel, 60, 0xff00ff);
+            panel.setPage(server.url("/frame"));
+            awaitFrameColor(panel, 0, 350, 0xff00ff);
+            panel.setPdfModuleEnabled(false);
+            panel.setPdfModuleEnabled(true);
+            panel.setPage(server.url("/font.pdf"));
+            BufferedImage baseline = PdfMeshTest.render(PdfFallbackFontTest.coloredSquare(), 1);
+            awaitPage(panel, 60, baseline.getRGB(30, 35) & 0xffffff);
+        } finally {
+            panel.dispose();
+            server.stop();
+            font.delete();
+        }
+    }
+
     /** Displays two independent PDF responses inside frames and replaces their parent.
      * 서로 독립된 PDF 응답 두 개를 프레임에 표시하고 부모 문서를 교체한다.
      * @throws Exception on loading or painting failure / 읽기 또는 그리기 실패 시 */
