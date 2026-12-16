@@ -13,10 +13,20 @@ final class CldrLocaleData {
     /** Thread-safe publication of the package resource. / 패키지 자료를 스레드 안전하게 게시한다. */
     private static final class Holder {
         /** Parsed table groups, retained for the engine class loader. / 엔진 클래스 로더에서 유지하는 표별 파싱 결과. */
-        static final Map<String, Map<String, String>> TABLES = load();
+        static final Map<String, Map<String, String>> TABLES = load("locale.tsv");
 
         /** Prevents holder instances. / 자료 보관 클래스의 인스턴스 생성을 막는다. */
         private Holder() {
+        }
+    }
+
+    /** Loads the larger display names only when a name is requested. / 이름을 요청할 때만 용량이 큰 표시 이름 자료를 불러온다. */
+    private static final class DisplayHolder {
+        /** Immutable display-related tables. / 불변의 표시 이름 관련 표. */
+        static final Map<String, Map<String, String>> TABLES = load("display-names.tsv");
+
+        /** Prevents construction of the data holder. / 자료 보관 객체 생성을 막는다. */
+        private DisplayHolder() {
         }
     }
 
@@ -26,7 +36,7 @@ final class CldrLocaleData {
 
     /** Returns the immutable named table, or an empty map if it has no rows. / 불변 상태의 지정 표를 반환하며 행이 없으면 빈 맵을 반환한다. */
     static Map<String, String> table(String name) {
-        Map<String, String> values = Holder.TABLES.get(name);
+        Map<String, String> values = (name.startsWith("display") ? DisplayHolder.TABLES : Holder.TABLES).get(name);
         return values == null ? Collections.<String, String>emptyMap() : values;
     }
 
@@ -58,15 +68,15 @@ final class CldrLocaleData {
     }
 
     /** Reads the generated package resource without using host locale services. / 호스트 로케일 서비스에 의존하지 않고 생성하는 패키지 자료를 읽는다. */
-    private static Map<String, Map<String, String>> load() {
-        InputStream input = CldrLocaleData.class.getResourceAsStream("locale.tsv");
+    private static Map<String, Map<String, String>> load(String resource) {
+        InputStream input = CldrLocaleData.class.getResourceAsStream(resource);
         if (input == null) {
-            throw new IllegalStateException("Missing CLDR locale data");
+            throw new IllegalStateException("Missing CLDR locale data: " + resource);
         }
         try {
             return read(new BufferedReader(new InputStreamReader(input, "UTF-8")));
         } catch (IOException e) {
-            throw new IllegalStateException("Cannot load CLDR locale data", e);
+            throw new IllegalStateException("Cannot load CLDR locale data: " + resource, e);
         } finally {
             try {
                 input.close();

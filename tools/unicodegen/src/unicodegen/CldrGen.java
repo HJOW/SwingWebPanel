@@ -99,6 +99,10 @@ final class CldrGen extends DefaultHandler {
     private boolean perUnit;
     /** Numbering system for range patterns. / 범위 패턴의 숫자 체계. */
     private String miscellaneousSystem;
+    /** Current localeDisplayNames subtree marker. / 현재 localeDisplayNames 하위 트리 표지. */
+    private boolean localizedNames;
+    /** Current date-time field identifier for display names. / 날짜 필드 표시 이름을 위한 현재 식별자. */
+    private String dateField;
     /** Unit identifiers from ECMA-402 table 2. / ECMA-402 표 2의 단위 식별자. */
     private static final String SANCTIONED_UNITS =
             "acre|bit|byte|celsius|centimeter|day|degree|fahrenheit|fluid-ounce|foot|gallon|gigabit|gigabyte|gram|hectare|hour|inch"
@@ -140,7 +144,7 @@ final class CldrGen extends DefaultHandler {
                 }
             }
         } catch (SAXException e) {
-            throw new IOException("Invalid CLDR XML", e);
+            throw new IOException("Invalid CLDR XML: " + e.getMessage(), e);
         } catch (ParserConfigurationException e) {
             throw new IOException("Cannot configure CLDR XML parser", e);
         } finally {
@@ -310,6 +314,19 @@ final class CldrGen extends DefaultHandler {
             miscellaneousSystem = attributes.getValue("numberSystem");
         } else if (miscellaneousSystem != null && "pattern".equals(name) && "range".equals(attributes.getValue("type"))) {
             localized("numberRangePattern", locale + ":" + miscellaneousSystem);
+        } else if (locale != null && "localeDisplayNames".equals(name)) {
+            localizedNames = true;
+        } else if (localizedNames && name.matches("language|script|territory|variant") && attributes.getValue("menu") == null
+                && isDisplayWidth(attributes.getValue("alt"))) {
+            localized("displayName", locale + ":" + name + ":" + attributes.getValue("type") + displayWidth(attributes.getValue("alt")));
+        } else if (localizedNames && "type".equals(name) && "calendar".equals(attributes.getValue("key"))
+                && attributes.getValue("scope") == null && isDisplayWidth(attributes.getValue("alt"))) {
+            localized("displayName", locale + ":calendar:" + attributes.getValue("type") + displayWidth(attributes.getValue("alt")));
+        } else if (localizedNames && ("localePattern".equals(name) || "localeSeparator".equals(name))
+                && attributes.getValue("alt") == null) {
+            localized("displayPattern", locale + ":" + name);
+        } else if (dateField != null && "displayName".equals(name) && attributes.getValue("alt") == null) {
+            localized("displayName", locale + ":field:" + dateField);
         } else if ("numberingSystem".equals(name) && "numeric".equals(attributes.getValue("type"))) {
             String digits = attributes.getValue("digits");
             if (digits.codePointCount(0, digits.length()) == 10) {
@@ -317,6 +334,9 @@ final class CldrGen extends DefaultHandler {
             }
         } else if (locale != null && "field".equals(name)) {
             String field = attributes.getValue("type");
+            if (field.matches("(era|year|quarter|month|week|weekday|day|dayperiod|hour|minute|second|zone)(-short|-narrow)?")) {
+                dateField = field;
+            }
             if (field.matches("(year|quarter|month|week|day|hour|minute|second)(-short|-narrow)?")) {
                 relativeField = field;
             }
@@ -402,15 +422,19 @@ final class CldrGen extends DefaultHandler {
             perUnit = false;
         } else if ("miscPatterns".equals(name)) {
             miscellaneousSystem = null;
+        } else if ("localeDisplayNames".equals(name)) {
+            localizedNames = false;
         } else if ("field".equals(name)) {
             relativeField = null;
+            dateField = null;
         } else if ("relativeTime".equals(name)) {
             relativeDirection = null;
         } else if ("symbols".equals(name)) {
             symbols = null;
         } else if (localizedText != null && ("relative".equals(name) || "relativeTimePattern".equals(name)
                 || isNumberSymbol(name) || "minimumGroupingDigits".equals(name) || "pattern".equals(name) || "symbol".equals(name)
-                || "displayName".equals(name) || "unitPattern".equals(name) || "perUnitPattern".equals(name) || "compoundUnitPattern".equals(name))) {
+                || "displayName".equals(name) || "unitPattern".equals(name) || "perUnitPattern".equals(name) || "compoundUnitPattern".equals(name)
+                || localizedNames && name.matches("language|script|territory|variant|type|localePattern|localeSeparator"))) {
             String data = localizedText.toString();
             if (!"↑↑↑".equals(data) && !"∅∅∅".equals(data)) {
                 add(dataTable, dataKey, data);
@@ -424,6 +448,16 @@ final class CldrGen extends DefaultHandler {
         return "decimal".equals(name) || "group".equals(name) || "minusSign".equals(name) || "plusSign".equals(name)
                 || "nan".equals(name) || "infinity".equals(name) || "percentSign".equals(name) || "exponential".equals(name)
                 || "approximatelySign".equals(name);
+    }
+
+    /** Checks whether a localized name supplies a display width. / 지역 이름이 표시 너비에 해당하는지 확인한다. */
+    private static boolean isDisplayWidth(String alt) {
+        return alt == null || "short".equals(alt) || "narrow".equals(alt);
+    }
+
+    /** Returns the optional short or narrow suffix for a name row. / 이름 행의 선택 짧은 또는 좁은 너비 접미사를 반환한다. */
+    private static String displayWidth(String alt) {
+        return alt == null ? "" : ":" + alt;
     }
 
     /** Collects split SAX text events for the selected LDML value. / 선택한 LDML 값의 분할 SAX 텍스트 이벤트를 모은다. */
@@ -549,7 +583,7 @@ final class CldrGen extends DefaultHandler {
     private void add(String table, String name, String replacement) throws SAXException {
         boolean list = table.equals("listPattern");
         boolean plural = table.equals("pluralCardinal") || table.equals("pluralOrdinal");
-        boolean localized = table.startsWith("relative") || table.startsWith("number") || table.equals("digits");
+        boolean localized = table.startsWith("relative") || table.startsWith("number") || table.startsWith("display") || table.equals("digits");
         if (name == null || replacement == null || !name.matches("[A-Za-z0-9_:-]+")
                 || !(list ? replacement.matches("[^\\t\\r\\n]*\\{0\\}[^\\t\\r\\n]*\\{1\\}[^\\t\\r\\n]*")
                     : plural ? replacement.matches("[A-Za-z0-9 ,.=%!]+")
@@ -572,16 +606,29 @@ final class CldrGen extends DefaultHandler {
             "listPattern", "listAlias", "locale", "pluralCardinal", "pluralOrdinal", "pluralRange", "relativeName",
             "relativePattern", "numberSymbol", "numberGrouping", "numberPattern", "numberDecimalPattern", "numberPercentPattern", "digits",
             "numberCompactPattern", "numberCurrencyDigits", "numberCurrencySymbol", "numberCurrencyName", "numberCurrencyPattern",
-            "numberCurrencyUnit", "numberUnitPattern", "numberUnitPer", "numberCompoundPer", "numberRangePattern"};
+            "numberCurrencyUnit", "numberUnitPattern", "numberUnitPer", "numberCompoundPer", "numberRangePattern", "displayName", "displayPattern"};
         for (String table : tables) { // 누락된 필수 자료에서 불완전한 출력 파일을 만들지 않는다.
             if (rows.subMap(table + "\t", table + "\n").isEmpty()) {
                 throw new IOException("Missing CLDR table: " + table);
             }
         }
+        File display = new File(output.getAbsoluteFile().getParentFile(), "display-names.tsv");
+        if (output.getCanonicalFile().equals(display.getCanonicalFile())) {
+            throw new IOException("The primary output file cannot be display-names.tsv");
+        }
+        save(output, false);
+        save(display, true);
+    }
+
+    /** Writes one resource, selecting only its own table groups. / 해당 표 그룹만 선별해 자료 파일 하나를 쓴다. */
+    private void save(File output, boolean display) throws IOException {
         BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(output), "UTF-8"));
         try {
             writer.write("# CLDR 48 locale data. See META-INF/LICENSE-cldr.txt. Zones when present derive from IANA zone.tab.\n");
             for (Map.Entry<String, String> row : rows.entrySet()) { // 항상 같은 순서와 줄바꿈으로 출력한다.
+                if (row.getKey().startsWith("display") != display) {
+                    continue;
+                }
                 writer.write(row.getKey());
                 writer.write('\t');
                 writer.write(row.getValue());

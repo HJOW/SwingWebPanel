@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-h1 Intl.DisplayNames (2026-12-16) ===
+현재 작업 번호: P63-13-g3-h1 완료.
+완료한 내용: CLDR의 언어·문자 체계·지역·달력·날짜 필드와 기존 통화 이름 자료를 DisplayNames에 연결했다. 방언과 표준 언어 이름, 이름 조합, 유효 코드 규칙을 구현했다. 표시 이름 표는 필요한 시점에 별도로 불러온다.
+변경 파일: DisplayNamesBuiltins, CldrLocaleData, IntlInstaller, CldrGen, display-names.tsv, 엔진 회귀 및 작업 문서.
+검증 결과: JDK·JRE 6u45 집중 2건과 엔진 전체 933건 통과, 실패·건너뜀 0건(build/p63-intl-display.log, build/p63-intl-display-regression.log). 분리 생성한 공통 locale.tsv는 기존 SHA-256과 일치한다.
+미해결 사항: Intl.DateTimeFormat·DurationFormat·supportedValuesOf, 기존 내장 지역화 연산과 적합성 검사.
+다음 작업 번호: P63-13-g3-g1 및 P63-10-c3-b3-b7-d3-c3-b3. h2의 달력·시간대 값은 실제 날짜 서식 지원과 대조한다.
+
 === P63-13-g3-f3 Intl.NumberFormat 범위 서식 (2026-12-16) ===
 현재 작업 번호: P63-13-g3-f 완료.
 완료한 내용: CLDR 범위 구분자·근삿값 기호를 적용하여 끝값과 공유 부분을 생성한다. 끝값의 기존 서식을 유지하는 ECMA-402의 범위 축약 구현을 사용한다. 선택적 레거시 생성이 사용하는 렐름별 대체 기호와 수신 객체 검사를 연결했다.
