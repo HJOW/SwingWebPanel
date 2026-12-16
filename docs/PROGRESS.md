@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P64-04 선택형 미디어 최종 검증 (2026-12-16) ===
+현재 작업 번호: P64-01~04 완료. 실제 Linux 후속 검증은 LNX-01로 분리했다.
+완료한 내용: 제품 JAR 8개 조합에서 기본 브라우저, 선택 이미지·오디오·비디오, 비디오의 음성 트랙과 미지원 형식을 확인했다. ZIP과 tar.gz의 기본 실행 JAR는 매니페스트를 통해 lib의 선택 JAR를 사용한다.
+변경 파일: AGENTS.md, docs/FEATURE_MATRIX.md, docs/progress/dist.md, docs/progress/linux-verification.md, 이 문서.
+검증 결과: Zulu 25에서 Maven을 실행하고 JDK·JRE 6u45로 컴파일과 시험을 했다. mvn -B -o -Pdesktop-dist,desktop-image,desktop-audio,desktop-video,desktop-pdf clean install 성공, 6,646건 통과, 0건 실패, 65건 건너뜀(build/p64-full-maven.log). 최종 독립 JAR 8개 조합과 두 배포의 전체 조합이 통과했다. 두 압축의 19개 파일 SHA-256, lib의 선택 JAR 원본 일치, tar의 런처 0755, Windows CMD·Git Bash의 압축 해제 실행을 확인했다(build/p64-final-dist-audit.log).
+미해결 사항: 실제 Linux의 빌드·런처·미디어·User-Agent·장치 확인은 사용자 요청으로 LNX-01에 이관했다. 현재 환경의 실제 마이크와 JPEG XL 잔여 전체 규격 검증은 사용자 지시에 따라 생략했다.
+다음 작업 번호: LNX-01(Linux 시스템에서). 이번 작업은 P64까지다.
+
 === P64-04 데스크톱 배포 조립 (2026-12-16, 중간 기록) ===
 현재 작업 번호: P64-04 구현과 배포 시험 완료, 전체 Maven 회귀 진행 중.
 완료한 내용: Windows ZIP·Linux tar.gz에서 기본 실행 JAR와 lib의 선택 JAR를 분리했다. 매니페스트 경로를 사용해 런처 변경 없이 필요한 모듈만 로드한다. 독립 실행 JAR는 Maven의 desktop-image·desktop-audio 프로필로 모듈을 포함할 수 있다.
@@ -10263,6 +10271,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P64-04 완료 | JRE 6u45 6,646건 통과·65건 건너뜀, 최종 배포 검증 및 Linux 실기 LNX-01 이관
 
 - 2026-12-16 | P64-04 중간 | 데스크톱 선택 JAR 배포 조립과 JRE 6u45 배포 구성 8개 확인
 

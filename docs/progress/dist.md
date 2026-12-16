@@ -11,6 +11,12 @@
 
 두 형식의 경로, 고지, 실행 JAR의 바이트, 런처의 인코딩과 줄 끝, tar의 실행 모드를 확인한다. Windows cmd와 POSIX 셸에서 PATH·JAVA_HOME·Java 미설치, 공백과 한글이 섞인 경로, 인수 및 종료 코드 전달을 검증하고 압축을 푼 JAR의 `--smoke`를 Java 6과 이후 JRE에서 실행한다.
 
+실제 Linux의 빌드와 배포 런처, 미디어 조합 확인은 LNX-01에서 함께 실행한다. [Linux 실기 검증 순서](linux-verification.md)
+
+## P64-04 선택형 미디어 배포 검증 (2026-12-16)
+
+JRE 6u45 Maven 전체 회귀 6,646건 통과, 실패 0건, 건너뜀 65건. 최종 ZIP과 tar.gz의 19개 파일 SHA-256 및 네 선택 JAR의 제품 원본 일치를 확인했다. Windows 명령 프롬프트와 Git Bash에서 압축을 푼 런처로 실행했고 tar의 sh는 0755였다. 독립 제품 JAR 8개 조합과 두 압축의 전체 미디어 조합이 통과했다. 로그는 `build/p64-full-maven.log`, `build/p64-final-dist-audit.log`다. Linux 실기는 [LNX-01](linux-verification.md)에서 수행한다.
+
 ## P62-04-c PDF 모듈 배포 (2026-12-13)
 
 Windows 배포 스크립트를 `-o -Dtest.filter=desktopapp`으로 실행해 JRE 6 데스크톱 시험 73건과 실행 JAR smoke를 통과했다(독립 TLS 서버 설정이 없는 2건 건너뜀). 두 압축 파일의 JAR이 조립 JAR과 SHA-256으로 같고 PDF·비디오 공급자가 있으며 Adobe 라이선스 3개가 원본과 같은지 확인했다. 압축을 푼 Windows 배치와 Git for Windows bash의 sh 런처는 JRE 6에서 각각 smoke를 통과했고 tar의 sh 실행 모드는 0755였다.
