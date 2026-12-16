@@ -1,5 +1,7 @@
 # P65 선택형 WebAssembly 모듈
 
+다음 구현 항목은 [P65 세부 작업표](webassembly-plan.md)의 P65-01-b01이다. 단계별 선행 작업과 검증은 작업표에서 관리한다.
+
 ## 적용 기준
 
 Core 2.0과 함께 발표된 2024-12-17 W3C Candidate Recommendation Snapshot 세 문서를 구현 기준으로 고정한다. 2026-12-16에 `tools/webfetch`와 Zulu JRE 25로 원문 세 건을 확인했다. 조회 기록은 `build/p65-spec/`에 있다.
@@ -10,7 +12,7 @@ Core 2.0과 함께 발표된 2024-12-17 W3C Candidate Recommendation Snapshot �
 | JavaScript 객체와 값 변환 | [WebAssembly JavaScript Interface 2.0](https://www.w3.org/TR/2024/CR-wasm-js-api-2-20241217/) |
 | 스트리밍 및 웹 통합 | [WebAssembly Web API 2.0](https://www.w3.org/TR/2024/CR-wasm-web-api-2-20241217/) |
 
-공식 시험 자료는 WebAssembly 명세 저장소의 `test/core`와 Web Platform Tests의 `wasm/jsapi`, `wasm/webapi`, `wasm/serialization`을 사용한다. 구현 기준 이후에 들어간 기능을 구별할 수 있도록 시험 리비전과 적용 사례를 P65-01-b에서 고정한다. [Core 시험 원본](https://github.com/WebAssembly/spec/tree/main/test/core) · [웹 시험 원본](https://github.com/web-platform-tests/wpt/tree/master/wasm)
+공식 시험 자료는 WebAssembly 명세 저장소의 `test/core`와 Web Platform Tests의 `wasm/jsapi`, `wasm/webapi`, `wasm/serialization`을 사용한다. 구현 기준 이후에 들어간 기능을 구별할 수 있도록 시험 리비전과 적용 사례를 P65-01-b01에서 고정한다. [Core 시험 원본](https://github.com/WebAssembly/spec/tree/main/test/core) · [웹 시험 원본](https://github.com/web-platform-tests/wpt/tree/master/wasm)
 
 ## 모듈 구조와 구현 가능성
 
