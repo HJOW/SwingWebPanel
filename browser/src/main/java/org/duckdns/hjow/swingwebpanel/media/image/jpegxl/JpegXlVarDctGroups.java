@@ -96,12 +96,13 @@ final class JpegXlVarDctGroups {
     /** Restores DC from a previous level when requested, then reads the rest of the group metadata. / 필요하면 앞선 레벨에서 DC를 복원하고 나머지 그룹 메타데이터를 읽는다. */
     static JpegXlVarDctGroups read(JpegXlBits bits, JpegXlImageMetadata image, JpegXlFrameHeader frame, JpegXlFrameGroups groups,
             DecodeLimits limits, float[][] reference) throws MediaException {
-        if (frame.modular || (frame.flags & (2 | 16)) != 0) {
+        if (frame.modular || (frame.flags & 16) != 0) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL VarDCT DC extensions");
         }
         Layout layout = new Layout(frame);
         boolean combined = groups.sizes.length == 1;
         JpegXlBits dcGlobal = JpegXlModularGroup.region(bits, groups, 0);
+        frame.readPatches(dcGlobal, layout);
         JpegXlNoise noise = (frame.flags & JpegXlFrameHeader.NOISE) == 0 ? null : new JpegXlNoise(dcGlobal);
         JpegXlVarDctHeader header = JpegXlVarDctHeader.read(dcGlobal, image.xyb);
         long sourceSamples = (long) JpegXlUpsampling.divideUp(frame.outputWidth(), frame.upsampling)

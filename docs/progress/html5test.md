@@ -115,6 +115,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 같은 JRE에서 512×384와 503×379의 VarDCT 입자, 2배 확대 VarDCT 입자 및 Modular 입자를 cjxl·djxl v0.11.1과 대조했다. 각 파일의 8비트 RGBA 최대 오차는 1·1·1·0이었다. [libjxl noise input](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/dec_noise.cc) [libjxl noise stages](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/render_pipeline/stage_noise.cc)
 
+2026-12-16에 숨은 참조 프레임과 패치를 갖는 520×356 VarDCT·Modular, 512×384 VarDCT를 JRE 6u45에서 복원했다. 세 입력의 8비트 RGBA 최대 오차는 모두 1·1·1·0이었다. [libjxl patch dictionary](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/dec_patch_dictionary.cc) [libjxl patch blending](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/blending.cc)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)

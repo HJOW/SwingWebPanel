@@ -31,6 +31,8 @@ final class JpegXlModularImage {
     private final JpegXlSourceColor sourceColor;
     /** Reference canvases saved by previous frames. / 이전 프레임이 저장한 참조 캔버스. */
     private final float[][][] references = new float[4][][];
+    /** Saved frames in source color for patch placement. / 패치 배치에 쓰는 원본 색 저장 프레임. */
+    private final JpegXlPatches.Reference[] patchReferences = new JpegXlPatches.Reference[4];
     /** DC reference planes before color conversion, one for each reduced level. / 색 변환 이전의 DC 참조 평면이며 축소 레벨마다 하나를 보관한다. */
     private final float[][][] dcReferences = new float[4][][];
     /** Count of frames displayed so far, used as part of the noise seed. / 지금까지 표시한 프레임 수이며 입자 시드 일부로 사용한다. */
@@ -98,12 +100,16 @@ final class JpegXlModularImage {
                 groups.skipPayload(bits);
                 continue;
             }
+            if (frame.type == JpegXlFrameHeader.REFERENCE && frame.saveBeforeColor) {
+                groups.skipPayload(bits);
+                continue;
+            }
             float[][] composed = compose(source, frame);
             if (!frame.last && (frame.duration == 0 || frame.reference != 0)) {
-                if (frame.type == JpegXlFrameHeader.REFERENCE && frame.saveBeforeColor) {
-                    throw unsupported("JPEG XL reference frame before color conversion");
+                if (!frame.saveBeforeColor) {
+                    references[frame.reference] = composed;
+                    patchReferences[frame.reference] = null;
                 }
-                references[frame.reference] = composed;
             }
             if (display) {
                 decoded.add(new DecodedFrame(pixels(composed, (int) pixelCount), delay(frame.duration)));
@@ -141,27 +147,18 @@ final class JpegXlModularImage {
                         frame.chromaShift(channel, false));
             } else {
                 int extra = channel - main;
-                extras[extra] = JpegXlUpsampling.expand(result, frame.outputWidth(), frame.outputHeight(), frame.extraUpsampling[extra], transform);
+                extras[extra] = result;
             }
         }
         if (sourceColor != null) {
             JpegXlSourceColor.modularPlanes(samples, planes, decoded.dc);
         }
-        if (main == 1 && (frame.dcLevel != 0 || frame.filter.gaborish || frame.filter.iterations != 0 || decoded.noise != null)) {
+        if (main == 1 && (frame.dcLevel != 0 || frame.filter.gaborish || frame.filter.iterations != 0 || decoded.noise != null
+                || frame.patches != null || frame.saveBeforeColor)) {
             float[] gray = planes[0];
             planes = new float[][] {gray, gray.clone(), gray.clone()};
         }
-        float[][] result = finishColor(planes, frame, baseWidth, baseHeight, null, decoded.noise);
-        if (frame.dcLevel != 0) {
-            return result;
-        }
-        if (extras.length == 0 && result.length == color) {
-            return result;
-        }
-        float[][] combined = new float[color + extras.length][];
-        System.arraycopy(result, 0, combined, 0, color);
-        System.arraycopy(extras, 0, combined, color, extras.length);
-        return combined;
+        return finishColor(planes, extras, frame, baseWidth, baseHeight, null, decoded.noise);
     }
 
     /** Reads VarDCT data and crops padded samples before the loop filters. / VarDCT를 읽고 루프 필터 전에 패딩한 표본을 자른다. */
@@ -188,16 +185,8 @@ final class JpegXlModularImage {
             }
             input[channel] = JpegXlPostfilter.chroma(samples, width, height, blocks.horizontal[channel], blocks.vertical[channel]);
         }
-        float[][] result = finishColor(input, frame, width, height, blocks, blocks.noise);
-        if (frame.dcLevel != 0) {
-            return result;
-        }
         int[][] extras = blocks.auxiliary == null ? new int[0][] : blocks.auxiliary.finish();
-        if (extras.length == 0 && result.length == color) {
-            return result;
-        }
-        float[][] combined = new float[color + extras.length][];
-        System.arraycopy(result, 0, combined, 0, color);
+        float[][] extraPlanes = new float[extras.length][];
         for (int extra = 0; extra < extras.length; extra++) {
             JpegXlSampleFormat.Depth depth = image.samples.channels.get(extra).depth;
             int[] encoded = extras[extra];
@@ -205,15 +194,27 @@ final class JpegXlModularImage {
             for (int index = 0; index < encoded.length; index++) {
                 decoded[index] = JpegXlSampleValue.value(encoded[index], depth);
             }
-            combined[color + extra] = JpegXlUpsampling.expand(decoded, frame.width, frame.height, frame.extraUpsampling[extra], transform);
+            extraPlanes[extra] = decoded;
         }
-        return combined;
+        return finishColor(input, extraPlanes, frame, width, height, blocks, blocks.noise);
     }
 
     /** Runs loop filtering and frame enlargement before color conversion. / 색 변환 전에 루프 필터와 프레임 확대를 실행한다. */
-    private float[][] finishColor(float[][] planes, JpegXlFrameHeader frame, int width, int height, JpegXlVarDctGroups blocks,
-            JpegXlNoise noise) throws MediaException {
+    private float[][] finishColor(float[][] planes, float[][] extras, JpegXlFrameHeader frame, int width, int height,
+            JpegXlVarDctGroups blocks, JpegXlNoise noise) throws MediaException {
         float[][] result = JpegXlPostfilter.apply(planes, width, height, frame.filter, blocks);
+        boolean usesExtras = frame.patches != null && frame.patches.usesExtras();
+        if (usesExtras) {
+            for (int c = 0; c < extras.length; c++) {
+                if (frame.upsampling != 1 && frame.extraUpsampling[c] != frame.upsampling) {
+                    throw JpegXlFrameHeader.invalid("JPEG XL patch auxiliary scale differs from color");
+                }
+                extras[c] = JpegXlUpsampling.expand(extras[c], width, height, frame.extraUpsampling[c] / frame.upsampling, transform);
+            }
+        }
+        if (frame.patches != null) {
+            frame.patches.apply(result, extras, width, height, patchReferences, image);
+        }
         for (int channel = 0; channel < result.length; channel++) {
             result[channel] = JpegXlUpsampling.expand(result[channel], frame.outputWidth(), frame.outputHeight(), frame.upsampling, transform);
         }
@@ -226,12 +227,30 @@ final class JpegXlModularImage {
         if (frame.dcLevel != 0) {
             return result; // 후속 프레임의 DC는 색 변환 전의 표본을 사용한다.
         }
+        for (int c = 0; c < extras.length; c++) {
+            int scale = usesExtras ? frame.upsampling : frame.extraUpsampling[c];
+            extras[c] = JpegXlUpsampling.expand(extras[c], frame.outputWidth(), frame.outputHeight(), scale, transform);
+        }
+        if (frame.saveBeforeColor) {
+            float[][] saved = new float[result.length][];
+            for (int c = 0; c < result.length; c++) {
+                saved[c] = result[c].clone(); // 이후 제자리 색 변환이 저장한 원본 평면을 바꾸지 않게 한다.
+            }
+            patchReferences[frame.reference] = new JpegXlPatches.Reference(frame.outputWidth(), frame.outputHeight(), saved, extras);
+            references[frame.reference] = null;
+        }
         if (sourceColor != null) {
             sourceColor.xyb(result);
         } else if (frame.ycbcr && frame.blend.mode != 4) {
             JpegXlSourceColor.ycbcr(result);
         }
-        return result;
+        if (extras.length == 0 && result.length == color) {
+            return result;
+        }
+        float[][] combined = new float[color + extras.length][];
+        System.arraycopy(result, 0, combined, 0, color);
+        System.arraycopy(extras, 0, combined, color, extras.length);
+        return combined;
     }
 
     /** Composites this frame with the referenced canvas planes at the frame's signed position. / 부호 있는 프레임 위치에 참조 캔버스 평면과 함께 합성한다. */

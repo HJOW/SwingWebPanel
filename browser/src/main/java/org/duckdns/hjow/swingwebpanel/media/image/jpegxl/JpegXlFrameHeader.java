@@ -22,6 +22,8 @@ final class JpegXlFrameHeader {
     static final int SKIP_PROGRESSIVE = 3;
     /** Frame carries a synthetic noise model. / 프레임에 합성 입자 모델이 들어 있다. */
     static final long NOISE = 1;
+    /** Frame carries a patch dictionary. / 프레임에 패치 사전이 들어 있다. */
+    static final long PATCHES = 2;
     /** Indicates that the frame uses a previous DC frame. / 이전 DC 프레임을 이용한다는 플래그. */
     static final long USE_DC = 32;
     /** Frame flag disabling the adaptive DC filter. / 적응 DC 필터를 끄는 프레임 플래그. */
@@ -95,6 +97,15 @@ final class JpegXlFrameHeader {
     byte[] name = new byte[0];
     /** Postfilter coefficients and iterations. / 후처리 필터의 계수와 반복 수. */
     JpegXlLoopFilter filter = JpegXlLoopFilter.DEFAULT;
+    /** Optional patch dictionary read before the global DC fields. / 전역 DC 필드 앞에서 읽는 선택 패치 사전. */
+    JpegXlPatches patches;
+
+    /** Reads the optional patch dictionary from the beginning of the global DC group. / 전역 DC 그룹 시작에서 선택 패치 사전을 읽는다. */
+    void readPatches(JpegXlBits bits, JpegXlFrameGroups.Layout layout) throws MediaException {
+        if ((flags & PATCHES) != 0) {
+            patches = new JpegXlPatches(bits, layout.blocksX * 8, layout.blocksY * 8, extraUpsampling.length);
+        }
+    }
 
     /** Sets canvas dimensions and default channel values. / 캔버스 치수 및 기본 채널 값을 설정한다. */
     private JpegXlFrameHeader(JpegXlImageMetadata image, boolean preview) {
