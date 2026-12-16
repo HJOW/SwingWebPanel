@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-d3-c2-a JPEG XL 일반 VarDCT 화소 복원 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-d3-c2-a 완료.
+완료한 내용: 기본·사용자 양자화 행렬을 펼치고 블록별 양자화, 휘도 상관, 저주파 DC 보간과 분리 역코사인 변환으로 표본 평면을 복원한다.
+변경 파일: JpegXlVarDctMatrices, JpegXlVarDctSpatial, JpegXlVarDctAc, JpegXlVarDctHeaderTest 및 작업 문서.
+검증 결과: JDK 6u45와 JRE 6u45 JPEG XL 시험 58건 통과(build/p63-jxl-vardct-spatial-focus.log). 임시 검증기의 Gaborish와 부표본 색차 보간을 적용해 libjxl 출력과 독립 8×8 XYB 64화소 및 공개 cafe의 YCbCr 2,048,000화소를 대조했다(build/p63-jxl-vardct-spatial-diff.log). 8비트 채널별 최대 오차는 각각 1·1·1·0이었다. cafe는 내장 ICC 적용 전 부호값을 대조했다.
+미해결 사항: 특수 변환, 점진 패스, 제품 경로의 후처리와 합성을 연결해야 한다.
+다음 작업 번호: P63-05-a3-d3-c2-b.
+
 === Maven install 회귀 실패 진단 (2026-12-16) ===
 현재 작업 번호: P63-14-b 중 Windows 다른 PC의 빌드 실패 조사.
 완료한 내용: 기존 콘솔 시험 출력을 유지하며 모듈별 target/regression.log를 생성한다. 자식 JVM이 비정상 종료하면 Maven 오류에 그 로그의 경로를 포함한다. 필터로 RunnerSelfTest를 지정해도 내부 의도적 실패 시험 두 건이 모두 실행되도록 했다.

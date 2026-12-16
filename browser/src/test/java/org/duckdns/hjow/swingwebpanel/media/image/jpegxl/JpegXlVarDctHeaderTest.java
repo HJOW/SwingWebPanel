@@ -59,6 +59,31 @@ public final class JpegXlVarDctHeaderTest {
         Check.equal(Float.valueOf(0.25f), Float.valueOf(quant.tables[10].cornerBands[2][2]), "AFV corner increase");
         Check.equal(Long.valueOf(1800), Long.valueOf(bits.position()), "end of the AC quantization fields");
         Check.equal(53, (int) bits.read(6), "following test marker");
+        float[][] step = new JpegXlVarDctMatrices(quant).steps(0);
+        Check.equal(Float.valueOf(1f / 64), Float.valueOf(step[0][0]), "first DCT coefficient step");
+        Check.equal(Float.valueOf(1f / 192), Float.valueOf(step[2][0]), "third component DCT step");
+    }
+
+    /** Checks the amplitude and axis mapping of square and rectangular inverse DCT. / 정방형 및 직사각형 역 DCT의 진폭과 축 대응을 확인한다. */
+    public void testInverseDctAxes() {
+        for (int width : new int[] {8, 16}) {
+            for (int height : new int[] {8, 16}) {
+                float[] input = new float[width * height];
+                input[0] = 2.5f;
+                input[height < width ? 1 : height] = -0.5f;
+                input[height < width ? width : 1] = 0.75f;
+                int stride = width + 2;
+                float[] output = new float[stride * height];
+                JpegXlVarDctSpatial.idct(input, width, height, output, 1, stride);
+                for (int y = 0; y < height; y++) {
+                    for (int x = 0; x < width; x++) {
+                        double expected = 2.5 + Math.sqrt(2)
+                                * (-0.5 * Math.cos((x + 0.5) * Math.PI / width) + 0.75 * Math.cos((y + 0.5) * Math.PI / height));
+                        Check.isTrue(Math.abs(output[y * stride + 1 + x] - expected) < 1e-6, "scaled inverse cosine basis");
+                    }
+                }
+            }
+        }
     }
 
     /** Checks the coefficient and strategy metadata boundaries of an independent one-block frame. / 독립 단일 블록 프레임의 계수와 변환 메타데이터 경계를 확인한다. */

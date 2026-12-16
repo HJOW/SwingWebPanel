@@ -112,6 +112,9 @@ final class JpegXlVarDctAc {
         }
         int side = layout.side >>> 3;
         for (int group = 0; group < layout.acGroups; group++) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new MediaException(MediaException.Kind.CANCELLED, "JPEG XL VarDCT decode cancelled");
+            }
             int x0 = group % layout.width * side, y0 = group / layout.width * side;
             int width = Math.min(side, layout.blocksX - x0), height = Math.min(side, layout.blocksY - y0);
             Pass[] passes = new Pass[tables.length];
