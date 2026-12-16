@@ -52,6 +52,8 @@ JRE 6u45의 `ImageIoFactsTest.testOtherFormatsFacts`에서 두 프레임이 빨�
 
 이 자료는 P64-01이 요구하는 JRE 기본 리더의 형식·변형별 입력으로 사용한다. 제품의 사용자 지정 디코더나 모듈 없는 재생을 판정하는 검증은 각각의 구현 회귀에서 진행한다.
 
+기본 리더 확인에 따라 `browser`의 이미지 등록부에 WBMP 형식 0을 추가했다. 여러 바이트 치수, 가장자리 행 패딩, JPEG·ICO 등 강한 서명 우선, MIME과 `.wbmp` 확장자를 JRE 6u45에서 검증했다. WAP 규격에 따라 단색 기본 프레임을 표시한다. 뒤따르는 애니메이션 프레임은 현재 표시 범위에 포함하지 않는다. [WAP-237-WAEMT 2001-05-15 §4](https://www.openmobilealliance.org/release/Browsing/V2_1-20021101-C/WAP-237-WAEMT-20010515-a.pdf)
+
 ## 2. 이미지 형식 (P18-01, P18-03)
 
 | ID | 형식 (MIME) | 구현 | JRE 6 이 직접 | 시험 (JDK 6u45, 클래스: 건수) | 변형 독립 검증 | 알려진 차이 |

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.net.MimeTypes;
 import org.duckdns.hjow.swingwebpanel.testing.Block;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -216,6 +217,31 @@ public class ImageDecodersTest {
         fails(MediaException.Kind.TOO_LARGE, files[0], null, new DecodeLimits(100000, 10, 10, 100000), "more bytes than the byte limit");
         fails(MediaException.Kind.CORRUPT, Arrays.copyOf(files[0], 20), "image/png", DecodeLimits.DEFAULT, "truncated PNG");
         Check.equal(3, ImageDecoders.decode(files[0], null, null).getWidth(), "null limits use the defaults");
+    }
+
+    /** Checks type 0 row layout, extension handling and stronger signatures. / 형식 0의 행 배치·확장자 처리·더 강한 시그니처의 우선순위를 확인한다. */
+    public void testWbmpDefaultImage() throws Exception {
+        byte[] data = new byte[5 + 17 * 2];
+        data[2] = (byte) 0x81;
+        data[3] = 1;
+        data[4] = 2;
+        data[5] = (byte) 0x80;
+        data[5 + 17] = 0x40;
+        DecodedImage image = ImageDecoders.decode(data, null, null);
+        Check.equal(129, image.getWidth(), "multi-byte width");
+        Check.equal(2, image.getHeight(), "header height");
+        int[] argb = image.getFrames().get(0).getArgb();
+        Check.equal(0xFFFFFFFF, argb[0], "first pixel is white");
+        Check.equal(0xFF000000, argb[129], "second row starts on the next byte");
+        Check.equal(0xFFFFFFFF, argb[130], "second row contains its own bits");
+        Check.equal(WbmpDecoder.MIME, MimeTypes.fromFileName("photo.wbmp"), "file extension");
+        Check.isTrue(ImageDecoders.isSupportedMime("image/vnd.wap.wbmp; level=0"), "WBMP is available in the registry");
+        Check.contains(ImageDecoders.getAcceptHeader(), "image/vnd.wap.wbmp;level=0", "WBMP level advertisement");
+        Check.equal(3, ImageDecoders.decode(samples()[4], WbmpDecoder.MIME, null).getWidth(), "ICO retains its stronger signature");
+        fails(MediaException.Kind.CORRUPT, Arrays.copyOf(data, data.length - 1), WbmpDecoder.MIME, null, "truncated WBMP");
+        fails(MediaException.Kind.TOO_LARGE, data, WbmpDecoder.MIME, new DecodeLimits(256, 100, 1, 256), "oversize WBMP");
+        data[data.length - 1] = 1;
+        fails(MediaException.Kind.CORRUPT, data, WbmpDecoder.MIME, null, "nonzero WBMP row padding");
     }
 
     /**

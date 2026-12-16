@@ -52,11 +52,15 @@ public final class ImageDecoders {
      */
     private static final List<ImageDecoder> DECODERS = new CopyOnWriteArrayList<ImageDecoder>();
 
+    /** Static bitmap decoder with a weak signature, checked after other formats. / 약한 시그니처를 사용해 다른 형식 뒤에 확인하는 단색 비트맵 디코더. */
+    private static final WbmpDecoder WBMP = new WbmpDecoder();
+
     static {
         DECODERS.add(new PngDecoder());
         DECODERS.add(new GifDecoder());
         DECODERS.add(new JpegDecoder());
         DECODERS.add(new BmpDecoder());
+        DECODERS.add(WBMP);
         DECODERS.add(new IcoDecoder());
         DECODERS.add(new JpegXlDecoder());
         // 선택적 디코더는 클래스가 있을 때만 이름으로 찾아 등록한다.
@@ -133,6 +137,9 @@ public final class ImageDecoders {
         ImageDecoder first = null;
         // 시그니처가 맞는 디코더를 모으고 힌트와 같은 형식이 있으면 그것을 고른다.
         for (ImageDecoder d : DECODERS) {
+            if (d == WBMP) {
+                continue;
+            }
             boolean ok;
             try {
                 ok = d.accepts(head);
@@ -147,6 +154,9 @@ public final class ImageDecoders {
                     first = d;
                 }
             }
+        }
+        if (first == null && (WbmpDecoder.MIME.equals(mime) || WBMP.accepts(data))) {
+            return WBMP;
         }
         return first;
     }
@@ -255,6 +265,9 @@ public final class ImageDecoders {
                     sb.append(',');
                 }
                 sb.append(t[0]);
+                if (d == WBMP) {
+                    sb.append(";level=0");
+                }
             }
         }
         sb.append(",*/*;q=0.8");
