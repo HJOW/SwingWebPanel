@@ -177,7 +177,8 @@ public class TextZoomTest {
                 awaitSelection(panel, "hello");
                 TestSupport.flushEdt();
                 BufferedImage image = paint(panel);
-                int y = (int) Math.round(z * rects.bottom(0));
+                // 축소 시 아래 경계 밖의 행으로 반올림되지 않게 안쪽 행을 고른다.
+                int y = (int) Math.floor(z * rects.bottom(0));
                 int[] inside = count(image, (int) (z * (rects.left(0) + 0.5 * adv)), (int) (z * (rects.left(0) + 4.5 * adv)), y);
                 int[] outside = count(image, (int) (z * (rects.left(0) + 6 * adv)), (int) (z * (rects.left(0) + 10 * adv)), y);
                 Check.isTrue(inside[0] > z * 3 * adv, "at " + z + " the selected characters are highlighted at the scaled place: " + inside[0]);
