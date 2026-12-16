@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== LNX-01 그리드 트랙의 단위 없는 0 수정 (2026-12-16) ===
+현재 작업 번호: LNX-01 회귀에서 발견한 그리드 길이 해석 결함 수정. 다른 실패와 미확인 항목으로 LNX-01은 미완료다.
+완료한 내용: minmax(0,1fr)의 0을 auto가 아닌 길이 0으로 처리한다. 트랙 자체의 0과 minmax의 최소·최대 0을 확인하는 시험을 추가했다.
+변경 파일: browser/src/main/java/org/duckdns/hjow/swingwebpanel/layout/GridLayouter.java, browser/src/test/java/org/duckdns/hjow/swingwebpanel/layout/GridLayoutTest.java, docs/progress/linux-verification.md, 이 문서.
+검증 결과: 수정 전에는 같은 minmax 입력의 0만 0px로 바꾸면 실패한 사례가 통과했다. 수정 뒤 GridLayoutTest와 GridSizingTest는 Java 6u24·OpenJDK 6u38·Java 25에서 각각 47 통과·0 실패였다. Maven의 Java 6 그리드 필터 회귀는 59 통과·0 실패, 빌드 성공. 전체 회귀는 이 수정 이후 아직 다시 실행하지 않았다.
+미해결 사항: fit-content(0px)에 내용이 있을 때 0 너비로 나오는 별도 관찰의 규격·원인 확인, 루비·CJK·SVG, RTC·비디오 재시작, 간헐적 암호화 시간 초과, Java 6 화면 캡처 및 OpenJDK 6u38의 추가 실패. 실제 물리 장치는 사용자 요청으로 생략한다.
+다음 작업 번호: LNX-01의 실행 가능한 미해결 검증을 계속한다. 다음 구현 작업은 P65보다 앞선 P64-05-a 다국어 PDF 대체 글꼴 API 설계다.
+
 === LNX-01 문장부호 상속 시험의 부모·자식 구분 (2026-12-16) ===
 현재 작업 번호: LNX-01의 회귀 실패 분석. 다른 실패와 미확인 항목으로 LNX-01은 미완료다.
 완료한 내용: 자식 뒤 괄호의 last 동작을 검사하는 마지막 단정은 부모 last가 적용될 때 두 줄을 기대해 같은 스위트의 last 요구와 충돌했다. 굵은 글꼴 차이를 피하면서 부모 속성이 없을 때 두 줄, last일 때 한 줄인지 비교하도록 시험을 보정했다. 자식 내부의 상속·none 시험은 유지하며 제품 코드는 바꾸지 않았다.

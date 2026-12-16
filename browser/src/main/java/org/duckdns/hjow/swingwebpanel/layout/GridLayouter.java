@@ -838,6 +838,9 @@ final class GridLayouter {
             if (v instanceof CssLength) {
                 kind = T_LEN;
                 val = ((CssLength) v).getValue();
+            } else if (v instanceof CssNumber && ((CssNumber) v).getValue() == 0) {
+                // 단위 없는 0도 길이 0이며 auto 최소 트랙으로 취급하지 않는다.
+                kind = T_LEN;
             } else if (v instanceof CssPercentage) {
                 kind = T_PCT;
                 val = ((CssPercentage) v).getValue();

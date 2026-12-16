@@ -326,6 +326,22 @@ public class GridLayoutTest {
     }
 
     /**
+     * Unitless zero is a zero length in track breadths.
+     * <p>
+     * 단위 없는 0은 트랙 크기에서 길이 0이다.
+     */
+    public void testUnitlessZeroTrackBreadths() {
+        LayoutResult r = LayoutTestSupport.layout("<div style='display:grid;width:200px;grid-template-columns:0 minmax(0,1fr) minmax(0,1fr)'>"
+                + "<div id=a></div><div id=b>aaaaaaaaaaaaaaaaaaaa</div><div id=c></div></div>"
+                + "<div style='display:grid;width:200px;grid-template-columns:minmax(0,0) 1fr'><div id=f></div><div id=h></div></div>", 500);
+        Check.near(0, b(r, "a").getWidth(), T, "unitless zero track is zero wide");
+        Check.near(100, b(r, "b").getWidth(), T, "zero minimum does not impose the content width");
+        Check.near(100, b(r, "c").getX(), T, "the next flexible track starts at 100");
+        Check.near(0, b(r, "f").getWidth(), T, "unitless zero maximum remains zero");
+        Check.near(0, b(r, "h").getX(), T, "the following track starts at zero");
+    }
+
+    /**
      * An item that spans several auto tracks makes them as wide as it needs.
      * <p>
      * 여러 auto 트랙에 걸친 항목은 그 트랙들을 필요한 만큼 넓힌다.
