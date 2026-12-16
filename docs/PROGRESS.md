@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-g3 Intl 날짜 범위와 Date 지역화 메서드 (2026-12-16) ===
+현재 작업 번호: P63-13-g3-g3 완료.
+완료한 내용: CLDR 날짜 범위 패턴과 기본 범위 구분자를 생성하고 DateTimeFormat의 범위 함수와 공유 위치에 연결했다. Date의 세 지역화 메서드에 기본 날짜·시간 필드, 인수, 스타일 제한과 잘못된 날짜 동작을 적용했다.
+변경 파일: DateBuiltins, DateTimeFormatBuiltins, DatePatterns, IntlInstaller, CldrDateData, CldrGen과 date-formats.tsv, 날짜·Intl 회귀 및 작업 문서.
+검증 결과: JDK·JRE 6u45 집중 9건과 Maven 엔진 940건 통과, 실패·건너뜀 0건(build/p63-intl-date-range.log, build/p63-intl-date-range-maven.log). en 월·연도 공유 및 양끝 날짜, Date 메서드별 기본값과 오류 순서를 확인했다.
+미해결 사항: P63-13-g3-g2-b의 최신 시간대와 이름·패턴 대조, 기간 서식과 기존 내장 지역화 적합성.
+다음 작업 번호: P63-13-g3-g2-b 및 독립 항목 j1·j2.
+
 === P63-13-g3-h2 Intl 지원 값 조회 (2026-12-16) ===
 현재 작업 번호: P63-13-g3-h 완료.
 완료한 내용: Intl.supportedValuesOf가 실제 지원 달력·정렬과 번들 자료의 통화·숫자·시간대·단위를 정준 순서의 새 배열로 돌려준다. 이름 시간대는 현재 DateTimeFormat에서 규칙을 사용할 수 있는 경우에 노출한다.

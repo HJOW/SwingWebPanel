@@ -52,6 +52,31 @@ public final class IntlDateTimeFormatTest {
                 "calendar data uses the era for the selected local date rather than the UTC date");
     }
 
+    /** Checks scoped Date defaults and rejects incompatible style fields. / Date 메서드별 기본값을 확인하고 호환되지 않는 스타일을 거부한다. */
+    public void testDatePrototypeDefaults() {
+        Check.equal("1/2/2024|3:04:05 AM|2. Januar 2024|Invalid Date|TypeError|TypeError|true",
+                Scripts.eval("let d=new Date(Date.UTC(2024,0,2,3,4,5)),tz={timeZone:'UTC'};"
+                        + "let bad=[()=>d.toLocaleDateString('en',{timeStyle:'short'}),()=>d.toLocaleTimeString('en',{dateStyle:'short'})];"
+                        + "[d.toLocaleDateString('en',tz),d.toLocaleTimeString('en',tz),d.toLocaleDateString('de',{dateStyle:'long',timeZone:'UTC'}),"
+                        + "new Date(NaN).toLocaleString(Symbol(),null),bad.map(g=>{try{g();}catch(e){return e.name;}}).join('|'),"
+                        + "d.toLocaleString('en',tz).includes('1/2/2024')&&d.toLocaleString('en',tz).includes('3:04:05')].join('|');"),
+                "Date methods localize their own default fields and keep invalid-date behavior");
+    }
+
+    /** Verifies interval selection, shared fields, and ordered range conversion. / 범위 선택, 공유 필드 및 범위 변환 순서를 검증한다. */
+    public void testDateTimeRanges() {
+        Check.equal("Jan 2 – 5, 2024|month=Jan@shared,day=2@startRange,day=5@endRange,year=2024@shared|true|"
+                        + "TypeError,RangeError|first,last",
+                Scripts.eval("let f=Intl.DateTimeFormat('en',{timeZone:'UTC',year:'numeric',month:'short',day:'numeric'}),"
+                        + "a=Date.UTC(2024,0,2),b=Date.UTC(2024,0,5),trace=[];"
+                        + "let bad=[()=>f.formatRange(a),()=>f.formatRange({valueOf(){trace.push('first');return NaN;}},"
+                        + "{valueOf(){trace.push('last');return b;}})];"
+                        + "[f.formatRange(a,b),f.formatRangeToParts(a,b).filter(p=>p.type!=='literal').map(p=>p.type+'='+p.value+'@'+p.source).join(),"
+                        + "f.formatRangeToParts(a,a+1).every(p=>p.source==='shared'),"
+                        + "bad.map(g=>{try{g();}catch(e){return e.name;}}).join(),trace.join()].join('|');"),
+                "the locale's interval layout identifies the shared month and year and distinct days");
+    }
+
     /** Checks constructor forms, branding, and invalid timestamps or options. / 생성자 형태와 내부 타입, 잘못된 시각 및 옵션을 확인한다. */
     public void testBrandAndValidation() {
         Check.equal("true|true|[object Intl.DateTimeFormat]|RangeError,RangeError,RangeError,TypeError,TypeError",

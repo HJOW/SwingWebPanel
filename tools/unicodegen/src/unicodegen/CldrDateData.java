@@ -26,7 +26,7 @@ final class CldrDateData {
     /** Tracks ancestors and selects relevant text leaves. / 조상을 추적하고 관련 텍스트 말단 요소를 선별한다. */
     void start(String locale, String name, Attributes attrs) throws SAXException {
         Tag parent = path.isEmpty() ? null : path.get(path.size() - 1);
-        path.add(new Tag(name, attrs.getValue("type")));
+        path.add(new Tag(name, attrs.getValue("type"), attrs.getValue("id")));
         if (locale == null && "era".equals(name) && "japanese".equals(ancestorType("calendar")) && attrs.getValue("start") != null) {
             output.add("dateEraStart", "japanese:" + attrs.getValue("type"), attrs.getValue("start"));
             return;
@@ -44,7 +44,11 @@ final class CldrDateData {
         }
         String prefix = locale + ":" + calendar + ":";
         String type = attrs.getValue("type");
-        if ("dateFormatItem".equals(name) && "availableFormats".equals(parent.name) && attrs.getValue("count") == null) {
+        if ("greatestDifference".equals(name) && "intervalFormatItem".equals(parent.name)) {
+            collect("dateInterval", prefix + parent.id + ":" + attrs.getValue("id"));
+        } else if ("intervalFormatFallback".equals(name) && "intervalFormats".equals(parent.name)) {
+            collect("dateStylePattern", prefix + "range:default");
+        } else if ("dateFormatItem".equals(name) && "availableFormats".equals(parent.name) && attrs.getValue("count") == null) {
             collect("dateSkeleton", prefix + attrs.getValue("id"));
         } else if ("pattern".equals(name) && (type == null || "standard".equals(type))) {
             if ("dateFormat".equals(parent.name)) {
@@ -106,11 +110,14 @@ final class CldrDateData {
         final String name;
         /** Optional type attribute. / 선택적인 type 속성. */
         final String type;
+        /** Optional skeleton identifier. / 선택적인 스켈레톤 식별자. */
+        final String id;
 
         /** Captures the fields needed for child selection. / 자식 자료 선별에 필요한 필드를 보관한다. */
-        Tag(String name, String type) {
+        Tag(String name, String type, String id) {
             this.name = name;
             this.type = type;
+            this.id = id;
         }
     }
 }

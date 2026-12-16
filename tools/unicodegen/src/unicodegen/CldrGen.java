@@ -609,9 +609,10 @@ final class CldrGen extends DefaultHandler {
                     : table.equals("zones") ? replacement.matches("[A-Za-z0-9_ /+-]+") : replacement.matches("[A-Za-z0-9_ -]+"))) {
             throw new SAXException("Invalid CLDR row: " + table + " " + name + " " + replacement);
         }
-        int lastColon = name.lastIndexOf(':');
-        String normalized = "dateSkeleton".equals(table) ? name.substring(0, lastColon + 1).replace('_', '-').toLowerCase(Locale.US)
-                + name.substring(lastColon + 1) : (table.equals("dateZoneAlias") ? name : name.replace('_', '-')).toLowerCase(Locale.US);
+        int skeleton = name.indexOf(':', name.indexOf(':') + 1) + 1;
+        String normalized = "dateSkeleton".equals(table) || "dateInterval".equals(table)
+                ? name.substring(0, skeleton).replace('_', '-').toLowerCase(Locale.US) + name.substring(skeleton)
+                : (table.equals("dateZoneAlias") ? name : name.replace('_', '-')).toLowerCase(Locale.US);
         String row = table + "\t" + normalized;
         String target = list || localized || table.equals("zones") ? replacement : replacement.replace('_', '-');
         String previous = rows.put(row, target);
@@ -628,7 +629,7 @@ final class CldrGen extends DefaultHandler {
             "relativePattern", "numberSymbol", "numberGrouping", "numberPattern", "numberDecimalPattern", "numberPercentPattern", "digits",
             "numberCompactPattern", "numberCurrencyDigits", "numberCurrencySymbol", "numberCurrencyName", "numberCurrencyPattern",
             "numberCurrencyUnit", "numberUnitPattern", "numberUnitPer", "numberCompoundPer", "numberRangePattern", "displayName", "displayPattern",
-            "dateStylePattern", "dateSkeleton", "dateSymbol", "dateZonePattern", "dateZoneAlias", "dateEraStart"};
+            "dateStylePattern", "dateSkeleton", "dateSymbol", "dateZonePattern", "dateZoneAlias", "dateEraStart", "dateInterval"};
         for (String table : tables) { // 누락된 필수 자료에서 불완전한 출력 파일을 만들지 않는다.
             if (rows.subMap(table + "\t", table + "\n").isEmpty()) {
                 throw new IOException("Missing CLDR table: " + table);

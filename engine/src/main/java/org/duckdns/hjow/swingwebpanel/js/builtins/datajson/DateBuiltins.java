@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.js.builtins.datajson;
 import java.util.Collections;
 import java.util.Map;
 import java.util.TimeZone;
+import org.duckdns.hjow.swingwebpanel.js.builtins.intl.IntlInstaller;
 import java.util.WeakHashMap;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
@@ -411,7 +412,7 @@ public final class DateBuiltins {
          *
          * @param r         realm / realm
          * @param thisValue the date / 날짜
-         * @param args      arguments (ignored) / 인수(무시)
+         * @param args      locale arguments for the localized methods / 지역화 메서드의 로케일 인수
          * @return the field or NaN / 필드 값 또는 NaN
          */
         public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
@@ -770,6 +771,9 @@ public final class DateBuiltins {
          */
         public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
             double t = thisDate(thisValue).getTime();
+            if (kind >= 5) {
+                return IntlInstaller.formatDate(r, t, Js.arg(args, 0), Js.arg(args, 1), kind != 7, kind != 6);
+            }
             TimeZone tz = getTimeZone(r);
             try {
                 switch (kind) {
@@ -781,14 +785,8 @@ public final class DateBuiltins {
                     return Js.str(DateFormatter.toTimeString(t, tz));
                 case 3:
                     return Js.str(DateFormatter.toUTCString(t));
-                case 4:
-                    return Js.str(DateFormatter.toISOString(t));
-                case 5:
-                    return Js.str(DateFormatter.toLocaleString(t, tz));
-                case 6:
-                    return Js.str(DateFormatter.toLocaleDateString(t, tz));
                 default:
-                    return Js.str(DateFormatter.toLocaleTimeString(t, tz));
+                    return Js.str(DateFormatter.toISOString(t));
                 }
             } catch (DateRangeException e) {
                 throw JsException.rangeError(e.getMessage());

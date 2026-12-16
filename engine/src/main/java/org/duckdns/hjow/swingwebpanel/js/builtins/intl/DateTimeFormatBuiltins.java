@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.js.builtins.intl;
 
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -79,6 +81,34 @@ final class DateTimeFormatBuiltins {
                 return unwrap(r, self).resolved(r);
             }
         });
+        rangeMethod(realm, proto, "formatRange", false);
+        rangeMethod(realm, proto, "formatRangeToParts", true);
+    }
+
+    /** Installs a date range method with mandatory date-value endpoints. / 날짜 끝값을 반드시 받는 날짜 범위 메서드를 설치한다. */
+    private static void rangeMethod(JsRealm realm, JsObject proto, String method, final boolean parts) {
+        realm.method(proto, method, 2, new NativeFunction.Call() {
+            /** Converts both endpoints and formats the range. / 두 끝값을 변환하고 범위를 표시한다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                Formatter formatter = require(self);
+                JsValue first = Js.arg(args, 0);
+                JsValue last = Js.arg(args, 1);
+                if (first.isUndefined() || last.isUndefined()) {
+                    throw JsException.typeError("A date range requires both endpoints");
+                }
+                double start = Ops.toNumber(first);
+                double end = Ops.toNumber(last);
+                return formatter.range(r, clipped(start), clipped(end), parts);
+            }
+        });
+    }
+
+    /** Formats a Date prototype receiver using the particular method's default fields. / Date 프로토타입 수신자를 메서드별 기본 필드로 표시한다. */
+    static JsValue formatDate(JsRealm realm, double time, JsValue locales, JsValue options, boolean date, boolean clock) {
+        if (Double.isNaN(time)) {
+            return Js.str("Invalid Date");
+        }
+        return create(realm, realm.getIntrinsic(PROTOTYPE), locales, options, date, clock, false).format(realm, time, false);
     }
 
     /** Validates formatter slots, requiring an actual instance. / 실제 인스턴스의 서식기 슬롯을 검증한다. */
@@ -99,6 +129,12 @@ final class DateTimeFormatBuiltins {
 
     /** Resolves locale options, effective time rules, and the requested date-time pattern. / 로케일 옵션과 적용 시간 규칙·요청 날짜 시간 패턴을 결정한다. */
     private static Formatter create(JsRealm realm, JsObject prototype, JsValue locales, JsValue input) {
+        return create(realm, prototype, locales, input, true, false, true);
+    }
+
+    /** Resolves date options for a constructor or a Date prototype formatting method. / 생성자 또는 Date 프로토타입 서식 메서드의 날짜 옵션을 결정한다. */
+    private static Formatter create(JsRealm realm, JsObject prototype, JsValue locales, JsValue input,
+            boolean includeDate, boolean includeTime, boolean anyStyle) {
         Set<String> requestedLocales = IntlInstaller.canonicalList(realm, locales);
         JsObject options = input.isUndefined() ? new JsObject(null) : Ops.toObject(realm, input);
         String matcher = IntlServiceLocales.option(options, "localeMatcher", "lookup|best fit", "best fit");
@@ -148,6 +184,9 @@ final class DateTimeFormatBuiltins {
         if ((dateStyle != null || timeStyle != null) && (!dateFields.isEmpty() || !timeFields.isEmpty())) {
             throw JsException.typeError("Date and time styles cannot be combined with explicit fields");
         }
+        if (!anyStyle && (!includeDate && dateStyle != null || !includeTime && timeStyle != null)) {
+            throw JsException.typeError("The Date method does not accept that date-time style");
+        }
         char hour = cycle.equals("h11") ? 'K' : cycle.equals("h12") ? 'h' : cycle.equals("h24") ? 'k' : 'H';
         String pattern;
         if (dateStyle != null || timeStyle != null) {
@@ -155,10 +194,19 @@ final class DateTimeFormatBuiltins {
             String time = timeStyle == null ? "" : timeStyle(patterns, timeStyle, hour);
             pattern = patterns.join(date, time, dateStyle == null ? timeStyle : dateStyle, true);
         } else {
-            if (dateFields.isEmpty() && timeFields.isEmpty()) {
-                dateFields.put("year", "numeric");
-                dateFields.put("month", "numeric");
-                dateFields.put("day", "numeric");
+            boolean defaults = anyStyle || includeDate && includeTime ? dateFields.isEmpty() && timeFields.isEmpty()
+                    : includeDate ? dateFields.isEmpty() : timeFields.isEmpty();
+            if (defaults) {
+                if (includeDate) {
+                    dateFields.put("year", "numeric");
+                    dateFields.put("month", "numeric");
+                    dateFields.put("day", "numeric");
+                }
+                if (includeTime) {
+                    timeFields.put("hour", "numeric");
+                    timeFields.put("minute", "numeric");
+                    timeFields.put("second", "numeric");
+                }
             }
             if (dateFields.containsKey("year") && ("japanese".equals(calendar) || "roc".equals(calendar)) && !dateFields.containsKey("era")) {
                 // 시대가 바뀌면 연도가 다시 시작하므로 연도만 요청해도 구분할 시대를 포함한다.
@@ -273,7 +321,12 @@ final class DateTimeFormatBuiltins {
 
     /** Converts a timestamp with Date's time range, defaulting to the present instant. / 현재 시점을 기본으로 Date 시간 범위에 맞게 값을 변환한다. */
     private static double date(JsValue value) {
-        double time = DateMath.timeClip(value.isUndefined() ? System.currentTimeMillis() : Ops.toNumber(value));
+        return clipped(value.isUndefined() ? System.currentTimeMillis() : Ops.toNumber(value));
+    }
+
+    /** Clips a numeric time value and rejects times outside Date's range. / 수치 시간값을 자르고 Date 범위 바깥 시각을 거부한다. */
+    private static double clipped(double input) {
+        double time = DateMath.timeClip(input);
         if (Double.isNaN(time)) {
             throw JsException.rangeError("Invalid time value");
         }
@@ -358,6 +411,109 @@ final class DateTimeFormatBuiltins {
                     result.add(field, value(token, local, value, year), null);
                 }
             }
+        }
+
+        /** Formats a date range with shared fields, using localized interval patterns when present. / 지역 범위 패턴이 있으면 이를 사용해 날짜 범위와 공유 필드를 표시한다. */
+        JsValue range(JsRealm realm, double start, double end, boolean parts) {
+            LocalizedDecimal.Parts left = new LocalizedDecimal.Parts(realm, true);
+            LocalizedDecimal.Parts right = new LocalizedDecimal.Parts(realm, true);
+            LocalizedDecimal.Parts result = new LocalizedDecimal.Parts(realm, parts);
+            partition(left, start);
+            partition(right, end);
+            if (left.asText().equals(right.asText())) {
+                result.addAll(left, "shared");
+            } else if (!appendInterval(result, start, end)) {
+                String template = data.style("range", "default");
+                if (template == null) {
+                    template = "{0} – {1}";
+                }
+                appendDefaultRange(result, template, left, right);
+            }
+            return result.result();
+        }
+
+        /** Uses the interval skeleton matching the largest changed calendar field. / 차이가 가장 큰 달력 필드에 일치하는 범위 스켈레톤을 사용한다. */
+        private boolean appendInterval(LocalizedDecimal.Parts result, double start, double end) {
+            double left = DateMath.localTime(start, zone.rules);
+            double right = DateMath.localTime(end, zone.rules);
+            IntlCalendars.Year first = IntlCalendars.year(calendar, left);
+            IntlCalendars.Year last = IntlCalendars.year(calendar, right);
+            String difference = first.era != last.era ? "G" : first.value != last.value ? "y"
+                    : DateMath.monthFromTime(left) != DateMath.monthFromTime(right) ? "M"
+                    : DateMath.dateFromTime(left) != DateMath.dateFromTime(right) ? "d"
+                    : DateMath.hourFromTime(left) != DateMath.hourFromTime(right) ? "h"
+                    : DateMath.minFromTime(left) != DateMath.minFromTime(right) ? "m"
+                    : DateMath.secFromTime(left) != DateMath.secFromTime(right) ? "s" : "S";
+            if ("h".equals(difference) && (DateMath.hourFromTime(left) < 12) != (DateMath.hourFromTime(right) < 12)
+                    && ("h12".equals(cycle) || "h11".equals(cycle))) {
+                difference = "a";
+            } else if ("h".equals(difference) && ("h23".equals(cycle) || "h24".equals(cycle))) {
+                difference = "H";
+            }
+            String chosen = data.range(pattern, difference);
+            if (chosen == null) {
+                return false;
+            }
+            List<DatePatterns.Token> interval = DatePatterns.parse(chosen);
+            Map<String, Integer> counts = new HashMap<String, Integer>();
+            int split = interval.size();
+            for (int i = 0; i < interval.size(); i++) { // 처음 반복하는 필드 위치에서 두 시점의 범위를 나눈다.
+                DatePatterns.Token token = interval.get(i);
+                String field = DatePatterns.field(token.letter);
+                if (field.length() != 0) {
+                    Integer old = counts.get(field);
+                    counts.put(field, Integer.valueOf(old == null ? 1 : old.intValue() + 1));
+                    if (old != null) {
+                        split = Math.min(split, i);
+                    }
+                }
+            }
+            if (split == interval.size() || !counts.keySet().containsAll(DatePatterns.fields(pattern).keySet())) {
+                return false;
+            }
+            Set<String> seen = new HashSet<String>();
+            for (int i = 0; i < interval.size(); i++) { // 양쪽에 있는 필드에 시작·끝 출처를 붙이고 나머지는 공유한다.
+                DatePatterns.Token token = interval.get(i);
+                String field = DatePatterns.field(token.letter);
+                if (token.letter == 0) {
+                    result.add("literal", token.literal, null, "shared");
+                } else if (field.length() != 0) {
+                    boolean unique = counts.get(field).intValue() == 1;
+                    boolean fromStart = seen.add(field);
+                    DatePatterns.Token adjusted = intervalWidth(token, field);
+                    result.add(field, value(adjusted, fromStart ? left : right, fromStart ? start : end, fromStart ? first : last), null,
+                            unique ? "shared" : fromStart ? "startRange" : "endRange");
+                }
+            }
+            return true;
+        }
+
+        /** Applies the formatter's explicit display width to compatible range fields. / 호환 범위 필드에 서식기의 명시 표시 너비를 적용한다. */
+        private DatePatterns.Token intervalWidth(DatePatterns.Token token, String field) {
+            for (DatePatterns.Token original : pattern) { // 원 패턴의 대응 필드가 있으면 같은 표시 너비를 사용한다.
+                if (field.equals(DatePatterns.field(original.letter))) {
+                    return new DatePatterns.Token("hour".equals(field) ? original.letter : token.letter, original.width);
+                }
+            }
+            return token;
+        }
+
+        /** Writes the endpoints in the order required by the locale's fallback template. / 로케일의 기본 템플릿 순서대로 두 끝값을 쓴다. */
+        private static void appendDefaultRange(LocalizedDecimal.Parts result, String template, LocalizedDecimal.Parts left,
+                LocalizedDecimal.Parts right) {
+            int from = 0;
+            for (int i = 0; i < template.length() - 2; i++) { // 조합 템플릿의 두 자리 표시자를 각 끝값으로 바꾼다.
+                if (template.charAt(i) == '{' && template.charAt(i + 2) == '}') {
+                    char index = template.charAt(i + 1);
+                    if (index == '0' || index == '1') {
+                        result.add("literal", template.substring(from, i), null, "shared");
+                        result.addAll(index == '0' ? left : right, index == '0' ? "startRange" : "endRange");
+                        from = i + 3;
+                        i += 2;
+                    }
+                }
+            }
+            result.add("literal", template.substring(from), null, "shared");
         }
 
         /** Formats one LDML pattern field using DateMath and localized symbols. / DateMath와 지역 기호로 LDML 패턴 필드 하나를 표시한다. */

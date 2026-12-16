@@ -83,7 +83,7 @@ final class ConformanceTable {
         "Intl.DisplayNames.prototype: tag @@toStringTag=Intl.DisplayNames",
         "Intl.DateTimeFormat: fn supportedLocalesOf=1",
         "Intl.DateTimeFormat.prototype: getter format",
-        "Intl.DateTimeFormat.prototype: fn formatToParts=1 resolvedOptions=0",
+        "Intl.DateTimeFormat.prototype: fn formatToParts=1 formatRange=2 formatRangeToParts=2 resolvedOptions=0",
         "Intl.DateTimeFormat.prototype: tag @@toStringTag=Intl.DateTimeFormat",
         "%IntlSegmentsPrototype%: fn containing=1 @@iterator=0",
         "%IntlSegmentIteratorPrototype%: fn next=0",

@@ -36,9 +36,9 @@ public final class LocaleFallbackTest {
     }
 
     /**
-     * Checks localized numbers, default date formatting and receiver branding.
+     * Checks localized numbers, invalid dates and receiver branding.
      * <p>
-     * 지역화 숫자와 기본 날짜 서식 및 수신 객체의 내부 타입을 확인한다.
+     * 지역화 숫자와 잘못된 날짜 및 수신 객체의 내부 타입을 확인한다.
      */
     public void testNumberBigIntAndDate() {
         Check.equal("1,234.568|-0|NaN|∞|-∞|-12,345,678,901,234,567,890|Invalid Date|Invalid Date|Invalid Date|true|"
@@ -50,7 +50,7 @@ public final class LocaleFallbackTest {
                 + "NaN.toLocaleString('en-US'),Infinity.toLocaleString('en-US'),(-Infinity).toLocaleString('en-US'),"
                 + "big.call(Object(-12345678901234567890n),'en-US'),invalid.toLocaleString(spare,spare),"
                 + "invalid.toLocaleDateString(spare,spare),invalid.toLocaleTimeString(spare,spare),"
-                + "valid.toLocaleString(spare,spare)===valid.toLocaleDateString()+', '+valid.toLocaleTimeString()];"
+                + "valid.toLocaleString('en',{timeZone:'UTC'}).startsWith(valid.toLocaleDateString('en',{timeZone:'UTC'}))];"
                 + "[number,big,date].forEach(f=>{try{f.call({valueOf(){throw 'wrong';}},spare);}"
                 + "catch(e){out.push(e.name);}});out.join('|');"),
                 "locale methods format numbers with CLDR data and check internal receiver slots");

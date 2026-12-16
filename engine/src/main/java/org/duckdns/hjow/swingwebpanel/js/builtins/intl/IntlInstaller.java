@@ -76,6 +76,11 @@ public final class IntlInstaller implements BuiltinInstaller {
         return NumberFormatBuiltins.format(realm, number, locales, options);
     }
 
+    /** Formats a Date receiver with method-specific default date and time fields. / 메서드에 맞는 기본 날짜·시간 필드로 Date 수신자를 표시한다. */
+    public static JsValue formatDate(JsRealm realm, double millis, JsValue locales, JsValue options, boolean date, boolean time) {
+        return DateTimeFormatBuiltins.formatDate(realm, millis, locales, options, date, time);
+    }
+
     /** Returns the shared fallback symbol used by legacy Intl constructors. / 레거시 Intl 생성자가 공유하는 대체 기호를 반환한다. */
     static JsSymbol fallbackSymbol(JsRealm realm) {
         return ((Namespace) realm.getIntrinsic("%Intl%")).fallback;

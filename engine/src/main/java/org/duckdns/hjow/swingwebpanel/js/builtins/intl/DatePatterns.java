@@ -73,6 +73,53 @@ final class DatePatterns {
         return value == null ? fallback : value;
     }
 
+    /** Looks up an interval pattern for the full date or time skeleton and largest difference. / 전체 날짜 또는 시간 스켈레톤과 가장 큰 차이에 맞는 범위 패턴을 찾는다. */
+    String range(List<Token> tokens, String difference) {
+        Map<String, String> fields = fields(tokens);
+        StringBuilder skeleton = new StringBuilder();
+        if (fields.containsKey("era")) {
+            skeleton.append('G');
+        }
+        if (fields.containsKey("year")) {
+            skeleton.append('y');
+        }
+        String month = fields.get("month");
+        if (month != null) {
+            append(skeleton, 'M', month.equals("long") ? 4 : month.equals("short") ? 3 : month.equals("narrow") ? 5 : 1);
+        }
+        if (fields.containsKey("weekday")) {
+            skeleton.append('E');
+        }
+        if (fields.containsKey("day")) {
+            skeleton.append('d');
+        }
+        if (fields.containsKey("hour")) {
+            for (Token token : tokens) { // 시각의 주기에 맞는 스켈레톤 문자 h 또는 H를 고른다.
+                if ("hour".equals(field(token.letter))) {
+                    skeleton.append(isTwelveHour(token.letter) ? 'h' : 'H');
+                    break;
+                }
+            }
+        }
+        if (fields.containsKey("minute")) {
+            skeleton.append('m');
+        }
+        if (fields.containsKey("second")) {
+            skeleton.append('s');
+        }
+        if (fields.containsKey("fractionalSecondDigits")) {
+            append(skeleton, 'S', Integer.parseInt(fields.get("fractionalSecondDigits")));
+        }
+        if (fields.containsKey("timeZoneName")) {
+            skeleton.append('v');
+        }
+        String result = calendarData("dateInterval", ":" + skeleton + ":" + difference);
+        if (result == null && "long".equals(month)) {
+            result = calendarData("dateInterval", ":" + skeleton.toString().replace("MMMM", "MMM") + ":" + difference);
+        }
+        return result;
+    }
+
     /** Inherits calendar data before falling back to Gregorian symbols and patterns. / 그레고리력으로 대체하기 전에 지정 달력 자료를 상속 조회한다. */
     private String calendarData(String table, String suffix) {
         String result = CldrLocaleData.inherited(table, locale, ":" + calendar + suffix);
@@ -142,6 +189,10 @@ final class DatePatterns {
             for (Token token : parse(candidate)) { // h·K와 H·k의 시간 계열이 다르면 다른 후보를 우선한다.
                 if ("hour".equals(field(token.letter)) && isTwelveHour(token.letter) != isTwelveHour(hour)) {
                     score -= 40;
+                }
+                if ((token.letter == 'b' || token.letter == 'B') && !requested.containsKey("dayPeriod")
+                        || token.letter == 'a' && requested.containsKey("dayPeriod")) {
+                    score -= 10;
                 }
             }
         }
