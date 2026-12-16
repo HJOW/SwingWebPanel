@@ -10,6 +10,8 @@ import org.duckdns.hjow.swingwebpanel.dom.SvgTimeline;
 public final class SvgAnimationInterval {
     /** The simple duration of a cycle. / 한 주기의 단순 지속 시간. */
     final double simple;
+    /** Repeating duration before active bounds are applied. / 활성 상하한 적용 전의 반복 지속 시간. */
+    final double repeating;
     /** Most recent begin reached by the presentation clock. / 표현 시계가 도달한 가장 최근 시작 시각. */
     double start = Double.POSITIVE_INFINITY;
     /** End of the most recent interval. / 가장 최근 구간의 끝 시각. */
@@ -17,9 +19,10 @@ public final class SvgAnimationInterval {
     /** Begin time of the next interval. / 다음 구간의 시작 시각. */
     double next = Double.POSITIVE_INFINITY;
 
-    /** Records the simple duration of an interval. / 구간의 단순 지속 시간을 저장한다. */
-    private SvgAnimationInterval(double simple) {
+    /** Records the simple and repeating durations of an interval. / 구간의 단순 및 반복 지속 시간을 저장한다. */
+    private SvgAnimationInterval(double simple, double repeating) {
         this.simple = simple;
+        this.repeating = repeating;
     }
 
     /** Returns the current active or upcoming interval start for the DOM query. / DOM 질의에 현재 활성 또는 예정 구간의 시작을 반환한다. */
@@ -29,20 +32,31 @@ public final class SvgAnimationInterval {
         SvgAnimationInterval interval = resolve(animation.getAttributeNS(null, "begin"), animation.getAttributeNS(null, "end"),
                 animation.getAttributeNS(null, "dur"), animation.getAttributeNS(null, "repeatCount"),
                 animation.getAttributeNS(null, "repeatDur"), animation.getAttributeNS(null, "restart"),
+                animation.getAttributeNS(null, "min"), animation.getAttributeNS(null, "max"),
                 time, clock, animation);
         return time < interval.end && interval.start < Double.POSITIVE_INFINITY ? interval.start : interval.next;
     }
 
     /** Resolves intervals from ordered static and scripted instance times. / 정적 및 스크립트 인스턴스 시각을 정렬하여 구간을 구한다. */
     static SvgAnimationInterval resolve(String begin, String end, String duration, String repeatCount, String repeatDuration, String restart,
-            double time, SvgTimeline clock, Element source) {
-        SvgAnimationInterval interval = new SvgAnimationInterval(SvgAnimationTime.duration(duration));
-        TreeSet<Double> starts = times(begin, instances(clock, source, true));
+            String min, String max, double time, SvgTimeline clock, Element source) {
+        double simple = SvgAnimationTime.duration(duration);
+        SvgAnimationInterval interval = new SvgAnimationInterval(simple, repeatLength(simple, repeatCount, repeatDuration));
+        TreeSet<Double> starts = times(begin, instances(clock, source, true), clock);
         if (begin == null) {
             starts.add(Double.valueOf(0));
         }
-        TreeSet<Double> ends = times(end, instances(clock, source, false));
-        double active = activeDuration(interval.simple, repeatCount, repeatDuration);
+        TreeSet<Double> ends = times(end, instances(clock, source, false), clock);
+        double minimum = SvgAnimationTime.seconds(min, false);
+        double maximum = SvgAnimationTime.duration(max);
+        if (Double.isNaN(minimum)) {
+            minimum = 0;
+        }
+        if (minimum > maximum) {
+            // 잘못된 상하한 조합에서는 두 속성을 함께 무시한다.
+            minimum = 0;
+            maximum = Double.POSITIVE_INFINITY;
+        }
         for (Double value : starts) { // 도달한 재시작과 다음 유효 구간을 함께 구한다.
             double instant = value.doubleValue();
             if (interval.start < Double.POSITIVE_INFINITY) {
@@ -60,7 +74,8 @@ public final class SvgAnimationInterval {
             }
             Double firstEnd = ends.ceiling(value);
             interval.start = instant;
-            interval.end = Math.min(instant + active, firstEnd == null ? Double.POSITIVE_INFINITY : firstEnd.doubleValue());
+            double natural = firstEnd == null ? interval.repeating : Math.min(interval.repeating, firstEnd.doubleValue() - instant);
+            interval.end = instant + Math.max(minimum, Math.min(maximum, natural));
         }
         return interval;
     }
@@ -71,11 +86,14 @@ public final class SvgAnimationInterval {
     }
 
     /** Merges explicit clock offsets with the scripted instance times. / 명시된 시계 오프셋과 스크립트 인스턴스 시각을 합친다. */
-    private static TreeSet<Double> times(String text, List<Double> instances) {
+    private static TreeSet<Double> times(String text, List<Double> instances, SvgTimeline clock) {
         TreeSet<Double> result = new TreeSet<Double>(instances);
         if (text != null) {
             for (String entry : text.split(";")) { // 수치 오프셋을 현재 지원하는 시작·끝 시각에 더한다.
                 double seconds = SvgAnimationTime.seconds(entry, true);
+                if (Double.isNaN(seconds)) {
+                    seconds = SvgAnimationTime.wallClock(entry, clock);
+                }
                 if (!Double.isNaN(seconds)) {
                     result.add(Double.valueOf(seconds));
                 }
@@ -85,7 +103,7 @@ public final class SvgAnimationInterval {
     }
 
     /** Computes the interval length before explicit end or restart cuts it short. / 명시한 끝 또는 재시작으로 줄이기 전의 구간 길이를 계산한다. */
-    private static double activeDuration(double simple, String repeatCount, String repeatDuration) {
+    private static double repeatLength(double simple, String repeatCount, String repeatDuration) {
         double repeats = 1;
         if ("indefinite".equals(repeatCount) || repeatCount == null && repeatDuration != null) {
             repeats = Double.POSITIVE_INFINITY;

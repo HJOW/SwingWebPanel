@@ -17,6 +17,8 @@ public final class SvgTimeline {
     private double position;
     /** Monotonic time at the last start, resume or seek. / 마지막 시작·재개·탐색 때의 단조 시각. */
     private long anchor;
+    /** Wall-clock origin anchored when SVG presentation first starts. / SVG 표현이 처음 시작할 때 고정하는 실제 시계 원점. */
+    private long wallOrigin;
 
     /** Document revision when the fragment was last sampled without animations. / 프래그먼트에 애니메이션이 없는 상태를 마지막으로 확인한 문서 버전. */
     private long staticRevision = Long.MIN_VALUE;
@@ -35,8 +37,14 @@ public final class SvgTimeline {
     public synchronized void start() {
         if (!started) {
             anchor = System.nanoTime();
+            wallOrigin = System.currentTimeMillis();
             started = true;
         }
+    }
+
+    /** Expresses a wall-clock timestamp as a fixed offset from the presentation origin. / 실제 시계 값을 표현 원점으로부터 고정 오프셋으로 바꾼다. */
+    public synchronized double wallTime(double epochMillis) {
+        return (epochMillis - (started ? wallOrigin : System.currentTimeMillis())) / 1000;
     }
 
     /** Returns the presentation time in seconds, or zero before start. / 표현 시간을 초 단위로 반환하며 시작 전에는 0을 반환한다. */
@@ -116,7 +124,7 @@ public final class SvgTimeline {
     }
 
     /** Reports newly crossed interval boundaries once per live animation sample. / 실시간 애니메이션 표본마다 새로 통과한 구간 경계를 한 번 보고한다. */
-    public synchronized void observe(Element animation, double start, double end, double simple, double time) {
+    public synchronized void observe(Element animation, double start, double end, double repeatingEnd, double simple, double time) {
         Document document = animation.getOwnerDocument();
         if (document == null || Double.isInfinite(start)) {
             return;
@@ -133,9 +141,9 @@ public final class SvgTimeline {
             document.reportSvgTiming(animation, "beginEvent", 0, start);
         }
         boolean ended = time >= end;
-        int repeat = Double.isInfinite(simple) ? 0 : (int) Math.max(0, Math.floor((Math.min(end, time) - start) / simple));
-        if (ended && repeat > 0 && start + repeat * simple >= end) {
-            repeat--; // 활성 종료와 일치하는 경계에는 반복 대신 종료 이벤트만 발생한다.
+        int repeat = Double.isInfinite(simple) ? 0 : (int) Math.max(0, Math.floor((Math.min(repeatingEnd, time) - start) / simple));
+        if (time >= repeatingEnd && repeat > 0 && start + repeat * simple >= repeatingEnd) {
+            repeat--; // 유효 반복 시간이 끝나는 경계에는 추가 반복 이벤트가 발생하지 않는다.
         }
         int previousRepeat = newInterval ? 0 : previous.repeat;
         int firstRepeat = Math.max(previousRepeat, repeat - 128);

@@ -63,6 +63,9 @@ final class SvgAnimationBindings {
             }
         });
         JsObject animation = bridge.getInterface("SVGAnimationElement").getPrototype();
+        for (String name : new String[] {"begin", "repeat", "end"}) { // SVG의 짧은 핸들러 이름을 TimeEvent 유형과 연결한다.
+            bridge.getEventHandlers().defineNamed(animation, Element.class, "on" + name, SvgAnimationTime.handlerType(name));
+        }
         realm.method(animation, "getCurrentTime", 0, new CurrentTime(false));
         realm.method(animation, "getStartTime", 0, new NativeFunction.Call() {
             /** Returns the resolved static interval start, when present. / 정적 구간 시작을 구할 수 있으면 반환한다. */

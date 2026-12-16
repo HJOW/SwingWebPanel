@@ -52,7 +52,8 @@ final class SvgSmil {
         List<Sample> ordered = new ArrayList<Sample>(animations.size());
         for (SvgElement animation : animations) { // 구간을 먼저 계산해야 서로 다른 시작 시각의 효과를 우선순위대로 합성할 수 있다.
             SvgAnimationInterval interval = SvgAnimationInterval.resolve(animation.attr("begin"), animation.attr("end"), animation.attr("dur"),
-                    animation.attr("repeatCount"), animation.attr("repeatDur"), animation.attr("restart"), time, clock, animation.animationSource);
+                    animation.attr("repeatCount"), animation.attr("repeatDur"), animation.attr("restart"),
+                    animation.attr("min"), animation.attr("max"), time, clock, animation.animationSource);
             ordered.add(new Sample(animation, interval));
         }
         Collections.sort(ordered, PRIORITY);
@@ -85,12 +86,15 @@ final class SvgSmil {
         if (Double.isInfinite(interval.start)) {
             return interval.next - time;
         }
+        double active = Math.min(interval.repeating, interval.end - interval.start);
         if (painting && animation.animationSource != null) {
-            clock.observe(animation.animationSource, interval.start, interval.end, interval.simple, time);
+            clock.observe(animation.animationSource, interval.start, interval.end, interval.start + active, interval.simple, time);
         }
-        double active = interval.end - interval.start;
         double elapsed = time - interval.start;
         double delay = Math.min(interval.next - time, nextDelay(animation, interval.simple, active, elapsed));
+        if (time < interval.end) {
+            delay = Math.min(delay, interval.end - time);
+        }
         double progress = progress(animation, interval.simple, active, elapsed);
         if (Double.isNaN(progress)) {
             return delay;

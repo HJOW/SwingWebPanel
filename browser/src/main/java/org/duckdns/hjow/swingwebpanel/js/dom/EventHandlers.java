@@ -107,58 +107,62 @@ public final class EventHandlers {
      * @param types the event types / 이벤트 종류
      */
     public void define(JsObject proto, final Class<?> cls, String[] types) {
-        JsRealm realm = bridge.getRealm();
         // 이벤트 종류마다 getter/setter 한 쌍을 정의한다.
         for (int i = 0; i < types.length; i++) {
-            final String type = types[i];
-            JsObject getter = realm.newFunction("get on" + type, 0, new NativeFunction.Call() {
-                /**
-                 * Returns the handler function or null.
-                 * <p>
-                 * 핸들러 함수 또는 null 을 반환한다.
-                 *
-                 * @param r    the realm / realm
-                 * @param self this value / this 값
-                 * @param args arguments / 인수
-                 * @return the function or null / 함수 또는 null
-                 */
-                public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                    EventTarget t = (EventTarget) DomBridge.targetOf(self, cls);
-                    if (t == null) {
-                        return Js.NULL;
-                    }
-                    HandlerListener h = handler(t, type, false);
-                    JsObject cb = h == null ? null : h.getCallback();
-                    return cb == null ? Js.NULL : cb;
+            defineNamed(proto, cls, "on" + types[i], types[i]);
+        }
+    }
+
+    /** Defines a handler whose property name is independent of the dispatched event type. / 전달 이벤트 유형과 독립적인 이름의 핸들러 프로퍼티를 정의한다. */
+    void defineNamed(JsObject proto, final Class<?> cls, String property, final String type) {
+        JsRealm realm = bridge.getRealm();
+        JsObject getter = realm.newFunction("get " + property, 0, new NativeFunction.Call() {
+            /**
+             * Returns the handler function or null.
+             * <p>
+             * 핸들러 함수 또는 null 을 반환한다.
+             *
+             * @param r    the realm / realm
+             * @param self this value / this 값
+             * @param args arguments / 인수
+             * @return the function or null / 함수 또는 null
+             */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                EventTarget t = (EventTarget) DomBridge.targetOf(self, cls);
+                if (t == null) {
+                    return Js.NULL;
                 }
-            });
-            JsObject setter = realm.newFunction("set on" + type, 1, new NativeFunction.Call() {
-                /**
-                 * Sets the handler function; a value that is not an object clears it.
-                 * <p>
-                 * 핸들러 함수를 지정한다. 객체가 아닌 값은 핸들러를 지운다.
-                 *
-                 * @param r    the realm / realm
-                 * @param self this value / this 값
-                 * @param args arguments / 인수
-                 * @return undefined / undefined
-                 */
-                public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                    EventTarget t = (EventTarget) DomBridge.targetOf(self, cls);
-                    if (t == null) {
-                        return Js.UNDEFINED;
-                    }
-                    JsValue v = Js.arg(args, 0);
-                    JsObject cb = v.isObject() ? (JsObject) v : null;
-                    if (cb == null && handler(t, type, false) == null) {
-                        return Js.UNDEFINED;
-                    }
-                    handler(t, type, true).setCallback(cb);
+                HandlerListener h = handler(t, type, false);
+                JsObject cb = h == null ? null : h.getCallback();
+                return cb == null ? Js.NULL : cb;
+            }
+        });
+        JsObject setter = realm.newFunction("set " + property, 1, new NativeFunction.Call() {
+            /**
+             * Sets the handler function; a value that is not an object clears it.
+             * <p>
+             * 핸들러 함수를 지정한다. 객체가 아닌 값은 핸들러를 지운다.
+             *
+             * @param r    the realm / realm
+             * @param self this value / this 값
+             * @param args arguments / 인수
+             * @return undefined / undefined
+             */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                EventTarget t = (EventTarget) DomBridge.targetOf(self, cls);
+                if (t == null) {
                     return Js.UNDEFINED;
                 }
-            });
-            proto.defineAccessor("on" + type, getter, setter, true, true);
-        }
+                JsValue v = Js.arg(args, 0);
+                JsObject cb = v.isObject() ? (JsObject) v : null;
+                if (cb == null && handler(t, type, false) == null) {
+                    return Js.UNDEFINED;
+                }
+                handler(t, type, true).setCallback(cb);
+                return Js.UNDEFINED;
+            }
+        });
+        proto.defineAccessor(property, getter, setter, true, true);
     }
 
     /**

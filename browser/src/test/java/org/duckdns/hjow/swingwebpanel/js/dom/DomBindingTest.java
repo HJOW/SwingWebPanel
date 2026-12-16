@@ -489,6 +489,17 @@ public class DomBindingTest {
                 "pending seek applies on start and updates live list item objects");
     }
 
+    /** Checks absolute SMIL wall times before and after a presentation seek. / 표현 탐색 전후 SMIL 절대 시각을 확인한다. */
+    public void testSvgAnimationWallClock() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg id='s'><rect width='2' height='2'>"
+                + "<set id='a' attributeName='x' to='8' begin='wallclock(2000-01-01T00:00:00Z)' dur='99999999999s'/></rect></svg>");
+        e.document.getElementById("s").getSvgTimeline().start();
+        Check.equal("true,true,8", e.eval("let a=document.getElementById('a'),s=document.getElementById('s');"
+                + "s.pauseAnimations();let before=a.getStartTime();s.setCurrentTime(12);"
+                + "[before < -1000,before===a.getStartTime(),a.targetElement.x.animVal.value].join()"),
+                "presentation seeking retains the wall-clock interval's absolute origin");
+    }
+
     /** Checks DOM selection endpoints through collapsed white space and nested SVG text. / 축약 공백 및 중첩 SVG 텍스트를 지나는 DOM 선택 끝점을 확인한다. */
     public void testSvgSelectSubString() {
         DomTestEnv e = new DomTestEnv("<!doctype html><svg><text id='t'>  A  <tspan id='u'> B&#x1f600;C</tspan></text></svg>");

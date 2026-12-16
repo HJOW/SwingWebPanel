@@ -1,6 +1,8 @@
 package org.duckdns.hjow.swingwebpanel;
 
 import java.awt.Graphics2D;
+import java.awt.event.KeyEvent;
+import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
@@ -607,6 +609,45 @@ public class MixedDocumentsIntegrationTest {
         Check.equal("15,23,40", await("sample"), "mixed viewport and font units and the motion jump share the time sample");
         awaitPixel(17, 26, 0xff0000, "separate viewport axes produce the interpolated red rectangle position");
         awaitPixel(43, 42, 0x008000, "the path jumps to the start of the next subpath");
+    }
+
+    /** Checks handler attributes, duration bounds, and access-key activation on a real Swing page. / 실제 Swing 페이지의 핸들러 속성·지속 시간 상하한 및 접근 키 시작을 확인한다. */
+    public void testSvgSmilBoundsHandlersAndAccessKey() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='100' height='50'>"
+                + "<rect id='r' x='2' width='7' height='8' fill='red'>"
+                + "<animate id='a' attributeName='x' from='10' to='30' dur='1s' min='2s'"
+                + " onbegin=\"sessionStorage.setItem('begin',event.type)\"/></rect>"
+                + "<rect id='b' x='5' y='15' width='7' height='8' fill='blue'>"
+                + "<animate attributeName='x' from='10' to='30' dur='1s' max='0.5s' fill='freeze'/></rect>"
+                + "<rect id='c' x='5' y='30' width='7' height='8' fill='green'>"
+                + "<set id='key' begin='accessKey(k)' attributeName='x' to='40' dur='1s' fill='freeze'/></rect>"
+                + "</svg>" + REPORT + "<script>var step=0;var s=document.getElementById('s');s.pauseAnimations();s.setCurrentTime(0);"
+                + "window.onload=function(){var a=document.getElementById('a'),k=document.getElementById('key');"
+                + "a.onend=function(e){put('end',e.type+':'+s.getCurrentTime());};k.onbegin=function(e){put('access',e.isTrusted);};"
+                + "document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',bubbles:true}));"
+                + "document.body.onclick=function(){s.setCurrentTime(step++===0?1.5:2);var d=document;"
+                + "put('sample'+step,[d.getElementById('r').x.animVal.value,d.getElementById('b').x.animVal.value,"
+                + "d.getElementById('c').x.animVal.value].join());};put('ready','1');};</script>";
+        open("/svg-smil-bounds-handlers", "text/html; charset=UTF-8", html);
+        await("ready");
+        Check.equal("beginEvent", await("begin"), "the SVG onbegin content attribute receives the trusted time event");
+        clickSvgViewPage();
+        Check.equal("2,20,5", await("sample1"), "min holds the interval without repeating its effect and max freezes the shortened sample");
+        awaitPixel(21, 19, 0x0000ff, "a frozen value uses progress at the maximum duration");
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Sends a normal key press from the component's Swing listener. / 컴포넌트 Swing 리스너에 일반 키 누름을 전달한다. */
+            public void run() {
+                KeyEvent event = new KeyEvent(panel, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, KeyEvent.VK_K, 'k');
+                for (KeyListener listener : panel.getKeyListeners()) { // 포커스 창 없이 평소 키 입력 경로를 실행한다.
+                    listener.keyPressed(event);
+                }
+            }
+        });
+        Check.equal("true", await("access"), "only the trusted key starts the access-key timed animation");
+        awaitPixel(42, 33, 0x008000, "the access-key interval paints the new position");
+        clickSvgViewPage();
+        Check.equal("2,20,40", await("sample2"), "the timed access key remains active across the seek");
+        Check.equal("endEvent:2", await("end"), "the IDL onend handler fires at the active minimum duration");
     }
 
     /** Checks trusted SVG TimeEvents at the beginning, repeat and end of an interval. / 구간의 시작·반복·종료에 신뢰된 SVG TimeEvent가 오는지 확인한다. */

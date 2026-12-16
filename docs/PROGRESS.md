@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b7-d3-c4 SVG 핸들러와 시간 상하한 (2026-12-16) ===
+현재 작업 번호: P63-10의 SVG 인터페이스 검증 완료.
+완료한 내용: SVG 애니메이션의 onbegin·onrepeat·onend와 TimeEvent를 공통 핸들러에 연결했다. 구간의 min·max와 실제 반복을 분리하고, 접근 키·실제 시계 시작과 종료 시간을 해석한다. 2001-09-04 SMIL Animation §3.3.3의 활성 구간 상하한을 tools/webfetch·JRE 25로 대조했다(build/p63-svg-smil-animation.log).
+변경 파일: SvgAnimationInterval, SvgAnimationTime, SvgTimeline, SvgSmil, SvgAnimationBindings, EventHandlers, PageScripts, PageSvgEvents, Swing·DOM 회귀 및 작업 문서.
+검증 결과: JDK·JRE 6u45 혼합 문서·DOM·SVG 참조·표준 그림 회귀 109건 통과(build/p63-svg-timing-bounds.log). Swing 키 입력과 onbegin 콘텐츠 속성, onend IDL, 모션 화소, 절대 시각 탐색 및 min·max 경계를 검증했다. 기존 HTML5test SVG 두 행은 Yes였으며 최종 재실행은 P63-14-b에서 수행한다.
+미해결 사항: SVG 외 P63의 국제화 적합성, 코덱 규범 확인 및 전체 재실행.
+다음 작업 번호: P63-13-g3-i3·g2-b, P63-05 미확인 규격.
+
 === P63-13-g3-i1·i2 Intl 프로토타입과 Test262 기준 실행 (2026-12-16) ===
 현재 작업 번호: P63-13-g3-i1·i2 완료.
 완료한 내용: Array·TypedArray의 요소에게 로케일 인수를 전달하고 String의 터키어·아제르바이잔어·리투아니아어 대소문자 조건을 Unicode 18 자료에 연결했다. Java 6용 tools/intlcheck를 추가해 공식 Test262의 지정 리비전을 두 스크립트 모드로 실행했다.

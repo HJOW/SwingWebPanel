@@ -25,6 +25,7 @@ import org.duckdns.hjow.swingwebpanel.dom.MouseEvent;
 import org.duckdns.hjow.swingwebpanel.dom.HashChangeEvent;
 import org.duckdns.hjow.swingwebpanel.dom.MutationRecord;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
+import org.duckdns.hjow.swingwebpanel.media.image.svg.SvgAnimationTime;
 import org.duckdns.hjow.swingwebpanel.dom.PopStateEvent;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.ShadowSlots;
@@ -3316,7 +3317,8 @@ public final class PageScripts {
      * @param attr    the attribute name such as <code>onclick</code> / <code>onclick</code> 같은 속성 이름
      */
     private void activateHandler(final Element element, String attr) {
-        final String type = attr.substring(2);
+        String suffix = attr.substring(2);
+        final String type = SvgAnimationTime.isAnimationElement(element) ? SvgAnimationTime.handlerType(suffix) : suffix;
         // 전체 화면 이벤트는 규격상 콘텐츠 속성 처리기가 없다.
         if (type.length() == 0 || "fullscreenchange".equals(type) || "fullscreenerror".equals(type)) {
             return;

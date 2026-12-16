@@ -11,6 +11,8 @@ import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.EventListener;
+import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
+import org.duckdns.hjow.swingwebpanel.dom.KeyboardEvent;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.SvgTimeEvent;
 import org.duckdns.hjow.swingwebpanel.dom.SvgTimeline;
@@ -23,6 +25,8 @@ import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 final class PageSvgEvents implements Document.SvgTimingListener {
     /** Event-base, syncbase or repeat reference followed by an optional offset. / 이벤트 기준·동기 기준·반복 참조와 선택적 오프셋. */
     private static final Pattern REFERENCE = Pattern.compile("(?:(.+)\\.)?([A-Za-z_][A-Za-z0-9_-]*?)(?:\\((\\d+)\\))?(?:\\s*([+-]\\s*\\d.*))?");
+    /** Access key character and optional offset. / 접근 키 문자와 선택 오프셋. */
+    private static final Pattern ACCESS_KEY = Pattern.compile("accessKey\\((.)\\)(?:\\s*([+-]\\s*\\d.*))?");
 
     /** Owning document. / 소유 문서. */
     private final Document document;
@@ -115,7 +119,16 @@ final class PageSvgEvents implements Document.SvgTimingListener {
             return;
         }
         for (String entry : text.split(";")) { // 하나의 타이밍 목록에서 유효한 이벤트 참조를 각각 처리한다.
-            Matcher match = REFERENCE.matcher(entry.trim());
+            String token = entry.trim();
+            Matcher key = ACCESS_KEY.matcher(token);
+            if (key.matches()) {
+                double offset = key.group(2) == null ? 0 : SvgAnimationTime.seconds(key.group(2), true);
+                if (!Double.isNaN(offset)) {
+                    binding.register(new TimingReference(animation, document, "keydown", begin, offset, 0, key.group(1)));
+                }
+                continue;
+            }
+            Matcher match = REFERENCE.matcher(token);
             if (!match.matches() || "indefinite".equals(match.group(2))) {
                 continue;
             }
@@ -140,9 +153,7 @@ final class PageSvgEvents implements Document.SvgTimingListener {
                     continue;
                 }
             }
-            TimingReference reference = new TimingReference(animation, source, timed ? type + "Event" : type, begin, offset, repeat);
-            source.addEventListener(reference.type, reference);
-            binding.listeners.add(reference);
+            binding.register(new TimingReference(animation, source, timed ? type + "Event" : type, begin, offset, repeat, null));
         }
     }
 
@@ -168,6 +179,12 @@ final class PageSvgEvents implements Document.SvgTimingListener {
             this.version = version;
         }
 
+        /** Installs one listener and retains it for later removal. / 리스너 하나를 설치하고 나중에 해제할 수 있도록 보관한다. */
+        void register(TimingReference reference) {
+            reference.source.addEventListener(reference.type, reference);
+            listeners.add(reference);
+        }
+
         /** Detaches all listeners from their corresponding sources. / 대응하는 원본에서 모든 리스너를 해제한다. */
         void detach() {
             for (TimingReference listener : listeners) { // 이전 이벤트 연결을 하나씩 제거한다.
@@ -181,7 +198,7 @@ final class PageSvgEvents implements Document.SvgTimingListener {
         /** Animation receiving an instance time. / 인스턴스 시각을 받는 애니메이션. */
         final Element animation;
         /** Node that delivers this event. / 이 이벤트를 전달하는 노드. */
-        final Element source;
+        final EventTarget source;
         /** Native DOM event name. / 네이티브 DOM 이벤트 이름. */
         final String type;
         /** Whether the instance starts the animation. / 인스턴스로 애니메이션을 시작하는지 여부. */
@@ -190,20 +207,26 @@ final class PageSvgEvents implements Document.SvgTimingListener {
         final double offset;
         /** Expected repeat index or zero to accept any. / 기대하는 반복 번호 또는 모두 허용하는 0. */
         final int repeat;
+        /** Required trusted keyboard key, or null for an event reference. / 필요한 신뢰 키보드 키. 일반 이벤트 참조이면 null. */
+        final String key;
 
         /** Binds the animation to a typed source event. / 애니메이션을 지정한 원본 이벤트에 연결한다. */
-        TimingReference(Element animation, Element source, String type, boolean begin, double offset, int repeat) {
+        TimingReference(Element animation, EventTarget source, String type, boolean begin, double offset, int repeat, String key) {
             this.animation = animation;
             this.source = source;
             this.type = type;
             this.begin = begin;
             this.offset = offset;
             this.repeat = repeat;
+            this.key = key;
         }
 
         /** Adds the original synchronized event time or the current presentation time. / 원본 동기 이벤트 시각 또는 현재 표현 시각을 추가한다. */
         public void handleEvent(Event event) {
             if (closed || !animation.isConnected() || animation.getOwnerDocument() != document) {
+                return;
+            }
+            if (key != null && (!(event instanceof KeyboardEvent) || !event.isTrusted() || !key.equals(((KeyboardEvent) event).getKey()))) {
                 return;
             }
             SvgTimeEvent timing = event instanceof SvgTimeEvent ? (SvgTimeEvent) event : null;
@@ -213,7 +236,7 @@ final class PageSvgEvents implements Document.SvgTimingListener {
             SvgTimeline clock = SvgAnimationTime.timeline(animation);
             if (clock != null) {
                 double seconds = timing == null ? Double.NaN : timing.getPresentationTime();
-                if (Double.isNaN(seconds) || SvgAnimationTime.timeline(source) != clock) {
+                if (Double.isNaN(seconds) || !(source instanceof Element) || SvgAnimationTime.timeline((Element) source) != clock) {
                     clock.addInstanceTime(animation, offset, begin);
                 } else {
                     clock.addAbsoluteInstanceTime(animation, seconds + offset, begin);
