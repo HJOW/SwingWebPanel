@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-14-b1 HTML5test 네 구성 재실행 (2026-12-16) ===
+현재 작업 번호: P63-14-b1 완료.
+완료한 내용: JRE 6u45에서 기본 컴포넌트, 비디오 활성 컴포넌트, FileSystem 활성 컴포넌트, 데스크톱을 다시 실행했다.
+변경 파일: AGENTS.md, docs/progress/html5test.md, 이 문서.
+검증 결과: 네 구성 모두 518/588점. JPEG XL·JPEG XR과 SVG 네 행은 모두 Yes였다. FileSystem 두 행은 활성 구성에서만 Yes였고 페이지에서 파일 생성·쓰기·읽기·삭제를 확인했다. Web SQL·WebAssembly는 네 구성 모두 No였다(build/p63-14-current-{component,video,filesystem,desktop}).
+미해결 사항: 동일 제품 소스의 Maven 전체 검증 및 JPEG XL 2판 전체 본문 확인.
+다음 작업 번호: P63-14-b2, P63-05-a2-b3.
+
 === P63-13-g3-g2-b·i3 Intl 시간대 및 적용 판본 대조 (2026-12-16) ===
 현재 작업 번호: P63-13-g 완료.
 완료한 내용: IANA 2026c TZif 전환과 POSIX 연례 규칙을 Java 6에서 읽는다. CLDR 하루 시간대, 24시간 스타일의 이름 너비, 날짜 범위의 소수 초와 리터럴 출처를 보완했다. 숫자의 단위·통화·범위와 로케일 조회 옵션, 독일어 검색과 공백 비교를 수정했다.

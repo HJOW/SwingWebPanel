@@ -546,3 +546,9 @@ HLS 시험 출력을 수정한 리비전 `5ffb6841`에서 비디오·PDF 선택 
 ### JPEG XL 디코더 등록 (P63-05-a3-e, 2026-12-16)
 
 Windows JRE 6u45 기본 컴포넌트에서 `canvas.jxl`은 Yes였다. 총점은 518/588로 유지됐다. 브라우저 JAR의 클래스패스 앞에 이 작업에서 JDK 6u45로 컴파일한 이미지 디코더와 변경 클래스를 배치해 실행했다. 원본은 `build/p63-jxl-html5test/report.tsv`에 있다. HTML `picture`, CSS 배경, Canvas 2D `drawImage`, HTTP Blob의 `createImageBitmap`, 직접 이미지 탐색은 Java 통합 시험으로 확인했다. 다른 세 구성과 전체 Maven 회귀는 P63-14-b에 남아 있다. [HTML5test](https://html5test.co/)
+
+### P63-14-b1 네 구성 재실행
+
+2026-12-16에 JPEG XR 최소 타일 폭과 국제화 시간대 변경을 포함한 제품 소스로 패키지를 생성하고 Windows JRE 6u45에서 HTML5test 엔진 9를 열었다. 네 구성 모두 518/588점이었고, 사이트의 `missing` 행 수는 기본 컴포넌트 59, 비디오 활성 53, FileSystem 활성 57, 데스크톱 53이었다. `report.tsv`의 키별 Yes·No를 중간 재실행과 대조하니 네 구성 모두에서 `canvas.jxl`만 Yes로 바뀌었다. `canvas.jpegxr`와 SVG 이미지·인라인·외부 객체·필터는 모두 Yes였다. 원본은 `build/p63-14-current-{component,video,filesystem,desktop}`에 있다. [HTML5test](https://html5test.co/)
+
+`files.fileSystem`과 `files.getFileSystem`은 호스트 활성 구성에서만 Yes였다. 같은 문서에서 파일을 생성하고 `P63 FileSystem`을 쓰고 읽은 뒤 삭제했다. Web SQL은 네 구성 모두 사용자 정책에 따라 No였고, `native.webassembly`는 P65 대상이므로 No였다. 나머지 No의 기능별 사유는 P63-14-a의 항목 분류와 같다.
