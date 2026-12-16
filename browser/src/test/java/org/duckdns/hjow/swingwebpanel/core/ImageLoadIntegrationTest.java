@@ -311,12 +311,14 @@ public class ImageLoadIntegrationTest {
             server.routeFixed("/views.svg", new TestHttpServer.Response(200).bytes("image/svg+xml", svg));
             server.routeFixed("/svg-page", TestHttpServer.Response.html("<!doctype html><body style='margin:0'>"
                     + "<img style='position:absolute;left:0;top:0' src='/views.svg'>"
-                    + "<img style='position:absolute;left:40px;top:0' src='/views.svg#%64etail'>"));
+                    + "<img style='position:absolute;left:40px;top:0' src='/views.svg#%64etail'>"
+                    + "<img style='position:absolute;left:80px;top:0' src='/views.svg#svgView(viewBox(16,16,16,16)%3Btransform(translate(2,0)))'>"));
             server.start();
             panel.setPage(server.url("/svg-page"));
             awaitPage(panel, server.url("/svg-page"));
             FrameTestSupport.awaitPixel(panel, 5, 5, 0xff0000, "SVG without a fragment uses its default view");
             FrameTestSupport.awaitPixel(panel, 45, 5, 0x0000ff, "the same image with a fragment uses its named view");
+            FrameTestSupport.awaitPixel(panel, 86, 5, 0x0000ff, "external SVG also applies the explicit view and extra transform");
         } finally {
             panel.dispose();
             server.stop();

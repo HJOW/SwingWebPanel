@@ -16,6 +16,8 @@ import org.duckdns.hjow.swingwebpanel.dom.Node;
  * 순회한다. 다른 XML 네임스페이스의 요소도 구조를 그대로 유지하기 위해 트리에 두지만 그리지는 않는다.
  */
 final class SvgElement {
+    /** Supplemental transform selected by an SVG view specification. / SVG 뷰 명세로 선택한 추가 변환. */
+    java.awt.geom.AffineTransform viewTransform;
 
     /**
      * The local name of the element, for example <code>rect</code>.

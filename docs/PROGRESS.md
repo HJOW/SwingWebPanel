@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b7-d2-c2-b SVG 명시적 뷰 프래그먼트 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b7-d2 완료.
+완료한 내용: SVG 1.1 §17.3.2의 svgView 문법으로 viewBox·preserveAspectRatio·transform·zoomAndPan·viewTarget을 읽는다. 잘못되거나 중복된 속성이 있는 명세는 기본 뷰로 처리한다. 명시적 뷰의 변환을 렌더링과 DOM 좌표 조회에서 공유한다.
+변경 파일: SvgViewFragment, SvgCurrentView, SvgElement, SvgRenderer, DomBindingTest, ImageLoadIntegrationTest 및 작업 문서.
+검증 결과: JDK·JRE 6u45 혼합 문서·DOM·이미지 로드 66건 통과(build/p63-svg-view-spec-regression.log). 퍼센트 인코딩 구분자, 추가 변환 행렬, 읽기 전용 변환 목록, 잘못된 중복 및 외부 SVG의 실제 화소를 확인했다.
+미해결 사항: SVG 애니메이션 시간축, 국제화·이미지 적합성 및 최종 회귀가 남아 있다. HTML 내 명시적 뷰의 대상 지정과 중첩 SVG의 표시 범위는 기능 표 HEI-09j4를 따른다.
+다음 작업 번호: P63-10-c3-b3-b7-d3.
+
 === P63-10-c3-b3-b7-d2-c2-a 외부 SVG 이미지 뷰 선택 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b7-d2-c2-a 완료.
 완료한 내용: 이미지 로드에서 퍼센트 디코딩한 URL 프래그먼트를 이를 처리하는 디코더에 전달한다. SVG 이미지의 이름 있는 뷰박스와 정렬은 복호 사본에 반영한다. SVG 1.1 제2판 §17.3.2를 tools/webfetch와 JRE 25에서 다시 조회했다(build/p63-10-svg11-linking.log).

@@ -1,7 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.js.dom;
 
+import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
@@ -35,7 +37,8 @@ final class SvgCurrentView {
         prototype.defineAccessor("useCurrentView", realm.newFunction("get useCurrentView", 0, new NativeFunction.Call() {
             /** Reports whether the active URL selects a custom view. / 활성 URL이 사용자 지정 뷰를 선택하는지 알려 준다. */
             public JsValue call(JsRealm realm, JsValue self, JsValue[] arguments) {
-                return Js.bool(new SvgCurrentView(SvgDomBindings.requireElement(self, true)).target() != null);
+                Element svg = SvgDomBindings.requireElement(self, true);
+                return Js.bool(!SvgViewFragment.specification(svg).isEmpty() || new SvgCurrentView(svg).target() != null);
             }
         }), null, true, true);
         SvgElementReflections.install(bridge, prototype, "currentView", new SvgElementReflections.Reflector() {
@@ -62,12 +65,19 @@ final class SvgCurrentView {
     }
 
     /** Returns the transform list for a view specification fragment, when available. / 지원하는 뷰 명세 프래그먼트의 변환 목록을 반환한다. */
-    public Object getTransform() {
-        return null;
+    public SvgTransformList getTransform() {
+        String transform = SvgViewFragment.specification(root).get("transform");
+        return transform == null ? null : new SvgTransformList(specificationOwner("transform", transform), "transform", true);
     }
 
     /** Returns a normal element addressed inside this viewport. / 이 뷰포트 안에서 주소가 가리키는 일반 요소를 반환한다. */
     public Element getViewTarget() {
+        String ids = SvgViewFragment.specification(root).get("viewTarget");
+        if (ids != null) {
+            String id = SvgViewFragment.firstTarget(ids);
+            Element element = root.getOwnerDocument().getElementById(id);
+            return element != null && Namespaces.SVG.equals(element.getNamespaceURI()) && root.contains(element) ? element : null;
+        }
         Element target = target();
         return target != null && !"view".equals(target.getLocalName()) ? target : null;
     }
@@ -84,11 +94,16 @@ final class SvgCurrentView {
 
     /** Returns the extra transform source, empty for a named or standard view. / 추가 변환 원문을 반환한다. 이름 있는 뷰와 표준 뷰는 빈 값이다. */
     public String getTransformString() {
-        return "";
+        String value = SvgViewFragment.specification(root).get("transform");
+        return value == null ? "" : value;
     }
 
     /** Returns the identifier of the addressed target, if any. / 주소가 가리키는 대상이 있으면 그 식별자를 반환한다. */
     public String getViewTargetString() {
+        String ids = SvgViewFragment.specification(root).get("viewTarget");
+        if (ids != null) {
+            return ids;
+        }
         Element target = getViewTarget();
         return target == null ? "" : target.getId();
     }
@@ -101,8 +116,21 @@ final class SvgCurrentView {
 
     /** Chooses the named view when it overrides the requested attribute. / 이름 있는 뷰가 요청 속성을 재정의하면 그 뷰를 선택한다. */
     private Element owner(String name) {
+        Map<String, String> specification = SvgViewFragment.specification(root);
+        String value = specification.get(name);
+        if (value != null) {
+            return specificationOwner(name, "preserveAspectRatio".equals(name) ? value.replace(',', ' ') : value);
+        }
         Element view = SvgViewFragment.selected(root);
         return view != null && view.getAttributeNS(null, name) != null ? view : root;
+    }
+
+    /** Creates a private attribute carrier for existing read-only SVG value wrappers. / 기존 읽기 전용 SVG 값 래퍼에 쓸 비공개 속성 보관 요소를 만든다. */
+    private static Element specificationOwner(String name, String value) {
+        Document document = new Document(false, "image/svg+xml");
+        Element element = document.createElementNS(Namespaces.SVG, "view");
+        element.setAttributeNS(null, name, value);
+        return element;
     }
 
     /** Finds the URL target controlled by this viewport. / 이 뷰포트가 담당하는 URL 대상을 찾는다. */

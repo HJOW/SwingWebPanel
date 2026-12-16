@@ -432,6 +432,22 @@ public class DomBindingTest {
                 "instance regions support disconnected groups, symbol viewBox and cycle handling");
     }
 
+    /** Verifies the explicit SVG view specification and rejects duplicate attributes. / 명시적 SVG 뷰 명세를 확인하고 중복 속성을 거부하는지 검증한다. */
+    public void testSvgViewSpecification() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg id='s' width='100' height='50' viewBox='0 0 100 50'>"
+                + "<rect id='r' width='10' height='10'/></svg>");
+        e.document.setUrl("http://example.test/dir/page.html#svgView(viewBox(2,0,50,25)%3Btransform(translate(4,5));"
+                + "preserveAspectRatio(none);zoomAndPan(disable);viewTarget(r))");
+        Check.equal("true,2,1,true,translate(4,5),1,2,4,10,NoModificationAllowedError", e.eval(
+                "var s=document.getElementById('s'),r=document.getElementById('r'),v=s.currentView,err='';"
+                + "try{v.transform.clear()}catch(e){err=e.name}var m=r.getCTM();"
+                + "[s.useCurrentView,v.viewBox.baseVal.x,v.preserveAspectRatio.baseVal.align,v.viewTarget===r,"
+                + "v.transformString,v.zoomAndPan,m.a,m.e,m.f,err].join()"), "view attributes and transforms are reflected and applied");
+        e.document.setUrl("http://example.test/dir/page.html#svgView(viewBox(2,0,50,25);viewBox(5,0,50,25);viewTarget(r))");
+        Check.equal("false,0,1,true", e.eval("[s.useCurrentView,v.viewBox.baseVal.x,r.getCTM().a,v.transform===null].join()"),
+                "duplicate attributes invalidate the whole view specification");
+    }
+
     /** Checks DOM selection endpoints through collapsed white space and nested SVG text. / 축약 공백 및 중첩 SVG 텍스트를 지나는 DOM 선택 끝점을 확인한다. */
     public void testSvgSelectSubString() {
         DomTestEnv e = new DomTestEnv("<!doctype html><svg><text id='t'>  A  <tspan id='u'> B&#x1f600;C</tspan></text></svg>");

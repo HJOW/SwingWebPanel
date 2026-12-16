@@ -404,6 +404,9 @@ final class SvgRenderer {
                     vpW = nested == null ? vw : nested[2];
                     vpH = nested == null ? vh : nested[3];
                 }
+                if (node.viewTransform != null) {
+                    matrix.concatenate(node.viewTransform);
+                }
             }
             return matrix;
         } catch (Abort abort) {
@@ -486,6 +489,9 @@ final class SvgRenderer {
             paintRootBackground(rootStyle);
             g.transform(viewportTransform);
             g.transform(view);
+            if (root.viewTransform != null) {
+                g.transform(root.viewTransform);
+            }
             if (rootStyle.displayed() && conditionsPass(root)) {
                 renderStyled(root, rootStyle, true);
             }
@@ -1448,6 +1454,9 @@ final class SvgRenderer {
             } else {
                 vpW = w;
                 vpH = h;
+            }
+            if (e.viewTransform != null) {
+                g.transform(e.viewTransform);
             }
             renderChildren(e, st);
             ok = true;
