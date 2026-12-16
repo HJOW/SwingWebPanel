@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== Windows JRE 6 전체 회귀와 배포 재검증 (2026-12-16) ===
+현재 작업 번호: 이번 Windows 작업 범위의 완료 검증.
+완료한 내용: P64-05 PDF 글꼴과 P10-03-d 그리드 수정을 포함해 전체 Windows 회귀 및 배포를 확인했다. 기본 회귀에서 선택 구성이나 화면 조건 때문에 건너뛴 시험은 해당 설정으로 실행했다.
+변경 파일: docs/progress/dist.md와 이 문서.
+검증 결과: Zulu 25 Maven으로 mvn -B -o -pl "!wasm" "-Pdesktop-dist,desktop-image,desktop-audio,desktop-video,desktop-pdf" clean verify를 실행하고 JDK/JRE 6u45로 제품을 컴파일·시험했다. 엔진 948, TLS 139, 브라우저 4,970, 비디오 93, PDF 448, 데스크톱 77건 통과로 합계 6,675건, 실패 0건, 건너뜀 46건이다. 공식 Opus 벡터 두 판과 로컬 TLS 시험 서버를 사용했다. 선택 TLS·비디오 클래스패스 54건, 헤드리스 개발자 도구 1건, 소프트웨어 Robot 화면·포인터 스위트 6건을 별도 실행해, 건너뛴 46건 중 44건이 추가로 통과했다. Windows ZIP 런처의 PATH·JAVA_HOME·Java 없음, 선택 JAR 네 개의 SHA-256 일치 및 독립 JAR 8개 조합을 확인했다. 로그: build/p64-05-windows-{verify,rtc-optional-final,robot,zip,matrix}.log 및 build/p64-05-headless-devtools.log.
+미해결 사항: Java Sound 믹서가 없어 실제 소리 출력 라인 시험 2건을 건너뛰었다. 시스템 한글 글리프가 없는 조건은 이 PC에서 미확인이다. P65, Linux 검증, 실제 물리 장치 검증은 이번 범위에서 제외했다. JPEG XL 전체 규범 본문과 공식 적합성 잔여 항목은 기존 결정에 따라 미확인으로 유지한다.
+다음 작업 번호: 이번 범위에서 추가 작업 없음.
+
 === P64-05-c 등록 파일과 내장 글꼴 우선순위 보충 검증 (2026-12-16) ===
 현재 작업 번호: P64-05-c 보충 검증 완료.
 완료한 내용: 등록 파일이 ToUnicode 문자에 대응하더라도 내장 TrueType 외곽선이 우선하는지 원본 쪽 화소와 비교했다.

@@ -13,6 +13,12 @@
 
 실제 Linux의 빌드와 배포 런처, 미디어 조합 확인은 LNX-01에서 함께 실행한다. [Linux 실기 검증 순서](linux-verification.md)
 
+## P64-05 이후 Windows 배포 재검증 (2026-12-16)
+
+Windows의 JDK/JRE 6u45로 선택 미디어·PDF 모듈을 포함한 `clean verify`와 데스크톱 JAR 시작 검사를 통과했다. P65 제외를 위해 `-pl "!wasm"`을 사용했다. 기본 Maven 회귀 6,675건 통과, 0건 실패, 46건 건너뜀이다. 선택 클래스패스, 헤드리스 및 Windows Robot 추가 실행으로 건너뛴 44건이 통과했다. Java Sound 믹서가 없어 출력 시험 2건을 확인하지 못했다.
+
+Windows ZIP을 공백과 한글이 있는 폴더에 풀고 `lib/`의 네 선택 JAR SHA-256을 각 Maven 산출물과 대조했다. JRE 6의 PATH 우선 및 JAVA_HOME 대체 실행이 각각 `desktopapp smoke ok`를 반환했다. 두 경로에 Java가 없으면 설치 안내와 종료 코드 1을 확인했다. 독립 JAR의 이미지·오디오·비디오 8개 조합의 실행도 성공했다. Linux용 tar.gz는 생성했고 Linux 실행 검증은 LNX-01에 기록한다. 로그는 `build/p64-05-windows-verify.log`, `build/p64-05-windows-zip.log`, `build/p64-05-windows-matrix.log`다.
+
 ## P64-04 선택형 미디어 배포 검증 (2026-12-16)
 
 JRE 6u45 Maven 전체 회귀 6,646건 통과, 실패 0건, 건너뜀 65건. 최종 ZIP과 tar.gz의 19개 파일 SHA-256 및 네 선택 JAR의 제품 원본 일치를 확인했다. Windows 명령 프롬프트와 Git Bash에서 압축을 푼 런처로 실행했고 tar의 sh는 0755였다. 독립 제품 JAR 8개 조합과 두 압축의 전체 미디어 조합이 통과했다. 로그는 `build/p64-full-maven.log`, `build/p64-final-dist-audit.log`다. Linux 실기는 [LNX-01](linux-verification.md)에서 수행한다.
