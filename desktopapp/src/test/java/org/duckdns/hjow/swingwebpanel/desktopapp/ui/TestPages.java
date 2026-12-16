@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.desktopapp.ui;
 
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -13,6 +14,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
+import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
 
 /**
@@ -89,17 +91,38 @@ final class TestPages {
      * @return the fixture's file URL / 시험 자료의 파일 URL
      * @throws IOException if the file cannot be written / 파일을 쓸 수 없으면 */
     String write(String name, String content) throws IOException {
-        File f = new File(dir, name);
+        File f = fixtureFile(name);
         Writer out = new OutputStreamWriter(new FileOutputStream(f), "UTF-8");
         try {
             out.write(content);
         } finally {
             out.close();
         }
+        return url(f);
+    }
+
+    /** Writes a PNG next to the test pages. / 시험 페이지와 같은 디렉터리에 PNG를 쓴다.
+     * @param name fixture file name / 시험 파일 이름
+     * @param image fixture image / 시험 이미지
+     * @throws IOException if the PNG cannot be written / PNG를 쓸 수 없으면 */
+    void writePng(String name, BufferedImage image) throws IOException {
+        File f = fixtureFile(name);
+        // PNG 기록기를 찾지 못한 경우 픽스처 생성 실패로 보고한다.
+        if (!ImageIO.write(image, "png", f)) {
+            throw new IOException("no PNG writer for " + f);
+        }
+    }
+
+    /** Tracks a fixture for cleanup before writing it. / 쓰기 전에 시험 파일을 정리 목록에 기록한다.
+     * @param name fixture file name / 시험 파일 이름
+     * @return file in the test directory / 시험 디렉터리의 파일 */
+    private File fixtureFile(String name) {
+        File f = file(name);
+        // 같은 시험 파일을 다시 쓸 때는 정리 목록에 중복으로 넣지 않는다.
         if (!files.contains(f)) {
             files.add(f);
         }
-        return url(f);
+        return f;
     }
 
     /**

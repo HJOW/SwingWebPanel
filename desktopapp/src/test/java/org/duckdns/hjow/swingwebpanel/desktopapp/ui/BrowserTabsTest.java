@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.desktopapp.ui;
 
+import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import javax.swing.Icon;
@@ -117,10 +118,11 @@ public class BrowserTabsTest extends WindowCase {
         if (skipped()) {
             return;
         }
-        pages.write("red.svg", tabIcon("#a43210"));
-        pages.write("blue.svg", tabIcon("#1234bb"));
-        final String first = pages.page("a.html", "icon A", "<link rel=icon href=red.svg>");
-        final String second = pages.page("b.html", "icon B", "<link rel=icon href=blue.svg>");
+        // 선택 이미지 모듈이 없어도 읽을 수 있는 기본 PNG 형식을 사용한다.
+        pages.writePng("red.png", tabIcon(0xa43210));
+        pages.writePng("blue.png", tabIcon(0x1234bb));
+        final String first = pages.page("a.html", "icon A", "<link rel=icon href=red.png>");
+        final String second = pages.page("b.html", "icon B", "<link rel=icon href=blue.png>");
         final String replacement = pages.page("plain.html", "plain page", "<p>replacement</p>");
         onEdt(new Runnable() {
             /** Opens a foreground and a background tab. / 앞 탭과 배경 탭을 연다. */
@@ -165,12 +167,19 @@ public class BrowserTabsTest extends WindowCase {
         }, "clean clears the first tab's icon");
     }
 
-    /** Builds a small opaque SVG fixture. / 작은 불투명 SVG 시험 자료를 만든다.
-     * @param fill CSS fill color / CSS 채움 색
-     * @return test image source / 시험 이미지 원문 */
-    private static String tabIcon(String fill) {
-        return "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'>"
-                + "<rect width='16' height='16' fill='" + fill + "'/></svg>";
+    /** Creates a small opaque image of one color. / 단색의 작은 불투명 이미지를 만든다.
+     * @param rgb fill color / RGB 채움 색
+     * @return test image / 시험 이미지 */
+    private static BufferedImage tabIcon(int rgb) {
+        BufferedImage image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            graphics.setColor(new Color(rgb));
+            graphics.fillRect(0, 0, image.getWidth(), image.getHeight());
+        } finally {
+            graphics.dispose();
+        }
+        return image;
     }
 
     /** Paints the tab label's icon into a single pixel on the EDT. / EDT에서 탭 레이블의 아이콘을 화소 한 개에 그린다.
