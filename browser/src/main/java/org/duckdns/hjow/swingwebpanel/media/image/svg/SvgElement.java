@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.duckdns.hjow.swingwebpanel.dom.Node;
+import org.duckdns.hjow.swingwebpanel.dom.Element;
 
 /**
  * One element of the parsed SVG document tree (plan item P18-04). The parser builds the tree from XML, the style cascade stores the
@@ -20,6 +21,8 @@ final class SvgElement {
     java.awt.geom.AffineTransform viewTransform;
     /** Animated attribute values on a sampled renderer tree. / 표본화한 렌더러 트리의 애니메이션 속성 값. */
     Map<String, String> animatedValues;
+    /** Original animation node when sampling an inline fragment. / 인라인 프래그먼트 표본화 중 원래 애니메이션 노드. */
+    Element animationSource;
 
     /**
      * The local name of the element, for example <code>rect</code>.

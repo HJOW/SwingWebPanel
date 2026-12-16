@@ -13,6 +13,7 @@ import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.host.HostEnvironment;
 import org.duckdns.hjow.swingwebpanel.media.image.svg.SvgAnimationTime;
+import org.duckdns.hjow.swingwebpanel.media.image.svg.SvgAnimationInterval;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
 /** Exposes the SVG fragment clock and SMIL animation timing queries. / SVG 프래그먼트 시계와 SMIL 애니메이션 시간 조회를 공개한다. */
@@ -59,7 +60,7 @@ final class SvgAnimationBindings {
             /** Returns the resolved static interval start, when present. / 정적 구간 시작을 구할 수 있으면 반환한다. */
             public JsValue call(JsRealm realm, JsValue receiver, JsValue[] args) {
                 Element element = animation(receiver);
-                double start = SvgAnimationTime.firstStart(element.getAttributeNS(null, "begin"));
+                double start = SvgAnimationInterval.currentStart(element);
                 if (Double.isInfinite(start) || !element.isConnected() || target(element) == null) {
                     throw bridge.domError(DomException.invalidState("The SVG animation has no current interval"));
                 }
@@ -82,6 +83,39 @@ final class SvgAnimationBindings {
                 return bridge.toJs(target(animation(receiver)));
             }
         }), null, true, true);
+        realm.method(animation, "beginElement", 0, new InstanceControl(true, false));
+        realm.method(animation, "beginElementAt", 1, new InstanceControl(true, true));
+        realm.method(animation, "endElement", 0, new InstanceControl(false, false));
+        realm.method(animation, "endElementAt", 1, new InstanceControl(false, true));
+    }
+
+    /** Adds a scripted begin or end instance time. / 스크립트 시작 또는 종료 인스턴스 시각을 추가한다. */
+    private final class InstanceControl implements NativeFunction.Call {
+        /** Whether to add a begin time. / 시작 시각을 추가하는지 여부. */
+        private final boolean begin;
+        /** Whether the method accepts an offset argument. / 메서드가 오프셋 인수를 받는지 여부. */
+        private final boolean takesOffset;
+
+        /** Chooses the begin/end and immediate/offset variant. / 시작·끝 및 즉시·오프셋 변형을 선택한다. */
+        InstanceControl(boolean begin, boolean takesOffset) {
+            this.begin = begin;
+            this.takesOffset = takesOffset;
+        }
+
+        /** Adds the appropriate instance time and refreshes the SVG. / 해당 인스턴스 시간을 추가하고 SVG를 갱신한다. */
+        public JsValue call(JsRealm realm, JsValue receiver, JsValue[] args) {
+            Element element = animation(receiver);
+            float offset = takesOffset ? (float) Ops.toNumber(Js.arg(args, 0)) : 0;
+            if (Float.isNaN(offset) || Float.isInfinite(offset)) {
+                throw JsException.typeError("SVG instance offset must be finite");
+            }
+            SvgTimeline clock = SvgAnimationTime.timeline(element);
+            if (clock != null && element.isConnected()) {
+                clock.addInstanceTime(element, offset, begin);
+                repaint(element);
+            }
+            return Js.UNDEFINED;
+        }
     }
 
     /** Responds to root-level pause and resume operations. / 루트의 정지 및 재개 연산을 처리한다. */

@@ -475,6 +475,32 @@ public class MixedDocumentsIntegrationTest {
         awaitPixel(14, 4, 0xff0000, "the paused seek updates the frame");
     }
 
+    /** Tests scripted start and end offsets, restart policy and seeking backward. / 스크립트 시작·종료 오프셋, 재시작 정책과 되감기를 검사한다. */
+    public void testSvgSmilScriptedIntervalRepaint() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='60' height='20'>"
+                + "<rect id='r' width='8' height='10' fill='red'>"
+                + "<animate id='a' attributeName='x' from='0' to='40' begin='indefinite' dur='2s' restart='never' fill='freeze'/>"
+                + "</rect></svg>" + REPORT + "<script>var s=document.getElementById('s');s.pauseAnimations();"
+                + "window.onload=function(){var a=document.getElementById('a'),r=document.getElementById('r'),i=0;"
+                + "a.beginElementAt(0.5);a.endElementAt(1.25);"
+                + "document.body.onclick=function(){i++;s.setCurrentTime(i===1?1:i===2?1.5:0.75);"
+                + "var start='';try{start=a.getStartTime()}catch(e){start=e.name}"
+                + "if(i===1)a.beginElementAt(0.125);if(i===2)a.beginElement();"
+                + "put('interval'+i,[r.x.animVal.value,start].join());};put('ready',a.getStartTime());};</script>";
+        open("/svg-smil-interval", "text/html; charset=UTF-8", html);
+        Check.equal("0.5", await("ready"), "the scheduled begin time is exposed before it is reached");
+        awaitPixel(4, 4, 0xff0000, "before the scripted interval");
+        clickSvgViewPage();
+        Check.equal("10,0.5", await("interval1"), "the first scripted interval is sampled");
+        awaitPixel(14, 4, 0xff0000, "the active SVG sample");
+        clickSvgViewPage();
+        Check.equal("15,InvalidStateError", await("interval2"), "the ended interval is frozen and restart is rejected");
+        awaitPixel(20, 4, 0xff0000, "the frozen sample uses the scripted end time");
+        clickSvgViewPage();
+        Check.equal("5,0.5", await("interval3"), "backward seeking restores the earlier interval sample");
+        awaitPixel(7, 4, 0xff0000, "the earlier SVG sample is visible");
+    }
+
     /** Confirms that assigning a native marker angle changes its painted orientation. / 네이티브 마커 각도를 지정하면 그리기 방향이 바뀌는지 확인한다. */
     public void testSvgMarkerAngleRepaints() throws Exception {
         String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='48' height='40'>"

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b7-d3-c1 SVG 스크립트 시간 구간 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b7-d3-c1 완료.
+완료한 내용: SVG 1.1 ElementTimeControl의 beginElement·endElement와 오프셋 메서드를 SVG 구간 계산에 연결했다. restart 정책, 구간 종료 및 되감기의 현재 표본을 DOM과 렌더러에서 공유한다.
+변경 파일: SvgTimeline, SvgAnimationInterval, SvgAnimationTime, SvgAnimationBindings, SvgElement, SvgImage, SvgSmil, MixedDocumentsIntegrationTest, 작업 문서.
+검증 결과: JDK·JRE 6u45 Swing SVG 애니메이션 3건과 혼합 문서·DOM·SVG 참조 그림 회귀 77건 통과(build/p63-svg-smil-interval.log, build/p63-svg-smil-interval-regression.log). 미래 시작, 스크립트 끝, restart=never 및 되감기 중 화소와 animVal을 확인했다.
+미해결 사항: 연결형 시간 목록과 SVG 시간 이벤트, motion 및 나머지 보간.
+다음 작업 번호: P63-10-c3-b3-b7-d3-c2.
+
 === P63-10-c3-b3-b7-d3-b2 SVG 애니메이션 프레임과 animVal (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b7-d3-b 완료.
 완료한 내용: 인라인 SVG가 다음 표본 시각을 표시 목록에 전달하고 문서 표현 상태가 다시 그리기를 예약한다. 길이·스칼라·변환의 animVal은 현재 SVG 표본을 조회한다.

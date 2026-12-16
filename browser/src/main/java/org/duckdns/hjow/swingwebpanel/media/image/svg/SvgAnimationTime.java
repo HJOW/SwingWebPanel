@@ -70,18 +70,4 @@ public final class SvgAnimationTime {
         return duration > 0 ? duration : Double.POSITIVE_INFINITY;
     }
 
-    /** Returns the first numeric start of a clock-only begin list. / 시계 값만 처리하는 begin 목록의 가장 이른 수치 시작을 반환한다. */
-    public static double firstStart(String text) {
-        if (text == null) {
-            return 0;
-        }
-        double start = Double.POSITIVE_INFINITY;
-        for (String entry : text.split(";")) { // 정적 오프셋 가운데 가장 이른 값을 고른다.
-            double seconds = seconds(entry, true);
-            if (!Double.isNaN(seconds)) {
-                start = Math.min(start, seconds);
-            }
-        }
-        return start;
-    }
 }

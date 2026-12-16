@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.ElementCollection;
+import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.SvgTimeline;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
@@ -313,9 +315,25 @@ public final class SvgImage {
             timeline.setHasAnimations(!animations.isEmpty());
         }
         if (timeline != null && !animations.isEmpty()) {
-            double delay = SvgSmil.sample(animations, ids, timeline.currentTime());
+            bindAnimationSources(live);
+            double delay = SvgSmil.sample(animations, ids, timeline.currentTime(), timeline);
             if (!timeline.isPaused() && !Double.isInfinite(delay)) {
                 animationDelayMillis = Math.max(1, (long) Math.ceil(Math.min(delay * 1000, Integer.MAX_VALUE)));
+            }
+        }
+    }
+
+    /** Associates renderer animations with their script-visible DOM nodes in document order. / 문서 순서로 렌더러 애니메이션과 스크립트 DOM 노드를 연결한다. */
+    private void bindAnimationSources(Element root) {
+        ElementCollection nodes = root.getElementsByTagNameNS(Namespaces.SVG, "*");
+        int total = nodes.getLength();
+        int index = 0;
+        for (int i = 0; i < total && index < animations.size(); i++) { // 직렬화 및 DOM 사본은 애니메이션 요소의 순서를 유지한다.
+            Element node = nodes.item(i);
+            SvgElement animation = animations.get(index);
+            if (animation.name.equals(node.getLocalName())) {
+                animation.animationSource = node;
+                index++;
             }
         }
     }

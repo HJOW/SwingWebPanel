@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.duckdns.hjow.swingwebpanel.dom.SvgTimeline;
+import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
 /** Samples declarative SVG animation into a private renderer tree. / 선언형 SVG 애니메이션을 렌더러 전용 트리에 표본화한다. */
 final class SvgSmil {
@@ -16,10 +18,10 @@ final class SvgSmil {
     }
 
     /** Applies one time sample of the SVG animation sandwich without changing the source DOM. / 원본 DOM을 변경하지 않고 해당 시각의 SVG 애니메이션을 합성한다. */
-    static double sample(List<SvgElement> animations, Map<String, SvgElement> ids, double time) {
+    static double sample(List<SvgElement> animations, Map<String, SvgElement> ids, double time, SvgTimeline clock) {
         double delay = Double.POSITIVE_INFINITY;
         for (SvgElement animation : animations) { // 문서 순서로 합성하고 뒤의 애니메이션이 이전 값을 덮어쓸 수 있게 한다.
-            delay = Math.min(delay, apply(animation, ids, time));
+            delay = Math.min(delay, apply(animation, ids, time, clock));
         }
         return delay;
     }
@@ -30,19 +32,22 @@ final class SvgSmil {
     }
 
     /** Samples a supported SVG animation element and assigns its private presentation value. / 지원하는 SVG 애니메이션 요소를 표본화하여 전용 표현 값을 지정한다. */
-    private static double apply(SvgElement animation, Map<String, SvgElement> ids, double time) {
+    private static double apply(SvgElement animation, Map<String, SvgElement> ids, double time, SvgTimeline clock) {
         String ref = animation.href();
-        SvgElement target = ref == null ? animation.parent : ref.startsWith("#") ? ids.get(ref.substring(1)) : null;
+        SvgElement target = ref == null ? animation.parent : ref.startsWith("#") ? ids.get(UrlUtil.percentDecode(ref.substring(1))) : null;
         String name = animation.attr("attributeName");
         if (target == null || !animatable(name) || "CSS".equals(animation.attr("attributeType")) && !SvgCss.isPresentationAttribute(name)) {
             return Double.POSITIVE_INFINITY;
         }
-        double start = SvgAnimationTime.firstStart(animation.attr("begin"));
-        double simple = SvgAnimationTime.duration(animation.attr("dur"));
-        double active = activeDuration(animation, start, simple);
-        double elapsed = time - start;
-        double delay = nextDelay(animation, simple, active, elapsed);
-        double progress = progress(animation, simple, active, elapsed);
+        SvgAnimationInterval interval = SvgAnimationInterval.resolve(animation.attr("begin"), animation.attr("end"), animation.attr("dur"),
+                animation.attr("repeatCount"), animation.attr("repeatDur"), animation.attr("restart"), time, clock, animation.animationSource);
+        if (Double.isInfinite(interval.start)) {
+            return interval.next - time;
+        }
+        double active = interval.end - interval.start;
+        double elapsed = time - interval.start;
+        double delay = Math.min(interval.next - time, nextDelay(animation, interval.simple, active, elapsed));
+        double progress = progress(animation, interval.simple, active, elapsed);
         if (Double.isNaN(progress)) {
             return delay;
         }
@@ -77,24 +82,6 @@ final class SvgSmil {
         return name != null && (SvgCss.isPresentationAttribute(name) || GEOMETRY.matcher(name).matches());
     }
 
-    /** Computes the active duration after repeat and end restrictions. / 반복 및 끝 제한을 적용한 활성 지속 시간을 구한다. */
-    private static double activeDuration(SvgElement animation, double start, double simple) {
-        double repeats = repeatCount(animation.attr("repeatCount"));
-        String repeatDuration = animation.attr("repeatDur");
-        if (repeatDuration != null && animation.attr("repeatCount") == null) {
-            repeats = Double.POSITIVE_INFINITY;
-        }
-        double active = Math.min(simple * repeats, SvgAnimationTime.duration(repeatDuration));
-        String end = animation.attr("end");
-        if (end != null) {
-            double absoluteEnd = SvgAnimationTime.firstStart(end);
-            if (absoluteEnd >= start) {
-                active = Math.min(active, absoluteEnd - start);
-            }
-        }
-        return active;
-    }
-
     /** Returns seconds until another sample matters, or infinity when no frame is needed. / 다음 표본화까지의 초 또는 프레임이 필요 없으면 무한대를 반환한다. */
     private static double nextDelay(SvgElement animation, double simple, double active, double elapsed) {
         if (elapsed < 0) {
@@ -124,15 +111,6 @@ final class SvgSmil {
         }
         double fraction = ((ended ? active : elapsed) % simple) / simple;
         return ended && fraction == 0 && active > 0 ? 1 : fraction;
-    }
-
-    /** Returns the finite repeat count, infinity for indefinite, or the default one. / 유한 반복 횟수, 무기한이면 무한대, 지정하지 않으면 기본값 1을 반환한다. */
-    private static double repeatCount(String text) {
-        if ("indefinite".equals(text)) {
-            return Double.POSITIVE_INFINITY;
-        }
-        double[] numbers = SvgScanner.numberList(text);
-        return numbers != null && numbers.length == 1 && numbers[0] > 0 ? numbers[0] : 1;
     }
 
     /** Resolves the active pair of key values and samples it. / 활성 키 값 쌍을 구하여 표본을 계산한다. */
