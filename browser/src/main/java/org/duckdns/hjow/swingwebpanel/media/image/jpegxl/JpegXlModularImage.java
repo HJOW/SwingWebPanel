@@ -154,7 +154,7 @@ final class JpegXlModularImage {
             JpegXlSourceColor.modularPlanes(samples, planes, decoded.dc);
         }
         if (main == 1 && (frame.dcLevel != 0 || frame.filter.gaborish || frame.filter.iterations != 0 || decoded.noise != null
-                || frame.patches != null || frame.saveBeforeColor)) {
+                || frame.patches != null || frame.splines != null || frame.saveBeforeColor)) {
             float[] gray = planes[0];
             planes = new float[][] {gray, gray.clone(), gray.clone()};
         }
@@ -215,12 +215,15 @@ final class JpegXlModularImage {
         if (frame.patches != null) {
             frame.patches.apply(result, extras, width, height, patchReferences, image);
         }
+        float ratioX = blocks == null ? 0 : blocks.global.baseX;
+        float ratioB = blocks == null ? image.xyb ? 1 : 0 : blocks.global.baseB;
+        if (frame.splines != null) {
+            frame.splines.apply(result, width, height, ratioX, ratioB);
+        }
         for (int channel = 0; channel < result.length; channel++) {
             result[channel] = JpegXlUpsampling.expand(result[channel], frame.outputWidth(), frame.outputHeight(), frame.upsampling, transform);
         }
         if (noise != null) {
-            float ratioX = blocks == null ? 0 : blocks.global.baseX;
-            float ratioB = blocks == null ? image.xyb ? 1 : 0 : blocks.global.baseB;
             noise.apply(result, frame.outputWidth(), frame.outputHeight(), 128 << frame.groupShift,
                     visibleFrames, hiddenFrames, ratioX, ratioB);
         }

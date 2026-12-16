@@ -47,6 +47,8 @@ Part 1 D.3.3~D.3.4의 선택 표시 치수, 미리보기와 애니메이션 헤�
 
 ### JPEG XL 적합성 자료
 
+공개 `animation_spline` 파일을 JRE 6u45 내부 복호와 FFmpeg의 libjxl 출력으로 대조했다. 320×320에서 60프레임과 프레임당 20ms가 일치했고 전체 6,144,000화소의 8비트 RGBA 최대 오차는 1·1·1·0이었다. [libjxl 스플라인 적합성 파일](https://github.com/libjxl/conformance/tree/master/testcases/animation_spline)
+
 2026-12-15에 Part 1과 Part 3 2판의 전체 본문이 IEC 판매 목록에 있음을 확인했다. Part 3의 6쪽짜리 공개 미리보기로 4~6절의 시험 구조를 확인했다. 코어 적합성은 레벨별 목록의 모든 입력에서 기준 화소와 지정 오차를 대조하며, 확장 적합성에는 메타데이터 및 JPEG 비트스트림 복원이 추가된다. 레벨 10 비교에는 16비트 PNG를 넘어서는 표본 정밀도가 필요하다. 두 판본 전체 본문 확인은 P63-05-a2-b3에 남아 있다. [IEC Part 1](https://webstore.iec.ch/en/publication/98695) [IEC Part 3](https://webstore.iec.ch/en/publication/105206) [Part 3 공개 미리보기](https://cdn.standards.iteh.ai/samples/87633/ca656a5e61be465e94a17a585ff95970/ISO-IEC-18181-3-2025.pdf)
 
 Part 3이 가리키는 공식 전자 첨부 파일과 공개 libjxl의 레벨별 목록을 확인했다. 공개 모음의 사례별 `test.json`은 프레임과 RMS·최대 절대 오차, 색 프로파일, 채널 설명과 기준 파일의 해시를 제공한다. `alpha_triangles`의 `reference_image.npy`는 `tools/webfetch`·JRE 25로 받아 SHA-256이 manifest의 `1d8471e3b7f0768f408b5e5bf5fee0de49ad6886d846712b1aaa702379722e2b`와 일치하는 것을 확인했다. [ISO 전자 첨부](https://standards.iso.org/iso-iec/18181/-3/ed-2/en/) [공개 적합성 모음](https://github.com/libjxl/conformance) [alpha_triangles manifest](https://raw.githubusercontent.com/libjxl/conformance/master/testcases/alpha_triangles/test.json)

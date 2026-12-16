@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-d3-d3-c JPEG XL 스플라인 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-d3-d3-c 완료.
+완료한 내용: 스플라인 제어점의 차분과 색·폭 주파수 계수를 복원했다. 구심 Catmull–Rom 곡선을 따라 가우스 가중치를 적용하고, 패치 뒤와 확대·입자 효과 앞에서 원본 색에 합친다.
+변경 파일: JpegXlSplines, JpegXlFrameHeader, JpegXlModularGroup, JpegXlModularImage, JpegXlVarDctGroups 및 작업 문서.
+검증 결과: JDK·JRE 6u45 JPEG XL 시험 63건 통과(build/p63-jxl-splines-focus.log). 공개 적합성 animation_spline의 320×320 60프레임 총 6,144,000화소를 FFmpeg의 libjxl 참조 출력과 비교했다. 8비트 RGBA 최대 오차는 1·1·1·0이며 프레임 지연은 모두 20ms였다(build/p63-jxl-splines-diff.log).
+미해결 사항: 이미지 등록부와 HTML·CSS·Canvas 연결 검증 및 전체 ISO 규범 본문 확인.
+다음 작업 번호: P63-05-a3-e.
+
 === P63-05-a3-d3-d3-b JPEG XL 원본 색 참조 패치 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-d3-d3-b 완료.
 완료한 내용: 참조 사각형, 부호 있는 배치 차분, 색·보조 평면의 합성 설정을 읽는다. 색 변환 전 저장 평면을 사용해 루프 필터 뒤, 확대와 노이즈 앞에서 패치를 순서대로 적용한다.

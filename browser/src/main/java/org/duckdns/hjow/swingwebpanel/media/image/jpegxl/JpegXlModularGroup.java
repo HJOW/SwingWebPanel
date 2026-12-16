@@ -33,7 +33,7 @@ final class JpegXlModularGroup {
     /** Reconstructs Modular frame planes from combined or separate DC and AC groups. / 결합 또는 분리된 DC 및 AC 그룹에서 Modular 프레임 평면을 복원한다. */
     static Result read(JpegXlBits stream, JpegXlImageMetadata image, JpegXlFrameHeader frame,
             JpegXlFrameGroups groups, DecodeLimits limits) throws MediaException {
-        if (!frame.modular || (frame.flags & (16 | 32)) != 0) {
+        if (!frame.modular || (frame.flags & JpegXlFrameHeader.USE_DC) != 0) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL frame needs additional color or image processing");
         }
         int color = !image.xyb && !frame.ycbcr && image.color.space == 1 ? 1 : 3;
@@ -43,7 +43,7 @@ final class JpegXlModularGroup {
         planes.checkSize(limits.getMaxTotalPixels());
         Layout layout = new Layout(frame);
         JpegXlBits bits = region(stream, groups, 0);
-        frame.readPatches(bits, layout);
+        frame.readEffects(bits, layout);
         JpegXlNoise noise = (frame.flags & JpegXlFrameHeader.NOISE) == 0 ? null : new JpegXlNoise(bits);
         float[] quantization = readDcQuantization(bits);
         Model global = bits.read(1) == 0 ? null : Model.read(bits, (int) Math.min(1 << 22, 1024 + samples(planes) / 16));

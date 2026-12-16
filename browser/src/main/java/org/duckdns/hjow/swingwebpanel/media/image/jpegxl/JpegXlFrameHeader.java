@@ -24,6 +24,8 @@ final class JpegXlFrameHeader {
     static final long NOISE = 1;
     /** Frame carries a patch dictionary. / 프레임에 패치 사전이 들어 있다. */
     static final long PATCHES = 2;
+    /** Frame carries spline curves. / 프레임에 스플라인 곡선이 들어 있다. */
+    static final long SPLINES = 16;
     /** Indicates that the frame uses a previous DC frame. / 이전 DC 프레임을 이용한다는 플래그. */
     static final long USE_DC = 32;
     /** Frame flag disabling the adaptive DC filter. / 적응 DC 필터를 끄는 프레임 플래그. */
@@ -99,11 +101,17 @@ final class JpegXlFrameHeader {
     JpegXlLoopFilter filter = JpegXlLoopFilter.DEFAULT;
     /** Optional patch dictionary read before the global DC fields. / 전역 DC 필드 앞에서 읽는 선택 패치 사전. */
     JpegXlPatches patches;
+    /** Optional curve instructions read before the global DC fields. / 전역 DC 필드 앞에서 읽는 선택 곡선 명령. */
+    JpegXlSplines splines;
 
-    /** Reads the optional patch dictionary from the beginning of the global DC group. / 전역 DC 그룹 시작에서 선택 패치 사전을 읽는다. */
-    void readPatches(JpegXlBits bits, JpegXlFrameGroups.Layout layout) throws MediaException {
+    /** Reads the patch dictionary and curves in their global DC order. / 전역 DC 순서에 따라 패치 사전과 곡선을 읽는다. */
+    void readEffects(JpegXlBits bits, JpegXlFrameGroups.Layout layout) throws MediaException {
         if ((flags & PATCHES) != 0) {
             patches = new JpegXlPatches(bits, layout.blocksX * 8, layout.blocksY * 8, extraUpsampling.length);
+        }
+        if ((flags & SPLINES) != 0) {
+            splines = new JpegXlSplines(bits, JpegXlUpsampling.divideUp(outputWidth(), upsampling),
+                    JpegXlUpsampling.divideUp(outputHeight(), upsampling));
         }
     }
 
