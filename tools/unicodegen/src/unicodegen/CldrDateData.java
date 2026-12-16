@@ -39,6 +39,8 @@ final class CldrDateData {
             if (name.matches("hourFormat|gmtFormat|gmtZeroFormat|regionFormat") && "timeZoneNames".equals(parent.name)
                     && attrs.getValue("type") == null) {
                 collect("dateZonePattern", locale + ":" + name);
+            } else if ("durationUnitPattern".equals(name) && "durationUnit".equals(parent.name)) {
+                collect("dateDurationPattern", locale + ":" + parent.type);
             }
             return;
         }

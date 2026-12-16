@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-j Intl.DurationFormat (2026-12-16) ===
+현재 작업 번호: P63-13-g3-j 완료.
+완료한 내용: 기간 필드 입력 순서와 정수·부호·크기 검증을 구현했다. Decimal 및 ListFormat 공통 자료를 사용해 지역 단위 목록을 생성하고 CLDR 디지털 구분자, 정확한 소수 자릿수와 단위별 부분을 지원한다.
+변경 파일: DurationFormatBuiltins, IntlInstaller, IntlNumberDigits, NumberFormatBuiltins, LocalizedDecimal, ListFormatBuiltins, CldrDateData·CldrGen과 date-formats.tsv, 메타데이터·기간 시험 및 작업 문서.
+검증 결과: JDK·JRE 6u45 집중 3건 및 Maven 엔진 943건 통과, 실패·건너뜀 0건(build/p63-intl-duration.log, build/p63-intl-duration-maven.log). 덴마크식 구분자, 아랍 숫자, 9자리 소수 초, 음수 0·정수 제한과 부분 배열을 확인했다.
+미해결 사항: 기존 프로토타입에 남은 ECMA-402 연산, 시간대 자료 및 전체 적합성.
+다음 작업 번호: P63-13-g3-g2-b·i, P63-10-c3-b3-b7-d3-c3-b3.
+
 === P63-13-g3-g3 Intl 날짜 범위와 Date 지역화 메서드 (2026-12-16) ===
 현재 작업 번호: P63-13-g3-g3 완료.
 완료한 내용: CLDR 날짜 범위 패턴과 기본 범위 구분자를 생성하고 DateTimeFormat의 범위 함수와 공유 위치에 연결했다. Date의 세 지역화 메서드에 기본 날짜·시간 필드, 인수, 스타일 제한과 잘못된 날짜 동작을 적용했다.

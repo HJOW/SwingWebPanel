@@ -173,7 +173,14 @@ final class LocalizedDecimal {
         /** Appends the formatted fields using a single range source. / 서식 필드에 하나의 범위 출처를 적용해 추가한다. */
         void addAll(Parts parts, String source) {
             for (Field field : parts.list) { // 시작과 끝의 필드를 순서대로 출력하고 각 필드에 출처를 지정한다.
-                add(field.type, field.value, field.unit, source);
+                add(field.type, field.value, field.unit, source == null ? field.source : source);
+            }
+        }
+
+        /** Appends number fields carrying the duration's simple unit. / 기간의 단일 단위를 붙여 수치 필드를 추가한다. */
+        void addUnit(Parts parts, String unit) {
+            for (Field field : parts.list) { // 한 수치 서식에서 만들어진 부분 전체에 기간 단위를 붙인다.
+                add(field.type, field.value, unit, field.source);
             }
         }
 

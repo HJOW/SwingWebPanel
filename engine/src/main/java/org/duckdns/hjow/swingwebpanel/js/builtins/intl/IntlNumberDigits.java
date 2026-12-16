@@ -189,6 +189,11 @@ final class IntlNumberDigits {
             this.negative = negative;
         }
 
+        /** Creates an exact finite value from duration components, including signed zero. / 부호 있는 0을 포함해 기간 필드로 정확한 유한 수를 만든다. */
+        static Value exact(BigDecimal magnitude, boolean negative) {
+            return new Value(magnitude, null, negative);
+        }
+
         /** Converts a script value using its numeric primitive and preserves exact decimal string inputs. / 숫자 힌트 원시값을 얻고 정확한 십진 문자열 입력을 보존한다. */
         static Value from(JsValue value) {
             JsValue primitive = Ops.toPrimitive(value, Ops.HINT_NUMBER);

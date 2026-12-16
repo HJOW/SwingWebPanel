@@ -143,6 +143,26 @@ final class ListFormatBuiltins {
         return "{0}, {1}";
     }
 
+    /** Combines already partitioned number-and-unit groups using the locale's unit list pattern. / 로케일 단위 목록 패턴으로 이미 분할한 수·단위 묶음을 합친다. */
+    static void appendUnitGroups(JsRealm realm, String locale, String width, List<LocalizedDecimal.Parts> groups, LocalizedDecimal.Parts result) {
+        Formatter formatter = new Formatter(realm.getIntrinsic(PROTOTYPE), locale, "unit", width);
+        List<String> texts = new ArrayList<String>(groups.size());
+        for (LocalizedDecimal.Parts group : groups) { // 서식기 템플릿 입력 순서를 보관한다.
+            texts.add(group.asText());
+        }
+        JsObject list = (JsObject) formatter.format(realm, texts, true);
+        int length = (int) Ops.lengthOf(list);
+        int next = 0;
+        for (int index = 0; index < length; index++) { // 목록의 리터럴 사이에 원래 단위 부분을 넣는다.
+            JsObject part = (JsObject) list.get(Integer.toString(index));
+            if ("element".equals(Ops.toString(part.get("type")))) {
+                result.addAll(groups.get(next++), null);
+            } else {
+                result.add("literal", Ops.toString(part.get("value")), null);
+            }
+        }
+    }
+
     /** A template split before, between and after its two placeholders. / 두 자리표시자 앞, 사이, 뒤로 나눈 템플릿. */
     private static final class Template {
         /** Literal appearing before the first item. / 첫 항목 앞의 리터럴. */

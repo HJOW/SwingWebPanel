@@ -94,6 +94,13 @@ final class NumberFormatBuiltins {
         return create(realm, realm.getIntrinsic(PROTOTYPE), locales, options).format(realm, value, false);
     }
 
+    /** Partitions an exact decimal for the duration formatter. / 기간 서식기를 위해 정확한 십진값을 구성 부분으로 나눈다. */
+    static LocalizedDecimal.Parts durationParts(JsRealm realm, IntlNumberDigits.Value value, String locale, JsObject options) {
+        LocalizedDecimal.Parts parts = new LocalizedDecimal.Parts(realm, true);
+        create(realm, realm.getIntrinsic(PROTOTYPE), Js.str(locale), options).partition(value, parts);
+        return parts;
+    }
+
     /** Resolves locale, numeric style and digit options in observable order. / 로케일과 숫자 스타일·자릿수 옵션을 관찰 가능한 순서로 결정한다. */
     private static Formatter create(JsRealm realm, JsObject prototype, JsValue locales, JsValue input) {
         Set<String> requested = IntlInstaller.canonicalList(realm, locales);
