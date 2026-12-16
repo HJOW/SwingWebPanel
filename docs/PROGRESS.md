@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== Maven install 수정본 전체 검증 (2026-12-16) ===
+현재 작업 번호: P63-14-b 중 다른 PC 설치 회귀 로컬 검증 완료.
+완료한 내용: 수정 커밋 51ffafeb를 공백이 있는 별도 디렉터리에 풀어 루트에서 `mvn -B install`을 실행했다.
+변경 파일: docs/PROGRESS.md.
+검증 결과: BUILD SUCCESS. JDK·JRE 6u45 전체 6,592건 통과, 실패 0건, 건너뜀 65건(build/p63-maven-install-audio-fix.log). 브라우저 4,924건에 신고한 점진 오디오 시험과 폐기된 페이지의 스크립트 비활성 검증을 포함한다. 이전 회귀에서 재현한 PagePresentation.scriptsDisabled의 NullPointerException은 새 로그에 없다. 점검 중 공유 시험 JAR을 별도 Maven 실행으로 갱신한 원본 작업 폴더에서는 두 스위트가 UploadHandler를 읽지 못했다(build/p63-maven-install.log). 별도 복사본에서는 수정 전후 모두 그 시험 두 개가 통과했다.
+미해결 사항: 신고 PC 두 대에서 수정본을 실행한 결과는 없다. P63 최종 회귀는 잔여 기능을 반영한 뒤 다시 실행한다.
+다음 작업 번호: P63-05-a3-d2-c2-b.
+
 === P63-05-a3-d2-c2-a JPEG XL 프레임 확대 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-d2-c2-a 완료.
 완료한 내용: 2·4·8배 기본 및 사용자 커널, 표본 위치별 반사와 극값 제한을 Modular 및 VarDCT 내부 프레임 경로에 연결했다. 주 평면과 보조 평면의 서로 다른 확대 배율과 홀수 프레임 경계를 처리한다.
