@@ -19,6 +19,8 @@ import org.duckdns.hjow.swingwebpanel.js.text.TextTransform;
 final class CollatorBuiltins {
     /** Intrinsic name of the ordinary instance prototype. / 일반 인스턴스 프로토타입의 내재 이름. */
     private static final String PROTOTYPE = "%Intl.Collator.prototype%";
+    /** Phonebook tailoring supported by the German collator. / 독일어 비교기가 지원하는 전화번호부식 정렬. */
+    static final String PHONEBOOK = "phonebk";
 
     /** Prevents instantiation of the installer. / 설치기의 인스턴스 생성을 막는다. */
     private CollatorBuiltins() {
@@ -115,9 +117,9 @@ final class CollatorBuiltins {
 
     /** Determines whether this implementation offers the requested tailoring. / 요청한 정렬 맞춤화가 현재 구현에 있는지 확인한다. */
     private static String specialization(String locale, String usage, String value) {
-        if (value != null && "sort".equals(usage) && "phonebk".equals(LocaleIdentifier.lowerAscii(value))
+        if (value != null && "sort".equals(usage) && PHONEBOOK.equals(LocaleIdentifier.lowerAscii(value))
                 && (locale.equals("de") || locale.startsWith("de-"))) {
-            return "phonebk";
+            return PHONEBOOK;
         }
         return null;
     }

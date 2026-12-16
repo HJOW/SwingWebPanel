@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-h2 Intl 지원 값 조회 (2026-12-16) ===
+현재 작업 번호: P63-13-g3-h 완료.
+완료한 내용: Intl.supportedValuesOf가 실제 지원 달력·정렬과 번들 자료의 통화·숫자·시간대·단위를 정준 순서의 새 배열로 돌려준다. 이름 시간대는 현재 DateTimeFormat에서 규칙을 사용할 수 있는 경우에 노출한다.
+변경 파일: IntlValues, IntlInstaller, CollatorBuiltins, IntlDisplayNamesTest, ConformanceTable 및 작업 문서.
+검증 결과: JDK·JRE 6u45 날짜·표시 이름·지원 값 집중 7건(build/p63-intl-values.log) 및 Maven 엔진 938건 통과, 실패·건너뜀 0건(build/p63-intl-calendar-values-maven.log).
+미해결 사항: 나머지 날짜 서식과 기간 서식, 엔진 전체 국제화 적합성.
+다음 작업 번호: P63-13-g3-g2-b·g3 및 독립 항목 j.
+
 === P63-13-g3-g2-a Intl 달력과 시대 전환 (2026-12-16) ===
 현재 작업 번호: P63-13-g3-g2-a 완료.
 완료한 내용: 지원 달력을 실제 변환 규칙과 연결했다. 일본력의 CLDR 시대 시작일에 현지 시간대를 적용해 해당 시대와 연도를 구하며 불기·중화민국·그레고리·ISO 8601을 지원한다.

@@ -51,7 +51,7 @@ final class ConformanceTable {
         "global: obj Math JSON Reflect Atomics Intl",
 
         // ---- ECMA-402 제13판 9장과 15장의 국제화 객체와 로케일
-        "Intl: fn getCanonicalLocales=1",
+        "Intl: fn getCanonicalLocales=1 supportedValuesOf=1",
         "Intl: ctor Locale=1 ListFormat=0 PluralRules=0 RelativeTimeFormat=0 Collator=0 Segmenter=0 NumberFormat=0 DisplayNames=2 DateTimeFormat=0",
         "Intl: tag @@toStringTag=Intl",
         "Intl.Locale.prototype: getter baseName calendar caseFirst collation firstDayOfWeek hourCycle language numberingSystem numeric region script variants",

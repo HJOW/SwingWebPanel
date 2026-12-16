@@ -49,6 +49,12 @@ public final class IntlInstaller implements BuiltinInstaller {
                 return r.newArray(values);
             }
         });
+        realm.method(intl, "supportedValuesOf", 1, new NativeFunction.Call() {
+            /** Returns the sorted canonical values of the requested Intl key. / 요청한 Intl 키의 정렬된 정준 값을 반환한다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                return IntlValues.supported(r, Ops.toString(Js.arg(args, 0)));
+            }
+        });
         LocaleBuiltins.install(realm, intl);
         ListFormatBuiltins.install(realm, intl);
         PluralRulesBuiltins.install(realm, intl);
