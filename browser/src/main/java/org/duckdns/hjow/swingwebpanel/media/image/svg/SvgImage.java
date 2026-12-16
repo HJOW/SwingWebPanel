@@ -264,6 +264,20 @@ public final class SvgImage {
         return new SvgRenderer(document, probe, hostRootTransform, viewport).viewportTransform(snapshot.selected, width, height, outer);
     }
 
+    /** Finds SVG descendants hit by a rectangle in the given SVG element's user space. / SVG 요소의 사용자 공간에서 사각형에 닿는 자손을 찾는다. */
+    public static java.util.List<Element> hitRegions(Element root, Rectangle2D rectangle, boolean enclosure) throws MediaException {
+        Map<SvgElement, Element> sources = new HashMap<SvgElement, Element>();
+        SvgDomTree snapshot = new SvgDomTree(root, sources);
+        SvgImage document = new SvgImage(snapshot.build(), DecodeLimits.DEFAULT);
+        BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB_PRE);
+        SvgHitRegions query = new SvgHitRegions(new SvgRenderer(document, probe), rectangle, enclosure);
+        java.util.List<Element> results = new java.util.ArrayList<Element>();
+        for (SvgElement hit : query.descendants(snapshot.selected)) { // 복사한 렌더러 노드를 스크립트에 공개하는 원본 DOM 노드로 되돌린다.
+            results.add(sources.get(hit));
+        }
+        return results;
+    }
+
     /** Returns local SVG character metrics using the renderer's glyph placement. / 렌더러의 글리프 위치를 써서 로컬 SVG 문자 메트릭을 반환한다. */
     public static java.util.List<SvgTextMetric> textMetricsOf(Element target) throws MediaException {
         SvgDomTree snapshot = new SvgDomTree(target);

@@ -292,7 +292,7 @@ final class SvgRenderer {
     }
 
     /** Resolves the inherited style and viewport used by element geometry queries. / 요소 기하 질의에 쓰는 상속 스타일과 뷰포트를 계산한다. */
-    private SvgStyle resolveLocalStyle(SvgElement target) {
+    SvgStyle resolveLocalStyle(SvgElement target) {
         vpW = doc.viewBox == null ? doc.getNaturalWidth() : doc.viewBox[2];
         vpH = doc.viewBox == null ? doc.getNaturalHeight() : doc.viewBox[3];
         List<SvgElement> ancestors = new ArrayList<SvgElement>();

@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.media.image.svg;
 
+import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.dom.Attr;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.NamedAttributeMap;
@@ -15,6 +16,8 @@ final class SvgDomTree {
 
     /** The element whose geometry is needed. 기하가 필요한 요소. */
     private final Element target;
+    /** Optional mapping from the snapshot to the source elements. / 스냅샷에서 원본 요소로 가는 선택적 대응표. */
+    private final Map<SvgElement, Element> sources;
     /** Number of copied elements. 복사한 요소 수. */
     private int count;
     /** The renderer's counterpart of the target. 대상에 대응하는 렌더러 요소. */
@@ -27,7 +30,13 @@ final class SvgDomTree {
      * @param target queried element / 조회 대상 요소
      */
     SvgDomTree(Element target) {
+        this(target, null);
+    }
+
+    /** Selects the target and records source nodes when the caller needs them. / 대상을 고르고 호출자에게 필요하면 원본 노드를 기록한다. */
+    SvgDomTree(Element target, Map<SvgElement, Element> sources) {
         this.target = target;
+        this.sources = sources;
     }
 
     /**
@@ -66,6 +75,9 @@ final class SvgDomTree {
         }
         String namespace = from.getNamespaceURI();
         SvgElement result = new SvgElement(from.getLocalName(), namespace == null ? "" : namespace);
+        if (sources != null) {
+            sources.put(result, from);
+        }
         if (from == target) {
             selected = result;
         }

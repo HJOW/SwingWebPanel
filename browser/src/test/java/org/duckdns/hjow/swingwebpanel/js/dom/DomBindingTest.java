@@ -379,6 +379,25 @@ public class DomBindingTest {
                 "the path uses drawn distances, relative glyph offsets and logical DOM indexes");
     }
 
+    /** Tests static intersection and enclosure lists against transformed fill and stroke outlines. / 변환된 채움·선 윤곽에서 정적 교차·포함 목록을 검사한다. */
+    public void testSvgViewportHitQueries() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg id='s' width='100' height='80' viewBox='0 0 50 40'>"
+                + "<g id='g' transform='translate(10 0)'><circle id='c' cx='10' cy='10' r='8'/>"
+                + "<rect id='outline' y='12' width='10' height='16' fill='none' stroke='red' stroke-width='2'/></g>"
+                + "<rect id='hidden' x='10' y='10' width='28' height='20' display='none'/>"
+                + "<rect id='ignored' x='10' y='10' width='28' height='20' pointer-events='none'/>"
+                + "<rect id='after' x='22' y='15' width='5' height='5'/></svg>");
+        Check.equal("c,after|c|false|true|false|false|true|outline|after|c,after", e.eval(
+                "function id(x){return document.getElementById(x)}function names(nodes){return Array.from(nodes,n=>n.id).join()}"
+                + "var s=id('s'),c=id('c'),g=id('g'),p=new DOMRect(22,8,8,15),b=new DOMRect(8,0,30,35);"
+                + "var snapshot=s.getIntersectionList(p,null),sub=s.getIntersectionList(p,g);"
+                + "var values=[names(snapshot),names(sub),s.checkIntersection(c,new DOMRect(12,2,1,1)),"
+                + "s.checkIntersection(c,p),s.checkEnclosure(c,p),s.checkEnclosure(g,p),s.checkEnclosure(g,b),"
+                + "names(s.getIntersectionList(new DOMRect(9,12,2,3),null)),names(s.getEnclosureList(p,null))];"
+                + "c.remove();values.push(names(snapshot));values.join('|')"),
+                "hit regions follow rendered outlines and viewport units while returned lists stay static");
+    }
+
     /** Checks DOM selection endpoints through collapsed white space and nested SVG text. / 축약 공백 및 중첩 SVG 텍스트를 지나는 DOM 선택 끝점을 확인한다. */
     public void testSvgSelectSubString() {
         DomTestEnv e = new DomTestEnv("<!doctype html><svg><text id='t'>  A  <tspan id='u'> B&#x1f600;C</tspan></text></svg>");

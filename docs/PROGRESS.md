@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b7-d2-a SVG 교차·포함 조회 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b7-d2-a 완료.
+완료한 내용: SVG 2 §5의 사각형 교차·포함 질의를 렌더러의 채움·선과 좌표 변환에 연결했다. 사용자 좌표계, 기준 자손, 문서 순서, 정적 NodeList 및 pointer-events를 검증했다.
+변경 파일: SvgHitQueries, SvgHitRegions, SvgViewportBindings, SvgDomTree, SvgImage, SvgRenderer, DomBindingTest, 작업 문서.
+검증 결과: JDK·JRE 6u45 DOM·혼합 문서·SVG 디코더 회귀 80건 통과(build/p63-svg-viewport-hit-regression.log). 원 경계 상자의 빈 모서리, 선만 있는 도형과 제외 요소도 확인했다.
+미해결 사항: 클립 경로 및 use 참조의 정확한 감응 영역, SVG 1.1 뷰 선택 및 애니메이션.
+다음 작업 번호: P63-10-c3-b3-b7-d2-b.
+
 === P63-10-c3-b3-b7-d1 SVG 뷰포트 확대와 이동 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b7-d1 완료.
 완료한 내용: SVG 1.1의 currentScale·currentTranslate를 SVG 2가 정의한 중첩 규칙과 함께 적용했다. 동일한 뷰포트 행렬을 인라인 SVG 그림과 좌표 조회에 사용한다.
