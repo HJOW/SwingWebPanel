@@ -59,7 +59,7 @@ public final class Av1VideoFrames {
                 return null;
             }
             Av1Picture picture = pictures.get(0);
-            int[] argb = AvifDecoder.toDisplayPixels(picture, null, false);
+            int[] argb = Av1Display.toDisplayPixels(picture, null, false);
             BufferedImage image = new BufferedImage(picture.width, picture.height, BufferedImage.TYPE_INT_RGB);
             image.setRGB(0, 0, picture.width, picture.height, argb, 0, picture.width);
             return image;

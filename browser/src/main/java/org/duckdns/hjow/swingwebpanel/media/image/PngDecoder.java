@@ -1,16 +1,15 @@
 package org.duckdns.hjow.swingwebpanel.media.image;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.zip.CRC32;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.OptionalMedia;
 import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
 
 /**
- * A pure Java decoder for PNG and APNG (plan items P18-02, P18-03; FEATURE_MATRIX IMG-01, IMG-02).
+ * A pure Java decoder for PNG, with APNG animation supplied by the optional image module.
  * <p>
  * Supported: all colour types (0, 2, 3, 4, 6) with bit depths 1, 2, 4, 8, 16 as allowed by the specification, Adam7 interlacing, a palette
  * with <code>tRNS</code> transparency for every colour type, and APNG animation (<code>acTL</code>, <code>fcTL</code>, <code>fdAT</code>,
@@ -23,7 +22,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
  * is outside the palette gives opaque black. If the APNG part is inconsistent (wrong sequence numbers, frames outside the canvas, damaged
  * frame data) the default image is returned as a still image. Frame delays of 10 ms or less are replaced by 100 ms like browsers do.
  * <p>
- * PNG 와 APNG 를 위한 순수 Java 디코더(계획 P18-02, P18-03; FEATURE_MATRIX IMG-01, IMG-02).
+ * 순수 Java PNG 디코더이며 선택 이미지 모듈에서 APNG 애니메이션을 제공한다.
  * <p>
  * 지원: 규격이 허용하는 모든 색 유형(0, 2, 3, 4, 6)과 비트 심도(1, 2, 4, 8, 16), Adam7 인터레이스, 모든 색 유형의 <code>tRNS</code> 투명도,
  * APNG 애니메이션(<code>acTL</code>, <code>fcTL</code>, <code>fdAT</code>, dispose/blend 연산, 합성된 전체 캔버스 프레임).
@@ -35,6 +34,9 @@ import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
  * 순서 번호, 캔버스 밖 프레임, 손상된 프레임 데이터) 기본 이미지를 정지 이미지로 반환한다. 10 ms 이하의 프레임 지연은 브라우저처럼 100 ms 로 바꾼다.
  */
 public final class PngDecoder implements ImageDecoder {
+    /** Optional APNG chunk and canvas processing. / 선택 APNG 청크 및 캔버스 처리. */
+    private static final PngAnimation ANIMATION = OptionalMedia.load(
+            "org.duckdns.hjow.swingwebpanel.media.image.ApngAnimation", PngAnimation.class);
 
     /**
      * The 8-byte PNG signature.
@@ -64,6 +66,9 @@ public final class PngDecoder implements ImageDecoder {
      */
     private static final int IDAT = 0x49444154;
 
+    /** Chunk type announcing optional APNG animation. / 선택 APNG 애니메이션을 알리는 청크 유형. */
+    private static final int ACTL = 0x6163544C;
+
     /**
      * Chunk type IEND.
      * <p>
@@ -77,27 +82,6 @@ public final class PngDecoder implements ImageDecoder {
      * 청크 유형 tRNS.
      */
     private static final int TRNS = 0x74524E53;
-
-    /**
-     * Chunk type acTL (APNG animation control).
-     * <p>
-     * 청크 유형 acTL(APNG 애니메이션 제어).
-     */
-    private static final int ACTL = 0x6163544C;
-
-    /**
-     * Chunk type fcTL (APNG frame control).
-     * <p>
-     * 청크 유형 fcTL(APNG 프레임 제어).
-     */
-    private static final int FCTL = 0x6663544C;
-
-    /**
-     * Chunk type fdAT (APNG frame data).
-     * <p>
-     * 청크 유형 fdAT(APNG 프레임 데이터).
-     */
-    private static final int FDAT = 0x66644154;
 
     /**
      * Chunk type eXIf (Exif metadata, PNG 3rd edition section 11.3.4.6): a TIFF structure that carries the orientation.
@@ -177,39 +161,11 @@ public final class PngDecoder implements ImageDecoder {
     private static final int[] ADAM_DY = { 8, 8, 8, 4, 4, 2, 2 };
 
     /**
-     * APNG dispose operation: leave the canvas as it is.
-     * <p>
-     * APNG 처리 방법: 캔버스를 그대로 둔다.
-     */
-    private static final int DISPOSE_NONE = 0;
-
-    /**
-     * APNG dispose operation: clear the frame region to transparent black.
-     * <p>
-     * APNG 처리 방법: 프레임 영역을 투명한 검정으로 지운다.
-     */
-    private static final int DISPOSE_BACKGROUND = 1;
-
-    /**
-     * APNG dispose operation: restore the canvas to its state before the frame.
-     * <p>
-     * APNG 처리 방법: 캔버스를 프레임을 그리기 전 상태로 되돌린다.
-     */
-    private static final int DISPOSE_PREVIOUS = 2;
-
-    /**
-     * Replacement delay for frames whose delay is 10 ms or less.
-     * <p>
-     * 지연이 10 ms 이하인 프레임에 쓰는 대체 지연.
-     */
-    private static final int MIN_DELAY_REPLACEMENT_MS = 100;
-
-    /**
      * A growable list of (offset, length) pairs that describe the pieces of a compressed image stream inside the file array.
      * <p>
      * 파일 배열 안에서 압축된 이미지 스트림 조각을 나타내는 (위치, 길이) 쌍의 늘어나는 목록.
      */
-    private static final class Segments {
+    static final class Segments {
         /**
          * Offsets of the pieces in the file array.
          * <p>
@@ -251,81 +207,14 @@ public final class PngDecoder implements ImageDecoder {
     }
 
     /**
-     * One APNG frame description with the location of its data.
-     * <p>
-     * 데이터 위치를 포함한 APNG 프레임 하나의 설명.
-     */
-    private static final class Frame {
-        /**
-         * Frame width.
-         * <p>
-         * 프레임 가로.
-         */
-        int width;
-
-        /**
-         * Frame height.
-         * <p>
-         * 프레임 세로.
-         */
-        int height;
-
-        /**
-         * Horizontal offset on the canvas.
-         * <p>
-         * 캔버스에서의 가로 위치.
-         */
-        int x;
-
-        /**
-         * Vertical offset on the canvas.
-         * <p>
-         * 캔버스에서의 세로 위치.
-         */
-        int y;
-
-        /**
-         * Delay numerator.
-         * <p>
-         * 지연 분자.
-         */
-        int delayNum;
-
-        /**
-         * Delay denominator (0 means 100).
-         * <p>
-         * 지연 분모(0 이면 100).
-         */
-        int delayDen;
-
-        /**
-         * Dispose operation.
-         * <p>
-         * 처리 방법.
-         */
-        int dispose;
-
-        /**
-         * Blend operation (0 source, 1 over).
-         * <p>
-         * 합성 방법(0 source, 1 over).
-         */
-        int blend;
-
-        /**
-         * Compressed data pieces of the frame (the IDAT pieces for a frame that is the default image).
-         * <p>
-         * 프레임의 압축 데이터 조각(기본 이미지인 프레임은 IDAT 조각).
-         */
-        Segments data = new Segments();
-    }
-
-    /**
      * Everything found while scanning the chunks.
      * <p>
      * 청크를 훑으며 찾은 모든 정보.
      */
-    private static final class Parsed {
+    static final class Parsed {
+        /** Animation handling for this image when the provider is installed. / 공급자가 있을 때 이 이미지의 애니메이션 처리 상태. */
+        PngAnimation animation;
+
         /**
          * Image width.
          * <p>
@@ -388,41 +277,6 @@ public final class PngDecoder implements ImageDecoder {
          * 기본 이미지 스트림(IDAT)의 조각.
          */
         Segments idat = new Segments();
-
-        /**
-         * True if an acTL chunk was found before the image data.
-         * <p>
-         * 이미지 데이터 앞에서 acTL 청크를 찾았으면 true.
-         */
-        boolean hasActl;
-
-        /**
-         * Number of plays from acTL (0 forever).
-         * <p>
-         * acTL 의 재생 횟수(0 이면 무한).
-         */
-        int numPlays;
-
-        /**
-         * APNG frames in order.
-         * <p>
-         * 순서대로의 APNG 프레임.
-         */
-        List<Frame> frames = new ArrayList<Frame>();
-
-        /**
-         * True if the default image is the first animation frame.
-         * <p>
-         * 기본 이미지가 첫 애니메이션 프레임이면 true.
-         */
-        boolean defaultIsFrame;
-
-        /**
-         * True if the APNG chunks are inconsistent.
-         * <p>
-         * APNG 청크가 일관되지 않으면 true.
-         */
-        boolean apngBroken;
 
         /**
          * The EXIF orientation (1 to 8) from the first <code>eXIf</code> chunk, 1 if there is none.
@@ -501,7 +355,7 @@ public final class PngDecoder implements ImageDecoder {
      * @return MIME types / MIME 타입
      */
     public String[] getMimeTypes() {
-        return new String[] { "image/png", "image/apng", "image/x-png" };
+        return ANIMATION == null ? new String[] { "image/png", "image/x-png" } : new String[] { "image/png", "image/apng", "image/x-png" };
     }
 
     /**
@@ -563,11 +417,13 @@ public final class PngDecoder implements ImageDecoder {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "PNG data is too large");
         }
         Parsed p = parse(data, limits);
-        boolean animated = p.hasActl && !p.apngBroken && p.frames.size() > 0;
-        if (animated) {
+        if (p.animation != null) {
             try {
                 // 색 관리(sRGB 로 변환)를 한 뒤 방향을 적용한다.
-                return ExifOrientation.apply(colorProfile(p).convert(compose(data, p, limits)), p.orientation);
+                DecodedImage animated = p.animation.compose(data, p, limits);
+                if (animated != null) {
+                    return ExifOrientation.apply(colorProfile(p).convert(animated), p.orientation);
+                }
             } catch (MediaException e) {
                 // 취소와 크기 초과는 그대로 전달하고 그 밖의 애니메이션 오류는 기본 이미지로 대체한다.
                 if (e.getKind() == MediaException.Kind.CANCELLED || e.getKind() == MediaException.Kind.TOO_LARGE) {
@@ -636,8 +492,6 @@ public final class PngDecoder implements ImageDecoder {
         boolean sawIhdr = false;
         boolean sawIdat = false;
         boolean idatClosed = false;
-        int expectedSeq = 0;
-        Frame current = null;
         CRC32 crc = new CRC32();
         // 청크를 하나씩 읽는다: 길이(4) 유형(4) 데이터 CRC(4).
         while (pos + 8 <= d.length) {
@@ -687,9 +541,6 @@ public final class PngDecoder implements ImageDecoder {
                     if (!idatClosed) {
                         sawIdat = true;
                         p.idat.add(start, len);
-                        if (current != null && p.defaultIsFrame) {
-                            current.data.add(start, len);
-                        }
                     }
                     break;
                 case SRGB_CHUNK:
@@ -730,58 +581,14 @@ public final class PngDecoder implements ImageDecoder {
                         p.orientation = ExifOrientation.read(d, start, len);
                     }
                     break;
-                case ACTL:
-                    if (!sawIdat && len == 8 && !truncated && !p.hasActl) {
-                        long frames = PixelOps.u32be(d, start);
-                        p.numPlays = (int) Math.min(PixelOps.u32be(d, start + 4), Integer.MAX_VALUE);
-                        p.hasActl = frames > 0;
-                    }
-                    break;
-                case FCTL:
-                    if (p.hasActl && len == 26 && !truncated) {
-                        long seq = PixelOps.u32be(d, start);
-                        if (seq != expectedSeq) {
-                            p.apngBroken = true;
-                        }
-                        expectedSeq++;
-                        current = new Frame();
-                        current.width = (int) Math.min(PixelOps.u32be(d, start + 4), Integer.MAX_VALUE);
-                        current.height = (int) Math.min(PixelOps.u32be(d, start + 8), Integer.MAX_VALUE);
-                        current.x = (int) Math.min(PixelOps.u32be(d, start + 12), Integer.MAX_VALUE);
-                        current.y = (int) Math.min(PixelOps.u32be(d, start + 16), Integer.MAX_VALUE);
-                        current.delayNum = PixelOps.u16be(d, start + 20);
-                        current.delayDen = PixelOps.u16be(d, start + 22);
-                        current.dispose = d[start + 24] & 0xFF;
-                        current.blend = d[start + 25] & 0xFF;
-                        if (current.dispose > 2 || current.blend > 1) {
-                            p.apngBroken = true;
-                        }
-                        // IDAT 앞의 fcTL 이면 기본 이미지가 첫 프레임이다.
-                        if (!sawIdat) {
-                            if (p.frames.size() == 0) {
-                                p.defaultIsFrame = true;
-                            } else {
-                                p.apngBroken = true;
-                            }
-                        }
-                        p.frames.add(current);
-                    } else if (p.hasActl) {
-                        p.apngBroken = true;
-                    }
-                    break;
-                case FDAT:
-                    if (p.hasActl && current != null && len >= 4 && sawIdat) {
-                        long seq = PixelOps.u32be(d, start);
-                        if (seq != expectedSeq) {
-                            p.apngBroken = true;
-                        }
-                        expectedSeq++;
-                        current.data.add(start + 4, len - 4);
-                    } else if (p.hasActl) {
-                        p.apngBroken = true;
-                    }
-                    break;
                 default:
+                    if (p.animation == null && ANIMATION != null && type == ACTL) {
+                        // acTL 청크가 있는 이미지에만 애니메이션 상태를 만든다.
+                        p.animation = ANIMATION.newImage();
+                    }
+                    if (p.animation != null) {
+                        p.animation.readChunk(type, d, start, len, sawIdat, truncated);
+                    }
                     break;
                 }
             }
@@ -911,103 +718,6 @@ public final class PngDecoder implements ImageDecoder {
     }
 
     /**
-     * Composes the animation frames onto a canvas.
-     * <p>
-     * 애니메이션 프레임을 캔버스에 합성한다.
-     *
-     * @param d      file data / 파일 데이터
-     * @param p      parsed information / 해석한 정보
-     * @param limits limits / 제한
-     * @return animated image / 애니메이션 이미지
-     * @throws MediaException on inconsistent or damaged frames / 프레임이 일관되지 않거나 손상되었을 때
-     */
-    private static DecodedImage compose(byte[] d, Parsed p, DecodeLimits limits) throws MediaException {
-        int n = p.frames.size();
-        if (n > limits.getMaxFrames() || (long) n * p.width * p.height > limits.getMaxTotalPixels()) {
-            throw new MediaException(MediaException.Kind.TOO_LARGE, "the animation has too many frames or pixels");
-        }
-        int cw = p.width;
-        int ch = p.height;
-        int[] canvas = new int[cw * ch];
-        int[] saved = null;
-        Frame prev = null;
-        int prevDispose = DISPOSE_NONE;
-        List<DecodedFrame> out = new ArrayList<DecodedFrame>(n);
-        // 프레임을 순서대로 그린다.
-        for (int i = 0; i < n; i++) {
-            PixelOps.checkCancelled();
-            Frame f = p.frames.get(i);
-            if (f.width < 1 || f.height < 1 || (long) f.x + f.width > cw || (long) f.y + f.height > ch) {
-                throw new MediaException(MediaException.Kind.CORRUPT, "APNG frame lies outside the canvas");
-            }
-            if (i == 0 && p.defaultIsFrame && (f.width != cw || f.height != ch || f.x != 0 || f.y != 0)) {
-                throw new MediaException(MediaException.Kind.CORRUPT, "the first APNG frame must cover the canvas");
-            }
-            // 직전 프레임의 처리 방법을 적용한다.
-            if (prev != null) {
-                if (prevDispose == DISPOSE_BACKGROUND) {
-                    clearRegion(canvas, cw, prev);
-                } else if (prevDispose == DISPOSE_PREVIOUS && saved != null) {
-                    System.arraycopy(saved, 0, canvas, 0, canvas.length);
-                }
-            }
-            // 첫 프레임의 PREVIOUS 는 BACKGROUND 와 같게 다룬다.
-            int dispose = (i == 0 && f.dispose == DISPOSE_PREVIOUS) ? DISPOSE_BACKGROUND : f.dispose;
-            saved = dispose == DISPOSE_PREVIOUS ? canvas.clone() : null;
-            limits.checkImageSize(f.width, f.height);
-            int[] fp = new int[f.width * f.height];
-            decodePixels(d, p, f.data, f.width, f.height, fp);
-            // 프레임 픽셀을 캔버스의 해당 영역에 합성한다.
-            for (int y = 0; y < f.height; y++) {
-                int di = (f.y + y) * cw + f.x;
-                int si = y * f.width;
-                // 각 항목을 차례로 처리한다.
-                for (int x = 0; x < f.width; x++) {
-                    canvas[di + x] = f.blend == 1 ? PixelOps.over(fp[si + x], canvas[di + x]) : fp[si + x];
-                }
-            }
-            out.add(new DecodedFrame(canvas.clone(), delayMillis(f)));
-            prev = f;
-            prevDispose = dispose;
-        }
-        return new DecodedImage(cw, ch, out, p.numPlays);
-    }
-
-    /**
-     * Clears a frame region of the canvas to transparent black.
-     * <p>
-     * 캔버스의 프레임 영역을 투명한 검정으로 지운다.
-     *
-     * @param canvas canvas pixels / 캔버스 픽셀
-     * @param cw     canvas width / 캔버스 가로
-     * @param f      the frame / 프레임
-     */
-    private static void clearRegion(int[] canvas, int cw, Frame f) {
-        // 프레임이 차지한 행마다 영역을 0 으로 채운다.
-        for (int y = 0; y < f.height; y++) {
-            int di = (f.y + y) * cw + f.x;
-            java.util.Arrays.fill(canvas, di, di + f.width, 0);
-        }
-    }
-
-    /**
-     * Converts the delay of a frame to milliseconds (a denominator of 0 means 100; 10 ms or less becomes 100 ms).
-     * <p>
-     * 프레임 지연을 밀리초로 바꾼다(분모 0 은 100 으로 본다. 10 ms 이하는 100 ms 가 된다).
-     *
-     * @param f the frame / 프레임
-     * @return delay in milliseconds / 지연(밀리초)
-     */
-    private static int delayMillis(Frame f) {
-        int den = f.delayDen == 0 ? 100 : f.delayDen;
-        long ms = (long) f.delayNum * 1000L / den;
-        if (ms <= 10) {
-            return MIN_DELAY_REPLACEMENT_MS;
-        }
-        return (int) Math.min(ms, Integer.MAX_VALUE);
-    }
-
-    /**
      * Inflates one image stream and writes the pixels (all Adam7 passes when interlaced).
      * <p>
      * 이미지 스트림 하나를 풀어 픽셀을 쓴다(인터레이스이면 Adam7 의 모든 단계).
@@ -1020,7 +730,7 @@ public final class PngDecoder implements ImageDecoder {
      * @param out  pixel output of w times h entries / w × h 개의 픽셀 출력
      * @throws MediaException CORRUPT if the stream is damaged or too short / 스트림이 손상되었거나 짧으면 CORRUPT
      */
-    private static void decodePixels(byte[] d, Parsed p, Segments segs, int w, int h, int[] out) throws MediaException {
+    static void decodePixels(byte[] d, Parsed p, Segments segs, int w, int h, int[] out) throws MediaException {
         ZStream z = new ZStream(d, segs);
         try {
             int[] palette = buildPalette(p);

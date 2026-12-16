@@ -223,7 +223,7 @@ public final class AvifDecoder implements ImageDecoder {
             int[] argb = AvifColor.toArgb(pic, alpha, premultiplied);
             // 색 변환 정보가 앞 프레임과 같으면 같은 변환을 다시 쓴다(ICC 프로파일 해석을 프레임마다 되풀이하지 않는다).
             if (profile == null || !sameColor(profilePic, pic)) {
-                profile = colorProfile(pic);
+                profile = Av1Display.colorProfile(pic);
                 profilePic = pic;
             }
             profile.convert(argb);
@@ -368,9 +368,7 @@ public final class AvifDecoder implements ImageDecoder {
      * @throws MediaException if the color format is unsupported / 색상 형식이 미지원이면
      */
     static int[] toDisplayPixels(Av1Picture picture, Av1Picture alpha, boolean premultiplied) throws MediaException {
-        int[] argb = AvifColor.toArgb(picture, alpha, premultiplied);
-        colorProfile(picture).convert(argb);
-        return argb;
+        return Av1Display.toDisplayPixels(picture, alpha, premultiplied);
     }
 
     /**
@@ -698,10 +696,10 @@ public final class AvifDecoder implements ImageDecoder {
     /**
      * Applies the colour description of a <code>colr</code> property of the type <code>nclx</code> (colour primaries, transfer characteristics,
      * matrix coefficients and range) to a picture; it takes precedence over the values of the AV1 sequence header, as in libavif. A profile
-     * property (<code>rICC</code> or <code>prof</code>) is kept in the picture for the conversion to sRGB ({@link #colorProfile(Av1Picture)}).
+     * property (<code>rICC</code> or <code>prof</code>) is kept in the picture for the conversion to sRGB ({@link Av1Display#colorProfile(Av1Picture)}).
      * <p>
      * <code>nclx</code> 형식의 <code>colr</code> 속성의 색 설명(색 원색, 전달 특성, 행렬 계수, 범위)을 화면에 적용한다. libavif 처럼 AV1 시퀀스
-     * 헤더의 값보다 우선한다. 프로파일 속성(<code>rICC</code>, <code>prof</code>)은 sRGB 로의 변환({@link #colorProfile(Av1Picture)})을 위해 화면에 보관한다.
+     * 헤더의 값보다 우선한다. 프로파일 속성(<code>rICC</code>, <code>prof</code>)은 sRGB 로의 변환({@link Av1Display#colorProfile(Av1Picture)})을 위해 화면에 보관한다.
      *
      * @param c   the container / 컨테이너
      * @param it  the item / 항목
@@ -731,25 +729,6 @@ public final class AvifDecoder implements ImageDecoder {
                 pic.iccProfile = java.util.Arrays.copyOfRange(c.data, colr.offset + 4, colr.offset + colr.length);
             }
         }
-    }
-
-    /**
-     * Chooses the conversion of the samples of a picture to sRGB: the embedded ICC profile if there is one that can be used (matrix/TRC and
-     * gray profiles), else the colour primaries and transfer characteristics of the <code>nclx</code> property or of the AV1 sequence header
-     * (unspecified values are sRGB). A gray profile only fits a monochrome picture.
-     * <p>
-     * 화면의 샘플을 sRGB 로 바꾸는 변환을 고른다: 쓸 수 있는 내장 ICC 프로파일(행렬/TRC 와 회색조 프로파일)이 있으면 그것, 아니면 <code>nclx</code>
-     * 속성이나 AV1 시퀀스 헤더의 색 원색과 전달 특성(지정되지 않은 값은 sRGB). 회색조 프로파일은 단색 화면에만 맞는다.
-     *
-     * @param pic the picture / 화면
-     * @return the conversion, never null / 변환. null 이 아님
-     */
-    private static ColorProfile colorProfile(Av1Picture pic) {
-        ColorProfile p = pic.iccProfile == null ? null : ColorProfile.fromIcc(pic.iccProfile);
-        if (p == null) {
-            p = ColorProfile.fromCicp(pic.colorPrimaries, pic.transferCharacteristics);
-        }
-        return p == null ? ColorProfile.SRGB : p.forImage(pic.numPlanes == 1);
     }
 
     /**

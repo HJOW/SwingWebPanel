@@ -11,8 +11,8 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageOutputStream;
-import org.duckdns.hjow.swingwebpanel.media.image.jpegxr.JpegXrEncoder;
-import org.duckdns.hjow.swingwebpanel.media.image.webp.WebpLosslessEncoder;
+import org.duckdns.hjow.swingwebpanel.media.OptionalMedia;
+import org.duckdns.hjow.swingwebpanel.media.image.CanvasImageEncoder;
 
 /**
  * Serializes canvas pixels to a file for <code>toDataURL()</code> and <code>toBlob()</code> with the public <code>javax.imageio</code> API:
@@ -22,6 +22,9 @@ import org.duckdns.hjow.swingwebpanel.media.image.webp.WebpLosslessEncoder;
  * 형식의 대체), JPEG(투명 화소는 검정, 품질은 0~1), 무손실 WebP 및 순수 Java JPEG XR.
  */
 public final class CanvasEncoder {
+    /** Optional writer for additional image types. / 추가 이미지 형식의 선택 출력기. */
+    private static final CanvasImageEncoder OPTIONAL = OptionalMedia.load(
+            "org.duckdns.hjow.swingwebpanel.media.image.OptionalCanvasImageEncoder", CanvasImageEncoder.class);
 
     /**
      * The default JPEG quality.
@@ -93,14 +96,12 @@ public final class CanvasEncoder {
         String t = type == null ? "" : type.trim().toLowerCase(Locale.ENGLISH);
         boolean jpeg = "image/jpeg".equals(t) || "image/jpg".equals(t);
         try {
-            if ("image/webp".equals(t)) {
-                double effort = quality >= 0 && quality <= 1 ? quality : 0.8;
-                return new Encoded("image/webp", WebpLosslessEncoder.encode(image.getWidth(), image.getHeight(), image.getPixels(), effort));
-            }
-            // JPEG XR에 요청 품질을 전달하고 알파와 MIME 이름을 유지한다.
-            if ("image/vnd.ms-photo".equals(t) || "image/jxr".equals(t)) {
-                byte[] encoded = JpegXrEncoder.encode(image.getWidth(), image.getHeight(), image.getPixels(), quality);
-                return new Encoded(t, encoded);
+            if (OPTIONAL != null && !jpeg && !"image/png".equals(t) && t.length() != 0) {
+                // 선택 출력기가 요청 형식을 처리하면 MIME 이름과 인코딩 바이트를 그대로 반환한다.
+                byte[] encoded = OPTIONAL.encode(t, image.getWidth(), image.getHeight(), image.getPixels(), quality);
+                if (encoded != null) {
+                    return new Encoded(t, encoded);
+                }
             }
             BufferedImage bi = image.toBufferedImage();
             if (jpeg) {

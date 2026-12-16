@@ -160,6 +160,7 @@ bat 는 MS949(현재는 ASCII 만 사용), sh/java/md 는 UTF-8 이다.
 
 | 도구 | 용도 | 문서 |
 | --- | --- | --- |
+| `tools/mediamatrix` | 실제 배포용 JAR 조합의 미디어 등록·화면·API 확인(P64). `tools/mediamatrix/run.sh` 또는 `run.bat` | `tools/mediamatrix/AGENTS.md`, `README.md` |
 | `tools/sourcecheck` | 인코딩(UTF-8/MS949), 금지 API/네이티브/Java 6 위반, 영어+한국어 Javadoc, 반복문 한국어 주석 검사(P02-07/08/09, P22-08). `tools/sourcecheck/run.sh` 또는 `run.bat` | `tools/sourcecheck/AGENTS.md`, `README.md` |
 | `tools/webfetch` | 규격/Chromium 소스 등 웹 자료 조회. 출처 URL, 조회 날짜, JRE 를 stderr 에 기록. JDK 6u45 의 HTTPS 는 실패하므로 `WEBFETCH_JAVA_HOME` 에 새 JRE 를 지정해 실행 | `tools/webfetch/AGENTS.md`, `README.md` |
 | `tools/pdfcheck` | JRE 6에서 PDF 쪽을 고정 DPI의 PNG로 출력하고 독립 참조와 화소를 비교한다. 연속 쪽의 시간과 힙 사용 통계도 읽는다(P61-08). | [사용법](../tools/pdfcheck/README.md) · [도구 계약](../tools/pdfcheck/AGENTS.md) |

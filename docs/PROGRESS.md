@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P64-02 선택형 이미지 JAR (2026-12-16) ===
+현재 작업 번호: P64-02 완료, 다음 P64-03-a.
+완료한 내용: 선택 디코더와 Canvas WebP/JPEG XR 출력기를 swingwebpanel-image.jar로 옮겼다. 기본 PNG의 IDAT 디코딩과 인라인 SVG DOM은 브라우저가 제공한다. APNG 합성과 이미지 등록·광고, 외부 SVG 등은 JAR 유무를 따르고 AV1 영상은 공용 색 변환을 사용한다.
+변경 파일: browser·image의 디코더, CanvasEncoder, 공용 모듈 로더, Maven POM, tools/mediamatrix 및 이 문서.
+검증 결과: JDK·JRE 6u45 이미지 회귀 211건 통과(실패·건너뜀 0, build/p64-image-maven.log). 배포용 기본 브라우저와 이미지 포함 구성에서 별도 JVM을 실행해 APNG 기본·애니메이션, 픽셀·CSS·picture·인라인 SVG·Canvas·createImageBitmap·직접 탐색·미지원 MIME을 확인했다(build/p64-image-jars.log). 도구 sh는 Windows Git Bash에서도 실행했다. 변경 경계 소스 검사 위반 0건(build/p64-image-boundary-sourcecheck.log).
+미해결 사항: 그대로 이동한 기존 JPEG XL 소스의 반복문 주석 위반(sourcecheck 모듈 전체 시 219건). 해당 코덱의 남은 규격 검증은 사용자 결정으로 생략한다. 비디오 포함 조합은 P64-04에서 검증한다.
+다음 작업 번호: P64-03-a.
+
 === P64-01 선택형 미디어 소유권 (2026-12-16) ===
 현재 작업 번호: P64-01 완료, 다음 P64-02-a.
 완료한 내용: JRE 6u45 실제 이미지·오디오 파일에서 기본 형식과 추가 변형의 경계를 확인했다. 브라우저에 인라인 SVG, AV1·VP8 공용 계산, 컨테이너 색인 및 기본 미디어를 두고 이미지·오디오 공급자는 별도 JAR로 분리하기로 했다. 영상 모듈은 선택 이미지·오디오에 의존하지 않으며 트랙 음성만 공급자 가용성을 따르도록 정했다.
@@ -10239,6 +10247,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P64-02 | 이미지 JAR 분리, JRE 6u45 회귀 211건 및 선택 JAR 유무 대조
 
 - 2026-12-16 | P64·P65 계획 | 이미지·오디오 선택 모듈과 최종 WebAssembly 모듈, 상용 코덱 제외 정책 반영
 

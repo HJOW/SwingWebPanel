@@ -397,7 +397,7 @@ public final class SvgImage {
      * <p>
      * SVG 데이터를 해석한다.
      *
-     * @param data   the document bytes (UTF-8, UTF-16 or declared encoding; gzip compressed data is handled by {@link SvgDecoder}) / 문서 바이트(UTF-8, UTF-16, 선언된 인코딩. gzip 압축은 {@link SvgDecoder} 가 처리)
+     * @param data   the document bytes (UTF-8, UTF-16 or declared encoding; the optional SVG image decoder handles gzip compressed data) / 문서 바이트(UTF-8, UTF-16, 선언된 인코딩. gzip 압축은 선택 SVG 이미지 디코더가 처리)
      * @param limits the limits, or null for the defaults / 제한. null 이면 기본값
      * @return the document / 문서
      * @throws MediaException CORRUPT for malformed XML or a document that is not SVG or has zero size, TOO_LARGE over a limit / 형식이 틀린 XML 이나 SVG 가 아니거나 크기가 0 이면 CORRUPT, 제한 초과는 TOO_LARGE

@@ -10,7 +10,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.MediaTypes;
-import org.duckdns.hjow.swingwebpanel.media.image.jpegxl.JpegXlDecoder;
+import org.duckdns.hjow.swingwebpanel.media.OptionalMedia;
 
 /**
  * The registry and entry point of all image decoders (plan items P18-01, P18-02, P18-03). {@link #decode} looks at the first bytes of the
@@ -41,7 +41,8 @@ public final class ImageDecoders {
      * <p>
      * 프로젝트의 다른 부분이 작성한 선택적 디코더 클래스의 이름.
      */
-    private static final String[] OPTIONAL_DECODERS = { "org.duckdns.hjow.swingwebpanel.media.image.webp.WebpDecoder",
+    private static final String[] OPTIONAL_DECODERS = { "org.duckdns.hjow.swingwebpanel.media.image.IcoDecoder",
+            "org.duckdns.hjow.swingwebpanel.media.image.jpegxl.JpegXlDecoder", "org.duckdns.hjow.swingwebpanel.media.image.webp.WebpDecoder",
             "org.duckdns.hjow.swingwebpanel.media.image.avif.AvifDecoder", "org.duckdns.hjow.swingwebpanel.media.image.svg.SvgDecoder",
             "org.duckdns.hjow.swingwebpanel.media.image.jpegxr.JpegXrDecoder" };
 
@@ -61,27 +62,11 @@ public final class ImageDecoders {
         DECODERS.add(new JpegDecoder());
         DECODERS.add(new BmpDecoder());
         DECODERS.add(WBMP);
-        DECODERS.add(new IcoDecoder());
-        DECODERS.add(new JpegXlDecoder());
         // 선택적 디코더는 클래스가 있을 때만 이름으로 찾아 등록한다.
-        for (int i = 0; i < OPTIONAL_DECODERS.length; i++) {
-            try {
-                Object o = Class.forName(OPTIONAL_DECODERS[i]).newInstance();
-                if (o instanceof ImageDecoder) {
-                    DECODERS.add((ImageDecoder) o);
-                }
-            } catch (ClassNotFoundException e) {
-                // 아직 없는 디코더이다.
-                continue;
-            } catch (LinkageError e) {
-                // 일부만 컴파일된 디코더는 건너뛴다.
-                continue;
-            } catch (InstantiationException e) {
-                continue;
-            } catch (IllegalAccessException e) {
-                continue;
-            } catch (RuntimeException e) {
-                continue;
+        for (String name : OPTIONAL_DECODERS) {
+            ImageDecoder decoder = OptionalMedia.load(name, ImageDecoder.class);
+            if (decoder != null) {
+                DECODERS.add(decoder);
             }
         }
     }
@@ -248,10 +233,10 @@ public final class ImageDecoders {
 
     /**
      * Returns a value for the <code>Accept</code> request header of image requests, built from the canonical MIME type (the first one) of each
-     * registered decoder, for example <code>image/png,image/gif,image/jpeg,image/bmp,image/x-icon,*&#47;*;q=0.8</code>.
+     * registered decoder. The PNG decoder also advertises APNG when the animation provider is available.
      * <p>
      * 이미지 요청의 <code>Accept</code> 헤더 값을 반환한다. 등록된 디코더마다 대표 MIME 타입(첫 번째)으로 만든다.
-     * 예: <code>image/png,image/gif,image/jpeg,image/bmp,image/x-icon,*&#47;*;q=0.8</code>.
+     * PNG 디코더는 애니메이션 공급자가 있으면 APNG도 알린다.
      *
      * @return header value / 헤더 값
      */
@@ -269,6 +254,9 @@ public final class ImageDecoders {
                     sb.append(";level=0");
                 }
             }
+        }
+        if (isSupportedMime("image/apng")) {
+            sb.append(",image/apng");
         }
         sb.append(",*/*;q=0.8");
         return sb.toString();

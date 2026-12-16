@@ -6,7 +6,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
 
 /**
  * A pure Java decoder for Windows and OS/2 bitmaps (plan items P18-02, P18-03; FEATURE_MATRIX IMG-05). The same code decodes the device
- * independent bitmaps inside ICO/CUR files (see {@link IcoDecoder}).
+ * independent bitmaps inside ICO/CUR files (see the optional icon decoder).
  * <p>
  * Supported: BITMAPCOREHEADER (12 bytes), BITMAPINFOHEADER (40), V2/V3 (52, 56), OS/2 v2 (64, without its special compressions), V4 (108)
  * and V5 (124) headers; 1, 4, 8, 16, 24 and 32 bits per pixel; palettes; BI_RGB, BI_BITFIELDS and BI_ALPHABITFIELDS masks of any layout;
@@ -19,7 +19,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
  * files are not converted.
  * <p>
  * Windows 와 OS/2 비트맵을 위한 순수 Java 디코더(계획 P18-02, P18-03; FEATURE_MATRIX IMG-05). ICO/CUR 파일 안의 장치 독립 비트맵도 같은 코드로
- * 디코딩한다({@link IcoDecoder} 참조).
+ * 디코딩한다(선택 아이콘 디코더 참조).
  * <p>
  * 지원: BITMAPCOREHEADER(12바이트), BITMAPINFOHEADER(40), V2/V3(52, 56), OS/2 v2(64, 특수 압축 제외), V4(108), V5(124) 헤더, 픽셀당 1, 4, 8, 16,
  * 24, 32비트, 팔레트, BI_RGB/BI_BITFIELDS/BI_ALPHABITFIELDS 의 임의 배치 마스크, RLE4, RLE8, 아래에서 위/위에서 아래 행 순서. RLE 비트맵이 건너뛴
