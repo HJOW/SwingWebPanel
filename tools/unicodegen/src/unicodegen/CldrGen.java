@@ -33,6 +33,8 @@ final class CldrGen extends DefaultHandler {
     private static final long MAX_ENTRY = 2000000;
     /** Sorted output keyed by table name and lookup value. / 표 이름과 조회 값을 키로 사용하는 정렬된 출력. */
     private final TreeMap<String, String> rows = new TreeMap<String, String>();
+    /** Separate date patterns and symbols extracted during the same SAX traversal. / 같은 SAX 순회에서 추출하는 날짜 패턴 및 기호 자료. */
+    private final CldrDateData date = new CldrDateData(this);
     /** BCP 47 extension key currently being read. / 현재 읽는 BCP 47 확장 키. */
     private String key;
     /** Base name of the locale file being parsed. / 파싱 중인 로케일 파일의 기본 이름. */
@@ -197,6 +199,7 @@ final class CldrGen extends DefaultHandler {
 
     /** Selects LDML and supplemental elements for locale lookup. / 로케일 조회용 LDML과 보충 자료 요소를 선별한다. */
     public void startElement(String uri, String localName, String name, Attributes attributes) throws SAXException {
+        date.start(locale, name, attributes);
         if ("likelySubtag".equals(name)) {
             add("likelySubtag", attributes.getValue("from"), attributes.getValue("to"));
         } else if ("defaultContent".equals(name)) {
@@ -211,6 +214,18 @@ final class CldrGen extends DefaultHandler {
             aliases("extensionKey", attributes, null, key);
         } else if ("type".equals(name) && key != null) {
             aliases("extensionType", attributes, key + ":", attributes.getValue("name"));
+            if ("tz".equals(key) && attributes.getValue("alias") != null) {
+                String[] ids = attributes.getValue("alias").split("\\s+");
+                String preferred = attributes.getValue("iana");
+                if ("utc".equals(attributes.getValue("name")) || "gmt".equals(attributes.getValue("name"))) {
+                    preferred = "UTC";
+                } else if (preferred == null) {
+                    preferred = ids[0];
+                }
+                for (String id : ids) { // 모든 별칭을 같은 IANA 시간대 기본 이름에 연결한다.
+                    add("dateZoneAlias", id, preferred);
+                }
+            }
         } else if ("calendarPreference".equals(name)) {
             addAll("calendars", attributes.getValue("territories"), attributes.getValue("ordering"));
         } else if ("hours".equals(name)) {
@@ -365,6 +380,7 @@ final class CldrGen extends DefaultHandler {
 
     /** Finishes pending element data. / 읽고 있던 요소의 자료를 마무리한다. */
     public void endElement(String uri, String localName, String name) throws SAXException {
+        date.end();
         if ("key".equals(name)) {
             key = null;
         } else if ("parentLocales".equals(name)) {
@@ -462,6 +478,7 @@ final class CldrGen extends DefaultHandler {
 
     /** Collects split SAX text events for the selected LDML value. / 선택한 LDML 값의 분할 SAX 텍스트 이벤트를 모은다. */
     public void characters(char[] value, int start, int length) {
+        date.characters(value, start, length);
         if (numbering != null) {
             numbering.append(value, start, length);
         }
@@ -580,18 +597,22 @@ final class CldrGen extends DefaultHandler {
     }
 
     /** Adds a normalized row and rejects conflicting data. / 정규화한 행을 추가하고 충돌 자료를 거부한다. */
-    private void add(String table, String name, String replacement) throws SAXException {
+    void add(String table, String name, String replacement) throws SAXException {
         boolean list = table.equals("listPattern");
         boolean plural = table.equals("pluralCardinal") || table.equals("pluralOrdinal");
-        boolean localized = table.startsWith("relative") || table.startsWith("number") || table.startsWith("display") || table.equals("digits");
-        if (name == null || replacement == null || !name.matches("[A-Za-z0-9_:-]+")
+        boolean localized = table.startsWith("relative") || table.startsWith("number") || table.startsWith("display")
+                || table.startsWith("date") || table.equals("digits");
+        if (name == null || replacement == null || !name.matches(table.equals("dateZoneAlias") ? "[A-Za-z0-9_+/-]+" : "[A-Za-z0-9_:-]+")
                 || !(list ? replacement.matches("[^\\t\\r\\n]*\\{0\\}[^\\t\\r\\n]*\\{1\\}[^\\t\\r\\n]*")
                     : plural ? replacement.matches("[A-Za-z0-9 ,.=%!]+")
                     : localized ? replacement.matches("[^\\t\\r\\n]+")
                     : table.equals("zones") ? replacement.matches("[A-Za-z0-9_ /+-]+") : replacement.matches("[A-Za-z0-9_ -]+"))) {
             throw new SAXException("Invalid CLDR row: " + table + " " + name + " " + replacement);
         }
-        String row = table + "\t" + name.replace('_', '-').toLowerCase(Locale.US);
+        int lastColon = name.lastIndexOf(':');
+        String normalized = "dateSkeleton".equals(table) ? name.substring(0, lastColon + 1).replace('_', '-').toLowerCase(Locale.US)
+                + name.substring(lastColon + 1) : (table.equals("dateZoneAlias") ? name : name.replace('_', '-')).toLowerCase(Locale.US);
+        String row = table + "\t" + normalized;
         String target = list || localized || table.equals("zones") ? replacement : replacement.replace('_', '-');
         String previous = rows.put(row, target);
         if (previous != null && !previous.equals(target)) {
@@ -606,27 +627,31 @@ final class CldrGen extends DefaultHandler {
             "listPattern", "listAlias", "locale", "pluralCardinal", "pluralOrdinal", "pluralRange", "relativeName",
             "relativePattern", "numberSymbol", "numberGrouping", "numberPattern", "numberDecimalPattern", "numberPercentPattern", "digits",
             "numberCompactPattern", "numberCurrencyDigits", "numberCurrencySymbol", "numberCurrencyName", "numberCurrencyPattern",
-            "numberCurrencyUnit", "numberUnitPattern", "numberUnitPer", "numberCompoundPer", "numberRangePattern", "displayName", "displayPattern"};
+            "numberCurrencyUnit", "numberUnitPattern", "numberUnitPer", "numberCompoundPer", "numberRangePattern", "displayName", "displayPattern",
+            "dateStylePattern", "dateSkeleton", "dateSymbol", "dateZonePattern", "dateZoneAlias"};
         for (String table : tables) { // 누락된 필수 자료에서 불완전한 출력 파일을 만들지 않는다.
             if (rows.subMap(table + "\t", table + "\n").isEmpty()) {
                 throw new IOException("Missing CLDR table: " + table);
             }
         }
         File display = new File(output.getAbsoluteFile().getParentFile(), "display-names.tsv");
-        if (output.getCanonicalFile().equals(display.getCanonicalFile())) {
-            throw new IOException("The primary output file cannot be display-names.tsv");
+        File dates = new File(output.getAbsoluteFile().getParentFile(), "date-formats.tsv");
+        if (output.getCanonicalFile().equals(display.getCanonicalFile()) || output.getCanonicalFile().equals(dates.getCanonicalFile())) {
+            throw new IOException("The primary output file cannot be display-names.tsv or date-formats.tsv");
         }
-        save(output, false);
-        save(display, true);
+        save(output, "");
+        save(display, "display");
+        save(dates, "date");
     }
 
     /** Writes one resource, selecting only its own table groups. / 해당 표 그룹만 선별해 자료 파일 하나를 쓴다. */
-    private void save(File output, boolean display) throws IOException {
+    private void save(File output, String group) throws IOException {
         BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(output), "UTF-8"));
         try {
             writer.write("# CLDR 48 locale data. See META-INF/LICENSE-cldr.txt. Zones when present derive from IANA zone.tab.\n");
             for (Map.Entry<String, String> row : rows.entrySet()) { // 항상 같은 순서와 줄바꿈으로 출력한다.
-                if (row.getKey().startsWith("display") != display) {
+                String key = row.getKey();
+                if (group.length() == 0 ? key.startsWith("display") || key.startsWith("date") : !key.startsWith(group)) {
                     continue;
                 }
                 writer.write(row.getKey());

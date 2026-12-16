@@ -30,13 +30,24 @@ final class CldrLocaleData {
         }
     }
 
+    /** Loads date-format data on its first date or time-zone request. / 최초 날짜 또는 시간대 요청에 날짜 서식 자료를 불러온다. */
+    private static final class DateHolder {
+        /** Immutable date formatting tables. / 불변 날짜 서식 표. */
+        static final Map<String, Map<String, String>> TABLES = load("date-formats.tsv");
+
+        /** Prevents construction of the data holder. / 자료 보관 객체 생성을 막는다. */
+        private DateHolder() {
+        }
+    }
+
     /** Prevents instances of the shared table access class. / 공용 표 접근 클래스의 인스턴스 생성을 막는다. */
     private CldrLocaleData() {
     }
 
     /** Returns the immutable named table, or an empty map if it has no rows. / 불변 상태의 지정 표를 반환하며 행이 없으면 빈 맵을 반환한다. */
     static Map<String, String> table(String name) {
-        Map<String, String> values = (name.startsWith("display") ? DisplayHolder.TABLES : Holder.TABLES).get(name);
+        Map<String, String> values = (name.startsWith("display") ? DisplayHolder.TABLES
+                : name.startsWith("date") ? DateHolder.TABLES : Holder.TABLES).get(name);
         return values == null ? Collections.<String, String>emptyMap() : values;
     }
 

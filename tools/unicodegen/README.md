@@ -45,5 +45,5 @@ ECMA-402의 로케일 별칭, likelySubtags, 지역별 선호도, 목록 서식 
 tools\unicodegen\run.bat --cldr build\core.zip engine\src\main\resources\org\duckdns\hjow\swingwebpanel\js\builtins\intl\locale.tsv build\zone.tab
 ```
 
-생성 표에는 NumberFormat이 사용하는 숫자 체계별 기호와 십진·백분율·통화·단위·축약·범위의 서식 자료도 포함됩니다. DisplayNames가 쓰는 언어·지역 등의 이름은 같은 디렉터리의 `display-names.tsv`에 생성됩니다.
+생성 표에는 NumberFormat이 사용하는 숫자 체계별 기호와 십진·백분율·통화·단위·축약·범위의 서식 자료도 포함됩니다. DisplayNames의 언어·지역 등 이름은 같은 디렉터리의 `display-names.tsv`에, DateTimeFormat의 날짜·시간 패턴, 달력 기호와 시간대 별칭은 `date-formats.tsv`에 생성됩니다.
 

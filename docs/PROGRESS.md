@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-g1 Intl.DateTimeFormat 기본 패턴 (2026-12-16) ===
+현재 작업 번호: P63-13-g3-g1 완료.
+완료한 내용: CLDR 날짜·시간 스타일, 스켈레톤, 달력 기호 및 시간대 이름 별칭을 별도 자료로 생성했다. Intl.DateTimeFormat의 바인딩 함수, 날짜 구성과 서식 부분을 연결했다. 이름 있는 시간대는 CLDR 별칭을 현재 JRE가 가진 규칙에 연결하며 분 단위 고정 오프셋을 지원한다.
+변경 파일: DateTimeFormatBuiltins, DatePatterns, IntlTimeZone, CldrLocaleData, IntlInstaller, CldrGen, CldrDateData, date-formats.tsv, 회귀 시험과 작업 문서.
+검증 결과: JDK·JRE 6u45 Maven -pl engine test에서 936건 통과, 실패·건너뜀 0건(build/p63-intl-date-maven.log). 앞선 NumberFormat 범위 리비전의 비디오·PDF·배포 Maven install은 6,623건 통과, 65건 건너뜀이다(build/p63-numberrange-maven-install.log).
+미해결 사항: 추가 달력 변환, 최신 시간대 전환과 시간대 이름, Date 프로토타입·범위, Intl.DurationFormat 및 supportedValuesOf. 날짜 데이터 생성 전후 공통·표시 이름 자료의 SHA-256은 일치한다.
+다음 작업 번호: P63-13-g3-g2-a 및 P63-10-c3-b3-b7-d3-c3-b3.
+
 === P63-13-g3-h1 Intl.DisplayNames (2026-12-16) ===
 현재 작업 번호: P63-13-g3-h1 완료.
 완료한 내용: CLDR의 언어·문자 체계·지역·달력·날짜 필드와 기존 통화 이름 자료를 DisplayNames에 연결했다. 방언과 표준 언어 이름, 이름 조합, 유효 코드 규칙을 구현했다. 표시 이름 표는 필요한 시점에 별도로 불러온다.
