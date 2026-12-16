@@ -633,6 +633,18 @@ AUD-10 수신 중 디코딩(P18-08-d4·d5). 선언된 비압축 길이가 있는
 | WAU-11 | `ScriptProcessorNode`(폐기 예정)/`AudioProcessingEvent`: `createScriptProcessor`, `onaudioprocess`/`addEventListener`, 정확히 `2*bufferSize` 지연, 핸들러가 쓴 출력 버퍼를 블록으로 | 1.0 REC 1.29, 1.12 | `media.webaudio.ScriptProcessorNode`, `js.host.webaudio.{ContextApi,NodeApi,AudioBufferValue}` | `ScriptProcessorNodeTest` 14, `WebAudioOutputScriptTest`(스크립트 프로세서 5건) | 검증 완료(자동) | 입력 채널이 0 이면 `inputBuffer` 는 null(규격은 non-null), 실시간에서 응답이 한 블록 안에 오지 않으면 그 블록은 무음 |
 | WAU-12 | 소리 출력: Java Sound(`SourceDataLine`)와 호스트 팩터리 `SwingWebPanel.createWebAudioOutputFactory()`(null 이면 무음), 장치 없음/열기 실패는 무음 출력으로 시간만 진행, 구간마다 열고 닫음, 컨텍스트마다 출력 하나(두 컴포넌트·두 컨텍스트 각자) | P25-07 | `media.webaudio.output.*`, `media.webaudio.OutputRenderDriver`, `SwingWebPanel`, `core.{PageView,PageRuntime}`, `js.host.HostEnvironment` | `JavaSoundOutputTest` 10, `NullOutputTest` 6, `OutputRenderDriverTest` 15, `WebAudioOutputComponentTest` 5 | 부분 구현(가짜 장치로 검증, **실제 장치와 청취는 확인 못함**) | 6 채널 이상 장치 구조만, 장치 내부 지연은 알 수 없음 |
 
+### 8.5 선택형 미디어 소유권과 대표 입력 (P64-01)
+
+| 소유 모듈 | 형식 및 변형 | JRE 6u45 검증 입력과 경계 |
+| --- | --- | --- |
+| `browser` 이미지 | PNG 기본 프레임, GIF와 합성, JPEG, BMP, WBMP, 인라인 SVG DOM | `ImageIoFactsTest`, `ImageDecodersTest`, `InlineSvgTest`의 실제 문서. 선택 모듈 없는 APNG는 빨강 기본 프레임을 표시한다. |
+| `image` | APNG 애니메이션, ICO/CUR, 외부 SVG 이미지, JPEG XL, JPEG XR, WebP, AVIF | `ApngDecoderTest`, ICO·SVG·WebP·AVIF·JPEG XL·JPEG XR 독립 입력과 `ImageLoadIntegrationTest`. 이미지 JAR를 제거하면 지원 광고와 디코딩이 함께 해제된다. |
+| `browser` 오디오 | 일반 WAV PCM·G.711·float, AIFF PCM 및 AIFC μ-law, AU PCM·G.711 | `testJavaSoundContainerFacts`의 일반 WAV 24·32비트, PCM float, AIFF 다채널 및 각 G.711 표본. PCM 스트리밍·탐색·출력과 Web Audio API는 `browser`가 보유한다. |
+| `audio` | WAV ADPCM, WAVE_FORMAT_EXTENSIBLE·RF64/BW64, AU float, 추가 AIFF-C, MP3·FLAC·Vorbis·Opus | `ReferenceDecodeTest`의 확장 WAV·ADPCM·AU float·AIFC `ima4`·`sowt`, MP3·Ogg·WebM 입력. 모듈 없이 기본 음성과 Web Audio의 신호 처리 경로를 검증한다. |
+| `browser` 공용, `video` 재생 | `browser`의 AV1·VP8 연산, WebM·MP4·Ogg 색인. `video`의 AV1·VP9·VP8 재생 | `WebmSwingTest` 등에서 세 코덱의 영상과 트랙 탐색을 확인한다. 음성 공급자는 `audio`에 따라 가용성을 판단한다. AAC·H.265는 별도 미지원 응답을 확인한다. |
+
+[아키텍처와 의존 방향](ARCHITECTURE.md#선택형-이미지오디오-모듈-소유권-p64-01) [JRE 6u45 실측](progress/media-matrix.md#2026-12-16-기본-리더-재측정)
+
 ## 9. 저장소와 콘텐츠 (STO / CNT)
 
 | 기능 ID | 요구사항 | 규격 | 구현 클래스 | 검증 사례 | 지원 상태 | 제약 |
