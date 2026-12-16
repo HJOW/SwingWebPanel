@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-d3-c2-b JPEG XL 특수 VarDCT와 점진 AC (2026-12-16) ===
+현재 작업 번호: P63-05-a3-d3-c 완료.
+완료한 내용: 항등, 계층 DCT2, 두 종류의 분할 DCT, 네 방향의 AFV를 블록 복원에 연결했다.
+변경 파일: JpegXlVarDctSpecial, JpegXlVarDctSpatial, JpegXlVarDctHeaderTest 및 작업 문서.
+검증 결과: JDK·JRE 6u45 JPEG XL 시험 59건 통과(build/p63-jxl-vardct-special-focus.log). 프로그램으로 그린 512×384 입력을 cjxl 0.11.1로 세 번 독립 인코딩했다. 모든 특수 변환과 2패스 점진 AC를 포함했고 각 196,608화소의 8비트 RGBA 최대 오차는 1·1·2·0이었다. 단일 패스와 같은 양자화의 2패스는 Java 및 libjxl 각각에서 RGBA SHA-256이 일치했다(build/p63-jxl-vardct-special-diff.log). 후처리 효과가 계수 복원과 섞이지 않도록 이 시험 입력에서는 Gaborish 및 EPF를 껐다.
+미해결 사항: 후처리, DC 참조, 스플라인·패치·노이즈, 표시 경로.
+다음 작업 번호: P63-05-a3-d2-c 및 P63-05-a3-d3-d.
+
 === P63-05-a3-d3-c2-a JPEG XL 일반 VarDCT 화소 복원 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-d3-c2-a 완료.
 완료한 내용: 기본·사용자 양자화 행렬을 펼치고 블록별 양자화, 휘도 상관, 저주파 DC 보간과 분리 역코사인 변환으로 표본 평면을 복원한다.

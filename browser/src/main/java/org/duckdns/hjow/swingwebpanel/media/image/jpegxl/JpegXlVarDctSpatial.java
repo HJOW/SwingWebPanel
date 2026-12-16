@@ -125,20 +125,10 @@ final class JpegXlVarDctSpatial implements JpegXlVarDctAc.BlockSink {
     }
 
     /** Selects the inverse transform for the block layout. / 블록 배치에 맞는 역변환을 선택한다. */
-    private static void inverse(int strategy, int columns, int rows, float[] coefficients, float[] output, int offset, int stride)
-            throws MediaException {
-        switch (strategy) {
-        case 1:
-        case 2:
-        case 3:
-        case 12:
-        case 13:
-        case 14:
-        case 15:
-        case 16:
-        case 17:
-            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL special VarDCT strategy " + strategy);
-        default:
+    private static void inverse(int strategy, int columns, int rows, float[] coefficients, float[] output, int offset, int stride) {
+        if (strategy == 1 || strategy == 2 || strategy == 3 || strategy >= 12 && strategy <= 17) {
+            JpegXlVarDctSpecial.inverse(strategy, coefficients, output, offset, stride);
+        } else {
             idct(coefficients, columns * 8, rows * 8, output, offset, stride);
         }
     }

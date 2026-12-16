@@ -101,6 +101,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 2026-12-16에 일반 VarDCT의 블록 역양자화와 DC 저주파 확대·역코사인 변환을 적용했다. JRE 6u45 임시 검증기에서 독립 8×8 XYB와 `cafe`의 1280×1600 YCbCr을 libjxl과 대조했다. Gaborish와 색차 보간을 검증기에서 각각 적용했고, 8비트 RGBA 최대 오차는 1·1·1·0이었다. `cafe`는 내장 ICC 적용 전 부호값을 비교했다. [libjxl inverse transforms](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/dec_transforms-inl.h) [libjxl quantizer bias](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/quantizer-inl.h)
 
+같은 날 공개 cjxl v0.11.1로 512×384의 세 파일을 생성해 모든 특수 변환과 양자화 시프트가 있는 2패스를 대조했다. 단일 패스와 2패스의 Java 출력은 바이트가 같았고, 참조 출력과의 8비트 RGBA 최대 오차는 1·1·2·0이었다. 입력 생성 시 Gaborish와 EPF를 비활성화해 블록 복원을 직접 검증했다. [cjxl v0.11.1](https://github.com/libjxl/libjxl/releases/tag/v0.11.1)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)

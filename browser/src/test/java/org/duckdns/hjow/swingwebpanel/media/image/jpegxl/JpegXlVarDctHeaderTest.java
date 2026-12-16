@@ -86,6 +86,28 @@ public final class JpegXlVarDctHeaderTest {
         }
     }
 
+    /** Verifies total DC preservation and mirror orientation of the four AFV corners. / 모든 DC 복원과 네 AFV 모서리의 대칭 방향을 확인한다. */
+    public void testSpecialTransforms() {
+        int[] strategies = {1, 2, 3, 12, 13, 14, 15, 16, 17};
+        for (int strategy : strategies) {
+            float[] input = new float[64];
+            input[0] = 4;
+            float[] output = new float[64];
+            JpegXlVarDctSpecial.inverse(strategy, input, output, 0, 8);
+            for (float sample : output) {
+                Check.equal(Float.valueOf(4), Float.valueOf(sample), "constant special transform");
+            }
+        }
+        float[] detail = new float[64];
+        detail[2] = 1;
+        for (int corner = 0; corner < 4; corner++) {
+            float[] output = new float[64];
+            JpegXlVarDctSpecial.inverse(14 + corner, detail, output, 0, 8);
+            int index = ((corner & 2) == 0 ? 0 : 7) * 8 + ((corner & 1) == 0 ? 0 : 7);
+            Check.isTrue(Math.abs(output[index] - 0.87690293f) < 1e-6, "AFV basis origin follows its corner");
+        }
+    }
+
     /** Checks the coefficient and strategy metadata boundaries of an independent one-block frame. / 독립 단일 블록 프레임의 계수와 변환 메타데이터 경계를 확인한다. */
     public void testIndependentDcAndBlockMetadata() throws MediaException {
         JpegXlBits bits = bits("ff0a4106002548001802736a1100800a9551c60d5ecef57cf9a1c362dac67586b6dab6b084b1d95e"
