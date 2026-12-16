@@ -132,7 +132,10 @@ public class TextJustifyCharacterTest {
         List<LayoutBox> auto = lines("", text);
         Check.near(auto.get(0).getX() + 12.5 * cw, right(auto.get(0)), 0.6, "auto: a line of CJK letters without spaces is spread between the letters too");
         List<LayoutBox> word = lines("text-justify:inter-word", text);
-        Check.isTrue(right(word.get(0)) < word.get(0).getX() + 12.5 * cw - 1, "inter-word: no spaces to widen, the line stays ragged");
+        List<LayoutBox> left = lines("text-align:left", text);
+        Check.equal(LayoutTestSupport.lineText(left.get(0)), LayoutTestSupport.lineText(word.get(0)), "the same characters fit without justification");
+        Check.near(right(left.get(0)) - left.get(0).getX(), right(word.get(0)) - word.get(0).getX(), 0.01,
+                "inter-word: no spaces to widen, so the line keeps its natural width");
         Check.isTrue(InlineLayouter.isCjk(0x4E2D) && InlineLayouter.isCjk(0x3042) && InlineLayouter.isCjk(0x30AB) && InlineLayouter.isCjk(0xAC00), "Han, Hiragana, Katakana and Hangul are CJK letters");
         Check.isFalse(InlineLayouter.isCjk('a') || InlineLayouter.isCjk(' ') || InlineLayouter.isCjk(0x0301), "a Latin letter, a space and a combining mark are not");
     }
