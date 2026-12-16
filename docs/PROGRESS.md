@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-d3-d1 JPEG XL 적응 DC 평활화 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-d3-d1 완료.
+완료한 내용: 변환의 DC 계수에 정규화한 이웃 필터를 적용한다. 각 블록에서 세 성분의 양자화 구간 이내인 변화만 적용하며 테두리와 DC 필터 생략 플래그를 보존한다.
+변경 파일: JpegXlFrameHeader, JpegXlVarDctGroups 및 작업 문서.
+검증 결과: JDK·JRE 6u45 JPEG XL 시험 62건 통과(build/p63-jxl-dc-smoothing-focus.log). 독립 512×384 VarDCT에서 평활화의 화면 효과가 111화소에 나타났고 libjxl과 8비트 RGBA 최대 오차는 1·1·1·0이었다(build/p63-jxl-dc-smoothing-diff.log).
+미해결 사항: DC 참조 프레임, VarDCT 보조 채널과 패치·스플라인·노이즈.
+다음 작업 번호: P63-05-a3-d3-d2.
+
 === P63-05-a3-d2-c2-b JPEG XL HDR의 SDR 표시 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-d2 완료.
 완료한 내용: JPEG XL의 원본 최대 밝기를 기준으로 PQ 어깨 압축과 HLG 화면 감마를 255 cd/m² SDR 출력에 연결했다. XYB는 옵신 역변환 뒤, 명시 PQ·HLG 장치 색은 선형화 뒤 적응하고 색역을 맞춘다.

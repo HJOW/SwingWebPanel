@@ -23,6 +23,8 @@ final class JpegXlVarDctGroups {
     static final int[] STRATEGY_WIDTH = {1, 1, 1, 1, 2, 4, 1, 2, 1, 4, 2, 4, 1, 1, 1, 1, 1, 1, 8, 4, 8, 16, 8, 16, 32, 16, 32};
     /** Height in blocks for every raw transform strategy. / 원시 변환 유형별 블록 단위 높이. */
     static final int[] STRATEGY_HEIGHT = {1, 1, 1, 1, 2, 4, 2, 1, 4, 1, 4, 2, 1, 1, 1, 1, 1, 1, 8, 8, 4, 16, 16, 8, 32, 32, 16};
+    /** Weights for axial and diagonal DC neighbors. / DC의 축 및 대각선 이웃 가중치. */
+    private static final float DC_SIDE = 0.20345139757231578f, DC_CORNER = 0.0334829185968739f;
 
     /** Frame-wide VarDCT quantizer and context model. / 전체 프레임의 VarDCT 양자화기와 문맥 모델. */
     final JpegXlVarDctHeader global;
@@ -111,7 +113,43 @@ final class JpegXlVarDctGroups {
                 JpegXlModularGroup.checkEnd(group);
             }
         }
+        if ((frame.flags & JpegXlFrameHeader.SKIP_DC_SMOOTHING) == 0) {
+            if (!result.fullChroma()) {
+                throw JpegXlFrameHeader.invalid("adaptive VarDCT smoothing requires full chroma sampling");
+            }
+            result.smoothDc();
+        }
         return result;
+    }
+
+    /** Smooths only DC values within the shared quantization gap, preserving the outermost blocks. / 공통 양자화 오차 안의 DC만 평활화하고 가장 바깥 블록은 보존한다. */
+    private void smoothDc() {
+        int width = layout.blocksX, height = layout.blocksY;
+        if (width <= 2 || height <= 2) {
+            return;
+        }
+        float[][] smooth = {dc[0].clone(), dc[1].clone(), dc[2].clone()};
+        float center = 1 - 4 * (DC_SIDE + DC_CORNER);
+        for (int y = 1; y < height - 1; y++) {
+            for (int x = 1; x < width - 1; x++) {
+                int at = y * width + x, top = at - width, bottom = at + width;
+                float gap = 0.5f;
+                for (int c = 0; c < 3; c++) {
+                    float[] values = dc[c];
+                    float sides = values[top] + values[bottom] + values[at - 1] + values[at + 1];
+                    float corners = values[top - 1] + values[top + 1] + values[bottom - 1] + values[bottom + 1];
+                    float filtered = center * values[at] + DC_SIDE * sides + DC_CORNER * corners;
+                    smooth[c][at] = filtered;
+                    gap = Math.max(gap, Math.abs((values[at] - filtered) / global.dcStep[c]));
+                }
+                // 가장 차이가 큰 성분을 기준으로 한 배율을 세 성분 모두에 적용한다.
+                float amount = Math.max(0, 3 - 4 * gap);
+                for (int c = 0; c < 3; c++) {
+                    smooth[c][at] = dc[c][at] + amount * (smooth[c][at] - dc[c][at]);
+                }
+            }
+        }
+        System.arraycopy(smooth, 0, dc, 0, dc.length);
     }
 
     /** Dequantizes one DC group and computes the DC context of each block. / DC 그룹 하나를 역양자화하고 각 블록의 DC 문맥을 계산한다. */

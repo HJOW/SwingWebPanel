@@ -22,6 +22,8 @@ final class JpegXlFrameHeader {
     static final int SKIP_PROGRESSIVE = 3;
     /** Indicates that the frame uses a previous DC frame. / 이전 DC 프레임을 이용한다는 플래그. */
     static final long USE_DC = 32;
+    /** Frame flag disabling the adaptive DC filter. / 적응 DC 필터를 끄는 프레임 플래그. */
+    static final long SKIP_DC_SMOOTHING = 128;
     /** Frame replacement blend mode. / 프레임 교체 합성 모드. */
     private static final Blend REPLACE = new Blend(0, 0, false, 0);
     /** Bases for the crop dimensions and signed origin. / 자르기 크기 및 부호 있는 원점 필드의 시작값. */
