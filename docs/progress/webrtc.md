@@ -325,6 +325,8 @@ P55-03-d4-b2는 같은 피어를 동일 호스트 UDP 릴레이로 연결했다.
 
 공개 `restartIce()`와 `createOffer({iceRestart:true})`를 Java 6 피어에서 검증했다. 새 ICE/DTLS 경로가 인증되면 이전 DTLS 연관과 채널을 종료하고 새 채널이 데이터를 전송할 수 있다. 같은 Swing 영상 요소는 새 `track`을 받아 재설정 후의 VP8 키 화면을 그렸다. 새 키 화면의 참조 픽셀과 EDT 결과가 일치했으며 공개·시그널링 시험 13건 및 실제 VP8 집중 시험 2건이 통과했다. [WebRTC 권고안의 restartIce](https://www.w3.org/TR/2025/REC-webrtc-20250313/#dom-rtcpeerconnection-restartice)
 
+2026-12-16 정정: 위 기록의 새 `track` 기대는 현재 수신기·트랜시버의 트랙 유지 동작에 맞지 않는 오래된 시험이었다. [WebRTC 2025 권고안 RTP Media API](https://www.w3.org/TR/2025/REC-webrtc-20250313/#rtp-media-api)(2026-12-16 조회)는 수신기의 단일 트랙과 여러 출처 연결을 설명한다. Linux Java 6에서 새 ICE 후보가 선택된 후 동일한 `live` 수신 트랙을 통해 새 VP8 키 화면을 같은 Swing 요소에 그리는 것으로 시험을 정정했으며, 선택 TLS 포함 관련 2건이 Java 6u24와 OpenJDK 6u38 각각 통과했다. 상세는 [Linux 검증 기록](linux-verification.md)을 참조한다.
+
 ## P55-03-b4-c3a UDP TURN 서버 URI
 
 `TurnServer`는 `turn:`의 호스트·포트와 전송 질의를 분리하고 DNS 조회를 수집 작업까지 미룬다. 기본 UDP 포트 3478, 숫자 IPv6 및 `?transport=udp`를 검증했다. TCP, `turns:`와 확장 전송은 미지원 오류로 보고한다. Java 6u45 집중 시험 3건이 통과했다. [RFC 7065 §3](https://www.rfc-editor.org/rfc/rfc7065#section-3) (2013-11, 2026-12-13 `tools/webfetch` 조회)

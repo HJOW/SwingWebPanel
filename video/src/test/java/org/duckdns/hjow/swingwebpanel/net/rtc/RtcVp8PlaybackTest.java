@@ -167,6 +167,7 @@ public final class RtcVp8PlaybackTest {
         SdpDescription sdp = SdpDescription.parse(offer);
         RtcHostTransport replacement = sender.newGeneration();
         try {
+            Check.isFalse(sender.getLocalAddress().equals(replacement.getLocalAddress()), "replacement uses a fresh UDP candidate");
             String answer = replacement.createVideoAnswer(2, sdp, false, true, false);
             evaluate(panel, "pc.setLocalDescription({type:'offer',sdp:renewedOffer})"
                     + ".then(()=>pc.setRemoteDescription({type:'answer',sdp:remoteSdp})).then(()=>renewedApplied=true)", answer);
@@ -175,8 +176,10 @@ public final class RtcVp8PlaybackTest {
             remote.setLocal(Type.ANSWER, answer);
             Check.isTrue(replacement.connect(remote.getCurrentLocal(), remote.getCurrentRemote()), "replacement ICE handshake starts");
             waitConnected(replacement);
-            awaitScript(panel, "renewedApplied && pc.connectionState==='connected' && pc.getReceivers()[0].track!==lastVideoTrack"
-                    + " && lastVideoTrack.readyState==='ended'", "true");
+            awaitScript(panel, "renewedApplied && pc.connectionState==='connected' && pc.getReceivers()[0].track===lastVideoTrack"
+                    + " && lastVideoTrack.readyState==='live' && pc.getReceivers()[0].transport.iceTransport.getSelectedCandidatePair()"
+                    + " && pc.getReceivers()[0].transport.iceTransport.getSelectedCandidatePair().remote.port==="
+                    + replacement.getLocalAddress().getPort(), "true");
             long source = RtcVp8Sdp.read(SdpDescription.parse(answer), -1).source;
             send(replacement, source, 200, 0, key);
             LiveVideoDecoder decoder = new WebmVideoProvider().openVp8Stream();
