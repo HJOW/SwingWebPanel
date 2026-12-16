@@ -40,7 +40,7 @@ final class SvgHitRegions {
             AffineTransform rootMatrix = renderer.viewportTransform(root, 0, 0, true);
             if (rootMatrix != null) {
                 toQueryRoot = rootMatrix.createInverse();
-                visit(root);
+                visit(root, null);
             }
         } catch (NoninvertibleTransformException e) {
             // 역변환할 수 없는 좌표계에는 그려지는 영역이 없다.
@@ -51,10 +51,14 @@ final class SvgHitRegions {
     }
 
     /** Visits only children that contribute to the rendered geometry. / 렌더링 기하에 참여하는 자식만 순회한다. */
-    private void visit(SvgElement element) throws MediaException {
+    private void visit(SvgElement element, Area inheritedClip) throws MediaException {
         renderer.tick();
         SvgStyle style = renderer.resolveLocalStyle(element);
         if (!element.isSvg() || !style.displayed() || !renderer.conditionsPass(element)) {
+            return;
+        }
+        Area clip = effectiveClip(element, style, inheritedClip);
+        if (clip != null && clip.isEmpty()) {
             return;
         }
         if (element.is("svg") || element.is("g") || element.is("a") || element.is("switch")) {
@@ -63,7 +67,7 @@ final class SvgHitRegions {
                 if (conditional && (!child.isSvg() || !SvgRenderer.isGraphicalName(child.name) || !renderer.conditionsPass(child))) {
                     continue;
                 }
-                visit(child);
+                visit(child, clip);
                 if (conditional) {
                     break;
                 }
@@ -71,10 +75,12 @@ final class SvgHitRegions {
         } else {
             Area region = region(element, style);
             if (!region.isEmpty()) {
-                AffineTransform transform = renderer.viewportTransform(element, 0, 0, true);
+                AffineTransform transform = matrix(element);
                 if (transform != null) {
-                    transform.preConcatenate(toQueryRoot);
                     region.transform(transform);
+                    if (clip != null) {
+                        region.intersect(clip);
+                    }
                     if (contains(region)) {
                         matches.add(element);
                     }
@@ -83,8 +89,38 @@ final class SvgHitRegions {
         }
     }
 
+    /** Maps an element's local coordinates into the query root's coordinates. / 요소의 로컬 좌표를 질의 루트 좌표계에 대응시킨다. */
+    private AffineTransform matrix(SvgElement element) throws MediaException {
+        AffineTransform transform = renderer.viewportTransform(element, 0, 0, true);
+        if (transform != null) {
+            transform.preConcatenate(toQueryRoot);
+        }
+        return transform;
+    }
+
+    /** Intersects the inherited clip with the element's clip path in query coordinates. / 질의 좌표계에서 상속한 클립과 요소의 클립 경로를 교차시킨다. */
+    private Area effectiveClip(SvgElement element, SvgStyle style, Area inherited) throws MediaException {
+        SvgElement clip = renderer.lookup(style.urlProperty("clip-path"));
+        if (clip == null || !clip.is("clipPath")) {
+            return inherited;
+        }
+        Area region = SvgMasks.clipGeometry(renderer, clip, element, style, 0);
+        AffineTransform transform = matrix(element);
+        if (transform == null) {
+            return new Area();
+        }
+        region.transform(transform);
+        if (inherited != null) {
+            region.intersect(inherited);
+        }
+        return region;
+    }
+
     /** Builds the local shape selected by the SVG pointer-events value. / SVG pointer-events 값이 선택한 로컬 도형을 만든다. */
     private Area region(SvgElement element, SvgStyle style) {
+        if (element.is("use")) {
+            return instance(element, style);
+        }
         Area result = new Area();
         String events = style.keyword("pointer-events");
         if (events == null || "auto".equals(events)) {
@@ -96,7 +132,7 @@ final class SvgHitRegions {
         Shape shape = element.is("path") ? renderer.pathOf(element, style).shape : renderer.basicShape(element, style);
         if (element.is("text")) {
             shape = SvgText.clipShape(renderer, element, style);
-        } else if (element.is("image") || element.is("foreignObject") || element.is("use")) {
+        } else if (element.is("image") || element.is("foreignObject")) {
             shape = SvgBounds.bbox(renderer, element, style);
         }
         if (shape == null) {
@@ -121,6 +157,103 @@ final class SvgHitRegions {
             BasicStroke pen = renderer.strokeOf(style);
             if (pen != null) {
                 result.add(new Area(pen.createStrokedShape(shape)));
+            }
+        }
+        return result;
+    }
+
+    /** Resolves the replaced subtree with style inherited from its use element. / use 요소에서 스타일을 상속받는 참조 하위 트리를 구한다. */
+    private Area instance(SvgElement use, SvgStyle style) {
+        SvgElement referenced = renderer.lookup(use.href());
+        if (referenced == null || renderer.active.size() >= SvgRenderer.MAX_REFERENCE_DEPTH || !renderer.active.add(referenced)) {
+            return new Area();
+        }
+        try {
+            Area content = instanceChild(referenced, style, use);
+            content.transform(AffineTransform.getTranslateInstance(SvgRenderer.lengthAttr(use, "x", style, 0, 0),
+                    SvgRenderer.lengthAttr(use, "y", style, 0, 1)));
+            return content;
+        } finally {
+            renderer.active.remove(referenced);
+        }
+    }
+
+    /** Collects a referenced element's region with its own transforms. / 참조 요소의 자체 변환을 포함한 영역을 모은다. */
+    private Area instanceChild(SvgElement element, SvgStyle parent, SvgElement use) {
+        renderer.tick();
+        Area result = new Area();
+        SvgStyle style = new SvgStyle(parent, element, renderer.vpW, renderer.vpH);
+        if (!element.isSvg() || !style.displayed() || !renderer.conditionsPass(element)) {
+            return result;
+        }
+        AffineTransform transform = renderer.transformOf(element, style);
+        if (transform == null) {
+            return result;
+        }
+        if (element.is("svg") || element.is("symbol")) {
+            result = instanceViewport(element, style, use);
+        } else if (element.is("g") || element.is("a") || element.is("switch")) {
+            result = instanceChildren(element, style);
+        } else {
+            result = region(element, style);
+        }
+        SvgElement clip = renderer.lookup(style.urlProperty("clip-path"));
+        if (clip != null && clip.is("clipPath")) {
+            result.intersect(SvgMasks.clipGeometry(renderer, clip, element, style, 0));
+        }
+        result.transform(transform);
+        return result;
+    }
+
+    /** Uses the viewport dimensions and clipping of a referenced SVG or symbol. / 참조 SVG 또는 symbol의 뷰포트 치수와 클립을 사용한다. */
+    private Area instanceViewport(SvgElement element, SvgStyle style, SvgElement use) {
+        double x = SvgRenderer.lengthAttr(element, "x", style, 0, 0);
+        double y = SvgRenderer.lengthAttr(element, "y", style, 0, 1);
+        double w = SvgRenderer.lengthAttr(element, "width", style, renderer.vpW, 0);
+        double h = SvgRenderer.lengthAttr(element, "height", style, renderer.vpH, 1);
+        if (use != null) {
+            w = SvgRenderer.lengthAttr(use, "width", style.parent, w, 0);
+            h = SvgRenderer.lengthAttr(use, "height", style.parent, h, 1);
+        }
+        if (!(w > 0) || !(h > 0)) {
+            return new Area();
+        }
+        double previousWidth = renderer.vpW;
+        double previousHeight = renderer.vpH;
+        double[] view = SvgImage.parseViewBoxValues(element.attr("viewBox"));
+        renderer.vpW = view == null ? w : view[2];
+        renderer.vpH = view == null ? h : view[3];
+        Area result;
+        try {
+            result = instanceChildren(element, style);
+        } finally {
+            renderer.vpW = previousWidth;
+            renderer.vpH = previousHeight;
+        }
+        AffineTransform transform = AffineTransform.getTranslateInstance(x, y);
+        if (view != null) {
+            transform.concatenate(SvgRenderer.viewBoxTransform(view[0], view[1], view[2], view[3],
+                    element.attr("preserveAspectRatio"), w, h));
+        }
+        result.transform(transform);
+        String overflow = style.keyword("overflow");
+        if (!"visible".equals(overflow) && !"auto".equals(overflow)) {
+            result.intersect(new Area(new Rectangle2D.Double(x, y, w, h)));
+        }
+        return result;
+    }
+
+    /** Combines the referenced container's painted children. / 참조 컨테이너에서 그려지는 자식을 합친다. */
+    private Area instanceChildren(SvgElement element, SvgStyle style) {
+        Area result = new Area();
+        boolean conditional = element.is("switch");
+        for (SvgElement child : element.children) { // switch는 조건을 통과한 첫 그래픽의 영역만 포함한다.
+            if (conditional && (!child.isSvg() || !SvgRenderer.isGraphicalName(child.name) || !renderer.conditionsPass(child))) {
+                continue;
+            }
+            result.add(instanceChild(child, style, null));
+            if (conditional) {
+                break;
             }
         }
         return result;

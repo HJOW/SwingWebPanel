@@ -398,6 +398,40 @@ public class DomBindingTest {
                 "hit regions follow rendered outlines and viewport units while returned lists stay static");
     }
 
+    /** Checks group, object-box and nested clips during SVG hit queries. / SVG 히트 질의에서 그룹·객체 상자·중첩 클립을 확인한다. */
+    public void testSvgViewportHitQueriesWithClips() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg id='s' width='100' height='80'><defs>"
+                + "<clipPath id='crop' clipPathUnits='objectBoundingBox'><rect width='.5' height='1'/></clipPath>"
+                + "<circle id='source' cx='7' cy='7' r='5'/>"
+                + "<clipPath id='inner'><rect width='8' height='18'/></clipPath>"
+                + "<clipPath id='outer' clip-path='url(#inner)'><use href='#source'/></clipPath></defs>"
+                + "<g transform='translate(30 10)' clip-path='url(#outer)'><rect id='grouped' width='15' height='15'/></g>"
+                + "<rect id='target' x='5' y='40' width='20' height='20' clip-path='url(#crop)'/></svg>");
+        Check.equal("true,false,false,true,false,true", e.eval(
+                "function id(x){return document.getElementById(x)}var s=id('s'),g=id('grouped'),t=id('target');"
+                + "function hit(el,x,y){return s.checkIntersection(el,new DOMRect(x,y,1,1));}"
+                + "[hit(g,36,16),hit(g,31,11),hit(g,39,16),hit(t,10,50),hit(t,20,50),"
+                + "s.checkEnclosure(t,new DOMRect(5,40,10,20))].join()"),
+                "clipping narrows the sensitive region and enclosure test");
+    }
+
+    /** Checks that rectangle queries expose a use element instead of the geometry it instantiates. / 사각형 질의가 참조 기하 대신 use 요소를 반환하는지 확인한다. */
+    public void testSvgViewportHitQueriesWithUse() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg id='s' width='100' height='80'><defs>"
+                + "<g id='target'><circle cx='6' cy='6' r='5'/><circle cx='22' cy='6' r='5'/></g>"
+                + "<symbol id='symbol' viewBox='0 0 10 10'><circle cx='5' cy='5' r='4'/></symbol>"
+                + "<g id='cyclic'><use href='#cyclic'/></g></defs>"
+                + "<use id='grouped' href='#target' x='20' y='10' transform='translate(3 0)'/>"
+                + "<use id='symbolic' href='#symbol' x='60' y='20' width='20' height='20'/>"
+                + "<use id='cycle' href='#cyclic'/></svg>");
+        Check.equal("grouped||symbolic||false", e.eval(
+                "var s=document.getElementById('s');"
+                + "function hits(x,y){return Array.from(s.getIntersectionList(new DOMRect(x,y,1,1),null),n=>n.id).join();}"
+                + "[hits(28,15),hits(36,15),hits(69,29),hits(61,21),"
+                + "s.checkIntersection(document.getElementById('cycle'),new DOMRect(0,0,100,80))].join('|')"),
+                "instance regions support disconnected groups, symbol viewBox and cycle handling");
+    }
+
     /** Checks DOM selection endpoints through collapsed white space and nested SVG text. / 축약 공백 및 중첩 SVG 텍스트를 지나는 DOM 선택 끝점을 확인한다. */
     public void testSvgSelectSubString() {
         DomTestEnv e = new DomTestEnv("<!doctype html><svg><text id='t'>  A  <tspan id='u'> B&#x1f600;C</tspan></text></svg>");

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b7-d2-b SVG 클립과 참조의 교차 조회 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b7-d2-b 완료.
+완료한 내용: 교차·포함에서 변환된 클립의 도형을 적용하고 use 인스턴스의 실제 참조 영역을 모은다. 클립 자식의 기하와 감기 규칙을 그리기 경로와 공유한다.
+변경 파일: SvgHitRegions, SvgMasks, DomBindingTest, AGENTS.md, docs/FEATURE_MATRIX.md, docs/PROGRESS.md.
+검증 결과: JDK·JRE 6u45 교차 조회 집중 3건과 DOM·혼합 문서·SVG 참조 그림 회귀 71건 통과(build/p63-svg-hit-clip.log, build/p63-svg-hit-clip-regression.log). 그룹·객체 상자·중첩 클립, 참조 그룹의 빈 영역, symbol의 viewBox 및 순환 참조를 확인했다.
+미해결 사항: SVG 1.1 뷰 선택·애니메이션과 P63의 그 밖의 잔여 작업.
+다음 작업 번호: P63-10-c3-b3-b7-d2-c.
+
 === P63-10-c3-b3-b7-d2-a SVG 교차·포함 조회 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b7-d2-a 완료.
 완료한 내용: SVG 2 §5의 사각형 교차·포함 질의를 렌더러의 채움·선과 좌표 변환에 연결했다. 사용자 좌표계, 기준 자손, 문서 순서, 정적 NodeList 및 pointer-events를 검증했다.

@@ -5,6 +5,7 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Area;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
@@ -153,6 +154,99 @@ final class SvgMasks {
         return m;
     }
 
+    /** Returns the clip region in the clipped element's coordinates for geometric hit detection. / 기하 히트 감지에 쓸 클립 영역을 잘리는 요소의 좌표계로 반환한다. */
+    static Area clipGeometry(SvgRenderer r, SvgElement clip, SvgElement target, SvgStyle style, int depth) {
+        Area result = new Area();
+        if (depth > 8 || !r.active.add(clip)) {
+            return result;
+        }
+        try {
+            AffineTransform transform = new AffineTransform();
+            if ("objectBoundingBox".equals(clip.attr("clipPathUnits"))) {
+                Rectangle2D box = SvgBounds.bbox(r, target, style);
+                if (box == null || box.isEmpty()) {
+                    return result;
+                }
+                transform.translate(box.getX(), box.getY());
+                transform.scale(box.getWidth(), box.getHeight());
+            }
+            SvgStyle clipStyle = r.styleFor(clip);
+            AffineTransform matrix = r.transformOf(clip, clipStyle);
+            if (matrix == null) {
+                return result;
+            }
+            transform.concatenate(matrix);
+            for (SvgElement child : clip.children) { // 클립 자식의 윤곽을 클립 좌표계에서 합친다.
+                if (child.isSvg()) {
+                    result.add(clipChildGeometry(r, child, new SvgStyle(clipStyle, child, r.vpW, r.vpH), depth));
+                }
+            }
+            result.transform(transform);
+            SvgElement outer = r.lookup(clipStyle.urlProperty("clip-path"));
+            if (outer != null && outer.is("clipPath")) {
+                result.intersect(clipGeometry(r, outer, target, style, depth + 1));
+            }
+            return result;
+        } finally {
+            r.active.remove(clip);
+        }
+    }
+
+    /** Builds a clip child component with its transform and nested clips. / 변환과 중첩 클립을 포함한 클립 자식 영역을 만든다. */
+    private static Area clipChildGeometry(SvgRenderer r, SvgElement element, SvgStyle style, int depth) {
+        r.tick();
+        Area result = new Area();
+        if (depth > 8 || !style.displayed() || !style.visible() || !r.conditionsPass(element)) {
+            return result;
+        }
+        AffineTransform transform = r.transformOf(element, style);
+        if (transform == null) {
+            return result;
+        }
+        if (element.is("use")) {
+            SvgElement used = r.lookup(element.href());
+            if (used == null || !r.active.add(used)) {
+                return result;
+            }
+            try {
+                result = clipChildGeometry(r, used, new SvgStyle(style, used, r.vpW, r.vpH), depth + 1);
+                transform.translate(SvgRenderer.lengthAttr(element, "x", style, 0, 0), SvgRenderer.lengthAttr(element, "y", style, 0, 1));
+            } finally {
+                r.active.remove(used);
+            }
+        } else {
+            Shape shape = clipOutline(r, element, style);
+            if (shape == null) {
+                return result;
+            }
+            result.add(new Area(shape));
+        }
+        SvgElement nested = r.lookup(style.urlProperty("clip-path"));
+        if (nested != null && nested.is("clipPath")) {
+            result.intersect(clipGeometry(r, nested, element, style, depth + 1));
+        }
+        result.transform(transform);
+        return result;
+    }
+
+    /** Resolves the same shape and winding rule for painted and geometric clip regions. / 그리기와 기하 클립 영역에 같은 윤곽과 채움 규칙을 구한다. */
+    private static Shape clipOutline(SvgRenderer r, SvgElement element, SvgStyle style) {
+        Shape shape;
+        if (element.is("text")) {
+            shape = SvgText.clipShape(r, element, style);
+        } else if (element.is("path")) {
+            shape = r.pathOf(element, style).shape;
+        } else {
+            shape = r.basicShape(element, style);
+        }
+        if (shape instanceof Path2D) {
+            Path2D.Double copy = new Path2D.Double(shape);
+            copy.setWindingRule("evenodd".equals(style.keyword("clip-rule")) ? Path2D.WIND_EVEN_ODD : Path2D.WIND_NON_ZERO);
+            return copy;
+        }
+        return shape;
+    }
+
     /**
      * Draws one child of a clip path (a shape, text, or a use that refers to one of them) as white coverage.
      * <p>
@@ -179,7 +273,6 @@ final class SvgMasks {
                 return;
             }
             r.g.transform(t);
-            Shape s;
             if (use) {
                 SvgElement target = r.lookup(c.href());
                 if (target == null || depth > 8 || r.active.contains(target)) {
@@ -195,20 +288,10 @@ final class SvgMasks {
                     r.active.remove(target);
                 }
                 return;
-            } else if (text) {
-                s = SvgText.clipShape(r, c, cs);
-            } else if ("path".equals(n)) {
-                s = r.pathOf(c, cs).shape;
-            } else {
-                s = r.basicShape(c, cs);
             }
+            Shape s = clipOutline(r, c, cs);
             if (s == null) {
                 return;
-            }
-            if (s instanceof Path2D) {
-                Path2D.Double copy = new Path2D.Double(s);
-                copy.setWindingRule("evenodd".equals(cs.keyword("clip-rule")) ? Path2D.WIND_EVEN_ODD : Path2D.WIND_NON_ZERO);
-                s = copy;
             }
             String ownClip = cs.urlProperty("clip-path");
             SvgElement clipEl = ownClip == null ? null : r.doc.ids.get(ownClip);
