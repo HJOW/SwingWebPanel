@@ -556,3 +556,9 @@ Windows JRE 6u45 기본 컴포넌트에서 `canvas.jxl`은 Yes였다. 총점은 
 2026-12-16에 JPEG XR 최소 타일 폭과 국제화 시간대 변경을 포함한 제품 소스로 패키지를 생성하고 Windows JRE 6u45에서 HTML5test 엔진 9를 열었다. 네 구성 모두 518/588점이었고, 사이트의 `missing` 행 수는 기본 컴포넌트 59, 비디오 활성 53, FileSystem 활성 57, 데스크톱 53이었다. `report.tsv`의 키별 Yes·No를 중간 재실행과 대조하니 네 구성 모두에서 `canvas.jxl`만 Yes로 바뀌었다. `canvas.jpegxr`와 SVG 이미지·인라인·외부 객체·필터는 모두 Yes였다. 원본은 `build/p63-14-current-{component,video,filesystem,desktop}`에 있다. [HTML5test](https://html5test.co/)
 
 `files.fileSystem`과 `files.getFileSystem`은 호스트 활성 구성에서만 Yes였다. 같은 문서에서 파일을 생성하고 `P63 FileSystem`을 쓰고 읽은 뒤 삭제했다. Web SQL은 네 구성 모두 사용자 정책에 따라 No였고, `native.webassembly`는 P65 대상이므로 No였다. 나머지 No의 기능별 사유는 P63-14-a의 항목 분류와 같다.
+
+### P63-14-b2 전체 회귀와 배포 파일
+
+`mvn -B -o -Pdesktop-video,desktop-pdf,desktop-dist install`을 JDK 25에서 실행하고 Maven 회귀는 전부 JRE 6u45로 실행했다. 엔진 948, TLS 134, 브라우저 4,951, 비디오 93, PDF 443, 데스크톱 75건이 통과했다. 합계 6,644건 통과, 실패 0건, 조건부 건너뜀 65건이며 Maven은 성공했다. 실행 결과와 건너뜀 사유는 `build/p63-14-full-verified.log`에 있다. 마지막 정적 소스 수정은 서식 문자열의 공백 표기와 주석을 바꿨다. 변경 파일 28개의 sourcecheck와 날짜·수 집중 시험 16건도 통과했다.
+
+새 Windows ZIP과 Linux tar.gz에 CLDR와 IANA 자료 고지, 앱 JAR 및 두 런처가 포함됐다. 압축을 풀어 Windows에서 배치 런처와 Git Bash의 셸 런처로 각각 `--smoke`를 실행해 `desktopapp TLS=module`과 `desktopapp smoke ok`를 확인했다. tar의 셸 런처 모드는 0755였다. Linux 운영체제에서의 실행은 이번 검사 범위에 포함되지 않았다. 원본은 `build/p63-14-dist-{windows,linux}-{entries,smoke}.log`에 있다.
