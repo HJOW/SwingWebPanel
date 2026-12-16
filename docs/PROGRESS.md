@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P64-04 데스크톱 배포 조립 (2026-12-16, 중간 기록) ===
+현재 작업 번호: P64-04 구현과 배포 시험 완료, 전체 Maven 회귀 진행 중.
+완료한 내용: Windows ZIP·Linux tar.gz에서 기본 실행 JAR와 lib의 선택 JAR를 분리했다. 매니페스트 경로를 사용해 런처 변경 없이 필요한 모듈만 로드한다. 독립 실행 JAR는 Maven의 desktop-image·desktop-audio 프로필로 모듈을 포함할 수 있다.
+변경 파일: 데스크톱 POM·조립 서술자·배포 스크립트·사용 안내, 기능 표·API 계약·구조 문서, 소스 검사 기본 모듈 경로와 미디어 조합 도구.
+검증 결과: 배포 조립 성공(build/p64-dist-preview.log). ZIP의 실행 JAR로 이미지·오디오·비디오 8개 조합과 tar.gz의 전체 조합을 JRE 6u45에서 실행했다(build/p64-dist-manifest-matrix.log). 양쪽 내용 19파일의 SHA-256이 일치했다. Windows CMD와 Git Bash에서 공백·한글 경로, PATH·JAVA_HOME, Java 미설치 안내를 확인했다. 배포 소스 검사 위반 0건.
+미해결 사항: Maven 전체 회귀와 최종 배포 재확인. WSL VM이 HCS/ERROR_NO_SYSTEM_RESOURCES로 시작하지 못해 실제 Linux JRE 실행은 확인하지 못했다.
+다음 작업 번호: P64-04 검증.
+
 === P64-03 선택형 오디오 JAR (2026-12-16) ===
 현재 작업 번호: P64-03 완료, 다음 P64-04.
 완료한 내용: MP3, FLAC, Vorbis, Opus, ADPCM 및 추가 PCM 컨테이너 변형을 swingwebpanel-audio.jar로 분리했다. Web Audio와 Swing 플레이어는 같은 디코더를 사용한다. HTML 소스 광고와 선택은 실제 모듈을 따르며 필요한 JAR가 빠진 독립 오디오 문서는 미지원 URL을 표시한다. 공용 컨테이너 색인과 기본 PCM은 브라우저에서 사용하고, 선택 오디오가 없는 영상은 무음 시계로 재생한다. MediaRecorder의 FLAC·Vorbis 인코더는 오디오 JAR가 제공한다.
@@ -10255,6 +10263,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P64-04 중간 | 데스크톱 선택 JAR 배포 조립과 JRE 6u45 배포 구성 8개 확인
 
 - 2026-12-16 | P64-03 | 오디오 JAR 분리, JRE 6u45 오디오 회귀 285건 및 오디오·비디오 네 조합 확인
 

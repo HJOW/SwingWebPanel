@@ -34,7 +34,11 @@ java -jar desktopapp/target/swingwebpanel-desktopapp.jar [시작 주소]
 
 Windows 명령 프롬프트에서 `desktopapp\dist.bat`, POSIX 셸에서 `desktopapp/dist.sh`를 실행하면 JDK 6으로 검증하고 두 압축 파일을 `desktopapp/target/dist/`에 만듭니다. 파일명에 POM 버전이 들어갑니다.
 Windows에서 `*-windows.zip`을 풀고 `swingwebpanel.bat`를, Linux에서 `*-linux.tar.gz`를 풀고 `./swingwebpanel.sh`를 실행합니다. 시작 주소를 추가할 수 있습니다.
-런처는 PATH, `JAVA_HOME` 순서로 Java를 찾습니다. 배포판에는 TLS, 비디오와 PDF 모듈이 포함됩니다. 비디오 재생과 PDF 문서 표시는 기본적으로 켜져 있습니다.
+런처는 PATH, `JAVA_HOME` 순서로 Java를 찾습니다. 앱 JAR에는 Java 6·7용 TLS 모듈이 들어 있고 `lib/`에는 이미지·오디오·비디오·PDF JAR가 들어 있습니다. 앱을 종료한 뒤 `lib/`에서 모듈을 빼거나 같은 버전의 JAR를 다시 넣을 수 있습니다. 비디오 재생과 PDF 문서 표시는 해당 모듈이 있으면 기본적으로 켜집니다.
+
+### 선택 이미지·오디오 빌드
+
+`mvn -B -Pdesktop-image,desktop-audio -pl desktopapp -am -Dmaven.test.skip=true package`로 두 모듈을 `swingwebpanel-desktopapp.jar`에 포함합니다. 각 프로필은 따로 지정할 수 있습니다. 영상과 음성이 함께 있는 WebM에는 `desktop-video,desktop-audio`가 필요합니다.
 
 ### 선택 비디오 빌드
 
@@ -43,7 +47,7 @@ mvn -B -Pdesktop-video -pl desktopapp -am -Dmaven.test.skip=true package
 java -jar desktopapp/target/swingwebpanel-desktopapp-video.jar [시작 주소]
 ```
 
-이 실행 JAR에는 VP8, VP9, AV1 WebM 재생을 제공하는 선택 비디오 모듈이 포함됩니다. 재생은 기본으로 켜져 있으며 **도구 → 설정 → 콘텐츠 → 비디오 재생 사용**의 변경은 이후 선택하는 미디어에 적용됩니다. 기존 설정 파일에 저장된 값은 유지됩니다. 모듈이 없는 앱에서는 재생이 꺼지고 체크 상자가 비활성화됩니다.
+이 실행 JAR에는 VP8, VP9, AV1 WebM 재생을 제공하는 선택 비디오 모듈이 포함됩니다. `desktop-audio`를 같이 지정하면 Opus·Vorbis 트랙의 음성도 재생합니다. 재생은 기본으로 켜져 있으며 **도구 → 설정 → 콘텐츠 → 비디오 재생 사용**의 변경은 이후 선택하는 미디어에 적용됩니다. 기존 설정 파일에 저장된 값은 유지됩니다. 모듈이 없는 앱에서는 재생이 꺼지고 체크 상자가 비활성화됩니다.
 
 ### 선택 PDF 빌드
 

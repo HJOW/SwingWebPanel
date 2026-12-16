@@ -109,10 +109,15 @@ Maven 없이 실행하는 애플리케이션은 **`browser/target/swingwebpanel.
 | `browser/target/swingwebpanel-browser.jar` | 브라우저. 실행 시 엔진 JAR 필요 |
 | `engine/target/swingwebpanel-js.jar` | 독립 JavaScript 엔진과 `javax.script` 제공자 |
 | `pdf/target/swingwebpanel-pdf.jar` | 선택형 PDF 뷰어와 브라우저 공급자. [PDF 진행 상태와 설계](docs/progress/pdf.md) |
+| `image/target/swingwebpanel-image.jar` | 선택형 APNG 애니메이션, 외부 SVG, ICO/CUR, WebP, AVIF, JPEG XL, JPEG XR |
+| `audio/target/swingwebpanel-audio.jar` | 선택형 MP3, FLAC, Vorbis, Opus와 WAV·AIFF-C·AU 확장 형식 |
+| `video/target/swingwebpanel-video.jar` | 선택형 WebM VP8, VP9, AV1 재생 |
 
 예제는 `examples/target/`에 별도로 빌드됩니다. SwingWebPanel 로 만든 웹 브라우저 앱(탭, 북마크, 설정, 찾기, 인쇄 등)은 `desktopapp/target/swingwebpanel-desktopapp.jar`로 빌드되며 `java -jar`로 실행합니다([desktopapp/README.md](desktopapp/README.md)). Maven 플러그인은 빌드에만 쓰이며 제품에 외부 런타임 라이브러리가 추가되지 않습니다.
 
 `desktopapp/dist.sh` 또는 `desktopapp\dist.bat`로 Windows ZIP과 Linux tar.gz를 `desktopapp/target/dist/`에 생성합니다. 압축을 풀고 내장 런처를 실행하면 PATH, `JAVA_HOME` 순서로 Java를 찾습니다. [데스크톱 배포판](desktopapp/README.md#zip-및-targz-배포판)
+
+Maven에서 필요에 따라 `org.duckdns.hjow:swingwebpanel-image`와 `org.duckdns.hjow:swingwebpanel-audio`를 추가하거나 해당 JAR를 브라우저의 실행 클래스패스에 넣습니다. 기본 브라우저는 PNG·GIF·JPEG·BMP·WBMP, 인라인 SVG, 그리고 기본 WAV·AIFF·AU를 지원합니다. 데스크톱 압축에는 선택 미디어 JAR가 `lib/`에 들어 있습니다. [미디어 형식과 모듈 범위](docs/FEATURE_MATRIX.md#85-선택형-미디어-소유권과-대표-입력-p64)
 
 `SwingWebPanel.showSource()`는 현재 페이지의 원문을 읽기 전용 창으로 엽니다. HTML·XHTML·텍스트의 기본 컨텍스트 메뉴에서는 포인터 또는 포커스가 있는 프레임의 원문을 열 수 있습니다. 원문 창은 찾기와 UTF-8 저장을 지원합니다. [소스 보기 계약](docs/API_CONTRACT.md#539-기본-컨텍스트-메뉴와-소스-보기-p57)
 

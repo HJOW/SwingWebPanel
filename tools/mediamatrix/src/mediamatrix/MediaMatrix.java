@@ -55,8 +55,18 @@ public final class MediaMatrix {
         DecodedImage png = ImageDecoders.decode(apng, "image/png", DecodeLimits.DEFAULT);
         check(png.getFrames().get(0).getArgb()[0] == 0xff00ff00, "PNG default pixel");
         check(png.isAnimated() == installed, "APNG animation");
-        checkImage(jxl, "image/jxl", installed, 0xffff1021);
-        checkImage(svg, "image/svg+xml", installed, 0xffff0000);
+        DecodedImage decodedJxl = optionalImage(jxl, "image/jxl", installed);
+        DecodedImage decodedSvg = optionalImage(svg, "image/svg+xml", installed);
+        byte[] avif = fixture("browser/src/test/resources/media/avif/avif/pil_420.avif");
+        byte[] webp = fixture("browser/src/test/resources/org/duckdns/hjow/swingwebpanel/testdata/webp/libwebp/lossy_photo_1x1.webp");
+        DecodedImage decodedAvif = optionalImage(avif, "image/avif", installed);
+        DecodedImage decodedWebp = optionalImage(webp, "image/webp", installed);
+        if (installed) {
+            check(decodedJxl.getFrames().get(0).getArgb()[0] == 0xffff1021, "JPEG XL pixel");
+            check(decodedSvg.getFrames().get(0).getArgb()[0] == 0xffff0000, "external SVG pixel");
+            check(decodedAvif.getWidth() == 64 && decodedAvif.getHeight() == 48, "AVIF dimensions");
+            check(decodedWebp.getWidth() == 1 && decodedWebp.getHeight() == 1, "WebP dimensions");
+        }
         try {
             ImageDecoders.decode(new byte[] { (byte) 255, 10 }, "image/jxl", DecodeLimits.DEFAULT);
             throw new AssertionError("short JPEG XL accepted");
@@ -105,20 +115,22 @@ public final class MediaMatrix {
         }
     }
 
-    /** Checks a decoded pixel or a typed unsupported result. / 복호 화소 또는 유형이 지정된 미지원 결과를 확인한다.
+    /** Returns a decoded image or verifies a typed unsupported result. / 복호 이미지를 반환하거나 유형이 지정된 미지원 결과를 확인한다.
      * @param data encoded image / 인코딩 이미지
      * @param mime expected MIME type / 예상 MIME 형식
      * @param installed expected decoder availability / 예상 복호기 가용 여부
-     * @param pixel expected first pixel / 예상 첫 화소
+     * @return decoded image or null if the module is absent / 복호 이미지 또는 모듈이 없으면 null
      * @throws MediaException when an enabled decoder fails / 활성 복호기가 실패하면 */
-    private static void checkImage(byte[] data, String mime, boolean installed, int pixel) throws MediaException {
+    private static DecodedImage optionalImage(byte[] data, String mime, boolean installed) throws MediaException {
         try {
-            check(ImageDecoders.decode(data, mime, DecodeLimits.DEFAULT).getFrames().get(0).getArgb()[0] == pixel
-                    && installed, "optional image pixel " + mime);
+            DecodedImage image = ImageDecoders.decode(data, mime, DecodeLimits.DEFAULT);
+            check(installed, "optional image available without module " + mime);
+            return image;
         } catch (MediaException e) {
             if (installed || e.getKind() != MediaException.Kind.UNSUPPORTED_FORMAT) {
                 throw e;
             }
+            return null;
         }
     }
 
@@ -158,7 +170,7 @@ public final class MediaMatrix {
         while (!expected.equals(panel.getTitle()) && System.currentTimeMillis() < end) { // 문서 작업과 JS 콜백 처리를 기다린다.
             Thread.sleep(20);
         }
-        check(expected.equals(panel.getTitle()), "browser script expected " + expected + "; saw " + panel.getTitle());
+        check(expected.equals(panel.getTitle()), "browser script expected " + expected + ", saw " + panel.getTitle());
     }
 
     /** Waits for a standalone resource document to commit. / 독립 리소스 문서가 확정되기를 기다린다.

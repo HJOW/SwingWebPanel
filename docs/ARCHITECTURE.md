@@ -138,12 +138,12 @@ setPage(url) ─▶ NavigationController(요청 번호 N) ─▶ net.ResourceFet
 
 | 스크립트 | 설명 |
 | --- | --- |
-| `mvn package` / `build.sh` / `build.bat` | 제품 JAR 세 개와 예제 모듈, 브라우저 앱 모듈(`desktopapp`, 실행 JAR `desktopapp/target/swingwebpanel-desktopapp.jar`)을 빌드한다. 두 스크립트는 시험 컴파일과 실행을 생략하는 Maven 래퍼다. |
+| `mvn package` / `build.sh` / `build.bat` | 브라우저·엔진과 선택 모듈의 제품 JAR, 예제, 브라우저 앱(`desktopapp/target/swingwebpanel-desktopapp.jar`)을 빌드한다. 두 스크립트는 시험 컴파일과 실행을 생략하는 Maven 래퍼다. |
 | `mvn test` / `mvn verify` / `test.sh` / `test.bat` | JDK 6의 `java`로 엔진(Headless)과 브라우저의 `TestRunner`를 실행한다. 각 모듈이 통과·실패·건너뜀 수를 출력하며 시험 실패는 Maven 실패로 전파된다. |
 | `mvn -pl engine test` | 엔진 제품과 엔진 시험만 클래스패스에 두고 실행한다. |
 | `mvn -pl tls13 -am "-Dtest.filter=tls13" verify` | TLS 모듈(`tls13`, P32)의 시험을 JDK 6 으로 실행하고 `tls13/target/swingwebpanel-tls13.jar`를 만든다. 선택 TLS JAR의 클래스는 JRE와 해당 JAR의 클래스만 참조한다(`ModuleBoundaryTest`). 설계는 `docs/progress/tls13.md`. |
 | `mvn -pl desktopapp -am verify` / `desktopapp/run.sh` / `desktopapp/run.bat` | 브라우저 앱의 시험을 JDK 6 으로 실행하고, 실행 JAR 을 JDK 6 의 `java -jar ... --smoke` 로 실제 실행해 본다. 스크립트는 빌드한 뒤 앱을 시작한다. 앱은 제품 JAR 에 들어가지 않고 SwingWebPanel 의 공개 API 만 쓴다(`AppBoundaryTest`). 설계는 `docs/progress/desktopapp.md`. |
-| `desktopapp/dist.sh` / `desktopapp/dist.bat` | JDK 6 검증과 함께 실행 JAR를 조립하고 `desktopapp/target/dist/`에 Windows ZIP 및 Linux tar.gz를 만든다. 두 배포판에 TLS·선택 비디오 모듈과 PATH·JAVA_HOME 런처를 넣는다. [배포판 구성](progress/dist.md) |
+| `desktopapp/dist.sh` / `desktopapp/dist.bat` | JDK 6 검증과 함께 기본 앱·TLS JAR를 조립하고 `desktopapp/target/dist/`에 Windows ZIP 및 Linux tar.gz를 만든다. 두 배포판의 `lib/`에 선택 이미지·오디오·비디오·PDF JAR를 넣는다. [배포판 구성](progress/dist.md) |
 | `javadoc.sh` / `javadoc.bat` | JDK 6의 `javadoc`으로 `engine`, `tls13`, `browser`, `examples`, `desktopapp`의 `src/main/java`를 각각 `docs/javadoc/<모듈>/`에 문서화한다. 의존 모듈의 소스 경로를 전달해 Maven 빌드 없이 타입을 해석한다. |
 | `tools/<도구>/build.*`, `run.*` | 각 도구의 빌드/실행 |
 
@@ -643,3 +643,5 @@ P63-07-l의 `CredentialOperations`는 보안 문서의 작업을 제한된 백�
 `image`는 APNG 애니메이션, ICO/CUR, 외부 SVG 이미지, WebP, AVIF, JPEG XL, JPEG XR, WebP·JPEG XR 캔버스 인코더를 보유한다. `audio`는 MP3·FLAC·Vorbis·Opus의 파일 복호와 해당 컨테이너 트랙 연결, WAV ADPCM·WAVE_FORMAT_EXTENSIBLE·RF64/BW64, JRE 6 기본 리더가 지원하지 않은 AIFF-C 인코딩과 AU 부동 소수점을 보유한다. 일반 RIFF WAV의 PCM float는 실제 JRE 6u45에서 모든 프레임을 읽었으므로 `browser`에 둔다. 브라우저 자체 디코더가 정확한 프레임 수를 제공한다. 호스트가 보내는 길이 미정의 일반 PCM WAV도 기본 재생 경로에 둔다.
 
 `image`, `audio`, `video`는 각자 `browser` API를 사용한다. 실제 AV1 비트스트림 복호·화소 변환과 VP8 공용 코드는 `browser`가 보유한다. MP4·WebM·Ogg 컨테이너 색인·타임라인은 공용이며 영상 경로에 선택 이미지·오디오 JAR의 컴파일 또는 로드 의존성을 만들지 않는다. 선택 음성 코덱 공급자가 있을 때만 그 공급자가 영상 트랙의 음성을 반환한다. WebRTC 실시간 패킷화와 코덱 경로는 미디어 파일 디코더와 독립적으로 유지한다. AAC·H.265 및 `commercialCodecs`는 제품 분리 경계 밖에 둔다. 대표 입력과 시험 경계는 기능 표 §8에 기록한다.
+
+`OptionalMedia`는 실행 클래스패스에서 공급자를 찾아 전달한다. 브라우저 회귀 시험은 선택 이미지·오디오 소스를 테스트 클래스패스에 별도로 컴파일한다. `tools/mediamatrix`는 그 테스트 클래스패스를 사용하지 않고 제품 JAR로만 각 조합을 확인한다. 데스크톱 배포 실행 JAR의 매니페스트는 `lib/`의 선택 JAR들을 가리킨다.

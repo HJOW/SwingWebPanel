@@ -132,6 +132,32 @@
             </configuration>
             <executions>
               <execution>
+                <!-- 배포용 JAR는 선택 모듈을 lib에서 읽어 조합을 바꿀 수 있다. -->
+                <id>dist-base-jar</id>
+                <phase>package</phase>
+                <goals><goal>single</goal></goals>
+                <configuration>
+                  <descriptors><descriptor>src/assembly/app-base.xml</descriptor></descriptors>
+                  <outputDirectory>${project.build.directory}</outputDirectory>
+                  <finalName>swingwebpanel-desktopapp-base</finalName>
+                  <appendAssemblyId>false</appendAssemblyId>
+                  <attach>false</attach>
+                  <archive>
+                    <addMavenDescriptor>false</addMavenDescriptor>
+                    <manifest>
+                      <addDefaultEntries>false</addDefaultEntries>
+                      <mainClass>org.duckdns.hjow.swingwebpanel.desktopapp.Main</mainClass>
+                    </manifest>
+                    <manifestEntries>
+                      <Implementation-Title>${project.name}</Implementation-Title>
+                      <Implementation-Version>${project.version}</Implementation-Version>
+                      <Created-By>${swp.createdBy}</Created-By>
+                      <Class-Path>lib/swingwebpanel-image.jar lib/swingwebpanel-audio.jar lib/swingwebpanel-video.jar lib/swingwebpanel-pdf.jar</Class-Path>
+                    </manifestEntries>
+                  </archive>
+                </configuration>
+              </execution>
+              <execution>
                 <id>dist-windows</id>
                 <phase>verify</phase>
                 <goals><goal>single</goal></goals>
@@ -163,6 +189,28 @@
           </plugin>
         </plugins>
       </build>
+    </profile>
+    <profile>
+      <id>desktop-image</id>
+      <dependencies>
+        <dependency>
+          <groupId>${project.groupId}</groupId>
+          <artifactId>swingwebpanel-image</artifactId>
+          <version>${project.version}</version>
+          <scope>runtime</scope>
+        </dependency>
+      </dependencies>
+    </profile>
+    <profile>
+      <id>desktop-audio</id>
+      <dependencies>
+        <dependency>
+          <groupId>${project.groupId}</groupId>
+          <artifactId>swingwebpanel-audio</artifactId>
+          <version>${project.version}</version>
+          <scope>runtime</scope>
+        </dependency>
+      </dependencies>
     </profile>
     <profile>
       <id>desktop-video</id>

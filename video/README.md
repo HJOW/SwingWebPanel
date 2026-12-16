@@ -1,6 +1,6 @@
 # 선택 비디오 모듈
 
-SwingWebPanel에서 VP8 8비트, AV1 Main 8·10비트, VP9 Profile 0 8비트 및 Profile 2 10·12비트 SDR WebM의 키·인터 프레임을 재생합니다. Java 6에서 CPU로 복호하며, 같은 파일의 첫 Opus 또는 Vorbis 트랙을 브라우저 오디오 출력에 연결합니다.
+SwingWebPanel에서 VP8 8비트, AV1 Main 8·10비트, VP9 Profile 0 8비트 및 Profile 2 10·12비트 SDR WebM의 키·인터 프레임을 CPU로 복호합니다. 오디오 JAR가 있으면 같은 파일의 Opus 또는 Vorbis 트랙을 브라우저 오디오 출력에 연결합니다. 영상은 오디오 JAR 없이도 재생할 수 있습니다.
 
 데스크톱에서는 `desktop-video` Maven 프로필로 모듈을 포함한 실행 JAR을 빌드할 수 있습니다. 모듈을 활성화하면 WebRTC로 보호 VP8 영상을 수신해 Swing의 `video.srcObject`에 표시합니다. Chromium 송신과 Java 6 수신을 검증했습니다. [지원 범위와 계획](../docs/progress/webrtc.md)
 

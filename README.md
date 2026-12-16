@@ -94,11 +94,16 @@ Open `index.html` in `docs/javadoc/engine/`, `docs/javadoc/tls13/`, `docs/javado
 | `browser/target/swingwebpanel.jar` | Browser and engine in one standalone JAR |
 | `browser/target/swingwebpanel-browser.jar` | Browser module. Add the engine JAR to the runtime classpath |
 | `engine/target/swingwebpanel-js.jar` | Standalone JavaScript engine and JSR 223 provider |
+| `image/target/swingwebpanel-image.jar` | Optional APNG animation, external SVG, ICO/CUR, WebP, AVIF, JPEG XL and JPEG XR |
+| `audio/target/swingwebpanel-audio.jar` | Optional MP3, FLAC, Vorbis, Opus, and extended WAV, AIFF-C and AU formats |
+| `video/target/swingwebpanel-video.jar` | Optional WebM VP8, VP9 and AV1 playback |
 | `pdf/target/swingwebpanel-pdf.jar` | Optional PDF viewer and browser provider. [PDF status and design](docs/progress/pdf.md) |
 
 When you use Maven, the browser artifact brings in the engine. For manual setup, `browser/target/swingwebpanel.jar` contains both. Examples are built separately under `examples/target/`. A web browser application built on SwingWebPanel (tabs, bookmarks, settings, find, printing and more) is built as `desktopapp/target/swingwebpanel-desktopapp.jar` and started with `java -jar`; see [desktopapp/README.md](desktopapp/README.md).
 
 Run `desktopapp/dist.sh` or `desktopapp\dist.bat` to build the Windows ZIP and Linux tar.gz in `desktopapp/target/dist/`. Extract the archive and start it with the included launcher. The launcher searches PATH first and then `JAVA_HOME`. [Desktop app distribution](desktopapp/README.md#zip-및-targz-배포판)
+
+Add `org.duckdns.hjow:swingwebpanel-image` and `org.duckdns.hjow:swingwebpanel-audio` as needed in Maven, or add the matching JARs to the browser runtime classpath. The browser supplies PNG, GIF, JPEG, BMP, WBMP, inline SVG and basic WAV, AIFF and AU on its own. The desktop archives keep optional media JARs in `lib/`. [Media formats and module coverage](docs/FEATURE_MATRIX.md#85-선택형-미디어-소유권과-대표-입력-p64)
 
 `SwingWebPanel.showSource()` opens a read-only snapshot of the active page with search and UTF-8 export. For HTML, XHTML and text documents, the default context menu opens the source of the document under the pointer or keyboard focus, including frames. [Source view contract](docs/API_CONTRACT.md#539-기본-컨텍스트-메뉴와-소스-보기-p57)
 

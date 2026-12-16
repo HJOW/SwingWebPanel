@@ -7,7 +7,7 @@
   <baseDirectory>${project.artifactId}-${project.version}</baseDirectory>
   <files>
     <file>
-      <source>${swp.desktopapp.jar}</source>
+      <source>${project.build.directory}/swingwebpanel-desktopapp-base.jar</source>
       <outputDirectory>/</outputDirectory>
       <destName>swingwebpanel-desktopapp.jar</destName>
     </file>
@@ -73,4 +73,19 @@
       <outputDirectory>licenses</outputDirectory>
     </file>
   </files>
+  <dependencySets>
+    <dependencySet>
+      <scope>runtime</scope>
+      <useProjectArtifact>false</useProjectArtifact>
+      <unpack>false</unpack>
+      <outputDirectory>lib</outputDirectory>
+      <outputFileNameMapping>${artifact.artifactId}.jar</outputFileNameMapping>
+      <includes>
+        <include>org.duckdns.hjow:swingwebpanel-image</include>
+        <include>org.duckdns.hjow:swingwebpanel-audio</include>
+        <include>org.duckdns.hjow:swingwebpanel-video</include>
+        <include>org.duckdns.hjow:swingwebpanel-pdf</include>
+      </includes>
+    </dependencySet>
+  </dependencySets>
 </assembly>

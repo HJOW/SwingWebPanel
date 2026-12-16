@@ -975,6 +975,12 @@ WebM 오디오는 Opus·Vorbis, 조각화 MP4 오디오는 FLAC을 지원한다.
 
 SVG 시간 애니메이션 및 조명 필터의 화소 연산은 제공하지 않는다. 필터의 기존 그리기 범위는 IMG-07에 기록했다.
 
+### 5.69 선택 이미지·오디오·비디오 모듈 (P64)
+
+이미지와 오디오 공급자는 컴포넌트와 같은 실행 클래스패스에서 자동으로 로드된다. `ImageDecoders`의 MIME 조회와 요청 `Accept`, 이미지 소스 선택, `AudioDecoders`와 미디어 요소의 `canPlayType()`은 현재 공급자에 맞춰 동작한다. `isVideoModuleAvailable()`로 비디오 공급자를 확인하고 `setVideoModuleEnabled(true)`로 새 비디오 로드에 적용한다. 지원되는 WebM 영상은 오디오 공급자가 빠지면 무음 시계로 재생된다.
+
+기본 PNG·GIF·JPEG·BMP·WBMP, 인라인 SVG와 일반 WAV·AIFF·AU 재생, Web Audio 노드와 PCM 신호 처리는 기본 브라우저에서 동작한다. 이미지 공급자가 없으면 외부 선택 이미지 요청은 기존 실패 경로를 사용하고 APNG는 기본 PNG 프레임을 표시한다. Canvas에 선택형 출력 포맷을 요청하면 PNG로 대체한다. 오디오 공급자가 없으면 선택 오디오의 `canPlayType()`은 빈 문자열이고, `decodeAudioData()`는 `EncodingError`로 거부한다. 알려진 선택 오디오의 직접 탐색은 해당 주소를 포함한 미지원 오디오 문서를 보여 준다. `MediaRecorder`의 FLAC·Vorbis 인코딩에는 오디오 모듈이 필요하다. [형식별 소유권과 검증](FEATURE_MATRIX.md#85-선택형-미디어-소유권과-대표-입력-p64)
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 중)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.
