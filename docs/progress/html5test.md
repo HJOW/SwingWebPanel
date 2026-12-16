@@ -103,6 +103,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 같은 날 공개 cjxl v0.11.1로 512×384의 세 파일을 생성해 모든 특수 변환과 양자화 시프트가 있는 2패스를 대조했다. 단일 패스와 2패스의 Java 출력은 바이트가 같았고, 참조 출력과의 8비트 RGBA 최대 오차는 1·1·2·0이었다. 입력 생성 시 Gaborish와 EPF를 비활성화해 블록 복원을 직접 검증했다. [cjxl v0.11.1](https://github.com/libjxl/libjxl/releases/tag/v0.11.1)
 
+이어서 Gaborish와 EPF 1·2·3을 활성화한 200×200, 512×384, 503×379 파일을 대조했다. JRE 6u45에서 실제 프레임 경계를 반사할 때 모든 입력의 8비트 RGBA 최대 오차가 1·1·1·0이었다. [libjxl Gaborish](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/render_pipeline/stage_gaborish.cc) [libjxl EPF](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/render_pipeline/stage_epf.cc)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)

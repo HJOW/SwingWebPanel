@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-d2-c1 JPEG XL 색차 확대와 루프 필터 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-d2-c1 완료.
+완료한 내용: 축별 3:1 색차 보간과 정규화한 Gaborish, 대역별 양자화·선명도·차이 가중치를 사용하는 EPF를 구현했다. 홀수 크기의 가장자리는 실제 프레임 경계에서 반사하고 양자화 구간에는 패딩된 블록 간격을 사용한다.
+변경 파일: JpegXlPostfilter, JpegXlFrameHeaderTest 및 작업 문서.
+검증 결과: JDK·JRE 6u45 JPEG XL 시험 60건 통과(build/p63-jxl-vardct-loop-focus.log). 공개 grayscale의 EPF 1과 cjxl·FFmpeg libjxl로 인코딩한 512×384 및 503×379의 EPF 2·3에서 JRE 6u45 출력의 8비트 RGBA 최대 오차가 1·1·1·0이었다(build/p63-jxl-vardct-loop-diff.log).
+미해결 사항: 프레임·보조 평면 확대와 톤 매핑, 최종 렌더러 연결.
+다음 작업 번호: P63-05-a3-d2-c2.
+
 === Maven install 오디오 회귀와 페이지 폐기 경쟁 수정 (2026-12-16) ===
 현재 작업 번호: P63-14-b 중 다른 PC 설치 회귀 수정.
 완료한 내용: 사용자가 제공한 1aa8d5af 로그에서 AudioPlayerIntegrationTest.testProgressivePlaybackAndReplacement만 브라우저 시험을 실패시켰다. 서버 전송이나 PCM 재생만으로 수신 스풀이 생겼다고 가정하지 않고, 재생을 확인한 뒤 디스크 한도까지 응답을 보내고 수신 측 임시 파일을 기다린다. 이전 페이지가 폐기됐으면 뒤늦은 비스크립트 오디오 연결을 시작하지 않는다.

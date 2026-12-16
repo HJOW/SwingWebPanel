@@ -10,6 +10,22 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
  * 독립 및 직접 구성한 JPEG XL 스트림의 프레임 묶음을 검증한다.
  */
 public final class JpegXlFrameHeaderTest {
+    /** Checks chroma interpolation and preservation of a constant by all loop passes. / 색차 보간과 모든 루프 패스의 상수 보존을 확인한다. */
+    public void testChromaAndConstantLoopFilter() throws MediaException {
+        float[] expanded = JpegXlPostfilter.chroma(new float[] {0, 4}, 4, 1, 1, 0);
+        for (int x = 0; x < 4; x++) {
+            float[] expected = {0, 1, 3, 4};
+            Check.equal(Float.valueOf(expected[x]), Float.valueOf(expanded[x]), "chroma interpolation");
+        }
+        float[][] pixels = {{1, 1, 1}, {0.5f, 0.5f, 0.5f}, {-0.25f, -0.25f, -0.25f}};
+        float[][] filtered = JpegXlPostfilter.apply(pixels, 3, 1, JpegXlLoopFilter.DEFAULT, null);
+        for (int c = 0; c < filtered.length; c++) {
+            for (float sample : filtered[c]) {
+                Check.isTrue(Math.abs(sample - pixels[c][0]) < 1e-6, "constant filter response");
+            }
+        }
+    }
+
     /** Creates the suite. / 시험 모음을 만든다. */
     public JpegXlFrameHeaderTest() {
     }
