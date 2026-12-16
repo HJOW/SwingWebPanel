@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P64-05-c 등록 파일과 내장 글꼴 우선순위 보충 검증 (2026-12-16) ===
+현재 작업 번호: P64-05-c 보충 검증 완료.
+완료한 내용: 등록 파일이 ToUnicode 문자에 대응하더라도 내장 TrueType 외곽선이 우선하는지 원본 쪽 화소와 비교했다.
+변경 파일: PdfTrueTypeOutlineTest.java, PdfFallbackFontTest.java, docs/progress/pdf.md와 이 문서.
+검증 결과: Windows JRE 6u45의 내장 TrueType 스위트 4건 통과, 실패·건너뜀 0건. 기본 회귀에서 별도 조건으로 분리된 헤드리스 개발자 도구 스위트도 JRE 6u45에서 1건 통과했다. 해당 로그는 build/p64-05-embedded-focus.log와 build/p64-05-headless-devtools.log다. 변경 Java 17파일 sourcecheck 위반 0건.
+미해결 사항: Windows 전체 회귀와 배포 검증이 진행 중이다.
+다음 작업 번호: Windows 전체 회귀와 배포 결과 기록.
+
 === P64-05-c PDF 대체 글꼴 JRE 6 화면 및 격리 검증 (2026-12-16) ===
 현재 작업 번호: P64-05 및 P64-05-c 완료.
 완료한 내용: 독립 뷰어의 화면·가상 인쇄, 팝업의 등록 상속과 독립 해제, Adobe Korea1과 ToUnicode의 한글 표시, 미지원 글꼴의 등록 실패를 보충 검증했다. 두 README에 등록 예시와 적용 시점을 적었다.

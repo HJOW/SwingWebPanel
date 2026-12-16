@@ -221,7 +221,7 @@ public final class PdfFallbackFontTest {
      * @return rendered page / 렌더링한 쪽
      * @throws IOException on fixture or rendering errors / 시험 자료 또는 그리기 오류 시
      */
-    private static BufferedImage render(byte[] bytes, PdfFallbackFonts fonts) throws IOException {
+    static BufferedImage render(byte[] bytes, PdfFallbackFonts fonts) throws IOException {
         PdfFile file = PdfFile.open(bytes);
         try {
             return new PdfPageRenderer(file, fonts).render(0, 1);

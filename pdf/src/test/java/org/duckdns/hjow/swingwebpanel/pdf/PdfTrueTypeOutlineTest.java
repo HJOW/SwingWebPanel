@@ -6,6 +6,7 @@ import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
+import java.io.File;
 import java.io.IOException;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -78,16 +79,28 @@ public final class PdfTrueTypeOutlineTest {
         int page = pdf.object(3, 0, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /T 5 0 R >> >> >>");
         int content = pdf.streamObject(4, "", PdfPageContentTest.ascii("BT /T 20 Tf 6 6 Td (AB) Tj ET"));
         int font = pdf.object(5, 0, "<< /Type /Font /Subtype /TrueType /BaseFont /TestTrueType /FirstChar 65 /LastChar 66"
-                + " /Widths [850 850] /Encoding << /BaseEncoding /WinAnsiEncoding /Differences [66 /customAlt] >> /FontDescriptor 6 0 R >>");
+                + " /Widths [850 850] /Encoding << /BaseEncoding /WinAnsiEncoding /Differences [66 /customAlt] >>"
+                + " /FontDescriptor 6 0 R /ToUnicode 8 0 R >>");
         int descriptor = pdf.object(6, 0, "<< /Type /FontDescriptor /FontName /TestTrueType /Flags 32 /FontBBox [0 0 600 400]"
                 + " /ItalicAngle 0 /Ascent 400 /Descent 0 /CapHeight 400 /StemV 400 /FontFile2 7 0 R >>");
         int data = pdf.streamObject(7, " /Length1 " + embedded.length, embedded);
-        BufferedImage image = PdfMeshTest.render(PdfPageContentTest.complete(pdf, root, pages, page, content, font, descriptor, data), 1);
+        int unicode = pdf.streamObject(8, "", PdfPageContentTest.ascii("begincmap 1 begincodespacerange <00> <FF> endcodespacerange"
+                + " 1 beginbfchar <42> <0800> endbfchar endcmap"));
+        byte[] source = PdfPageContentTest.complete(pdf, root, pages, page, content, font, descriptor, data, unicode);
+        BufferedImage image = PdfMeshTest.render(source, 1);
         Check.equal(Color.BLACK.getRGB(), image.getRGB(8, 12), "first normalized square");
         Check.equal(Color.WHITE.getRGB(), image.getRGB(19, 12), "space from explicit width");
         Check.equal(Color.BLACK.getRGB(), image.getRGB(24, 12), "second glyph starts at the PDF advance");
         Check.equal(Color.BLACK.getRGB(), image.getRGB(33, 13), "second glyph includes the point-attached half");
         Check.equal(Color.WHITE.getRGB(), image.getRGB(33, 10), "past the shorter attached half");
+        File fallback = PdfFallbackFontTest.face(new int[] { PdfFallbackFontTest.FIRST }, 650);
+        try {
+            PdfFallbackFonts fonts = PdfFallbackFonts.load(new File[] { fallback });
+            Check.isTrue(PdfMissingFontTest.equal(image, PdfFallbackFontTest.render(source, fonts)),
+                    "the embedded program takes precedence over the file matching ToUnicode");
+        } finally {
+            fallback.delete();
+        }
     }
 
     /** Builds a validated font with two provided outlines. / 제공한 외곽선 두 개로 검증한 글꼴을 만든다.

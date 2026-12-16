@@ -5,6 +5,7 @@
 - `PdfViewer.setFallbackFontFiles(File...)`와 `SwingWebPanel.setPdfFallbackFontFiles(File...)`를 추가했다. 단일 TrueType 윤곽 파일을 동기로 읽고, 전체 목록을 성공적으로 읽으면 컴포넌트의 구성을 교체한다. 열기 요청에서 구성을 확정하므로 이미 열린 PDF와 승인한 인쇄의 외곽선이 유지된다. [등록 계약](../API_CONTRACT.md#543-독립-pdf-뷰어-및-브라우저-표시-p62)
 - Windows JRE 6u45에서 합성 TrueType 두 파일의 사마리아·만다야 문자, 라틴 시스템 글리프 우선, `ToUnicode`가 있는 단순 글꼴의 `TJ`, 세로 CID 글꼴의 원점과 전진값을 실제 래스터 화소로 확인했다. 매핑이 없는 CID와 파일 글꼴에 글리프가 없는 경우는 기존 렌더와 일치했다. 한글은 `UniKS-UTF16-H` 및 Adobe Korea1과 명시 `ToUnicode`의 화소를 대조했다. 이 PC의 JRE 6에서 해당 한글은 시스템 글꼴이 제공하므로 파일에 같은 문자 사각형을 넣어도 기존 한글 화소를 유지한다. 시스템 한글 글리프가 없는 분기는 이 PC에서 확인하지 못했다.
 - 독립 뷰어의 실제 Swing 페인트와 가상 인쇄, 잘못된·미지원·누락 파일의 원자적 거부, 등록 원본 파일 삭제 후 출력, 인스턴스 격리와 다시 열기 후 해제를 확인했다. 브라우저 주 문서·iframe·팝업에서 파일 글리프를 확인했고 팝업에서 해제 후 새로고침, 모듈을 껐다 켠 후 기본 글리프로 복원되는 것도 검증했다. PDF JAR가 없는 브라우저는 빈 등록을 허용하고 파일 등록은 거부하며 계속 동작했다. 집중 실행 로그는 `build/p64-05-font-tests-2.log`, `build/p64-05-viewer-focus.log`, `build/p64-05-popup-focus.log`다.
+- 내장 TrueType 글리프의 `ToUnicode` 문자를 등록 파일도 제공하는 입력에서, 등록 전후 쪽의 모든 화소가 같다. Windows JRE 6u45의 `PdfTrueTypeOutlineTest` 4건 통과, 실패·건너뜀 0건(`build/p64-05-embedded-focus.log`).
 
 ## P62-05 실제 창과 PDF 프린터 중간 검증 (2026-12-13)
 
