@@ -121,6 +121,11 @@ final class SvgRoute {
 
     /** Returns x, y and angle at a distance, or null outside the path. / 거리의 x·y·각도를 반환한다. 경로 바깥이면 null이다. */
     double[] pointAt(double distance) {
+        return pointAt(distance, false);
+    }
+
+    /** Samples a point, optionally using the following subpath at an instantaneous jump. / 점을 표본화하며 필요하면 순간 이동 경계에서 다음 하위 경로를 사용한다. */
+    double[] pointAt(double distance, boolean afterMove) {
         if (distance < 0 || distance > length || Double.isNaN(distance)) {
             return null;
         }
@@ -138,6 +143,12 @@ final class SvgRoute {
             }
         }
         double[] segment = segments.get(low);
+        if (afterMove && low + 1 < segments.size() && Math.abs(distance - segment[4]) <= Math.ulp(segment[4])) {
+            double[] next = segments.get(low + 1);
+            if (segment[2] != next[0] || segment[3] != next[1]) {
+                return new double[] {next[0], next[1], Math.atan2(next[3] - next[1], next[2] - next[0])};
+            }
+        }
         double start = low == 0 ? 0 : segments.get(low - 1)[4];
         double ratio = (distance - start) / (segment[4] - start);
         double dx = segment[2] - segment[0];

@@ -306,17 +306,18 @@ public final class SvgImage {
 
     /** Starts a visible timeline and applies the current sample to this private document. / 보이는 시간축을 시작하고 현재 표본을 전용 문서에 적용한다. */
     private void sample(Element live, boolean start) {
-        if (!start && animations.isEmpty()) {
-            return;
-        }
         SvgTimeline timeline = SvgAnimationTime.timeline(live);
-        if (timeline != null && start) {
-            timeline.start();
-            timeline.setHasAnimations(!animations.isEmpty());
+        if (timeline != null) {
+            if (start) {
+                timeline.start();
+            }
+            if (live.getOwnerDocument() != null) {
+                timeline.recordAnimationScan(live.getOwnerDocument(), !animations.isEmpty());
+            }
         }
         if (timeline != null && !animations.isEmpty()) {
             bindAnimationSources(live);
-            double delay = SvgSmil.sample(animations, ids, timeline.currentTime(), timeline, start);
+            double delay = SvgSmil.sample(this, animations, ids, timeline.currentTime(), timeline, start);
             if (!timeline.isPaused() && !Double.isInfinite(delay)) {
                 animationDelayMillis = Math.max(1, (long) Math.ceil(Math.min(delay * 1000, Integer.MAX_VALUE)));
             }
@@ -346,7 +347,8 @@ public final class SvgImage {
     /** Returns a live sampled attribute value, or null when the animation does not supply one. / 실시간 표본 속성값을 반환한다. 애니메이션 값이 없으면 null이다. */
     public static String animatedAttribute(Element element, String name) {
         SvgTimeline timeline = SvgAnimationTime.timeline(element);
-        if (timeline == null || !timeline.hasAnimations()) {
+        if (timeline == null || element.getOwnerDocument() != null
+                && timeline.isKnownStatic(element.getOwnerDocument())) {
             return null;
         }
         SvgDomTree snapshot = new SvgDomTree(element);

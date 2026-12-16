@@ -21,7 +21,7 @@ final class SvgMotion {
         double[] implicitPoints = mode != null && !"paced".equals(mode) && animation.attr("keyPoints") == null
                 ? route.keyPositions(path) : null;
         double position = keyPosition(animation, progress, implicitPoints);
-        double[] point = route.pointAt(route.length() * position);
+        double[] point = route.pointAt(route.length() * position, progress < 1);
         if (point == null) {
             return;
         }

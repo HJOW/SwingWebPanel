@@ -588,6 +588,27 @@ public class MixedDocumentsIntegrationTest {
         awaitPixel(12, 58, 0x000000, "discrete motion holds the selected authored position");
     }
 
+    /** Checks viewport-relative SVG interpolation and a zero-duration motion jump. / 뷰포트 상대 SVG 보간과 시간 없는 모션 경로 점프를 확인한다. */
+    public void testSvgSmilViewportLengthsAndMotionJump() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' viewBox='0 0 100 60' width='100' height='60'>"
+                + "<rect id='r' y='0' width='8' height='7' fill='red'>"
+                + "<animate attributeName='x' from='10%' to='20px' dur='2s'/>"
+                + "<animate attributeName='y' from='1em' to='50%' dur='2s'/></rect>"
+                + "<rect id='m' y='40' width='6' height='6' fill='green'>"
+                + "<animateMotion path='M0 0H10M40 0H50' dur='2s'/></rect></svg>"
+                + REPORT + "<script>var s=document.getElementById('s');s.pauseAnimations();s.setCurrentTime(0);"
+                + "window.onload=function(){put('ready','1');document.body.onclick=function(){s.setCurrentTime(1);"
+                + "var r=document.getElementById('r'),m=document.getElementById('m');"
+                + "put('sample',[r.x.animVal.value,r.y.animVal.value,m.getCTM().e].join());};};</script>";
+        open("/svg-smil-viewport-jump", "text/html; charset=UTF-8", html);
+        await("ready");
+        awaitPixel(12, 18, 0xff0000, "the initial em-based position uses the SVG font context");
+        clickSvgViewPage();
+        Check.equal("15,23,40", await("sample"), "mixed viewport and font units and the motion jump share the time sample");
+        awaitPixel(17, 26, 0xff0000, "separate viewport axes produce the interpolated red rectangle position");
+        awaitPixel(43, 42, 0x008000, "the path jumps to the start of the next subpath");
+    }
+
     /** Checks trusted SVG TimeEvents at the beginning, repeat and end of an interval. / 구간의 시작·반복·종료에 신뢰된 SVG TimeEvent가 오는지 확인한다. */
     public void testSvgSmilTimeEvents() throws Exception {
         String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='60' height='20'>"

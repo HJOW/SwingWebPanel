@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.dom;
 
+import java.lang.ref.WeakReference;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -17,8 +18,10 @@ public final class SvgTimeline {
     /** Monotonic time at the last start, resume or seek. / 마지막 시작·재개·탐색 때의 단조 시각. */
     private long anchor;
 
-    /** Whether the most recent rendered fragment contains declarative SVG animations. / 마지막으로 그린 프래그먼트에 선언형 SVG 애니메이션이 있는지 여부. */
-    private boolean hasAnimations;
+    /** Document revision when the fragment was last sampled without animations. / 프래그먼트에 애니메이션이 없는 상태를 마지막으로 확인한 문서 버전. */
+    private long staticRevision = Long.MIN_VALUE;
+    /** Document owning the cached static revision. / 보관한 정적 버전을 소유한 문서. */
+    private WeakReference<Document> staticDocument;
     /** Element-specific instance offsets supplied by scripts. / 스크립트가 공급한 요소별 인스턴스 오프셋. */
     private final Map<Element, InstanceTimes> instances = new WeakHashMap<Element, InstanceTimes>();
     /** Last timing boundary sampled for each animated node. / 애니메이션 노드마다 마지막으로 표본화한 시간 경계. */
@@ -49,14 +52,19 @@ public final class SvgTimeline {
         return paused;
     }
 
-    /** Records whether the rendered fragment contains animations. / 그린 프래그먼트에 애니메이션이 있는지 기록한다. */
-    public synchronized void setHasAnimations(boolean value) {
-        hasAnimations = value;
+    /** Remembers the static result of an animation scan for this document revision. / 현재 문서 버전의 애니메이션 검색 결과가 정적임을 기록한다. */
+    public synchronized void recordAnimationScan(Document document, boolean hasAnimations) {
+        staticRevision = hasAnimations ? Long.MIN_VALUE : document.getMutationVersion();
+        if (hasAnimations) {
+            staticDocument = null;
+        } else if (staticDocument == null || staticDocument.get() != document) {
+            staticDocument = new WeakReference<Document>(document);
+        }
     }
 
-    /** Tells whether an animated DOM value needs to be resolved. / 애니메이션 DOM 값을 계산해야 하는지 알려 준다. */
-    public synchronized boolean hasAnimations() {
-        return hasAnimations;
+    /** Returns true if this DOM revision was already inspected and is static. / 이 문서 버전을 이미 조사했고 정적 프래그먼트라면 true를 반환한다. */
+    public synchronized boolean isKnownStatic(Document document) {
+        return staticDocument != null && staticDocument.get() == document && staticRevision == document.getMutationVersion();
     }
 
     /** Holds the current time without changing an earlier seek before start. / 현재 시각을 고정하며 시작 전의 탐색 값은 유지한다. */

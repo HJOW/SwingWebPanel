@@ -1,5 +1,8 @@
 package org.duckdns.hjow.swingwebpanel.media.image.svg;
 
+import java.awt.Shape;
+import java.awt.geom.AffineTransform;
+import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
@@ -15,7 +18,7 @@ import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 final class SvgSmil {
     /** Geometry attribute names sampled by this renderer. / 이 렌더러에서 표본화하는 기하 속성 이름. */
     private static final Pattern GEOMETRY = Pattern.compile(
-            "x|y|x1|x2|y1|y2|cx|cy|r|rx|ry|width|height|offset|d|points|transform|pathLength|textLength|startOffset");
+            "x|y|dx|dy|x1|x2|y1|y2|cx|cy|r|rx|ry|width|height|offset|d|points|transform|pathLength|textLength|startOffset");
 
     /** A sample and its interval used for sandwich ordering. / 합성 순서 결정에 사용하는 표본과 시간 구간. */
     private static final class Sample {
@@ -44,7 +47,7 @@ final class SvgSmil {
     }
 
     /** Applies one time sample of the SVG animation sandwich without changing the source DOM. / 원본 DOM을 변경하지 않고 해당 시각의 SVG 애니메이션을 합성한다. */
-    static double sample(List<SvgElement> animations, Map<String, SvgElement> ids, double time, SvgTimeline clock, boolean painting) {
+    static double sample(SvgImage image, List<SvgElement> animations, Map<String, SvgElement> ids, double time, SvgTimeline clock, boolean painting) {
         double delay = Double.POSITIVE_INFINITY;
         List<Sample> ordered = new ArrayList<Sample>(animations.size());
         for (SvgElement animation : animations) { // 구간을 먼저 계산해야 서로 다른 시작 시각의 효과를 우선순위대로 합성할 수 있다.
@@ -54,7 +57,7 @@ final class SvgSmil {
         }
         Collections.sort(ordered, PRIORITY);
         for (Sample sample : ordered) { // 더 늦게 시작한 애니메이션을 앞선 효과 위에 합성한다.
-            delay = Math.min(delay, apply(sample, ids, time, clock, painting));
+            delay = Math.min(delay, apply(image, sample, ids, time, clock, painting));
         }
         return delay;
     }
@@ -65,7 +68,7 @@ final class SvgSmil {
     }
 
     /** Samples a supported SVG animation element and assigns its private presentation value. / 지원하는 SVG 애니메이션 요소를 표본화하여 전용 표현 값을 지정한다. */
-    private static double apply(Sample sample, Map<String, SvgElement> ids, double time, SvgTimeline clock, boolean painting) {
+    private static double apply(SvgImage image, Sample sample, Map<String, SvgElement> ids, double time, SvgTimeline clock, boolean painting) {
         SvgElement animation = sample.animation;
         if (painting && animation.animationSource != null) {
             animation.animationSource.getOwnerDocument().observeSvgAnimation(animation.animationSource);
@@ -114,12 +117,13 @@ final class SvgSmil {
         if (base == null) {
             base = target.attr(name);
         }
-        String value = value(animation, name, type, base, progress, repeats);
+        Units units = new Units(image, target, name, ids);
+        String value = value(animation, units, type, base, progress, repeats);
         if (value == null) {
             return Double.POSITIVE_INFINITY;
         }
         if (additive && base != null) {
-            String combined = type == null ? add(base, value, 1) : base + " " + value;
+            String combined = type == null ? add(base, value, 1, units) : base + " " + value;
             value = combined == null ? value : combined;
         }
         target.attrs.put(name, value);
@@ -183,7 +187,7 @@ final class SvgSmil {
     }
 
     /** Resolves the active pair of key values and samples it. / 활성 키 값 쌍을 구하여 표본을 계산한다. */
-    private static String value(SvgElement animation, String name, String transformType, String base, double progress, double repeats) {
+    private static String value(SvgElement animation, Units units, String transformType, String base, double progress, double repeats) {
         if (animation.is("set")) {
             return animation.attr("to");
         }
@@ -201,7 +205,7 @@ final class SvgSmil {
                     from = zero(by, transformType);
                     to = by;
                 } else {
-                    to = transformType == null ? add(from, by, 1) : vectorSum(from, by, 1, transformType);
+                    to = transformType == null ? add(from, by, 1, units) : vectorSum(from, by, 1, transformType);
                 }
                 if (from == null || to == null) {
                     return null;
@@ -225,7 +229,7 @@ final class SvgSmil {
         double ratio = discrete ? 0 : point - left;
         String keys = animation.attr("keyTimes");
         if (paced && values.length > 1) {
-            double[] times = pacing(values, transformType);
+            double[] times = pacing(values, transformType, units);
             if (times != null) {
                 left = keyIndex(times, progress);
                 ratio = left + 1 >= times.length ? 0 : (progress - times[left]) / (times[left + 1] - times[left]);
@@ -247,8 +251,8 @@ final class SvgSmil {
         if (transformType != null) {
             return transform(transformType, first, second, ratio, values[values.length - 1], repeats);
         }
-        String value = interpolate(name, first, second, ratio);
-        String accumulated = repeats > 0 ? add(value, values[values.length - 1].trim(), repeats) : null;
+        String value = interpolate(units, first, second, ratio);
+        String accumulated = repeats > 0 ? add(value, values[values.length - 1].trim(), repeats, units) : null;
         return accumulated == null ? value : accumulated;
     }
 
@@ -275,10 +279,10 @@ final class SvgSmil {
     }
 
     /** Uses distances between values to compute constant-speed key times. / 값 사이의 거리로 등속 키 시각을 계산한다. */
-    private static double[] pacing(String[] values, String type) {
+    private static double[] pacing(String[] values, String type, Units units) {
         double[] time = new double[values.length];
         for (int i = 1; i < values.length; i++) { // 값 차이를 누적한 뒤 전체 거리에 대한 비율로 바꾼다.
-            double distance = distance(values[i - 1], values[i], type);
+            double distance = distance(values[i - 1], values[i], type, units);
             if (Double.isNaN(distance)) {
                 return null;
             }
@@ -295,7 +299,7 @@ final class SvgSmil {
     }
 
     /** Measures an SVG value distance in its interpolation space. / 보간 공간에서 SVG 값의 거리를 잰다. */
-    private static double distance(String first, String second, String type) {
+    private static double distance(String first, String second, String type, Units units) {
         if (type != null) {
             double[] a = SvgScanner.numberList(first);
             double[] b = SvgScanner.numberList(second);
@@ -311,8 +315,8 @@ final class SvgSmil {
         }
         SvgLength left = SvgLength.parse(first);
         SvgLength right = SvgLength.parse(second);
-        if (left != null && right != null && left.unit.equals(right.unit)) {
-            return Math.abs(right.value - left.value);
+        if (left != null && right != null) {
+            return left.unit.equals(right.unit) ? Math.abs(right.value - left.value) : Math.abs(units.user(right) - units.user(left));
         }
         Integer a = SvgColors.parse(first);
         Integer b = SvgColors.parse(second);
@@ -365,11 +369,11 @@ final class SvgSmil {
     }
 
     /** Interpolates lengths in the same unit, colors, and discrete values. / 단위가 같은 길이와 색 및 이산 값을 보간한다. */
-    private static String interpolate(String name, String first, String second, double ratio) {
+    private static String interpolate(Units units, String first, String second, double ratio) {
         if (ratio == 0 || first.equals(second)) {
             return first;
         }
-        if ("d".equals(name)) {
+        if ("d".equals(units.name)) {
             String path = SvgAnimatedPath.interpolate(first, second, ratio);
             return path == null ? ratio < 0.5 ? first : second : path;
         }
@@ -379,19 +383,32 @@ final class SvgSmil {
             return Double.toString(mix(a.value, b.value, ratio)) + a.unit;
         }
         if (a != null && b != null) {
-            double x = absoluteLength(a);
-            double y = absoluteLength(b);
+            double x = units.user(a);
+            double y = units.user(b);
             if (!Double.isNaN(x) && !Double.isNaN(y)) {
                 return Double.toString(mix(x, y, ratio));
             }
         }
-        if ("points".equals(name)) {
+        if ("points".equals(units.name)) {
             double[] x = SvgScanner.numberList(first);
             double[] y = SvgScanner.numberList(second);
             if (x != null && y != null && x.length == y.length && x.length % 2 == 0) {
                 StringBuilder result = new StringBuilder();
                 for (int i = 0; i < x.length; i++) { // 대응하는 각 좌표를 독립적으로 보간한다.
                     result.append(i == 0 ? "" : " ").append(mix(x[i], y[i], ratio));
+                }
+                return result.toString();
+            }
+        }
+        if (units.list()) {
+            SvgLength[] x = SvgLength.parseList(first);
+            SvgLength[] y = SvgLength.parseList(second);
+            if (x != null && y != null && x.length == y.length) {
+                StringBuilder result = new StringBuilder();
+                for (int i = 0; i < x.length; i++) { // 목록의 각 대응 길이를 단위 문맥에 맞춰 보간한다.
+                    boolean same = x[i].unit.equals(y[i].unit);
+                    double value = mix(same ? x[i].value : units.user(x[i]), same ? y[i].value : units.user(y[i]), ratio);
+                    result.append(i == 0 ? "" : " ").append(value).append(same ? x[i].unit : "");
                 }
                 return result.toString();
             }
@@ -408,11 +425,6 @@ final class SvgSmil {
         return ratio < 0.5 ? first : second;
     }
 
-    /** Converts a context-independent SVG length to user units. / 문맥에 독립적인 SVG 길이를 사용자 단위로 바꾼다. */
-    private static double absoluteLength(SvgLength value) {
-        return "rem".equals(value.unit) ? Double.NaN : value.toPx(Double.NaN, Double.NaN, Double.NaN, Double.NaN);
-    }
-
     /** Resolves the additive zero in the value's unit or vector type. / 값의 단위 또는 벡터 타입에 맞는 덧셈의 영을 구한다. */
     private static String zero(String value, String type) {
         if (type != null) {
@@ -427,14 +439,14 @@ final class SvgSmil {
     }
 
     /** Adds repeated values in a common length or RGB color space. / 같은 길이 또는 RGB 색 공간에서 반복 값을 더한다. */
-    private static String add(String first, String second, double factor) {
+    private static String add(String first, String second, double factor, Units units) {
         SvgLength a = SvgLength.parse(first);
         SvgLength b = SvgLength.parse(second);
         if (a != null && b != null) {
             if (a.unit.equals(b.unit)) {
                 return Double.toString(a.value + factor * b.value) + a.unit;
             }
-            double result = absoluteLength(a) + factor * absoluteLength(b);
+            double result = units.user(a) + factor * units.user(b);
             return Double.isNaN(result) ? null : Double.toString(result);
         }
         Integer x = SvgColors.parse(first);
@@ -446,6 +458,83 @@ final class SvgSmil {
         int c2 = y.intValue();
         return "rgba(" + addedChannel(c1, c2, 16, factor) + "," + addedChannel(c1, c2, 8, factor) + ","
                 + addedChannel(c1, c2, 0, factor) + "," + ((c1 >>> 24) / 255.0) + ")";
+    }
+
+    /** Resolves mixed SVG lengths in the target's inherited styles and current viewport. / 대상의 상속 스타일과 현재 뷰포트에서 서로 다른 단위의 SVG 길이를 해석한다. */
+    private static final class Units {
+        /** Document being sampled. / 표본화 중인 문서. */
+        private final SvgImage image;
+        /** Element whose animation needs unit conversion. / 애니메이션 단위 변환이 필요한 요소. */
+        private final SvgElement target;
+        /** Animated property or attribute. / 애니메이션의 속성 또는 특성. */
+        final String name;
+        /** Same-fragment path references. / 같은 프래그먼트 안의 경로 참조. */
+        private final Map<String, SvgElement> ids;
+        /** Cached style resolved only when geometry-dependent units are needed. / 기하 의존 단위가 필요할 때만 계산해 보관한 스타일. */
+        private SvgStyle style;
+        /** Cached percentage base for path text offsets. / 경로 텍스트 오프셋의 백분율 기준 길이. */
+        private double pathBase = Double.NaN;
+
+        /** Captures the DOM-independent context of the target's animation sample. / 대상의 애니메이션 표본에 필요한 DOM 독립 문맥을 보관한다. */
+        Units(SvgImage image, SvgElement target, String name, Map<String, SvgElement> ids) {
+            this.image = image;
+            this.target = target;
+            this.name = name;
+            this.ids = ids;
+        }
+
+        /** Identifies length lists whose members interpolate independently. / 각 항목을 독립 보간하는 길이 목록을 식별한다. */
+        boolean list() {
+            return "stroke-dasharray".equals(name) || target.is("text") || target.is("tspan");
+        }
+
+        /** Converts one length into document user units. / 길이 하나를 문서 사용자 단위로 변환한다. */
+        double user(SvgLength length) {
+            double absolute = length.toPx(Double.NaN, Double.NaN, Double.NaN, Double.NaN);
+            if (!Double.isNaN(absolute)) {
+                return absolute;
+            }
+            if (length.isPercent() && (name.endsWith("opacity") || "offset".equals(name))) {
+                return length.value / 100;
+            }
+            if (style == null) {
+                BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB_PRE);
+                SvgRenderer renderer = new SvgRenderer(image, probe);
+                style = renderer.resolveLocalStyle("font-size".equals(name) && target.parent != null ? target.parent : target);
+                if ("startOffset".equals(name)) {
+                    pathBase = pathBase(renderer);
+                }
+            }
+            if ("startOffset".equals(name) && length.isPercent()) {
+                return length.value * pathBase / 100;
+            }
+            if ("font-size".equals(name) && length.isPercent()) {
+                return length.value * style.fontSize / 100;
+            }
+            int axis = name.matches("x|x1|x2|dx|cx|rx|width|textLength|startOffset") ? 0
+                    : name.matches("y|y1|y2|dy|cy|ry|height") ? 1 : 2;
+            return style.px(length, axis);
+        }
+
+        /** Finds the authored text path scale or the actual length of its transformed outline. / 작성자가 정한 문자 경로 척도 또는 변환한 윤곽의 실제 길이를 구한다. */
+        private double pathBase(SvgRenderer renderer) {
+            String ref = target.href();
+            SvgElement path = ref != null && ref.startsWith("#") ? ids.get(UrlUtil.percentDecode(ref.substring(1))) : null;
+            if (path == null) {
+                return Double.NaN;
+            }
+            double[] authored = SvgScanner.numberList(path.attr("pathLength"));
+            if (authored != null && authored.length == 1 && authored[0] > 0) {
+                return authored[0];
+            }
+            SvgStyle pathStyle = renderer.resolveLocalStyle(path);
+            Shape shape = path.is("path") ? renderer.pathOf(path, pathStyle).shape : renderer.basicShape(path, pathStyle);
+            if (shape == null) {
+                return Double.NaN;
+            }
+            AffineTransform transform = renderer.transformOf(path, pathStyle);
+            return new SvgRoute(transform == null ? shape : transform.createTransformedShape(shape), renderer).length();
+        }
     }
 
     /** Adds a color component and bounds it to the displayable range. / 색 성분을 더하여 표시 가능한 범위로 제한한다. */

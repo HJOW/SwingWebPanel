@@ -9,6 +9,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.PropertyDescriptor;
 import org.duckdns.hjow.swingwebpanel.js.PropertyKeys;
+import org.duckdns.hjow.swingwebpanel.media.image.svg.SvgImage;
 
 /** Implements the shared SVG list operations for live attributes. / 실시간 속성에 공통 SVG 목록 연산을 구현한다. */
 abstract class SvgReflectedList<T> {
@@ -113,14 +114,24 @@ abstract class SvgReflectedList<T> {
 
     /** Refreshes the list if a direct DOM mutation changed the attribute. / DOM 직접 변경으로 속성이 달라졌으면 목록을 갱신한다. */
     final void refresh() {
-        String current = owner.getAttributeNS(null, attribute);
+        String current = readOnly ? SvgImage.animatedAttribute(owner, attribute) : null;
+        if (current == null) {
+            current = owner.getAttributeNS(null, attribute);
+        }
         current = current == null ? "" : current;
         if (current.equals(observed)) {
             return;
         }
         observed = current;
+        List<T> parsed = parse(current);
+        if (readOnly && parsed.size() == items.size()) {
+            for (int i = 0; i < parsed.size(); i++) { // 같은 길이의 목록을 표본화할 때 기존 읽기 전용 항목을 갱신한다.
+                update(items.get(i), parsed.get(i));
+            }
+            return;
+        }
         detachAll();
-        for (T item : parse(current)) { // 해석한 항목을 목록에 순서대로 붙인다.
+        for (T item : parsed) { // 해석한 항목을 목록에 순서대로 붙인다.
             items.add(attach(item));
         }
     }
@@ -147,6 +158,9 @@ abstract class SvgReflectedList<T> {
 
     /** Parses detached items in attribute order. / 속성 순서대로 분리 항목을 해석한다. */
     abstract List<T> parse(String raw);
+
+    /** Applies a sampled value to an existing read-only list item. / 기존 읽기 전용 목록 항목에 표본값을 적용한다. */
+    abstract void update(T item, T sample);
 
     /** Returns the SVG serial spelling of a single item. / 항목 하나의 SVG 직렬화 표기를 반환한다. */
     abstract String spelling(T item);

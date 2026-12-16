@@ -58,6 +58,11 @@ final class SvgPointList extends SvgReflectedList<DomPoint> {
         return values;
     }
 
+    /** Applies a sampled point while preserving the exposed point object. / 노출한 점 객체를 유지하면서 표본 좌표를 적용한다. */
+    void update(DomPoint item, DomPoint sample) {
+        ((Point) item).sampleFrom(sample);
+    }
+
     /** Serializes the x and y components. / x 및 y 성분을 직렬화한다. */
     String spelling(DomPoint point) {
         return Ops.toString(Js.num(point.getX())) + "," + Ops.toString(Js.num(point.getY()));
@@ -94,6 +99,12 @@ final class SvgPointList extends SvgReflectedList<DomPoint> {
         /** Creates a detached 2D point. / 분리 2D 점을 만든다. */
         Point(double x, double y) {
             super(x, y, 0, 1);
+        }
+
+        /** Sets sampled coordinates without writing an attribute. / 속성에 쓰지 않고 표본 좌표를 저장한다. */
+        void sampleFrom(DomPoint sample) {
+            super.setX(sample.getX());
+            super.setY(sample.getY());
         }
 
         /** Reads the current x coordinate. / 현재 x 좌표를 읽는다. */

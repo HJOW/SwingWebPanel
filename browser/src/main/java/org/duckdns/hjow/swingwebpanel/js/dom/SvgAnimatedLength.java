@@ -195,6 +195,11 @@ final class SvgAnimatedLength {
             list = null;
         }
 
+        /** Replaces this animated list item's detached scalar cache. / 애니메이션 목록 항목이 보관한 분리 스칼라 값을 교체한다. */
+        void sampleFrom(Value sample) {
+            detached = sample.current();
+        }
+
         /** Returns the native or list owner used to resolve units. / 단위 해석에 사용하는 네이티브 또는 목록 소유 요소를 반환한다. */
         private Element context() {
             return list == null ? owner : list.owner;

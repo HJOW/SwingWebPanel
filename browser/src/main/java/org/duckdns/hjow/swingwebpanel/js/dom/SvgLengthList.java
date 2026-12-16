@@ -32,6 +32,11 @@ final class SvgLengthList extends SvgReflectedList<SvgAnimatedLength.Value> {
         return items;
     }
 
+    /** Retains the existing length item while changing its sampled value. / 기존 길이 항목을 유지하면서 표본값을 변경한다. */
+    void update(SvgAnimatedLength.Value item, SvgAnimatedLength.Value sample) {
+        item.sampleFrom(sample);
+    }
+
     /** Returns the unitful SVG spelling of one length. / 길이 하나의 단위를 보존한 SVG 표기를 반환한다. */
     String spelling(SvgAnimatedLength.Value value) {
         return value.getValueAsString();

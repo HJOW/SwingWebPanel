@@ -466,6 +466,29 @@ public class DomBindingTest {
                 "pre-start seek becomes visible at start and nested seek, pause and resume share the fragment clock");
     }
 
+    /** Checks animator sampling before first paint and immediately after a DOM insertion. / 첫 그림 이전과 DOM 삽입 직후의 애니메이션 표본을 확인한다. */
+    public void testSvgAnimationValuesBeforeFirstPaint() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg id='s' viewBox='0 0 100 50'><rect id='r' x='5' width='10' height='10'/>"
+                + "<text id='t' x='0 20'>AB</text><polygon id='p' points='0,0 8,0 4,8'/></svg>");
+        Check.equal("5,10,10,10,0,5,20,10,0", e.eval(
+                "function id(id){return document.getElementById(id)}var s=id('s'),r=id('r'),t=id('t'),p=id('p'),"
+                + "a='http://www.w3.org/2000/svg';var initial=r.x.animVal.value;"
+                + "function animate(target,name,from,to){var node=document.createElementNS(a,'animate');"
+                + "node.setAttribute('attributeName',name);node.setAttribute('from',from);node.setAttribute('to',to);"
+                + "node.setAttribute('dur','2s');node.setAttribute('fill','freeze');target.appendChild(node);}"
+                + "animate(r,'x','10%','20px');animate(t,'x','0% 10px','40px 50%');"
+                + "animate(p,'points','0,0 8,0 4,8','10,0 18,0 14,8');"
+                + "s.pauseAnimations();s.setCurrentTime(1);var old=t.x.animVal.getItem(1),point=p.animatedPoints.getItem(0);"
+                + "[initial,r.x.animVal.value,old.value,t.getStartPositionOfChar(1).x,point.x,"
+                + "r.x.baseVal.value,t.x.baseVal.getItem(1).value,r.getBBox().x,p.points.getItem(0).x].join()"),
+                "unpainted fragments expose the zero-time sample while preserving the pending seek");
+        e.document.getElementById("s").getSvgTimeline().start();
+        Check.equal("15,15,30,30,5,5,true,true", e.eval(
+                "[r.x.animVal.value,r.getBBox().x,old.value,t.getStartPositionOfChar(1).x,point.x,r.x.baseVal.value,"
+                + "old===t.x.animVal.getItem(1),point===p.animatedPoints.getItem(0)].join()"),
+                "pending seek applies on start and updates live list item objects");
+    }
+
     /** Checks DOM selection endpoints through collapsed white space and nested SVG text. / 축약 공백 및 중첩 SVG 텍스트를 지나는 DOM 선택 끝점을 확인한다. */
     public void testSvgSelectSubString() {
         DomTestEnv e = new DomTestEnv("<!doctype html><svg><text id='t'>  A  <tspan id='u'> B&#x1f600;C</tspan></text></svg>");
