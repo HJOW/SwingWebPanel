@@ -89,6 +89,26 @@ public final class SvgViewFragment {
         }
     }
 
+    /** Applies a named view selected on a standalone SVG image. / 독립 SVG 이미지에서 선택한 이름 있는 뷰를 적용한다. */
+    static void applyResource(SvgElement root, String fragment) {
+        SvgElement node = withId(root, fragment);
+        if (node == null) {
+            return;
+        }
+        for (SvgElement viewport = node.parent; viewport != null && viewport.isSvg(); viewport = viewport.parent) {
+            // 명명된 뷰는 그 뷰를 포함하는 가장 가까운 SVG의 속성을 덮어쓴다.
+            if (viewport.is("svg")) {
+                for (String name : ATTRIBUTES) {
+                    String value = node.attr(name);
+                    if (value != null) {
+                        viewport.attrs.put(name, value);
+                    }
+                }
+                return;
+            }
+        }
+    }
+
     /** Finds the first SVG node with the given ID. / 지정한 ID를 가진 첫 SVG 노드를 찾는다. */
     private static SvgElement withId(SvgElement node, String id) {
         if (id != null && id.equals(node.attr("id")) && node.is("view")) {

@@ -163,6 +163,11 @@ public final class ImageDecoders {
      * @throws MediaException CORRUPT for empty or damaged data, UNSUPPORTED_FORMAT for an unknown signature, TOO_LARGE over a limit, CANCELLED if the thread is interrupted / 빈 데이터나 손상은 CORRUPT, 알 수 없는 시그니처는 UNSUPPORTED_FORMAT, 제한 초과는 TOO_LARGE, 스레드가 인터럽트되면 CANCELLED
      */
     public static DecodedImage decode(byte[] data, String mimeHint, DecodeLimits limits) throws MediaException {
+        return decode(data, mimeHint, limits, null);
+    }
+
+    /** Decodes an image with its optional, percent-decoded resource fragment. / 선택적인 퍼센트 디코딩 리소스 프래그먼트와 함께 이미지를 해독한다. */
+    public static DecodedImage decode(byte[] data, String mimeHint, DecodeLimits limits, String fragment) throws MediaException {
         DecodeLimits lim = limits == null ? DecodeLimits.DEFAULT : limits;
         if (data == null || data.length == 0) {
             throw new MediaException(MediaException.Kind.CORRUPT, "the image data is empty");
@@ -178,7 +183,8 @@ public final class ImageDecoders {
         }
         DecodedImage img;
         try {
-            img = decoder.decode(data, lim);
+            img = fragment != null && decoder instanceof FragmentImageDecoder
+                    ? ((FragmentImageDecoder) decoder).decode(data, lim, fragment) : decoder.decode(data, lim);
         } catch (RuntimeException e) {
             throw new MediaException(MediaException.Kind.CORRUPT, "damaged " + decoder.getFormatName() + " data: " + e, e);
         } catch (OutOfMemoryError e) {

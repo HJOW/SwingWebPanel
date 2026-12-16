@@ -903,7 +903,14 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
                     if (target.objectType != null && (!mime.startsWith("image/") || mime.endsWith("+xml"))) {
                         throw new IOException("Object resource type is unsupported");
                     }
-                    DecodedImage decoded = ImageDecoders.decode(body, mime, IMAGE_LIMITS);
+                    String finalUrl = response.getFinalUrl();
+                    String fragment = finalUrl == null ? null : UrlUtil.getFragment(finalUrl);
+                    if (fragment == null) {
+                        // 응답 URL에 조각이 없으면 요청 이미지 주소에 지정한 뷰를 사용한다.
+                        fragment = UrlUtil.getFragment(url);
+                    }
+                    DecodedImage decoded = ImageDecoders.decode(body, mime, IMAGE_LIMITS,
+                            fragment == null ? null : UrlUtil.percentDecode(fragment));
                     image = ImageResource.loaded(decoded, response.getFinalUrl(), response.getHeader("Access-Control-Allow-Origin"),
                             response.getHeader("Access-Control-Allow-Credentials"));
                     size = (long) decoded.getWidth() * decoded.getHeight() * decoded.getFrames().size() * 4;

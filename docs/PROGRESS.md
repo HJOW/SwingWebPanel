@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b7-d2-c2-a 외부 SVG 이미지 뷰 선택 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b7-d2-c2-a 완료.
+완료한 내용: 이미지 로드에서 퍼센트 디코딩한 URL 프래그먼트를 이를 처리하는 디코더에 전달한다. SVG 이미지의 이름 있는 뷰박스와 정렬은 복호 사본에 반영한다. SVG 1.1 제2판 §17.3.2를 tools/webfetch와 JRE 25에서 다시 조회했다(build/p63-10-svg11-linking.log).
+변경 파일: FragmentImageDecoder, ImageDecoders, SvgDecoder, SvgImage, SvgViewFragment, PageResources, ImageLoadIntegrationTest, 작업 문서.
+검증 결과: JDK·JRE 6u45 이미지 선택 및 통합 로드 12건 통과(build/p63-svg-resource-view-regression.log). 동일 SVG의 조각 없는 주소와 퍼센트 인코딩한 뷰 조각 주소를 실제 HTTP에서 읽고 빨강·파랑 화소를 각각 확인했다.
+미해결 사항: svgView 명세와 SVG 애니메이션, P63의 나머지 구현·전체 회귀.
+다음 작업 번호: P63-10-c3-b3-b7-d2-c2-b.
+
 === P63-14-b JPEG XL 등록 후 picture 회귀 자료 수정 (2026-12-16) ===
 현재 작업 번호: P63-14-b의 picture 시험 자료 수정 완료. P63 최종 재검사는 진행 중이다.
 완료한 내용: JPEG XL 등록 이전에 미지원 형식으로 사용한 picture 시험 자료를 등록되지 않은 전용 시험 MIME으로 교체했다.

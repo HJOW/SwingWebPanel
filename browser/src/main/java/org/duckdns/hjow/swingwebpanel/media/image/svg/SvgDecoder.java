@@ -8,7 +8,7 @@ import java.util.zip.GZIPInputStream;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
-import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoder;
+import org.duckdns.hjow.swingwebpanel.media.image.FragmentImageDecoder;
 
 /**
  * The decoder of SVG images (plan item P18-04; FEATURE_MATRIX IMG-07): the registry {@link org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders} loads this
@@ -23,7 +23,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoder;
  * 압축 <code>svgz</code> 도 받는다), {@link SvgImage} 로 해석해 문서의 자연 크기로 Java2D 로 래스터화한다. 결과는 애니메이션 없는 프레임 하나이다.
  * 같은 문서를 선명도를 잃지 않고 다른 크기로 그리려면 {@link SvgImage#parse} 를 직접 쓴다. 외부 자원은 읽지 않고 스크립트는 실행하지 않는다.
  */
-public final class SvgDecoder implements ImageDecoder {
+public final class SvgDecoder implements FragmentImageDecoder {
 
     /**
      * Creates the decoder (the registry needs a public constructor without arguments).
@@ -204,12 +204,17 @@ public final class SvgDecoder implements ImageDecoder {
      * @throws MediaException CORRUPT for malformed data, TOO_LARGE over a limit, CANCELLED on interrupt / 손상은 CORRUPT, 제한 초과는 TOO_LARGE, 인터럽트는 CANCELLED
      */
     public DecodedImage decode(byte[] data, DecodeLimits limits) throws MediaException {
+        return decode(data, limits, null);
+    }
+
+    /** Decodes the view selected by the SVG image resource URL. / SVG 이미지 리소스 URL에서 선택한 뷰를 해독한다. */
+    public DecodedImage decode(byte[] data, DecodeLimits limits, String fragment) throws MediaException {
         DecodeLimits lim = limits == null ? DecodeLimits.DEFAULT : limits;
         byte[] raw = data;
         if (data.length >= 2 && (data[0] & 0xFF) == 0x1F && (data[1] & 0xFF) == 0x8B) {
             raw = gunzip(data, lim);
         }
-        return SvgImage.parse(raw, lim).toDecodedImage();
+        return SvgImage.parseResource(raw, lim, fragment).toDecodedImage();
     }
 
     /**

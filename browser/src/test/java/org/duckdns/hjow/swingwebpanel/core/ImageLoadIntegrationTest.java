@@ -300,4 +300,27 @@ public class ImageLoadIntegrationTest {
         }
     }
 
+    /** Verifies that two SVG image addresses sharing response bytes can select different views. / 같은 응답 바이트를 읽는 두 SVG 이미지 주소가 서로 다른 뷰를 선택하는지 확인한다. */
+    public void testExternalSvgNamedView() throws Exception {
+        final TestHttpServer server = new TestHttpServer();
+        final SwingWebPanel panel = newPanel();
+        try {
+            byte[] svg = ("<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'>"
+                    + "<rect width='16' height='16' fill='red'/><rect x='16' y='16' width='16' height='16' fill='blue'/>"
+                    + "<view id='detail' viewBox='16 16 16 16'/></svg>").getBytes("UTF-8");
+            server.routeFixed("/views.svg", new TestHttpServer.Response(200).bytes("image/svg+xml", svg));
+            server.routeFixed("/svg-page", TestHttpServer.Response.html("<!doctype html><body style='margin:0'>"
+                    + "<img style='position:absolute;left:0;top:0' src='/views.svg'>"
+                    + "<img style='position:absolute;left:40px;top:0' src='/views.svg#%64etail'>"));
+            server.start();
+            panel.setPage(server.url("/svg-page"));
+            awaitPage(panel, server.url("/svg-page"));
+            FrameTestSupport.awaitPixel(panel, 5, 5, 0xff0000, "SVG without a fragment uses its default view");
+            FrameTestSupport.awaitPixel(panel, 45, 5, 0x0000ff, "the same image with a fragment uses its named view");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
 }

@@ -331,10 +331,22 @@ public final class SvgImage {
 
     /** Parses SVG markup with the named view selected on an inline element. / 인라인 요소에서 선택한 이름 있는 뷰가 적용된 SVG 원문을 해석한다. */
     public static SvgImage parse(byte[] data, DecodeLimits limits, Element source) throws MediaException {
+        return parse(data, limits, source, null);
+    }
+
+    /** Parses a standalone SVG with its resource fragment. / 독립 SVG를 리소스 프래그먼트와 함께 해석한다. */
+    static SvgImage parseResource(byte[] data, DecodeLimits limits, String fragment) throws MediaException {
+        return parse(data, limits, null, fragment);
+    }
+
+    /** Parses either an inline view selection or a standalone resource view. / 인라인 뷰 선택 또는 독립 리소스 뷰를 해석한다. */
+    private static SvgImage parse(byte[] data, DecodeLimits limits, Element source, String resourceFragment) throws MediaException {
         DecodeLimits lim = limits == null ? DecodeLimits.DEFAULT : limits;
         SvgElement root = SvgXmlParser.parse(data);
         if (source != null) {
             SvgViewFragment.applySerialized(source, root);
+        } else if (resourceFragment != null) {
+            SvgViewFragment.applyResource(root, resourceFragment);
         }
         SvgImage img = new SvgImage(root, lim);
         lim.checkImageSize(img.getWidth(), img.getHeight());
