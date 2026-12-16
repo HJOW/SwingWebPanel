@@ -114,6 +114,8 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     private final MarqueePresentation marquees;
     /** Task queue for the scrolling elements' events. / 움직이는 요소들의 이벤트 작업 큐. */
     private final PageMarqueeEvents marqueeEvents;
+    /** Task queue of events from SVG animation intervals. / SVG 애니메이션 구간의 이벤트 작업 큐. */
+    private final PageSvgEvents svgEvents;
     /** The end of a web font block period (milliseconds of the system clock) for which a new rendering is scheduled, 0 if none. 새 렌더링을 예약한 웹 글꼴 block 기간의 끝(시스템 시계 ms). 없으면 0. */
     private long blockWake;
     /** True while a frame is scheduled. 프레임이 예약되어 있는 동안 true. */
@@ -169,6 +171,8 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         resources = new PageResources(fetcher, cookies, document.getOriginUrl(), context, workers, this);
         resources.setPolicyDocument(document);
         marqueeEvents = new PageMarqueeEvents(session, document);
+        svgEvents = new PageSvgEvents(session, document);
+        document.setSvgTimingListener(svgEvents);
         marquees = new MarqueePresentation(marqueeEvents);
         if (session != null) {
             document.setMarqueeCreationListener(marqueeEvents);
@@ -258,6 +262,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         resources.setCspViolationListener(scripts.resourceViolationListener(null));
         resources.setTimingListener(scripts.resourceTimingListener());
         marqueeEvents.setScripts(scripts, runtime.getScheduler());
+        svgEvents.setScripts(scripts, runtime.getScheduler());
         if (prefetches != null) {
             prefetches.setScripts(scripts);
             preloads.setScripts(scripts);
@@ -734,6 +739,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         }
         active.setScriptingEnabled(false);
         marqueeEvents.setScripts(null, null);
+        svgEvents.setScripts(null, null);
         invalidate();
         return !closed.get();
     }
@@ -1489,6 +1495,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         }
         invalidation = null;
         marqueeEvents.close();
+        svgEvents.close();
         if (parent != null) {
             parent.removeHook(this);
         }
@@ -1556,6 +1563,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         document.setFocusListener(null);
         document.setMarqueePlaybackListener(null);
         document.setMarqueeCreationListener(null);
+        document.setSvgTimingListener(null);
         document.setStyleViolationListener(null);
         if (css != null) {
             css.dispose();
@@ -1564,6 +1572,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         geometry = null;
         marquees.clear();
         marqueeEvents.release();
+        svgEvents.setScripts(null, null);
         rendered = null;
         environment = null;
         document = null;

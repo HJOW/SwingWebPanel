@@ -242,6 +242,27 @@ public class Document extends Node {
     /** Records creations before the task that fires their start event. / start 이벤트 작업에 앞서 생성을 기록한다. */
     private MarqueeCreationListener marqueeCreationListener;
 
+    /** Receives observed SVG time boundaries for asynchronous event delivery. / 비동기 이벤트 전달을 위해 관찰한 SVG 시간 경계를 받는다. */
+    public interface SvgTimingListener {
+        /** Queues a boundary event on the current document. / 현재 문서에 시간 경계 이벤트를 예약한다. */
+        void timeEvent(Element element, String type, int detail);
+    }
+
+    /** Optional listener owned by the page's presentation. / 페이지 표현 상태가 소유한 선택 리스너. */
+    private SvgTimingListener svgTimingListener;
+
+    /** Attaches or clears the SVG timing observer. / SVG 시간 관찰자를 연결하거나 해제한다. */
+    public void setSvgTimingListener(SvgTimingListener listener) {
+        svgTimingListener = listener;
+    }
+
+    /** Submits a timing boundary for the active SVG element. / 활성 SVG 요소의 시간 경계를 전달한다. */
+    public void reportSvgTiming(Element element, String type, int detail) {
+        if (svgTimingListener != null && element.isConnected()) {
+            svgTimingListener.timeEvent(element, type, detail);
+        }
+    }
+
     /** Sets the document's marquee creation observer. / 문서의 marquee 생성 관찰자를 설정한다.
      * @param listener creation observer or null / 생성 관찰자 또는 null */
     public void setMarqueeCreationListener(MarqueeCreationListener listener) {
@@ -1499,6 +1520,9 @@ public class Document extends Node {
         }
         if ("uievent".equals(n) || "uievents".equals(n)) {
             return new UiEvent("", false, false);
+        }
+        if ("timeevent".equals(n) || "timeevents".equals(n)) {
+            return new SvgTimeEvent("", null, 0);
         }
         if ("mouseevent".equals(n) || "mouseevents".equals(n)) {
             return new MouseEvent("", false, false);

@@ -528,6 +528,30 @@ public class MixedDocumentsIntegrationTest {
         awaitPixel(9, 40, 0x800080, "the spline rectangle stays near the beginning of its range");
     }
 
+    /** Checks trusted SVG TimeEvents at the beginning, repeat and end of an interval. / 구간의 시작·반복·종료에 신뢰된 SVG TimeEvent가 오는지 확인한다. */
+    public void testSvgSmilTimeEvents() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='60' height='20'>"
+                + "<rect width='8' height='10' fill='red'><animate id='a' attributeName='x' from='0' to='20' begin='0.25s' dur='0.5s' repeatCount='2'/>"
+                + "</rect></svg>" + REPORT + "<script>var s=document.getElementById('s');s.pauseAnimations();"
+                + "window.onload=function(){var a=document.getElementById('a'),i=0,events=[];"
+                + "var e=document.createEvent('TimeEvent');e.initTimeEvent('sample',null,7);"
+                + "put('custom',[e instanceof TimeEvent,e.detail,e.bubbles,e.cancelable].join());"
+                + "function report(e){events.push([e.type,e.detail,e.isTrusted,e.bubbles,e.cancelable,e instanceof TimeEvent].join(':'));"
+                + "put('events'+events.length,events.join(','));}"
+                + "a.addEventListener('beginEvent',report);a.addEventListener('repeatEvent',report);a.addEventListener('endEvent',report);"
+                + "document.body.onclick=function(){s.setCurrentTime([0.3,0.8,1.3][i++]);};put('ready','1');};</script>";
+        open("/svg-smil-events", "text/html; charset=UTF-8", html);
+        await("ready");
+        Check.equal("true,7,false,false", await("custom"), "legacy TimeEvent initializer and prototype");
+        clickSvgViewPage();
+        Check.equal("beginEvent:0:true:false:false:true", await("events1"), "active begin event");
+        clickSvgViewPage();
+        Check.equal("beginEvent:0:true:false:false:true,repeatEvent:1:true:false:false:true", await("events2"), "first repeat detail");
+        clickSvgViewPage();
+        Check.equal("beginEvent:0:true:false:false:true,repeatEvent:1:true:false:false:true,endEvent:0:true:false:false:true",
+                await("events3"), "finite interval ends without another repeat");
+    }
+
     /** Confirms that assigning a native marker angle changes its painted orientation. / 네이티브 마커 각도를 지정하면 그리기 방향이 바뀌는지 확인한다. */
     public void testSvgMarkerAngleRepaints() throws Exception {
         String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='48' height='40'>"

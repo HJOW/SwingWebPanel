@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b7-d3-c2-a SVG 시간 이벤트 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b7-d3-c2-a 완료.
+완료한 내용: TimeEvent 생성과 초기화, 시간 구간의 beginEvent·repeatEvent·endEvent를 문서 작업 큐에 연결했다. 그림을 표본화할 때만 시간 경계를 기록하고 폐기한 문서의 대기 이벤트는 전달 전에 차단한다.
+변경 파일: SvgTimeEvent, Document, SvgTimeline, SvgSmil, SvgImage, SvgAnimationBindings, PageSvgEvents, PagePresentation, MixedDocumentsIntegrationTest 및 작업 문서.
+검증 결과: JDK·JRE 6u45 Swing 시간 이벤트 집중 1건과 혼합 문서·DOM·SVG 참조 그림 회귀 79건 통과(build/p63-svg-smil-events.log, build/p63-svg-smil-events-regression.log). 초기화한 이벤트의 프로토타입과 신뢰 이벤트 순서·반복 번호를 확인했다.
+미해결 사항: 이벤트·동기 기준 시작과 종료, 반복 누적·보간 잔여 조합 및 P63의 나머지 작업.
+다음 작업 번호: P63-10-c3-b3-b7-d3-c2-b 및 c3-b.
+
 === P63-10-c3-b3-b7-d3-c3-a SVG 경로 모션과 키 보간 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b7-d3-c3-a 완료.
 완료한 내용: animateMotion의 path·mpath·좌표 경로를 기존 SVG 변환 위에 합성하고, 텍스트 경로와 거리·접선 계산을 공유한다. 수치 키 시각, paced 길이 및 keySplines를 표본화한다.

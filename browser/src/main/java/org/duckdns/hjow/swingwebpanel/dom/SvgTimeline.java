@@ -21,6 +21,8 @@ public final class SvgTimeline {
     private boolean hasAnimations;
     /** Element-specific instance offsets supplied by scripts. / 스크립트가 공급한 요소별 인스턴스 오프셋. */
     private final Map<Element, InstanceTimes> instances = new WeakHashMap<Element, InstanceTimes>();
+    /** Last timing boundary sampled for each animated node. / 애니메이션 노드마다 마지막으로 표본화한 시간 경계. */
+    private final Map<Element, Observation> observed = new WeakHashMap<Element, Observation>();
 
     /** Initializes a pending clock at time zero. / 시간 0에서 시작을 기다리는 시계를 초기화한다. */
     SvgTimeline() {
@@ -98,6 +100,59 @@ public final class SvgTimeline {
     public synchronized List<Double> instanceTimes(Element animation, boolean begin) {
         InstanceTimes times = instances.get(animation);
         return times == null ? Collections.<Double>emptyList() : new ArrayList<Double>(begin ? times.begins : times.ends);
+    }
+
+    /** Reports newly crossed interval boundaries once per live animation sample. / 실시간 애니메이션 표본마다 새로 통과한 구간 경계를 한 번 보고한다. */
+    public synchronized void observe(Element animation, double start, double end, double simple, double time) {
+        Document document = animation.getOwnerDocument();
+        if (document == null || Double.isInfinite(start)) {
+            return;
+        }
+        Observation previous = observed.get(animation);
+        if (previous != null && time < previous.time) {
+            previous = null; // 뒤로 탐색한 시간부터 이후 경계를 다시 관찰한다.
+        }
+        boolean newInterval = previous == null || previous.start != start;
+        if (newInterval) {
+            if (previous != null && !previous.ended) {
+                document.reportSvgTiming(animation, "endEvent", 0);
+            }
+            document.reportSvgTiming(animation, "beginEvent", 0);
+        }
+        boolean ended = time >= end;
+        int repeat = Double.isInfinite(simple) ? 0 : (int) Math.max(0, Math.floor((Math.min(end, time) - start) / simple));
+        if (ended && repeat > 0 && start + repeat * simple >= end) {
+            repeat--; // 활성 종료와 일치하는 경계에는 반복 대신 종료 이벤트만 발생한다.
+        }
+        int previousRepeat = newInterval ? 0 : previous.repeat;
+        int firstRepeat = Math.max(previousRepeat, repeat - 128);
+        for (int index = firstRepeat; index < repeat; index++) { // 긴 탐색에서 작업 큐를 고갈시키지 않도록 최근 경계를 전달한다.
+            document.reportSvgTiming(animation, "repeatEvent", index + 1);
+        }
+        if (ended && (newInterval || !previous.ended)) {
+            document.reportSvgTiming(animation, "endEvent", 0);
+        }
+        observed.put(animation, new Observation(start, time, repeat, ended));
+    }
+
+    /** Cursor for the last emitted timing boundary of one interval. / 구간 하나에서 마지막으로 전달한 시간 경계 기록. */
+    private static final class Observation {
+        /** Identifies the current interval by its begin time. / 시작 시각으로 현재 구간을 식별한다. */
+        final double start;
+        /** Last observed presentation time. / 마지막으로 관찰한 표현 시각. */
+        final double time;
+        /** Last delivered repeat index. / 마지막으로 전달한 반복 번호. */
+        final int repeat;
+        /** Whether the end event was already delivered. / 종료 이벤트를 이미 전달했는지 여부. */
+        final boolean ended;
+
+        /** Records the clock position and last emitted boundary. / 시계 위치와 마지막 전달 경계를 기록한다. */
+        Observation(double start, double time, int repeat, boolean ended) {
+            this.start = start;
+            this.time = time;
+            this.repeat = repeat;
+            this.ended = ended;
+        }
     }
 
     /** Scripted start and end times associated with one animation element. / 애니메이션 요소 하나에 연결된 스크립트 시작·끝 시각. */

@@ -4,6 +4,7 @@ import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
 import org.duckdns.hjow.swingwebpanel.dom.SvgTimeline;
+import org.duckdns.hjow.swingwebpanel.dom.SvgTimeEvent;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -32,6 +33,13 @@ final class SvgAnimationBindings {
     /** Installs the viewport clock and animation-element's timing accessors. / 뷰포트 시계와 애니메이션 요소의 시간 접근자를 설치한다. */
     void install(JsObject root) {
         JsRealm realm = bridge.getRealm();
+        bridge.addPriorityClassifier(new DomBridge.Classifier() {
+            /** Identifies the SVG event prototype before the generic Event interface. / 일반 Event보다 SVG 이벤트 프로토타입을 먼저 식별한다. */
+            public String classify(Object target) {
+                return target instanceof SvgTimeEvent ? "TimeEvent" : null;
+            }
+        });
+        bridge.defineInterface("TimeEvent", "Event", SvgTimeEvent.class, new String[] {"a:view", "a:detail", "m:initTimeEvent(String,Object,int)"});
         realm.method(root, "pauseAnimations", 0, new ClockControl(true));
         realm.method(root, "unpauseAnimations", 0, new ClockControl(false));
         realm.method(root, "animationsPaused", 0, new NativeFunction.Call() {

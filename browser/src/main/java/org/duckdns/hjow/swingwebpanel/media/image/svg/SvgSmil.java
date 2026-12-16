@@ -19,10 +19,10 @@ final class SvgSmil {
     }
 
     /** Applies one time sample of the SVG animation sandwich without changing the source DOM. / 원본 DOM을 변경하지 않고 해당 시각의 SVG 애니메이션을 합성한다. */
-    static double sample(List<SvgElement> animations, Map<String, SvgElement> ids, double time, SvgTimeline clock) {
+    static double sample(List<SvgElement> animations, Map<String, SvgElement> ids, double time, SvgTimeline clock, boolean painting) {
         double delay = Double.POSITIVE_INFINITY;
         for (SvgElement animation : animations) { // 문서 순서로 합성하고 뒤의 애니메이션이 이전 값을 덮어쓸 수 있게 한다.
-            delay = Math.min(delay, apply(animation, ids, time, clock));
+            delay = Math.min(delay, apply(animation, ids, time, clock, painting));
         }
         return delay;
     }
@@ -33,7 +33,7 @@ final class SvgSmil {
     }
 
     /** Samples a supported SVG animation element and assigns its private presentation value. / 지원하는 SVG 애니메이션 요소를 표본화하여 전용 표현 값을 지정한다. */
-    private static double apply(SvgElement animation, Map<String, SvgElement> ids, double time, SvgTimeline clock) {
+    private static double apply(SvgElement animation, Map<String, SvgElement> ids, double time, SvgTimeline clock, boolean painting) {
         String ref = animation.href();
         SvgElement target = ref == null ? animation.parent : ref.startsWith("#") ? ids.get(UrlUtil.percentDecode(ref.substring(1))) : null;
         String name = animation.attr("attributeName");
@@ -46,6 +46,9 @@ final class SvgSmil {
                 animation.attr("repeatCount"), animation.attr("repeatDur"), animation.attr("restart"), time, clock, animation.animationSource);
         if (Double.isInfinite(interval.start)) {
             return interval.next - time;
+        }
+        if (painting && animation.animationSource != null) {
+            clock.observe(animation.animationSource, interval.start, interval.end, interval.simple, time);
         }
         double active = interval.end - interval.start;
         double elapsed = time - interval.start;

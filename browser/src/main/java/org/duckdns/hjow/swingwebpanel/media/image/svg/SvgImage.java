@@ -316,7 +316,7 @@ public final class SvgImage {
         }
         if (timeline != null && !animations.isEmpty()) {
             bindAnimationSources(live);
-            double delay = SvgSmil.sample(animations, ids, timeline.currentTime(), timeline);
+            double delay = SvgSmil.sample(animations, ids, timeline.currentTime(), timeline, start);
             if (!timeline.isPaused() && !Double.isInfinite(delay)) {
                 animationDelayMillis = Math.max(1, (long) Math.ceil(Math.min(delay * 1000, Integer.MAX_VALUE)));
             }
