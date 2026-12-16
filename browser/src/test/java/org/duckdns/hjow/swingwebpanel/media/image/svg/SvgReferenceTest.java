@@ -120,6 +120,24 @@ public class SvgReferenceTest {
     }
 
     /**
+     * Tells whether the Arial family used by the link reference is installed.
+     * <p>
+     * 링크 기준 이미지에 쓰인 Arial 글꼴 계열이 설치되어 있는지 알려 준다.
+     *
+     * @return true if Arial is available / Arial을 사용할 수 있으면 true
+     */
+    private static boolean arialInstalled() {
+        String[] names = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames(Locale.ENGLISH);
+        // 설치된 계열 이름 중 Arial을 찾는다.
+        for (int i = 0; i < names.length; i++) {
+            if ("Arial".equalsIgnoreCase(names[i])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Compares all cases whose name starts with one of the prefixes with their Chrome renderings.
      * <p>
      * 이름이 접두사 중 하나로 시작하는 모든 사례를 Chrome 렌더링과 비교한다.
@@ -166,6 +184,20 @@ public class SvgReferenceTest {
      * @throws Exception on a failure to load or decode / 읽기나 디코딩 실패 시
      */
     private static String check(Entry e) throws Exception {
+        return check(e, false);
+    }
+
+    /**
+     * Compares an entire reference or only the link fixture's shape area above its text.
+     * <p>
+     * 기준 이미지 전체 또는 링크 시험의 텍스트 위쪽 도형 영역만 비교한다.
+     *
+     * @param e the case / 사례
+     * @param shapesOnly whether to compare the top 60 rows / 위쪽 60행만 비교할지 여부
+     * @return null if it matches, else a description / 맞으면 null, 아니면 차이 설명
+     * @throws Exception on a failure to load or decode / 읽기나 디코딩 실패 시
+     */
+    private static String check(Entry e, boolean shapesOnly) throws Exception {
         byte[] svg = SvgTestKit.resource("/media/svg/cases/" + e.name + ".svg");
         byte[] ref = SvgTestKit.resource("/media/svg/refs/" + e.name + ".png");
         if (svg == null || ref == null) {
@@ -187,8 +219,9 @@ public class SvgReferenceTest {
         int[] b = got.getFrames().get(0).getArgb();
         double total = 0;
         int bad = 0;
-        // 픽셀마다 흰색 위와 검은색 위에 합성한 값의 가장 큰 채널 차이를 구한다.
-        for (int i = 0; i < a.length; i++) {
+        int pixels = shapesOnly ? w * Math.min(h, 60) : a.length;
+        // 대상 픽셀마다 흰색 위와 검은색 위에 합성한 값의 가장 큰 채널 차이를 구한다.
+        for (int i = 0; i < pixels; i++) {
             int d = Math.abs((a[i] >>> 24) - (b[i] >>> 24));
             // 배경 두 가지(흰색 0xFF, 검은색 0)에 대해 차이를 구한다.
             for (int bg = 0; bg <= 255; bg += 255) {
@@ -204,8 +237,8 @@ public class SvgReferenceTest {
                 bad++;
             }
         }
-        double mean = total / a.length;
-        double badPercent = 100.0 * bad / a.length;
+        double mean = total / pixels;
+        double badPercent = 100.0 * bad / pixels;
         if (mean > e.maxMean || badPercent > e.maxBad) {
             return String.format("mean error %.3f (limit %.2f), bad pixels %.3f%% (limit %.2f%%)", mean, e.maxMean, badPercent, e.maxBad);
         }
@@ -286,7 +319,41 @@ public class SvgReferenceTest {
      * @throws Exception on a failure / 실패 시
      */
     public void testStructure() throws Exception {
-        compare("use-", "symbol-", "nested-", "switch-", "a-element", "display-");
+        compare("use-", "symbol-", "nested-", "switch-", "display-");
+    }
+
+    /**
+     * Compares the link fixture's shapes independently of the installed text font.
+     * <p>
+     * 설치된 글꼴과 무관하게 링크 시험의 도형을 비교한다.
+     *
+     * @throws Exception on a failure / 실패 시
+     */
+    public void testLinkShapes() throws Exception {
+        List<Entry> all = index();
+        // 링크 기준을 찾아 글자가 없는 위쪽 영역을 비교한다.
+        for (int i = 0; i < all.size(); i++) {
+            Entry e = all.get(i);
+            if ("a-element".equals(e.name)) {
+                Check.isNull(check(e, true), "link shapes match the reference");
+                return;
+            }
+        }
+        Check.fail("the link reference is missing");
+    }
+
+    /**
+     * Compares the full link fixture when its reference font is installed.
+     * <p>
+     * 기준 글꼴이 설치된 경우 링크 시험 이미지 전체를 비교한다.
+     *
+     * @throws Exception on a failure / 실패 시
+     */
+    public void testLinkTextReference() throws Exception {
+        if (!arialInstalled()) {
+            Check.skip("Arial used by the Chrome link reference is not installed");
+        }
+        compare("a-element");
     }
 
     /**
