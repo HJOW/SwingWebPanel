@@ -259,10 +259,10 @@ final class NumberFormatBuiltins {
                 }
                 if ("currency".equals(left.field(left.size() - 1).type) && same(left.field(left.size() - 1), right.field(right.size() - 1))) {
                     trailing = 1;
+                    // 통화 기호 앞의 로케일 공백도 같은 후행 접사에 포함한다.
                     while (left.size() - trailing > leading + 1 && right.size() - trailing > leading + 1
                             && "literal".equals(left.field(left.size() - trailing - 1).type)
                             && same(left.field(left.size() - trailing - 1), right.field(right.size() - trailing - 1))) {
-                        // 통화 기호 앞의 로케일 공백도 같은 후행 접사에 포함한다.
                         trailing++;
                     }
                 }

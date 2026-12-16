@@ -77,7 +77,7 @@ public final class IntlDateTimeFormatTest {
 
     /** Checks scoped Date defaults and rejects incompatible style fields. / Date 메서드별 기본값을 확인하고 호환되지 않는 스타일을 거부한다. */
     public void testDatePrototypeDefaults() {
-        Check.equal("1/2/2024|3:04:05 AM|2. Januar 2024|Invalid Date|TypeError|TypeError|true",
+        Check.equal("1/2/2024|3:04:05\u202fAM|2. Januar 2024|Invalid Date|TypeError|TypeError|true",
                 Scripts.eval("let d=new Date(Date.UTC(2024,0,2,3,4,5)),tz={timeZone:'UTC'};"
                         + "let bad=[()=>d.toLocaleDateString('en',{timeStyle:'short'}),()=>d.toLocaleTimeString('en',{dateStyle:'short'})];"
                         + "[d.toLocaleDateString('en',tz),d.toLocaleTimeString('en',tz),d.toLocaleDateString('de',{dateStyle:'long',timeZone:'UTC'}),"
@@ -88,7 +88,7 @@ public final class IntlDateTimeFormatTest {
 
     /** Verifies interval selection, shared fields, and ordered range conversion. / 범위 선택, 공유 필드 및 범위 변환 순서를 검증한다. */
     public void testDateTimeRanges() {
-        Check.equal("Jan 2 – 5, 2024|month=Jan@shared,day=2@startRange,day=5@endRange,year=2024@shared|true|"
+        Check.equal("Jan 2\u2009–\u20095, 2024|month=Jan@shared,day=2@startRange,day=5@endRange,year=2024@shared|true|"
                         + "TypeError,RangeError|first,last",
                 Scripts.eval("let f=Intl.DateTimeFormat('en',{timeZone:'UTC',year:'numeric',month:'short',day:'numeric'}),"
                         + "a=Date.UTC(2024,0,2),b=Date.UTC(2024,0,5),trace=[];"

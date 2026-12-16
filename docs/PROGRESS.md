@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-14-b2 변경 소스 검사 (2026-12-16) ===
+현재 작업 번호: P63-14-b2에 포함된 소스 형식 검사 완료.
+완료한 내용: 로케일 공백을 Java 유니코드 이스케이프로 적고 수 범위 반복 주석 위치를 맞췄다. 새 배치 도구를 Windows CRLF로 확인했다.
+변경 파일: Intl 숫자·날짜 소스와 시험 및 이 문서.
+검증 결과: JRE 6u45 sourcecheck에서 변경한 Java·bat·sh 28파일의 위반 0건(build/p63-final-sourcecheck.log). JDK·JRE 6u45 날짜와 수 서식 시험 16건 통과(build/p63-final-intl-spaces.log). JPEG XL NPY 비교의 sh 진입점도 Git for Windows에서 네 채널을 통과했다(build/p63-jxl-alpha-triangles-npy-shell.log).
+미해결 사항: 전체 Maven 결과와 JPEG XL 2판 본문 확인.
+다음 작업 번호: P63-14-b2, P63-05-a2-b3.
+
 === P63-05-a2-b3 JPEG XL 공식 NPY 비교 (2026-12-16) ===
 현재 작업 번호: P63-05-a2-b3의 공개 자료 확인 범위를 확장했다.
 완료한 내용: 공식 전자 첨부의 온전한 12개 사례와 공개 고정 리비전 b1d0f990b03e57bf6d137c365cd5dc8b470b9191에서 프레임 수·오차 한도·NPY 및 ICC 해시가 일치함을 확인했다. 두 파일의 정밀 표본을 비교하는 Java 6용 도구를 추가했다.

@@ -96,7 +96,7 @@ final class NumberStyle {
         if (letter && alpha != null) {
             return alpha;
         }
-        return ordinary == null ? (letter ? "¤ #,##0.00" : "¤#,##0.00") : ordinary;
+        return ordinary == null ? (letter ? "¤\u00a0#,##0.00" : "¤#,##0.00") : ordinary;
     }
 
     /** Reads a currency-name pattern and substitutes the typed currency field. / 통화 이름 패턴을 읽고 유형이 있는 통화 필드를 넣는다. */
