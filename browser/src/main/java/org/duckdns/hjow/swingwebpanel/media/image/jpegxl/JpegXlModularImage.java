@@ -19,6 +19,8 @@ final class JpegXlModularImage {
 
     /** Metadata governing all frames of the current codestream. / 현재 코드스트림의 모든 프레임에 적용하는 메타데이터. */
     private final JpegXlImageMetadata image;
+    /** Frame color and optional custom upsampling transforms. / 프레임 색 및 선택 사용자 지정 확대 변환. */
+    private final JpegXlTransformData transform;
     /** Color-plane count before auxiliary channels. / 보조 채널 앞의 색 평면 개수. */
     private final int color;
     /** Index of the first alpha plane, or -1 for opaque images. / 첫 알파 평면 인덱스. 불투명 이미지이면 -1. */
@@ -33,6 +35,7 @@ final class JpegXlModularImage {
     /** Initializes the color plane count, alpha channel and output profile. / 색 평면 수, 알파 채널과 출력 프로파일을 준비한다. */
     private JpegXlModularImage(JpegXlImageMetadata image, JpegXlTransformData transform, byte[] embedded) throws MediaException {
         this.image = image;
+        this.transform = transform;
         color = !image.xyb && image.color.space == 1 ? 1 : 3;
         int firstAlpha = -1;
         for (int index = 0; index < image.samples.channels.size(); index++) {
@@ -46,7 +49,7 @@ final class JpegXlModularImage {
         sourceColor = image.xyb ? new JpegXlSourceColor(transform, image.tone.maxNits) : null;
     }
 
-    /** Reads a Modular image or animation, including its displayed frame delays and orientation. / 표시 프레임 지연과 방향을 포함한 Modular 이미지 또는 애니메이션을 읽는다. */
+    /** Reads an image or animation, including displayed frame delays and orientation. / 표시 프레임 지연과 방향을 포함한 이미지 또는 애니메이션을 읽는다. */
     static DecodedImage decode(byte[] data, DecodeLimits limits) throws MediaException {
         JpegXlContainer container = JpegXlContainer.read(data, limits);
         JpegXlBits bits = new JpegXlBits(container.codestream);
@@ -76,8 +79,8 @@ final class JpegXlModularImage {
             if (display && pixelCount > limits.getMaxTotalPixels() / (decoded.size() + 1)) {
                 throw new MediaException(MediaException.Kind.TOO_LARGE, "JPEG XL displayed pixel count exceeds limit");
             }
-            JpegXlModularGroup.Result samples = JpegXlModularGroup.read(bits, image, frame, groups, limits);
-            float[][] source = normalize(samples, frame);
+            float[][] source = frame.modular ? normalize(JpegXlModularGroup.read(bits, image, frame, groups, limits), frame)
+                    : varDct(bits, frame, groups, limits);
             float[][] composed = compose(source, frame);
             if (!frame.last && (frame.duration == 0 || frame.reference != 0)) {
                 if (frame.type == JpegXlFrameHeader.REFERENCE && frame.saveBeforeColor) {
@@ -99,30 +102,88 @@ final class JpegXlModularImage {
     /** Converts integer and floating samples to nominal values, preserving headroom for blending. / 정수와 부동 소수점 표본을 합성에 필요한 여유를 남겨 명목 값으로 바꾼다. */
     private float[][] normalize(JpegXlModularGroup.Result decoded, JpegXlFrameHeader frame) throws MediaException {
         int[][] samples = decoded.samples;
-        if (decoded.colors != color || image.xyb && frame.blend.mode == 4) {
+        if (decoded.colors < color || decoded.colors != color && !frame.ycbcr || image.xyb && frame.blend.mode == 4) {
             throw unsupported("JPEG XL frame uses another color model for blending");
         }
-        float[][] planes = new float[samples.length][];
+        int main = decoded.colors;
+        float[][] planes = new float[main][];
+        float[][] extras = new float[samples.length - main][];
+        int baseWidth = JpegXlUpsampling.divideUp(frame.width, frame.upsampling);
+        int baseHeight = JpegXlUpsampling.divideUp(frame.height, frame.upsampling);
         for (int channel = 0; channel < samples.length; channel++) {
-            if (channel >= color && frame.extraUpsampling[channel - color] != 1) {
-                throw unsupported("JPEG XL extra channel display upsampling");
-            }
-            JpegXlSampleFormat.Depth depth = channel < color ? image.samples.main : image.samples.channels.get(channel - color).depth;
+            JpegXlSampleFormat.Depth depth = channel < main ? image.samples.main : image.samples.channels.get(channel - main).depth;
             int[] input = samples[channel];
             float[] result = new float[input.length];
-            if (!image.xyb || channel >= color) {
+            if (!image.xyb || channel >= main) {
                 for (int index = 0; index < input.length; index++) {
                     result[index] = JpegXlSampleValue.value(input[index], depth);
                 }
             }
-            planes[channel] = result;
+            if (channel < main) {
+                planes[channel] = JpegXlPostfilter.chroma(result, baseWidth, baseHeight, frame.chromaShift(channel, true),
+                        frame.chromaShift(channel, false));
+            } else {
+                int extra = channel - main;
+                extras[extra] = JpegXlUpsampling.expand(result, frame.width, frame.height, frame.extraUpsampling[extra], transform);
+            }
         }
         if (sourceColor != null) {
-            sourceColor.modularXyb(samples, planes, decoded.dc);
-        } else if (frame.ycbcr && frame.blend.mode != 4) {
-            JpegXlSourceColor.ycbcr(planes);
+            JpegXlSourceColor.modularPlanes(samples, planes, decoded.dc);
         }
-        return planes;
+        if (main == 1 && (frame.filter.gaborish || frame.filter.iterations != 0)) {
+            float[] gray = planes[0];
+            planes = new float[][] {gray, gray.clone(), gray.clone()};
+        }
+        float[][] result = finishColor(planes, frame, baseWidth, baseHeight, null);
+        if (extras.length == 0 && result.length == color) {
+            return result;
+        }
+        float[][] combined = new float[color + extras.length][];
+        System.arraycopy(result, 0, combined, 0, color);
+        System.arraycopy(extras, 0, combined, color, extras.length);
+        return combined;
+    }
+
+    /** Reads VarDCT data and crops padded samples before the loop filters. / VarDCT를 읽고 루프 필터 전에 패딩한 표본을 자른다. */
+    private float[][] varDct(JpegXlBits bits, JpegXlFrameHeader frame, JpegXlFrameGroups groups, DecodeLimits limits)
+            throws MediaException {
+        JpegXlVarDctGroups blocks = JpegXlVarDctGroups.read(bits, image, frame, groups, limits);
+        JpegXlVarDctAc ac = new JpegXlVarDctAc(blocks, frame.passShifts.length, limits);
+        JpegXlVarDctSpatial spatial = new JpegXlVarDctSpatial(blocks, ac, frame, transform, limits);
+        ac.read(bits, groups, frame, spatial);
+        int width = JpegXlUpsampling.divideUp(frame.width, frame.upsampling);
+        int height = JpegXlUpsampling.divideUp(frame.height, frame.upsampling);
+        float[][] input = new float[3][];
+        for (int channel = 0; channel < 3; channel++) {
+            int channelWidth = JpegXlUpsampling.divideUp(width, 1 << blocks.horizontal[channel]);
+            int channelHeight = JpegXlUpsampling.divideUp(height, 1 << blocks.vertical[channel]);
+            float[] samples = spatial.planes[channel];
+            if (channelWidth != spatial.strides[channel] || samples.length != channelWidth * channelHeight) {
+                float[] crop = new float[channelWidth * channelHeight];
+                for (int y = 0; y < channelHeight; y++) {
+                    System.arraycopy(samples, y * spatial.strides[channel], crop, y * channelWidth, channelWidth);
+                }
+                samples = crop;
+            }
+            input[channel] = JpegXlPostfilter.chroma(samples, width, height, blocks.horizontal[channel], blocks.vertical[channel]);
+        }
+        float[][] result = finishColor(input, frame, width, height, blocks);
+        return color == 1 ? new float[][] {result[0]} : result;
+    }
+
+    /** Runs loop filtering and frame enlargement before color conversion. / 색 변환 전에 루프 필터와 프레임 확대를 실행한다. */
+    private float[][] finishColor(float[][] planes, JpegXlFrameHeader frame, int width, int height, JpegXlVarDctGroups blocks)
+            throws MediaException {
+        float[][] result = JpegXlPostfilter.apply(planes, width, height, frame.filter, blocks);
+        for (int channel = 0; channel < result.length; channel++) {
+            result[channel] = JpegXlUpsampling.expand(result[channel], frame.width, frame.height, frame.upsampling, transform);
+        }
+        if (sourceColor != null) {
+            sourceColor.xyb(result);
+        } else if (frame.ycbcr && frame.blend.mode != 4) {
+            JpegXlSourceColor.ycbcr(result);
+        }
+        return result;
     }
 
     /** Composites this frame with the referenced canvas planes at the frame's signed position. / 부호 있는 프레임 위치에 참조 캔버스 평면과 함께 합성한다. */

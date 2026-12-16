@@ -31,7 +31,8 @@ final class JpegXlPostfilter {
         if ((horizontal | vertical) == 0) {
             return input;
         }
-        int stride = width >>> horizontal, rows = height >>> vertical;
+        int stride = JpegXlUpsampling.divideUp(width, 1 << horizontal);
+        int rows = JpegXlUpsampling.divideUp(height, 1 << vertical);
         float[] result = new float[width * height];
         for (int y = 0; y < height; y++) {
             int center = y >>> vertical;

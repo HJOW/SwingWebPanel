@@ -23,10 +23,6 @@ final class JpegXlVarDctGroups {
     static final int[] STRATEGY_WIDTH = {1, 1, 1, 1, 2, 4, 1, 2, 1, 4, 2, 4, 1, 1, 1, 1, 1, 1, 8, 4, 8, 16, 8, 16, 32, 16, 32};
     /** Height in blocks for every raw transform strategy. / 원시 변환 유형별 블록 단위 높이. */
     static final int[] STRATEGY_HEIGHT = {1, 1, 1, 1, 2, 4, 2, 1, 4, 1, 4, 2, 1, 1, 1, 1, 1, 1, 8, 8, 4, 16, 16, 8, 32, 32, 16};
-    /** Horizontal chroma sampling factor exponent by wire code. / 코드별 수평 색차 표본 배율 지수. */
-    private static final int[] CHROMA_H = {0, 1, 1, 0};
-    /** Vertical chroma sampling factor exponent by wire code. / 코드별 수직 색차 표본 배율 지수. */
-    private static final int[] CHROMA_V = {0, 1, 0, 1};
 
     /** Frame-wide VarDCT quantizer and context model. / 전체 프레임의 VarDCT 양자화기와 문맥 모델. */
     final JpegXlVarDctHeader global;
@@ -77,15 +73,9 @@ final class JpegXlVarDctGroups {
         int chromaCount = chromaWidth * ((layout.blocksY + 7) / 8);
         xCorrelation = new byte[chromaCount];
         bCorrelation = new byte[chromaCount];
-        int maxH = 0;
-        int maxV = 0;
         for (int channel = 0; channel < 3; channel++) {
-            maxH = Math.max(maxH, CHROMA_H[frame.chroma[channel]]);
-            maxV = Math.max(maxV, CHROMA_V[frame.chroma[channel]]);
-        }
-        for (int channel = 0; channel < 3; channel++) {
-            horizontal[channel] = maxH - CHROMA_H[frame.chroma[channel]];
-            vertical[channel] = maxV - CHROMA_V[frame.chroma[channel]];
+            horizontal[channel] = frame.chromaShift(channel, true);
+            vertical[channel] = frame.chromaShift(channel, false);
         }
     }
 

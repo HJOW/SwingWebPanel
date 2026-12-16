@@ -105,6 +105,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 이어서 Gaborish와 EPF 1·2·3을 활성화한 200×200, 512×384, 503×379 파일을 대조했다. JRE 6u45에서 실제 프레임 경계를 반사할 때 모든 입력의 8비트 RGBA 최대 오차가 1·1·1·0이었다. [libjxl Gaborish](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/render_pipeline/stage_gaborish.cc) [libjxl EPF](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/render_pipeline/stage_epf.cc)
 
+2026-12-16에 2·4·8배 기본 커널을 사용한 Modular·VarDCT 503×379 파일 여섯 개, 다른 확대율의 알파 한 개, 사용자 4배 최근접 커널 한 개를 독립 인코딩했다. 참조 RGBA에 비해 기본 커널의 색·알파 차이는 8비트 양자화 한 단계 이내였으며 사용자 커널의 96화소는 일치했다. [libjxl upsampling stage](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/render_pipeline/stage_upsampling.cc) [libjxl default kernels](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/image-metadata.cc)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)

@@ -33,7 +33,7 @@ final class JpegXlModularGroup {
     /** Reconstructs Modular frame planes from combined or separate DC and AC groups. / 결합 또는 분리된 DC 및 AC 그룹에서 Modular 프레임 평면을 복원한다. */
     static Result read(JpegXlBits stream, JpegXlImageMetadata image, JpegXlFrameHeader frame,
             JpegXlFrameGroups groups, DecodeLimits limits) throws MediaException {
-        if (!frame.modular || (frame.flags & (1 | 2 | 16 | 32)) != 0 || frame.upsampling != 1 || frame.dcLevel != 0) {
+        if (!frame.modular || (frame.flags & (1 | 2 | 16 | 32)) != 0 || frame.dcLevel != 0) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL frame needs additional color or image processing");
         }
         int color = !image.xyb && !frame.ycbcr && image.color.space == 1 ? 1 : 3;
@@ -42,15 +42,13 @@ final class JpegXlModularGroup {
         Planes planes = new Planes();
         limits.checkImageSize(frame.width, frame.height);
         for (int channel = 0; channel < channels; channel++) {
-            // 주 성분은 전체 크기이고 추가 성분에는 개별 확대 배율이 적용된다.
-            int scale = channel < color ? 1 : frame.extraUpsampling[channel - color];
-            int shift = Integer.numberOfTrailingZeros(scale);
-            if (frame.ycbcr && channel < color && frame.chroma[channel] != frame.chroma[0]) {
-                throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL chroma upsampling");
-            }
-            int width = (int) ((frame.width + (long) scale - 1) / scale);
-            int height = (int) ((frame.height + (long) scale - 1) / scale);
-            planes.items.add(new Plane(width, height, shift, shift));
+            // 타일 좌표의 기준은 주 프레임의 확대 전 해상도다.
+            int scale = channel < color ? frame.upsampling : frame.extraUpsampling[channel - color];
+            int h = channel < color ? frame.chromaShift(channel, true) : Integer.numberOfTrailingZeros(scale / frame.upsampling);
+            int v = channel < color ? frame.chromaShift(channel, false) : h;
+            int width = JpegXlUpsampling.divideUp(frame.width, channel < color ? scale << h : scale);
+            int height = JpegXlUpsampling.divideUp(frame.height, channel < color ? scale << v : scale);
+            planes.items.add(new Plane(width, height, h, v));
         }
         planes.checkSize(limits.getMaxTotalPixels());
         Layout layout = new Layout(frame);

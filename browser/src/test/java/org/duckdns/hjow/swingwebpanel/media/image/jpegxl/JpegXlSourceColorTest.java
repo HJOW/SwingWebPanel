@@ -23,7 +23,8 @@ public final class JpegXlSourceColorTest {
         JpegXlTransformData transform = JpegXlTransformData.read(new JpegXlBits(bytes), true);
         JpegXlSourceColor source = new JpegXlSourceColor(transform, 255);
         float[][] output = new float[3][1];
-        source.modularXyb(new int[][] {{256}, {0}, {-128}}, output, new float[] {1f / 4096, 1f / 512, 1f / 256});
+        JpegXlSourceColor.modularPlanes(new int[][] {{256}, {0}, {-128}}, output, new float[] {1f / 4096, 1f / 512, 1f / 256});
+        source.xyb(output);
         for (float[] channel : output) {
             Check.isTrue(Math.abs(channel[0] - 0.38857f) < 0.00001f, "each source channel has linear value 1/8");
         }

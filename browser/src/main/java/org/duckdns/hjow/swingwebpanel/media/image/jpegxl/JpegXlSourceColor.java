@@ -46,13 +46,19 @@ final class JpegXlSourceColor {
         intensity = 255.0 / maxNits;
     }
 
-    /** Converts Y, X, and B-minus-Y Modular samples to encoded nominal sRGB. / Modular의 Y, X, B-Y 표본을 명목 부호화 sRGB로 변환한다. */
-    void modularXyb(int[][] samples, float[][] output, float[] dc) {
+    /** Converts Modular Y, X, B-minus-Y samples to the unfiltered XYB planes. / Modular의 Y, X, B-Y 표본을 필터 적용 전 XYB 평면으로 바꾼다. */
+    static void modularPlanes(int[][] samples, float[][] output, float[] dc) {
         for (int index = 0; index < output[0].length; index++) {
-            double x = samples[1][index] * (double) dc[0];
-            double y = samples[0][index] * (double) dc[1];
-            double b = (samples[2][index] + (long) samples[0][index]) * dc[2];
-            xyb(x, y, b, output, index);
+            output[0][index] = samples[1][index] * dc[0];
+            output[1][index] = samples[0][index] * dc[1];
+            output[2][index] = (samples[2][index] + (long) samples[0][index]) * dc[2];
+        }
+    }
+
+    /** Converts complete XYB planes in place to nominal encoded sRGB. / 전체 XYB 평면을 제자리에서 명목 부호화 sRGB로 변환한다. */
+    void xyb(float[][] planes) {
+        for (int index = 0; index < planes[0].length; index++) {
+            xyb(planes[0][index], planes[1][index], planes[2][index], planes, index);
         }
     }
 

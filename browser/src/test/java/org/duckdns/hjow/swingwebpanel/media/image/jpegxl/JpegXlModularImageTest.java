@@ -55,6 +55,24 @@ public final class JpegXlModularImageTest {
         Check.equal(3, image.unoriented().getWidth(), "unoriented width");
     }
 
+    /** Verifies an independently encoded 4× custom nearest-neighbor kernel. / 독립 부호화한 4배 최근접 이웃 커널을 검증한다. */
+    public void testCustomUpsamplingInPresentation() throws MediaException {
+        byte[] data = bytes("ff0a01418400000000000000000000000000000000000000000000000000000000000000000000000000000078000000"
+                + "000000000000780000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+                + "000000000000000078000000000000000000000008050100a4004b188b15525cf69b9644fa3d7292d41e592e10068003"
+                + "f69ddc60cde5ad0ffe895cda19ef9b42c80204");
+        DecodedImage image = JpegXlModularImage.decode(data, DecodeLimits.DEFAULT);
+        Check.equal(12, image.getWidth(), "custom upsampled width");
+        Check.equal(8, image.getHeight(), "custom upsampled height");
+        int[] expected = {0xffff1021, 0xff0edc3b, 0xff1919ff, 0xff180a3c, 0xff304a08, 0xffc86e46};
+        int[] pixels = image.getFrames().get(0).getArgb();
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 12; x++) {
+                Check.equal(expected[(y / 4) * 3 + x / 4], pixels[y * 12 + x], "nearest-neighbor phase");
+            }
+        }
+    }
+
     /** Checks integer headroom and a tiny binary16 subnormal. / 정수 여유 범위 및 작은 binary16 비정규 값을 검증한다. */
     public void testNominalSampleFormats() {
         Check.equal(Float.valueOf(2f), Float.valueOf(JpegXlSampleValue.value(510, new JpegXlSampleFormat.Depth(8, 0))),

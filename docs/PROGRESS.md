@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-d2-c2-a JPEG XL 프레임 확대 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-d2-c2-a 완료.
+완료한 내용: 2·4·8배 기본 및 사용자 커널, 표본 위치별 반사와 극값 제한을 Modular 및 VarDCT 내부 프레임 경로에 연결했다. 주 평면과 보조 평면의 서로 다른 확대 배율과 홀수 프레임 경계를 처리한다.
+변경 파일: JpegXlUpsampling, JpegXlModularImage, JpegXlModularGroup, JpegXlSourceColor, JpegXlPostfilter, JpegXlFrameHeader, JpegXlVarDctGroups, JPEG XL 시험 및 작업 문서.
+검증 결과: JDK·JRE 6u45 JPEG XL 시험 61건 통과(build/p63-jxl-upsampling-focus.log). cjxl 0.11.1로 503×379 Modular 및 VarDCT를 각 2·4·8배로 만들었다. 여섯 파일에서 8비트 RGBA 최대 오차 1·1·1·0, 2배 색·8배 알파의 경우 1·1·1·1이었다. 사용자 4배 최근접 커널의 96화소는 모두 정확히 일치했다(build/p63-jxl-upsampling-diff.log, build/p63-jxl-upsampling-alpha-diff.log).
+미해결 사항: HDR 톤 매핑의 표시 기준과 독립 대조, VarDCT 보조 평면과 특수 프레임.
+다음 작업 번호: P63-05-a3-d2-c2-b.
+
 === P63-05-a3-d2-c1 JPEG XL 색차 확대와 루프 필터 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-d2-c1 완료.
 완료한 내용: 축별 3:1 색차 보간과 정규화한 Gaborish, 대역별 양자화·선명도·차이 가중치를 사용하는 EPF를 구현했다. 홀수 크기의 가장자리는 실제 프레임 경계에서 반사하고 양자화 구간에는 패딩된 블록 간격을 사용한다.

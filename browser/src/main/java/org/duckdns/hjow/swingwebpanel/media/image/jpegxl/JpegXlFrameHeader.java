@@ -164,6 +164,18 @@ final class JpegXlFrameHeader {
         }
     }
 
+    /** Returns the chroma shift of a component relative to the most detailed component. / 가장 세밀한 성분을 기준으로 각 성분의 색차 시프트를 구한다. */
+    int chromaShift(int channel, boolean horizontal) {
+        int directional = horizontal ? 2 : 3;
+        int maximum = 0;
+        for (int mode : chroma) {
+            if (mode == 1 || mode == directional) {
+                maximum = 1;
+            }
+        }
+        return maximum - (chroma[channel] == 1 || chroma[channel] == directional ? 1 : 0);
+    }
+
     /** Reads progressive pass layout and checks increasing pass and decreasing scale sequences. / 점진 패스 배치와 오름차순 패스·내림차순 배율을 검증한다. */
     private void readPasses(JpegXlBits bits) throws MediaException {
         int choice = (int) bits.read(2);
