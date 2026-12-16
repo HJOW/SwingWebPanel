@@ -12,6 +12,10 @@
 
 ## 작업 기록
 
+### 2026-12-16 P10-03-d fit-content 트랙의 자동 최소 크기
+
+Windows JRE 6u45에서 단어의 내용 기반 최소 너비는 20px이며 수정 전 `fit-content(0px)` 열은 0px였다. `GridLayouter`는 §6.6의 자동 최소값에는 고정 최대 트랙만 사용하고, §11.5의 제한된 고유 크기 기여에는 해석한 `fit-content()` 인수도 사용한다. 길이 0과 백분율 0에서 내용 폭을 유지하며, 고정 최대 0과 스크롤 컨테이너에서는 자동 최소값이 0임을 확인했다. JRE 6u45의 레이아웃·크기·그리기·단축 속성 스위트 56건이 통과했다(`build/p10-fit-grid-before.log`, `build/p10-fit-grid-after.log`). 고정 판본은 2026-12-16 Zulu 25의 `tools/webfetch`로 조회했다. [CSS Grid Level 1 2025-03-26 CRD §6.6](https://www.w3.org/TR/2025/CRD-css-grid-1-20250326/#min-size-auto) [§11.5](https://www.w3.org/TR/2025/CRD-css-grid-1-20250326/#algo-content)
+
 ### 2026-11-17 P10-03-d CSS Grid Layout Level 1 (그리드 컨테이너)
 현재 작업 번호: P10-03-d
 완료한 내용: 사용 한도로 중단된 이전 작업자의 **미검증 초안**(`GridLayouter` 1,885줄)을 이어받아 컴파일과 시험을 통과시키고, 규격(조회 2026-11-17, `tools/webfetch` + Zulu 25, Last-Modified 2025-03-26, CRD 판. 이 판의 절 번호는 트랙 크기 결정이 11 절, 절대 배치가 9 절이다)과 대조해 **트랙 크기 결정을 규격대로 다시 썼다**. 초안은 JDK 6 에서 컴파일됐고 시험 29건(`GridLayoutTest` 23, `GridPaintTest` 3, `GridShorthandTest` 3)이 통과했지만 규격과 다르거나 빠진 곳이 많았다:

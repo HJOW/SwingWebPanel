@@ -1602,7 +1602,7 @@ final class GridLayouter {
                 return 0;
             }
             double v = Math.min(suggestion, hi);
-            double cap = fixedMaxSpan(it, axis);
+            double cap = fixedMaxSpan(it, axis, false);
             // 걸친 트랙의 최대 크기가 모두 고정이면 영역의 최대 크기(stretch fit)로 제한한다.
             if (!Double.isNaN(cap)) {
                 v = Math.min(v, Math.max(0, cap - outerExtra(it, axis)));
@@ -1644,16 +1644,18 @@ final class GridLayouter {
 
         /**
          * Returns the sum of the fixed maximum sizes of the tracks an item spans plus the gaps between them, or NaN if one of the tracks
-         * has a maximum sizing function that is not fixed (a length or the argument of <code>fit-content()</code>).
+         * has a maximum sizing function that is not fixed. Limited intrinsic contributions can also use the
+         * <code>fit-content()</code> argument as a cap.
          * <p>
-         * 항목이 걸친 트랙의 고정 최대 크기의 합과 그 사이 gap 을 반환한다. 최대 크기 함수가 고정(길이 또는 <code>fit-content()</code> 의 인수)이 아닌 트랙이 있으면
-         * NaN.
+         * 항목이 걸친 트랙의 고정 최대 크기의 합과 그 사이 gap 을 반환한다. 최대 크기 함수가 고정이 아닌 트랙이 있으면 NaN이다.
+         * 제한된 고유 크기 기여에는 <code>fit-content()</code> 인수도 한도로 사용할 수 있다.
          *
          * @param it   the item / 항목
          * @param axis the axis / 축
+         * @param includeFitContent whether to include resolved fit-content arguments / 확정된 fit-content 인수의 포함 여부
          * @return the sum or NaN / 합 또는 NaN
          */
-        double fixedMaxSpan(Item it, int axis) {
+        double fixedMaxSpan(Item it, int axis, boolean includeFitContent) {
             Track[] t = tracks[axis];
             int from = it.start[axis];
             int to = Math.min(t.length, from + it.span[axis]);
@@ -1665,7 +1667,7 @@ final class GridLayouter {
             // 걸친 트랙의 최대 크기가 모두 고정인지 확인하며 더한다.
             for (int i = from; i < to; i++) {
                 Track tr = t[i];
-                if (tr.maxKind == T_LEN || (tr.maxKind == T_FIT && !Double.isInfinite(tr.maxVal))) {
+                if (tr.maxKind == T_LEN || (includeFitContent && tr.maxKind == T_FIT && !Double.isInfinite(tr.maxVal))) {
                     sum += tr.maxVal;
                 } else {
                     return Double.NaN;
@@ -2034,7 +2036,7 @@ final class GridLayouter {
          * @return the limited contribution / 제한된 기여
          */
         double limited(Item it, int axis, double c) {
-            double cap = fixedMaxSpan(it, axis);
+            double cap = fixedMaxSpan(it, axis, true);
             if (Double.isNaN(cap)) {
                 return c;
             }

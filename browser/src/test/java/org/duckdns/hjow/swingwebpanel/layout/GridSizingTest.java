@@ -263,6 +263,20 @@ public class GridSizingTest {
         Check.near(80, b(r, "n").getWidth(), T, "the flexible track gets the rest");
     }
 
+    /** Keeps the content-based automatic minimum above the fit-content argument. / fit-content 인수보다 큰 내용 기반 자동 최소 크기를 유지한다. */
+    public void testFitContentKeepsAutomaticMinimum() {
+        LayoutResult r = LayoutTestSupport.layout("<div style='display:grid;width:300px;grid-template-columns:"
+                + "min-content fit-content(0px) fit-content(0%) minmax(auto,0px) fit-content(0px)'>"
+                + "<div id=reference>test word</div><div id=length>test word</div><div id=percentage>test word</div>"
+                + "<div id=fixed>test word</div><div id=clipped style='overflow:hidden'>test word</div></div>", 500);
+        double textMinimum = b(r, "reference").getWidth();
+        Check.isTrue(textMinimum > 0, "the longest word has a nonzero minimum contribution");
+        Check.near(textMinimum, b(r, "length").getWidth(), T, "fit-content length leaves the automatic minimum intact");
+        Check.near(textMinimum, b(r, "percentage").getWidth(), T, "fit-content percentage leaves the automatic minimum intact");
+        Check.near(0, b(r, "fixed").getWidth(), T, "a fixed maximum still clamps the automatic minimum");
+        Check.near(0, b(r, "clipped").getWidth(), T, "a scroll container keeps a zero automatic minimum");
+    }
+
     /**
      * A grid in a vertical writing mode works in the logical axes: the columns run along the inline direction (down) and the rows
      * stack in the block direction (from the right to the left for <code>vertical-rl</code>).
