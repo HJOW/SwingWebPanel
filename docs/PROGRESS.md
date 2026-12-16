@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-f2 Intl.NumberFormat 통화·단위·축약 (2026-12-16) ===
+현재 작업 번호: P63-13-g3-f2 완료.
+완료한 내용: CLDR 48에 있는 통화 자릿수·이름·기호·회계 패턴과 허용 단위·복합 단위·축약 패턴을 생성하고 반올림한 수의 복수형에 적용했다. 범위 구분자와 근삿값 기호 데이터도 함께 생성했다.
+변경 파일: CldrGen, locale.tsv, NumberStyle, NumberFormatBuiltins, IntlNumberFormatTest 및 작업 문서.
+검증 결과: JDK·JRE 6u45의 Maven -pl engine test로 929건 통과, 실패·건너뜀 0건(build/p63-intl-numberstyles-maven.log). 달러 회계, 유로 지역 기호, 엔 정밀도, 통화 이름, 단위·복합 단위, 일본어 축약·자리 올림을 검증했다.
+미해결 사항: 범위 서식과 레거시 생성, 나머지 Intl 서비스 및 SVG 잔여 검증. 개별 로케일의 모든 스타일 조합을 적합성 모음에서 대조하는 작업은 g3-i에서 추적한다.
+다음 작업 번호: P63-13-g3-f3 및 P63-10-c3-b3-b7-d3-c3-b3.
+
 === P63-13-g3-f1 Intl.NumberFormat 기본 표기 (2026-12-16) ===
 현재 작업 번호: P63-13-g3-f1 완료.
 완료한 내용: CLDR 48 십진·백분율 패턴과 숫자 기호를 다시 생성했다. Intl.NumberFormat, Number·BigInt.prototype.toLocaleString에 십진·백분율·과학·공학 표기, 자리·반올림·부호 옵션 및 부분 배열을 연결했다.

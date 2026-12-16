@@ -63,6 +63,8 @@ final class CldrGen extends DefaultHandler {
     private String compactLength;
     /** Magnitude of the current compact pattern. / 읽고 있는 축약 패턴의 자릿수. */
     private String compactMagnitude;
+    /** Plural category of the current compact pattern. / 현재 축약 패턴의 복수형 범주. */
+    private String compactCategory;
     /** Text of the current compact decimal pattern. / 읽고 있는 십진수 축약 패턴의 내용. */
     private StringBuilder compactPattern;
     /** Relative unit and style, such as day or week-short. / day 또는 week-short 같은 상대 단위와 스타일. */
@@ -81,6 +83,27 @@ final class CldrGen extends DefaultHandler {
     private String numericPatternSystem;
     /** Decimal or percentage pattern table for the current LDML group. / 현재 LDML 그룹의 십진 또는 백분율 패턴 표. */
     private String numericPatternTable;
+    /** Active numbering system for currency formatting. / 통화 서식의 현재 숫자 체계. */
+    private String currencySystem;
+    /** Current currency format length, or null for the standard length. / 현재 통화 서식 길이. 일반 길이면 null. */
+    private String currencyLength;
+    /** Standard or accounting currency format selected in the source. / 원본에서 선택한 일반 또는 회계 통화 서식. */
+    private String currencyFormat;
+    /** ISO code for the current currency names and symbols. / 현재 통화 이름과 기호의 ISO 코드. */
+    private String currency;
+    /** Current unit length for display patterns. / 표시 패턴의 현재 단위 길이. */
+    private String unitLength;
+    /** Current sanctioned simple unit name. / 현재 규격에서 허용한 단일 단위 이름. */
+    private String unit;
+    /** Whether the enclosing compound unit represents a rate denominator. / 둘러싼 복합 단위가 단위당 분모를 나타내는지 여부. */
+    private boolean perUnit;
+    /** Numbering system for range patterns. / 범위 패턴의 숫자 체계. */
+    private String miscellaneousSystem;
+    /** Unit identifiers from ECMA-402 table 2. / ECMA-402 표 2의 단위 식별자. */
+    private static final String SANCTIONED_UNITS =
+            "acre|bit|byte|celsius|centimeter|day|degree|fahrenheit|fluid-ounce|foot|gallon|gigabit|gigabyte|gram|hectare|hour|inch"
+            + "|kilobit|kilobyte|kilogram|kilometer|liter|megabit|megabyte|meter|microsecond|mile|mile-scandinavian"
+            + "|milliliter|millimeter|millisecond|minute|month|nanosecond|ounce|percent|petabyte|pound|second|stone|terabit|terabyte|week|yard|year";
 
     /** Constructs one extractor with empty output. / 빈 출력으로 변환기 하나를 만든다. */
     private CldrGen() {
@@ -236,14 +259,57 @@ final class CldrGen extends DefaultHandler {
         } else if (locale != null && "percentFormats".equals(name)) {
             numericPatternSystem = attributes.getValue("numberSystem");
             numericPatternTable = "numberPercentPattern";
-        } else if (latinDecimal && "decimalFormatLength".equals(name)) {
+        } else if (numericPatternSystem != null && "decimalFormatLength".equals(name)) {
             compactLength = attributes.getValue("type");
-        } else if (compactLength != null && "pattern".equals(name) && "other".equals(attributes.getValue("count"))
+        } else if (compactLength != null && "pattern".equals(name) && attributes.getValue("count") != null
                 && attributes.getValue("alt") == null && attributes.getValue("type") != null) {
             compactMagnitude = attributes.getValue("type");
+            compactCategory = attributes.getValue("count");
             if (compactMagnitude.matches("10+")) {
                 compactPattern = new StringBuilder();
             }
+        } else if ("info".equals(name) && attributes.getValue("iso4217") != null) {
+            add("numberCurrencyDigits", attributes.getValue("iso4217"), attributes.getValue("digits"));
+        } else if (locale != null && "currencyFormats".equals(name)) {
+            currencySystem = attributes.getValue("numberSystem");
+        } else if (currencySystem != null && "currencyFormatLength".equals(name)) {
+            currencyLength = attributes.getValue("type");
+        } else if (currencySystem != null && "currencyFormat".equals(name)) {
+            currencyFormat = attributes.getValue("type");
+        } else if (currencyFormat != null && currencyLength == null && "pattern".equals(name)
+                && (attributes.getValue("alt") == null || "alphaNextToNumber".equals(attributes.getValue("alt")))) {
+            String variant = attributes.getValue("alt") == null ? "" : ":alpha";
+            localized("numberCurrencyPattern", locale + ":" + currencySystem + ":" + currencyFormat + variant);
+        } else if (currencySystem != null && "unitPattern".equals(name) && attributes.getValue("count") != null
+                && attributes.getValue("alt") == null) {
+            localized("numberCurrencyUnit", locale + ":" + currencySystem + ":" + attributes.getValue("count"));
+        } else if (locale != null && "currency".equals(name)) {
+            currency = attributes.getValue("type");
+        } else if (currency != null && "symbol".equals(name)
+                && (attributes.getValue("alt") == null || "narrow".equals(attributes.getValue("alt")))) {
+            localized("numberCurrencySymbol", locale + ":" + currency + (attributes.getValue("alt") == null ? "" : ":narrow"));
+        } else if (currency != null && "displayName".equals(name) && attributes.getValue("alt") == null) {
+            String category = attributes.getValue("count");
+            localized("numberCurrencyName", locale + ":" + currency + ":" + (category == null ? "default" : category));
+        } else if (locale != null && "unitLength".equals(name)) {
+            unitLength = attributes.getValue("type");
+        } else if (unitLength != null && "unit".equals(name)) {
+            String type = attributes.getValue("type");
+            String shortName = type.substring(type.indexOf('-') + 1);
+            unit = shortName.matches(SANCTIONED_UNITS) ? shortName : null;
+        } else if (unitLength != null && "compoundUnit".equals(name)) {
+            perUnit = "per".equals(attributes.getValue("type"));
+        } else if (unit != null && "unitPattern".equals(name) && attributes.getValue("alt") == null
+                && attributes.getValue("case") == null && attributes.getValue("gender") == null && attributes.getValue("count") != null) {
+            localized("numberUnitPattern", locale + ":" + unitLength + ":" + unit + ":" + attributes.getValue("count"));
+        } else if (unit != null && "perUnitPattern".equals(name) && attributes.getValue("alt") == null) {
+            localized("numberUnitPer", locale + ":" + unitLength + ":" + unit);
+        } else if (perUnit && "compoundUnitPattern".equals(name) && attributes.getValue("alt") == null) {
+            localized("numberCompoundPer", locale + ":" + unitLength);
+        } else if (locale != null && "miscPatterns".equals(name)) {
+            miscellaneousSystem = attributes.getValue("numberSystem");
+        } else if (miscellaneousSystem != null && "pattern".equals(name) && "range".equals(attributes.getValue("type"))) {
+            localized("numberRangePattern", locale + ":" + miscellaneousSystem);
         } else if ("numberingSystem".equals(name) && "numeric".equals(attributes.getValue("type"))) {
             String digits = attributes.getValue("digits");
             if (digits.codePointCount(0, digits.length()) == 10) {
@@ -304,10 +370,13 @@ final class CldrGen extends DefaultHandler {
         } else if ("pattern".equals(name) && compactPattern != null) {
             String value = compactPattern.toString();
             java.util.regex.Matcher zeros = java.util.regex.Pattern.compile("0+").matcher(value);
-            if (!"↑↑↑".equals(value) && ("0".equals(value) || zeros.find())) {
+            if (!"↑↑↑".equals(value) && !"∅∅∅".equals(value)) {
                 int magnitude = compactMagnitude.length() - 1;
-                int exponent = "0".equals(value) ? 0 : magnitude + 1 - zeros.group().length();
-                add("compactExponent", locale + ":" + compactLength + ":" + magnitude, Integer.toString(exponent));
+                add("numberCompactPattern", locale + ":" + numericPatternSystem + ":" + compactLength + ":" + magnitude + ":" + compactCategory, value);
+                if (latinDecimal && "other".equals(compactCategory) && ("0".equals(value) || zeros.find())) {
+                    int exponent = "0".equals(value) ? 0 : magnitude + 1 - zeros.group().length();
+                    add("compactExponent", locale + ":" + compactLength + ":" + magnitude, Integer.toString(exponent));
+                }
             }
             compactPattern = null;
         } else if ("decimalFormatLength".equals(name)) {
@@ -317,6 +386,22 @@ final class CldrGen extends DefaultHandler {
             numericPatternSystem = null;
         } else if ("percentFormats".equals(name)) {
             numericPatternSystem = null;
+        } else if ("currencyFormats".equals(name)) {
+            currencySystem = null;
+        } else if ("currencyFormatLength".equals(name)) {
+            currencyLength = null;
+        } else if ("currencyFormat".equals(name)) {
+            currencyFormat = null;
+        } else if ("currency".equals(name)) {
+            currency = null;
+        } else if ("unitLength".equals(name)) {
+            unitLength = null;
+        } else if ("unit".equals(name)) {
+            unit = null;
+        } else if ("compoundUnit".equals(name)) {
+            perUnit = false;
+        } else if ("miscPatterns".equals(name)) {
+            miscellaneousSystem = null;
         } else if ("field".equals(name)) {
             relativeField = null;
         } else if ("relativeTime".equals(name)) {
@@ -324,7 +409,8 @@ final class CldrGen extends DefaultHandler {
         } else if ("symbols".equals(name)) {
             symbols = null;
         } else if (localizedText != null && ("relative".equals(name) || "relativeTimePattern".equals(name)
-                || isNumberSymbol(name) || "minimumGroupingDigits".equals(name) || "pattern".equals(name))) {
+                || isNumberSymbol(name) || "minimumGroupingDigits".equals(name) || "pattern".equals(name) || "symbol".equals(name)
+                || "displayName".equals(name) || "unitPattern".equals(name) || "perUnitPattern".equals(name) || "compoundUnitPattern".equals(name))) {
             String data = localizedText.toString();
             if (!"↑↑↑".equals(data) && !"∅∅∅".equals(data)) {
                 add(dataTable, dataKey, data);
@@ -336,7 +422,8 @@ final class CldrGen extends DefaultHandler {
     /** Identifies the number symbols used by decimal and percentage formatting. / 십진 및 백분율 서식의 숫자 기호를 식별한다. */
     private static boolean isNumberSymbol(String name) {
         return "decimal".equals(name) || "group".equals(name) || "minusSign".equals(name) || "plusSign".equals(name)
-                || "nan".equals(name) || "infinity".equals(name) || "percentSign".equals(name) || "exponential".equals(name);
+                || "nan".equals(name) || "infinity".equals(name) || "percentSign".equals(name) || "exponential".equals(name)
+                || "approximatelySign".equals(name);
     }
 
     /** Collects split SAX text events for the selected LDML value. / 선택한 LDML 값의 분할 SAX 텍스트 이벤트를 모은다. */
@@ -483,7 +570,9 @@ final class CldrGen extends DefaultHandler {
         String[] tables = {"languageAlias", "scriptAlias", "territoryAlias", "variantAlias", "subdivisionAlias", "likelySubtag",
             "extensionType", "calendars", "hours", "firstDay", "weekendStart", "weekendEnd", "numbering", "collations", "direction",
             "listPattern", "listAlias", "locale", "pluralCardinal", "pluralOrdinal", "pluralRange", "relativeName",
-            "relativePattern", "numberSymbol", "numberGrouping", "numberPattern", "numberDecimalPattern", "numberPercentPattern", "digits"};
+            "relativePattern", "numberSymbol", "numberGrouping", "numberPattern", "numberDecimalPattern", "numberPercentPattern", "digits",
+            "numberCompactPattern", "numberCurrencyDigits", "numberCurrencySymbol", "numberCurrencyName", "numberCurrencyPattern",
+            "numberCurrencyUnit", "numberUnitPattern", "numberUnitPer", "numberCompoundPer", "numberRangePattern"};
         for (String table : tables) { // 누락된 필수 자료에서 불완전한 출력 파일을 만들지 않는다.
             if (rows.subMap(table + "\t", table + "\n").isEmpty()) {
                 throw new IOException("Missing CLDR table: " + table);

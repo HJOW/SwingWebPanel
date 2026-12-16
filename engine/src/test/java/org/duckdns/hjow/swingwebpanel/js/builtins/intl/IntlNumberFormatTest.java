@@ -48,6 +48,40 @@ public final class IntlNumberFormatTest {
                 "typed exponent parts and sign decisions use the correctly rounded quantity");
     }
 
+    /** Checks CLDR currency patterns, digits, names and accounting signs. / CLDR 통화 패턴과 자리, 이름과 회계 부호를 확인한다. */
+    public void testCurrencyStyle() {
+        Check.equal("($1,234.50)|integer=1,group= ,integer=234,decimal=,,fraction=50,literal= ,currency=€|"
+                        + "¥1,235|1.00 US dollars|USD 2.00|EUR,code,standard,2",
+                Scripts.eval("let f=Intl.NumberFormat;"
+                        + "let eu=f('fr',{style:'currency',currency:'eur'}),code=f('en',{style:'currency',currency:'eur',currencyDisplay:'code'}),"
+                        + "d=code.resolvedOptions();"
+                        + "[f('en',{style:'currency',currency:'usd',currencySign:'accounting'}).format(-1234.5),"
+                        + "eu.formatToParts(1234.5).map(p=>p.type+'='+p.value).join(),"
+                        + "f('en',{style:'currency',currency:'jpy'}).format(1234.5),"
+                        + "f('en',{style:'currency',currency:'USD',currencyDisplay:'name'}).format(1),"
+                        + "f('en',{style:'currency',currency:'USD',currencyDisplay:'code'}).format(2),"
+                        + "[d.currency,d.currencyDisplay,d.currencySign,d.minimumFractionDigits].join()].join('|');"),
+                "currency names and symbols use locale patterns and ISO currency precision");
+    }
+
+    /** Checks sanctioned units, compound rates and localized compact patterns. / 허용 단위, 복합 단위 및 지역 축약 패턴을 확인한다. */
+    public void testUnitsAndCompact() {
+        Check.equal("1 meter|2 meters per hour|integer=2,literal= ,unit=m|1M|1.2 million|1.2万|"
+                        + "integer=1,decimal=.,fraction=2,compact=K|compact,long,min2|TypeError,TypeError,RangeError,RangeError",
+                Scripts.eval("let f=Intl.NumberFormat, long=f('en',{notation:'compact',compactDisplay:'long'}),o=long.resolvedOptions();"
+                        + "let invalid=[()=>f('en',{style:'unit'}),()=>f('en',{style:'currency'}),()=>f('en',{unit:'furlong'}),"
+                        + "()=>f('en',{currency:'u$'})];"
+                        + "[f('en',{style:'unit',unit:'meter',unitDisplay:'long'}).format(1),"
+                        + "f('en',{style:'unit',unit:'meter-per-hour',unitDisplay:'long'}).format(2),"
+                        + "f('en',{style:'unit',unit:'meter'}).formatToParts(2).map(p=>p.type+'='+p.value).join(),"
+                        + "f('en',{notation:'compact'}).format(999950),long.format(1200000),"
+                        + "f('ja',{notation:'compact'}).format(12345),"
+                        + "f('en',{notation:'compact'}).formatToParts(1234).map(p=>p.type+'='+p.value).join(),"
+                        + "[o.notation,o.compactDisplay,o.useGrouping].join(),"
+                        + "invalid.map(g=>{try{g();}catch(e){return e.name;}}).join()].join('|');"),
+                "unit and compact categories use localized templates at the rounded value");
+    }
+
     /** Checks branding, bound identities, and ordered option reads. / 내부 타입, 바인딩 함수의 동일성, 옵션을 읽는 순서를 확인한다. */
     public void testBrandAndOptions() {
         Check.equal("true|true|1|[object Intl.NumberFormat]|TypeError,TypeError,RangeError,RangeError|"

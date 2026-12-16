@@ -80,20 +80,24 @@ final class NumberFormatBuiltins {
         Set<String> requested = IntlInstaller.canonicalList(realm, locales);
         JsObject options = input.isUndefined() ? new JsObject(null) : Ops.toObject(realm, input);
         String matching = IntlServiceLocales.option(options, "localeMatcher", "lookup|best fit", "best fit");
-        LocalizedDecimal decimal = new LocalizedDecimal(IntlServiceLocales.resolveWithTag(requested, matching), options.get("numberingSystem"));
-        String style = IntlServiceLocales.option(options, "style", "decimal|percent", "decimal");
-        String notation = IntlServiceLocales.option(options, "notation", "standard|scientific|engineering", "standard");
-        IntlNumberDigits digits = new IntlNumberDigits(options, 0, "percent".equals(style) ? 0 : 3, notation);
-        IntlServiceLocales.option(options, "compactDisplay", "short|long", "short");
-        String grouping = grouping(options.get("useGrouping"));
+        IntlServiceLocales.Match locale = IntlServiceLocales.resolveWithTag(requested, matching);
+        LocalizedDecimal decimal = new LocalizedDecimal(locale, options.get("numberingSystem"));
+        NumberStyle style = new NumberStyle(locale.locale, decimal.numbering, options);
+        String notation = IntlServiceLocales.option(options, "notation", "standard|scientific|engineering|compact", "standard");
+        int minimum = style.currency == null || "compact".equals(notation) ? 0 : style.currencyDigits();
+        int maximum = "percent".equals(style.style) ? 0 : style.currency == null || "compact".equals(notation) ? 3 : minimum;
+        IntlNumberDigits digits = new IntlNumberDigits(options, minimum, maximum, notation);
+        String compact = IntlServiceLocales.option(options, "compactDisplay", "short|long", "short");
+        String grouping = grouping(options.get("useGrouping"), "compact".equals(notation) ? "min2" : "auto");
         String sign = IntlServiceLocales.option(options, "signDisplay", "auto|never|always|exceptZero|negative", "auto");
-        return new Formatter(prototype, decimal, digits, style, notation, grouping, sign);
+        return new Formatter(prototype, decimal, digits, style, notation, compact, grouping, sign,
+                style.unit != null || style.currency != null || "compact".equals(notation) ? new PluralRuleSet(locale.locale, true) : null);
     }
 
     /** Resolves the string-or-boolean grouping option. / 문자열 또는 불리언인 그룹화 옵션을 결정한다. */
-    private static String grouping(JsValue value) {
+    private static String grouping(JsValue value, String fallback) {
         if (value.isUndefined()) {
-            return "auto";
+            return fallback;
         }
         if (value == Js.TRUE) {
             return "always";
@@ -103,7 +107,7 @@ final class NumberFormatBuiltins {
         }
         String text = Ops.toString(value);
         if ("true".equals(text) || "false".equals(text)) {
-            return "auto";
+            return fallback;
         }
         if (text.matches("auto|always|min2")) {
             return text;
@@ -126,25 +130,32 @@ final class NumberFormatBuiltins {
         /** Shared digit and rounding options. / 공통 자리 및 반올림 옵션. */
         private final IntlNumberDigits digits;
         /** Numeric formatting style. / 수치 표시 스타일. */
-        private final String style;
-        /** Standard, scientific, or engineering notation. / 기본·과학 또는 공학 표기. */
+        private final NumberStyle style;
+        /** Standard, scientific, engineering, or compact notation. / 기본·과학·공학 또는 축약 표기. */
         private final String notation;
+        /** Width of the selected compact notation style. / 선택한 축약 표기의 너비. */
+        private final String compact;
         /** Grouping policy, or null when grouping is disabled. / 그룹 표시 정책. 그룹을 사용하지 않으면 null. */
         private final String grouping;
         /** Requested sign display. / 요청된 부호 표시 방식. */
         private final String sign;
+        /** Cardinal rules for the selected locale. / 선택 로케일의 기수 규칙. */
+        private final PluralRuleSet plurals;
         /** Cached bound format function. / 보관한 바인딩 서식 함수. */
         private NativeFunction bound;
 
         /** Retains validated options and localized number data. / 검증한 옵션과 지역 수 자료를 보관한다. */
-        Formatter(JsObject prototype, LocalizedDecimal decimal, IntlNumberDigits digits, String style, String notation, String grouping, String sign) {
+        Formatter(JsObject prototype, LocalizedDecimal decimal, IntlNumberDigits digits, NumberStyle style, String notation,
+                String compact, String grouping, String sign, PluralRuleSet plurals) {
             super(prototype);
             this.decimal = decimal;
             this.digits = digits;
             this.style = style;
             this.notation = notation;
+            this.compact = compact;
             this.grouping = grouping;
             this.sign = sign;
+            this.plurals = plurals;
         }
 
         /** Returns the same bound function on successive accesses. / 여러 번 읽을 때 같은 바인딩 함수 객체를 반환한다. */
@@ -166,14 +177,17 @@ final class NumberFormatBuiltins {
             BigDecimal number = value.number;
             BigDecimal rounded = null;
             int exponent = 0;
-            boolean scientific = !"standard".equals(notation);
+            int magnitude = 0;
+            boolean scientific = "scientific".equals(notation) || "engineering".equals(notation);
             if (number != null) {
                 // 백분율은 반올림 이전에 스케일을 바꾸며 지수 표기는 반올림 자리 올림 뒤 지수를 다시 계산한다.
-                number = "percent".equals(style) ? number.scaleByPowerOfTen(2) : number;
-                exponent = exponent(IntlNumberDigits.magnitude(number));
+                number = "percent".equals(style.style) ? number.scaleByPowerOfTen(2) : number;
+                magnitude = IntlNumberDigits.magnitude(number);
+                exponent = exponent(magnitude);
                 rounded = digits.round(number.scaleByPowerOfTen(-exponent), value.negative);
-                if (scientific && rounded.signum() != 0) {
-                    int revised = exponent(IntlNumberDigits.magnitude(rounded) + exponent);
+                if (rounded.signum() != 0) {
+                    magnitude = IntlNumberDigits.magnitude(rounded) + exponent;
+                    int revised = exponent(magnitude);
                     if (exponent != revised) {
                         exponent = revised;
                         rounded = digits.round(number.scaleByPowerOfTen(-exponent), value.negative);
@@ -184,20 +198,27 @@ final class NumberFormatBuiltins {
             boolean zero = rounded != null && rounded.signum() == 0;
             boolean minus = value.negative && !nan && !"never".equals(sign)
                     && !(zero && ("negative".equals(sign) || "exceptZero".equals(sign)));
-            boolean plus = !minus && !value.negative && ("always".equals(sign) || "exceptZero".equals(sign) && !nan && !zero);
+            boolean plus = !minus && (nan || !value.negative) && ("always".equals(sign) || "exceptZero".equals(sign) && !nan && !zero);
             LocalizedDecimal.Parts result = new LocalizedDecimal.Parts(realm, asParts);
-            String pattern = decimal.pattern(style);
+            String category = rounded == null || plurals == null ? "other" : plurals.select(rounded, "compact".equals(notation) ? exponent : 0);
+            String currency = style.currency == null ? null : style.currencyLabel(category);
+            boolean currencyName = currency != null && "name".equals(style.currencyDisplay);
+            String pattern = currency != null && !currencyName ? style.currencyPattern(currency) : decimal.pattern(style.style);
             String[] forms = (pattern == null ? "#,##0" : pattern).split(";", 2);
             String form = minus ? forms.length == 2 ? forms[1] : "-" + forms[0] : plus ? "+" + forms[0] : forms[0];
             Matcher placeholder = QUANTITY.matcher(form);
             boolean matched = placeholder.find();
+            String unitPattern = style.unit != null ? style.unitPattern(category) : null;
+            String namePattern = currencyName ? style.currencyNamePattern(category) : null;
+            appendOuter(result, unitPattern, namePattern, currency, true);
             if (matched) {
-                appendAffix(result, form.substring(0, placeholder.start()));
+                appendAffix(result, form.substring(0, placeholder.start()), currency);
             }
             if (rounded == null) {
                 result.add(nan ? "nan" : "infinity", nan ? decimal.symbol("nan", "NaN") : decimal.symbol("infinity", "∞"), null);
             } else {
-                decimal.append(rounded, null, result, digits.minimumInteger(), grouping);
+                String compactPattern = exponent > 0 && "compact".equals(notation) ? compactPattern(magnitude, category) : null;
+                appendDecimal(result, rounded, compactPattern);
                 if (scientific) {
                     result.add("exponentSeparator", decimal.symbol("exponential", "E"), null);
                     if (exponent < 0) {
@@ -207,9 +228,54 @@ final class NumberFormatBuiltins {
                 }
             }
             if (matched) {
-                appendAffix(result, form.substring(placeholder.end()));
+                appendAffix(result, form.substring(placeholder.end()), currency);
             }
+            appendOuter(result, unitPattern, namePattern, currency, false);
             return result.result();
+        }
+
+        /** Appends a unit or currency name around the number placeholder. / 숫자 자리 앞뒤에 단위 또는 통화 이름을 추가한다. */
+        private void appendOuter(LocalizedDecimal.Parts result, String unitPattern, String namePattern, String currency, boolean before) {
+            if (unitPattern != null) {
+                int index = unitPattern.indexOf("{0}");
+                if (index >= 0) {
+                    appendLabel(result, "unit", before ? unitPattern.substring(0, index) : unitPattern.substring(index + 3));
+                } else if (!before) {
+                    appendLabel(result, "unit", unitPattern);
+                }
+            } else if (namePattern != null) {
+                int index = namePattern.indexOf("{0}");
+                if (index >= 0) {
+                    String part = before ? namePattern.substring(0, index) : namePattern.substring(index + 3);
+                    appendAffix(result, part.replace("{1}", "¤"), currency);
+                }
+            }
+        }
+
+        /** Emits the numeric body and the localized short or long compact marker. / 숫자 본문과 지역화한 짧거나 긴 축약 표시를 추가한다. */
+        private void appendDecimal(LocalizedDecimal.Parts result, BigDecimal rounded, String compactPattern) {
+            Matcher marker = compactPattern == null ? null : QUANTITY.matcher(compactPattern);
+            boolean hasMarker = marker != null && marker.find();
+            if (hasMarker) {
+                appendLabel(result, "compact", compactPattern.substring(0, marker.start()));
+            }
+            if (marker == null || hasMarker) {
+                decimal.append(rounded, null, result, digits.minimumInteger(), grouping);
+            }
+            if (marker != null) {
+                appendLabel(result, "compact", hasMarker ? compactPattern.substring(marker.end()) : compactPattern);
+            }
+        }
+
+        /** Returns the most specific compact pattern up to the last defined magnitude. / 정의된 마지막 자릿수까지 가장 구체적인 축약 패턴을 구한다. */
+        private String compactPattern(int magnitude, String category) {
+            for (int power = Math.min(18, magnitude); power >= 3; power--) { // 지원하는 가장 가까운 축약 자릿수를 현재 수 크기 아래에서 찾는다.
+                String pattern = style.compactPattern(compact, power, category);
+                if (pattern != null) {
+                    return pattern;
+                }
+            }
+            return null;
         }
 
         /** Computes the exponent appropriate for the configured notation. / 구성한 표기에 맞는 지수를 구한다. */
@@ -217,11 +283,20 @@ final class NumberFormatBuiltins {
             if ("engineering".equals(notation)) {
                 return (int) Math.floor(magnitude / 3.0) * 3;
             }
+            if ("compact".equals(notation)) {
+                for (int power = Math.min(18, magnitude); power >= 3; power--) { // 현지 최댓값보다 큰 수는 마지막 축약 단위를 그대로 사용한다.
+                    String pattern = style.compactPattern(compact, power, "other");
+                    if (pattern != null) {
+                        Matcher marker = QUANTITY.matcher(pattern);
+                        return !"0".equals(pattern) && marker.find() ? power + 1 - marker.group().length() : 0;
+                    }
+                }
+            }
             return "scientific".equals(notation) ? magnitude : 0;
         }
 
         /** Emits literal and localized symbol parts in a CLDR number affix. / CLDR 수 접사의 리터럴과 지역화 기호 부분을 추가한다. */
-        private void appendAffix(LocalizedDecimal.Parts result, String affix) {
+        private void appendAffix(LocalizedDecimal.Parts result, String affix, String currency) {
             boolean quoted = false;
             StringBuilder literal = new StringBuilder();
             for (int i = 0; i < affix.length(); i++) { // 인용된 문자를 기호 자리 표시자와 구분한다.
@@ -233,16 +308,35 @@ final class NumberFormatBuiltins {
                     } else {
                         quoted = !quoted;
                     }
-                } else if (!quoted && (c == '-' || c == '+' || c == '%')) {
+                } else if (!quoted && (c == '-' || c == '+' || c == '%' || c == '¤' && currency != null)) {
                     result.add("literal", literal.toString(), null);
                     literal.setLength(0);
-                    String symbol = c == '-' ? "minusSign" : c == '+' ? "plusSign" : "percentSign";
-                    appendSymbol(result, symbol, decimal.symbol(symbol, Character.toString(c)));
+                    if (c == '¤') {
+                        result.add("currency", currency, null);
+                    } else {
+                        String symbol = c == '-' ? "minusSign" : c == '+' ? "plusSign" : "percentSign";
+                        appendSymbol(result, symbol, decimal.symbol(symbol, Character.toString(c)));
+                    }
                 } else {
                     literal.append(c);
                 }
             }
             result.add("literal", literal.toString(), null);
+        }
+
+        /** Keeps spaces near labels as literal parts. / 단위나 축약 표기 주변 공백을 리터럴 부분으로 보존한다. */
+        private static void appendLabel(LocalizedDecimal.Parts result, String type, String value) {
+            int start = 0;
+            int end = value.length();
+            while (start < end && Character.isSpaceChar(value.charAt(start))) { // 단위 앞 공백을 분리한다.
+                start++;
+            }
+            while (end > start && Character.isSpaceChar(value.charAt(end - 1))) { // 단위 뒤 공백을 분리한다.
+                end--;
+            }
+            result.add("literal", value.substring(0, start), null);
+            result.add(type, value.substring(start, end), null);
+            result.add("literal", value.substring(end), null);
         }
 
         /** Treats bidirectional controls beside a symbol as separate literal parts. / 기호 옆 양방향 제어 문자를 별도의 리터럴 부분으로 취급한다. */
@@ -265,10 +359,22 @@ final class NumberFormatBuiltins {
             JsObject result = realm.newObject();
             option(result, "locale", decimal.locale);
             option(result, "numberingSystem", decimal.numbering);
-            option(result, "style", style);
+            option(result, "style", style.style);
+            if (style.currency != null) {
+                option(result, "currency", style.currency);
+                option(result, "currencyDisplay", style.currencyDisplay);
+                option(result, "currencySign", style.currencySign);
+            }
+            if (style.unit != null) {
+                option(result, "unit", style.unit);
+                option(result, "unitDisplay", style.unitDisplay);
+            }
             digits.resolvedDigits(result);
             result.defineData("useGrouping", grouping == null ? Js.FALSE : Js.str(grouping), true, true, true);
             option(result, "notation", notation);
+            if ("compact".equals(notation)) {
+                option(result, "compactDisplay", compact);
+            }
             option(result, "signDisplay", sign);
             digits.resolvedRounding(result);
             return result;
