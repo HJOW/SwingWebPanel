@@ -34,6 +34,9 @@ final class SvgSmil {
 
     /** Samples a supported SVG animation element and assigns its private presentation value. / 지원하는 SVG 애니메이션 요소를 표본화하여 전용 표현 값을 지정한다. */
     private static double apply(SvgElement animation, Map<String, SvgElement> ids, double time, SvgTimeline clock, boolean painting) {
+        if (painting && animation.animationSource != null) {
+            animation.animationSource.getOwnerDocument().observeSvgAnimation(animation.animationSource);
+        }
         String ref = animation.href();
         SvgElement target = ref == null ? animation.parent : ref.startsWith("#") ? ids.get(UrlUtil.percentDecode(ref.substring(1))) : null;
         String name = animation.attr("attributeName");

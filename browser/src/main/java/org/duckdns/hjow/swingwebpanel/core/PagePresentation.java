@@ -171,7 +171,12 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         resources = new PageResources(fetcher, cookies, document.getOriginUrl(), context, workers, this);
         resources.setPolicyDocument(document);
         marqueeEvents = new PageMarqueeEvents(session, document);
-        svgEvents = new PageSvgEvents(session, document);
+        svgEvents = new PageSvgEvents(session, document, new Runnable() {
+            /** Marks SVG event-based changes for painting. / SVG 이벤트에서 시작한 변경을 그리기에 표시한다. */
+            public void run() {
+                canvasChanged();
+            }
+        });
         document.setSvgTimingListener(svgEvents);
         marquees = new MarqueePresentation(marqueeEvents);
         if (session != null) {
@@ -581,6 +586,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         LayoutResult visual = parsing ? geometry : marquees.update(geometry, monotonicMillis());
         // 캔버스 그림이나 marquee의 위치만 바뀌면 자연 배치를 그대로 두고 디스플레이 리스트만 갱신한다.
         if (rendered == null || repaint || rendered.getLayout() != visual) {
+            svgEvents.prune();
             rendered = PageRenderer.fromLayout(visual, resources);
         }
         // 실제 화면 리소스를 요청한 뒤부터 선행 네트워크 힌트를 처리한다.
@@ -1572,7 +1578,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         geometry = null;
         marquees.clear();
         marqueeEvents.release();
-        svgEvents.setScripts(null, null);
+        svgEvents.release();
         rendered = null;
         environment = null;
         document = null;

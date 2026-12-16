@@ -552,6 +552,32 @@ public class MixedDocumentsIntegrationTest {
                 await("events3"), "finite interval ends without another repeat");
     }
 
+    /** Checks an event-based start followed by a synchronized interval dependency. / 이벤트 기준 시작과 뒤따르는 동기 기준 구간 의존을 확인한다. */
+    public void testSvgSmilEventAndSyncbase() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='60' height='32'>"
+                + "<rect id='red' width='8' height='10' fill='red'><animate id='a' attributeName='x' from='0' to='20' "
+                + "begin='trigger.click+0.25s' dur='0.5s' fill='freeze'/></rect>"
+                + "<rect id='blue' width='8' height='10' y='16' fill='blue'><animate id='b' attributeName='x' from='0' to='20' "
+                + "begin='a.end+0.125s' dur='0.5s' fill='freeze'/></rect></svg><button id='trigger' style='position:absolute;top:100px'>start</button>"
+                + REPORT + "<script>var s=document.getElementById('s');s.pauseAnimations();"
+                + "window.onload=function(){var d=document,a=d.getElementById('a'),b=d.getElementById('b'),button=d.getElementById('trigger'),i=0;"
+                + "a.addEventListener('endEvent',()=>setTimeout(()=>put('sync',b.getStartTime()),0));"
+                + "document.body.onclick=function(e){if(e.target===button)return;i++;if(i===1)button.click();"
+                + "s.setCurrentTime([0.375,0.8,1][i-1]);put('link'+i,[d.getElementById('red').x.animVal.value,"
+                + "d.getElementById('blue').x.animVal.value].join());};put('ready','1');};</script>";
+        open("/svg-smil-syncbase", "text/html; charset=UTF-8", html);
+        await("ready");
+        clickSvgViewPage();
+        Check.equal("5,0", await("link1"), "the button event starts the first animation after its offset");
+        awaitPixel(9, 4, 0xff0000, "the event-based sample is visible");
+        clickSvgViewPage();
+        Check.equal("20,0", await("link2"), "the dependent interval waits for the synchronized end offset");
+        Check.equal("0.875", await("sync"), "syncbase uses the exact endpoint rather than the event delivery time");
+        clickSvgViewPage();
+        Check.equal("20,5", await("link3"), "the dependent interval is sampled relative to the endpoint");
+        awaitPixel(9, 20, 0x0000ff, "the dependent SVG sample repaints");
+    }
+
     /** Confirms that assigning a native marker angle changes its painted orientation. / 네이티브 마커 각도를 지정하면 그리기 방향이 바뀌는지 확인한다. */
     public void testSvgMarkerAngleRepaints() throws Exception {
         String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='48' height='40'>"

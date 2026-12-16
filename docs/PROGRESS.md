@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b7-d3-c2-b SVG 이벤트와 동기 기준 시간 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b7-d3-c2 완료.
+완료한 내용: DOM 이벤트 및 SVG begin·end·repeat 참조를 시작·끝 오프셋 목록에 연결한다. 같은 시계에서는 이벤트를 전달한 시각 대신 원본 구간의 경계 시간을 사용한다. 표현 상태에서 분리된 애니메이션과 폐기된 문서의 리스너를 해제한다.
+변경 파일: SvgTimeEvent, Document, SvgTimeline, SvgSmil, PageSvgEvents, PagePresentation, MixedDocumentsIntegrationTest 및 작업 문서.
+검증 결과: JDK·JRE 6u45 Swing 이벤트·동기 기준 집중 1건과 관련 회귀 80건 통과(build/p63-svg-smil-sync.log, build/p63-svg-smil-sync-regression.log). 버튼 클릭으로 첫 애니메이션을 시작하고 종료 경계에 의존한 두 번째 시작 시각과 픽셀을 대조했다.
+미해결 사항: 반복 누적·합성과 나머지 보간, P63의 국제화·적합성·전체 최종 회귀.
+다음 작업 번호: P63-10-c3-b3-b7-d3-c3-b.
+
 === P63-10-c3-b3-b7-d3-c2-a SVG 시간 이벤트 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b7-d3-c2-a 완료.
 완료한 내용: TimeEvent 생성과 초기화, 시간 구간의 beginEvent·repeatEvent·endEvent를 문서 작업 큐에 연결했다. 그림을 표본화할 때만 시간 경계를 기록하고 폐기한 문서의 대기 이벤트는 전달 전에 차단한다.

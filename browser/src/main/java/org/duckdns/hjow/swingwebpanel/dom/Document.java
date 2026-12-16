@@ -245,7 +245,10 @@ public class Document extends Node {
     /** Receives observed SVG time boundaries for asynchronous event delivery. / 비동기 이벤트 전달을 위해 관찰한 SVG 시간 경계를 받는다. */
     public interface SvgTimingListener {
         /** Queues a boundary event on the current document. / 현재 문서에 시간 경계 이벤트를 예약한다. */
-        void timeEvent(Element element, String type, int detail);
+        void timeEvent(Element element, String type, int detail, double seconds);
+
+        /** Checks event and synchronization references on the visible animation. / 화면 애니메이션의 이벤트 및 동기화 참조를 확인한다. */
+        void observeAnimation(Element animation);
     }
 
     /** Optional listener owned by the page's presentation. / 페이지 표현 상태가 소유한 선택 리스너. */
@@ -257,9 +260,16 @@ public class Document extends Node {
     }
 
     /** Submits a timing boundary for the active SVG element. / 활성 SVG 요소의 시간 경계를 전달한다. */
-    public void reportSvgTiming(Element element, String type, int detail) {
+    public void reportSvgTiming(Element element, String type, int detail, double seconds) {
         if (svgTimingListener != null && element.isConnected()) {
-            svgTimingListener.timeEvent(element, type, detail);
+            svgTimingListener.timeEvent(element, type, detail, seconds);
+        }
+    }
+
+    /** Reports a painted animation whose source events may need listeners. / 원본 이벤트 리스너가 필요할 수 있는 화면 애니메이션을 전달한다. */
+    public void observeSvgAnimation(Element animation) {
+        if (svgTimingListener != null && animation.isConnected()) {
+            svgTimingListener.observeAnimation(animation);
         }
     }
 
