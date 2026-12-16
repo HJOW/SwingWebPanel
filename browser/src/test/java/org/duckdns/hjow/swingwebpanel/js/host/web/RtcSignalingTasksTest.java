@@ -1,6 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.js.host.web;
 
-import java.net.DatagramSocket;
+import org.duckdns.hjow.swingwebpanel.net.rtc.UdpTestSupport;
 import java.net.InetAddress;
 import java.security.SecureRandom;
 import java.util.concurrent.TimeUnit;
@@ -302,8 +302,7 @@ public final class RtcSignalingTasksTest {
             a.submit("rollback", false, Type.ROLLBACK, "");
             a.web.run();
             Check.isTrue(a.tasks.wantsIceRestart(), "persistent restart request survives rollback");
-            DatagramSocket freed = new DatagramSocket(pending.getCandidates().get(0).getEndpoint());
-            freed.close();
+            UdpTestSupport.assertReleased(pending.getCandidates().get(0).getEndpoint());
             Check.equal(left, a.tasks.applicationTransport(), "previous route survives rollback");
             exchange(a, b);
             RtcHostTransport newLeft = a.tasks.getTransport();
@@ -365,12 +364,7 @@ public final class RtcSignalingTasksTest {
      * @throws Exception when the port is still bound / 포트가 여전히 바인딩돼 있으면 */
     private static void assertPortReleased(RtcHostTransport transport) throws Exception {
         Check.equal(IceHostConnection.State.CLOSED, transport.getIceState(), "peer transport disposed");
-        DatagramSocket socket = new DatagramSocket(transport.getLocalAddress());
-        try {
-            Check.equal(transport.getLocalAddress().getPort(), socket.getLocalPort(), "returned local socket port");
-        } finally {
-            socket.close();
-        }
+        UdpTestSupport.assertReleased(transport.getLocalAddress());
     }
 
     /** Creates an SDP writer for one test endpoint. / 시험 엔드포인트 하나의 SDP 작성기를 만든다.

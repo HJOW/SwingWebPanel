@@ -190,8 +190,7 @@ public final class RtcTurnGatheringTest {
      * @param address released address / 해제한 주소
      * @throws Exception if the address is still held / 주소를 아직 점유하고 있으면 */
     private static void assertReleased(InetSocketAddress address) throws Exception {
-        DatagramSocket rebound = new DatagramSocket(address);
-        rebound.close();
+        UdpTestSupport.assertReleased(address);
     }
 
     /** Requires the optional TLS module on the test class path. / 시험 클래스 경로에 선택 TLS 모듈을 요구한다. */

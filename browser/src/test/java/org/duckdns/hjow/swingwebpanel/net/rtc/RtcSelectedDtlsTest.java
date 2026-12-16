@@ -106,8 +106,7 @@ public final class RtcSelectedDtlsTest {
         } finally {
             offerer.close();
         }
-        DatagramSocket rebound = new DatagramSocket(offerer.getLocalAddress());
-        rebound.close();
+        UdpTestSupport.assertReleased(offerer.getLocalAddress());
     }
 
     /** Completes ICE and DTLS between candidates with a port translation in each direction. / 양쪽에서 포트를 변환하는 후보 사이에서 ICE와 DTLS를 완료한다.
@@ -417,8 +416,7 @@ public final class RtcSelectedDtlsTest {
                 await(answerer, "closed");
                 Check.equal(0, answerer.drainVideo().length, "remote close cleared the media queue");
                 Check.isFalse(answerer.consumePictureLoss(), "remote close cleared control feedback");
-                DatagramSocket socket = new DatagramSocket(answerer.getLocalAddress());
-                socket.close();
+                UdpTestSupport.assertReleased(answerer.getLocalAddress());
             } finally {
                 answerer.close();
             }

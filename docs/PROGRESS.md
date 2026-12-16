@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== LNX-01 RTC UDP 포트 해제 시험의 비동기 지연 반영 (2026-12-16) ===
+현재 작업 번호: LNX-01 RTC 회귀 시험 보정. 다른 실패와 미확인 항목으로 LNX-01은 미완료다.
+완료한 내용: 수신 중 소켓은 close 직후에도 짧은 시간 포트가 점유될 수 있음을 독립 Java UDP 진단으로 확인했다. RTC 종료·롤백의 포트 재바인드 검사를 최대 1초까지 재시도하도록 공통 시험 도우미를 추가했다. 계속 점유된 포트는 실패하며 피어 상태·선택 해제 검사도 유지한다. 제품 코드는 변경하지 않았다.
+변경 파일: browser/src/test/java의 net/rtc/UdpTestSupport.java, RtcHostTransportTest.java, RtcTurnGatheringTest.java, RtcSelectedDtlsTest.java, js/host/web/RtcSignalingTasksTest.java, docs/progress/linux-verification.md, 이 문서.
+검증 결과: 독립 UDP 진단에서 20회 중 즉시 재바인드 지연은 Java 6u24 10회, OpenJDK 6u38 7회, Java 25 10회였고 관찰된 최대는 14ms였다. 점유 상태를 유지한 포트는 1초 후 BindException, 닫은 포트는 통과했다. 선택 TLS 포함 RTC 4개 스위트는 두 Java 6에서 각각 27 통과·0 실패·1 건너뜀(선택 비디오 부재). 현재 진행 중인 전체 회귀는 이 보정 전 컴파일 결과다.
+미해결 사항: 루비·SVG 참조 화소, 비디오 재시작, 간헐적 암호화 시간 초과, Java 6 화면 캡처와 OpenJDK 6u38 추가 실패 및 fit-content(0px) 조사. RTC의 실제 자원 누수가 없다는 일반적 보장은 별도 문제다. 물리 장치는 사용자 요청으로 생략한다.
+다음 작업 번호: LNX-01의 실행 가능한 미해결 검증을 계속한다. 다음 구현 작업은 P65보다 앞선 P64-05-a 다국어 PDF 대체 글꼴 API 설계다.
+
 === LNX-01 CJK 정렬 시험의 자연 너비 비교 (2026-12-16) ===
 현재 작업 번호: LNX-01의 CJK 회귀 입력·기대값 보정. 다른 실패와 미확인 항목으로 LNX-01은 미완료다.
 완료한 내용: inter-word에서 공백 없는 CJK 줄이 최소 1px 비어야 한다는 글꼴 의존 가정을 제거했다. 같은 줄의 문자와 자연 너비를 왼쪽 정렬 결과와 비교해 공백 없는 줄이 늘어나지 않는지 계속 검증한다. 제품 코드는 변경하지 않았다.

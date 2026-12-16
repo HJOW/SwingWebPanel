@@ -1,6 +1,5 @@
 package org.duckdns.hjow.swingwebpanel.net.rtc;
 
-import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.security.SecureRandom;
 import java.util.concurrent.TimeUnit;
@@ -144,11 +143,6 @@ public final class RtcHostTransportTest {
     private static void assertReleased(RtcHostTransport transport) throws Exception {
         Check.equal(State.CLOSED, transport.getIceState(), "transport is closed");
         Check.isNull(transport.getSelectedCandidates(), "closing clears the live nomination");
-        DatagramSocket rebound = new DatagramSocket(transport.getLocalAddress());
-        try {
-            Check.equal(transport.getLocalAddress().getPort(), rebound.getLocalPort(), "closed transport released the candidate port");
-        } finally {
-            rebound.close();
-        }
+        UdpTestSupport.assertReleased(transport.getLocalAddress());
     }
 }
