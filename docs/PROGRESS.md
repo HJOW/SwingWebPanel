@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-c2-c2-d3-c2 JPEG XR 하드 타일 최소 폭 (2026-12-16) ===
+현재 작업 번호: P63-05-c 완료.
+완료한 내용: T.832 (06/2019) §8.3.25에서 YUV420·YUV422의 겹침 모드 2 하드 타일 최소 폭을 확인했다. 헤더 단계에서 한 매크로블록 폭을 손상으로 분류한다. 이 제약은 T.834 표본 목록과도 일치한다.
+변경 파일: JpegXrCodestream, JpegXrDecoder, JpegXrDecoderTest 및 작업 문서.
+검증 결과: JDK·JRE 6u45 JPEG XR 74건 통과(build/p63-jpegxr-width.log). 명시된 첫 타일 폭과 계산된 마지막 타일 폭을 각각 거부했고 적합한 하드·소프트 타일 기준 화소를 재검증했다.
+미해결 사항: P63의 JPEG XL ISO 2판 본문 확인, 국제화·전체 재검사 마무리.
+다음 작업 번호: P63-13-g3-i3·g2-b, P63-05-a2-b3, P63-14-b.
+
 === P63-10-c3-b3-b7-d3-c4 SVG 핸들러와 시간 상하한 (2026-12-16) ===
 현재 작업 번호: P63-10의 SVG 인터페이스 검증 완료.
 완료한 내용: SVG 애니메이션의 onbegin·onrepeat·onend와 TimeEvent를 공통 핸들러에 연결했다. 구간의 min·max와 실제 반복을 분리하고, 접근 키·실제 시계 시작과 종료 시간을 해석한다. 2001-09-04 SMIL Animation §3.3.3의 활성 구간 상하한을 tools/webfetch·JRE 25로 대조했다(build/p63-svg-smil-animation.log).

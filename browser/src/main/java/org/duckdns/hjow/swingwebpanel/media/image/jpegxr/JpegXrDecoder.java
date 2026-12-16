@@ -124,7 +124,7 @@ public final class JpegXrDecoder implements ImageDecoder {
         boolean cmykDirect = format == CMYK_DIRECT8 || format == CMYK_DIRECT16 || cmykDirectAlpha;
         boolean cmyk = format == CMYK8 || format == CMYK16 || cmykAlpha || cmykDirect;
         int internal = stream.primary.color;
-        boolean subsampled = (internal == 1 || internal == 2) && supportsChromaOverlap(header);
+        boolean subsampled = internal == 1 || internal == 2;
         int yccColor = rawYcc ? YCC_COLOR[yccIndex & 7] : 0;
         boolean validColor = gray ? header.outputColor == 0 && internal == 0
                 : format == RGBE ? header.outputColor == 8 && internal == 3
@@ -180,22 +180,6 @@ public final class JpegXrDecoder implements ImageDecoder {
         int[] pixels = formatPixels(planes, stream, alphaSamples, alpha, premultiplied, ink, spotChannels, mapper, rgbProfile, ycc);
         DecodedImage decoded = new DecodedImage(header.width, header.height, pixels);
         return ExifOrientation.apply(decoded, TIFF_ORIENTATION[container.orientation]);
-    }
-
-    /** Checks whether the first-level chroma overlap geometry is supported. / 첫 단계 색차 겹침 배치를 지원하는지 확인한다.
-     * @param header coded tile geometry / 부호화 타일 배치
-     * @return true for supported chroma filter geometry / 지원하는 색차 필터 배치이면 true */
-    private static boolean supportsChromaOverlap(JpegXrImageHeader header) {
-        if (header.overlapMode != 2 || !header.hardTiles) {
-            return true;
-        }
-        // 한 매크로블록 폭의 하드 타일은 두 모서리가 겹치고 참조 출력과의 차이가 남아 있다.
-        for (int i = 1; i < header.tileColumns.length; i++) {
-            if (header.tileColumns[i] - header.tileColumns[i - 1] == 1) {
-                return false;
-            }
-        }
-        return true;
     }
 
     /** Returns the selector of a pixel format from the supported UUID family. / 지원 UUID 계열에서 픽셀 형식 번호를 얻는다.

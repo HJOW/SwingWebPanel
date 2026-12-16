@@ -38,6 +38,7 @@ final class JpegXrCodestream {
         JpegXrBits bits = new JpegXrBits(data, stream);
         image = JpegXrImageHeader.read(bits, limits);
         primary = JpegXrPlaneHeader.read(bits, image.outputDepth, false);
+        validateTileWidth(image, primary.color);
         alpha = image.hasAlphaPlane ? JpegXrPlaneHeader.read(bits, image.outputDepth, true) : null;
         if (alpha != null && alpha.bands > primary.bands) {
             throw corrupt("alpha contains more bands than the primary plane");
@@ -50,6 +51,17 @@ final class JpegXrCodestream {
         int packetsStart = (int) (bits.bitPosition() >>> 3);
         int packetsEnd = stream.offset + stream.length;
         sortedOffsets = locatePackets(packetsStart, packetsEnd);
+    }
+
+    /** Enforces the T.832 §8.3.25 hard-tile width for subsampled chroma. / T.832 8.3.25절의 서브샘플링 색차 하드 타일 폭을 검증한다. */
+    private static void validateTileWidth(JpegXrImageHeader image, int color) throws MediaException {
+        if (image.hardTiles && image.overlapMode == 2 && (color == 1 || color == 2)) {
+            for (int i = 1; i < image.tileColumns.length; i++) { // 부호화한 폭과 영상 치수에서 계산하는 마지막 폭을 함께 검증한다.
+                if (image.tileColumns[i] - image.tileColumns[i - 1] < 2) {
+                    throw corrupt("subsampled hard tile width is below two macroblocks in overlap mode 2");
+                }
+            }
+        }
     }
 
     /** Finds a packet in raster tile and band order. / 래스터 타일 및 밴드 순서에서 패킷 범위를 찾는다.

@@ -187,16 +187,32 @@ public final class JpegXrDecoderTest {
         compareSubsampledModeTwo("yuv422-mode2-soft", 5539, false);
     }
 
-    /** Checks the unsupported-format fallback for a one-macroblock-wide hard chroma tile.
-     * 폭이 한 매크로블록인 하드 색차 타일의 미지원 형식 처리를 확인한다.
+    /** Rejects both an encoded and a derived one-macroblock hard tile width.
+     * 부호화하거나 계산한 폭이 한 매크로블록인 하드 타일을 거부하는지 확인한다.
      * @throws Exception on reading or unexpected decoding failure / 읽기 또는 예상하지 않은 복호 실패 시 발생 */
-    public void testNarrowHardChromaModeTwoReportsUnsupported() throws Exception {
-        byte[] contents = JpegXrContainerTest.fixture("wic-yuv420-mode2-narrow.wdp", 1426);
+    public void testNarrowHardChromaModeTwoIsCorrupt() throws Exception {
+        checkNarrowHardTile(JpegXrContainerTest.fixture("wic-yuv420-mode2-narrow.wdp", 1426));
+        byte[] contents = JpegXrContainerTest.fixture("wic-yuv422-mode2-soft.wdp", 5539);
+        JpegXrContainer container = JpegXrContainer.parse(contents, DecodeLimits.DEFAULT);
+        int start = container.image.offset;
+        contents[start + 8] |= 8; // 이미지 헤더를 하드 타일로 전환한다.
+        int tileWidth = start + ((contents[start + 10] & 128) != 0 ? 19 : 23);
+        contents[tileWidth] = (byte) (((contents[start + 10] & 128) != 0) ? 3 : 0);
+        if ((contents[start + 10] & 128) == 0) {
+            contents[tileWidth + 1] = 3;
+        }
+        // 영상 폭 네 매크로블록에서 첫 타일의 폭 셋을 빼면 마지막 폭이 하나다.
+        checkNarrowHardTile(contents);
+    }
+
+    /** Verifies the T.832 minimum width failure from the public decoder. / 공개 디코더에서 T.832 최소 폭 오류를 검증한다. */
+    private static void checkNarrowHardTile(byte[] contents) throws Exception {
         try {
             new JpegXrDecoder().decode(contents, DecodeLimits.DEFAULT);
-            Check.fail("the corner overlap of a one-macroblock hard tile is not verified");
+            Check.fail("a subsampled hard tile must be at least two macroblocks wide in overlap mode 2");
         } catch (MediaException unavailable) {
-            Check.equal(MediaException.Kind.UNSUPPORTED_FORMAT, unavailable.getKind(), "narrow hard chroma filter status");
+            Check.equal(MediaException.Kind.CORRUPT, unavailable.getKind(), "nonconforming hard tile status");
+            Check.isTrue(unavailable.getMessage().contains("hard tile width"), "the width rule detected the invalid tile");
         }
     }
 
