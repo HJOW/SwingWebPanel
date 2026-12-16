@@ -922,10 +922,36 @@ public final class RubyLayoutTest {
 
     /** Verifies that each line independently merges the readings of the bases on that line. 각 줄이 그 줄에 있는 기반의 주석만 병합하는지 검증한다. */
     public void testMergedAnnotationWrapsByColumn() {
-        checkMergedWrap("width:45px", "normal", true);
-        checkMergedWrap("writing-mode:vertical-rl;width:150px;height:45px", "normal", true);
-        checkMergedWrap("width:90px", "normal", false);
-        checkMergedWrap("width:45px", "keep-all", false);
+        LayoutResult horizontal = mergedWrapLayout("width:300px", "normal");
+        LayoutResult vertical = mergedWrapLayout("writing-mode:vertical-rl;width:150px;height:300px", "normal");
+        double h1 = LayoutTestSupport.box(horizontal, "first").getWidth();
+        double h2 = LayoutTestSupport.box(horizontal, "second").getWidth();
+        double h3 = LayoutTestSupport.box(horizontal, "third").getWidth();
+        double v1 = LayoutTestSupport.box(vertical, "first").getHeight();
+        double v2 = LayoutTestSupport.box(vertical, "second").getHeight();
+        double v3 = LayoutTestSupport.box(vertical, "third").getHeight();
+        Check.isTrue(h1 > 0 && h2 > 0 && h3 > 0 && v1 > 0 && v2 > 0 && v3 > 0, "the base columns have measurable advances");
+        double horizontalWidth = h1 + h2 + h3 / 2;
+        double verticalHeight = v1 + v2 + v3 / 2;
+        checkMergedWrap("width:" + horizontalWidth + "px", "normal", true);
+        checkMergedWrap("writing-mode:vertical-rl;width:150px;height:" + verticalHeight + "px", "normal", true);
+        checkMergedWrap("width:" + (h1 + h2 + h3 + 5) + "px", "normal", false);
+        checkMergedWrap("width:" + horizontalWidth + "px", "keep-all", false);
+    }
+
+    /**
+     * Lays out the same merged ruby input with the given dimensions and break policy.
+     * <p>
+     * 같은 병합 루비 입력을 지정한 크기와 줄바꿈 정책으로 배치한다.
+     *
+     * @param size dimensions and writing mode / 치수와 쓰기 모드
+     * @param wordBreak break policy of the bases / 기반의 줄바꿈 정책
+     * @return layout result / 배치 결과
+     */
+    private static LayoutResult mergedWrapLayout(String size, String wordBreak) {
+        return LayoutTestSupport.layout("<div style='font-size:20px;" + size + "'><ruby style='ruby-merge:merge'>"
+                + "<rbc style='word-break:" + wordBreak + "'><rb id='first'>甲</rb><rb id='second'>乙</rb><rb id='third'>丙</rb></rbc>"
+                + "<rtc style='ruby-align:center'><rt id='a'>1</rt><rt id='b'>2</rt><rt id='c'>3</rt></rtc></ruby></div>", 250);
     }
 
     /**
@@ -935,9 +961,7 @@ public final class RubyLayoutTest {
      * @param wraps whether the third column is on a new line / 세 번째 열이 다음 줄에 놓여야 하는지 여부
      */
     private static void checkMergedWrap(String size, String wordBreak, boolean wraps) {
-        LayoutResult result = LayoutTestSupport.layout("<div style='font-size:20px;" + size + "'><ruby style='ruby-merge:merge'>"
-                + "<rbc style='word-break:" + wordBreak + "'><rb id='first'>甲</rb><rb id='second'>乙</rb><rb id='third'>丙</rb></rbc>"
-                + "<rtc style='ruby-align:center'><rt id='a'>1</rt><rt id='b'>2</rt><rt id='c'>3</rt></rtc></ruby></div>", 250);
+        LayoutResult result = mergedWrapLayout(size, wordBreak);
         LayoutBox first = LayoutTestSupport.box(result, "first");
         LayoutBox second = LayoutTestSupport.box(result, "second");
         LayoutBox third = LayoutTestSupport.box(result, "third");
