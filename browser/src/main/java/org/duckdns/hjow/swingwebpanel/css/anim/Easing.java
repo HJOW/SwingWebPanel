@@ -110,7 +110,7 @@ public abstract class Easing {
             CssFunctionValue f = (CssFunctionValue) v;
             List<CssValue> a = f.getArguments();
             if (f.isNamed("cubic-bezier") && a.size() == 4 && all(a, 4)) {
-                return new Bezier(num(a.get(0)), num(a.get(1)), num(a.get(2)), num(a.get(3)));
+                return cubicBezier(num(a.get(0)), num(a.get(1)), num(a.get(2)), num(a.get(3)));
             }
             if (f.isNamed("steps") && a.size() >= 1 && a.get(0) instanceof CssNumber) {
                 int n = (int) Math.max(1, Math.round(num(a.get(0))));
@@ -122,6 +122,11 @@ public abstract class Easing {
             }
         }
         return EASE;
+    }
+
+    /** Builds a cubic Bézier easing from its two control points. / 두 제어점으로 3차 베지어 완화를 만든다. */
+    public static Easing cubicBezier(double x1, double y1, double x2, double y2) {
+        return new Bezier(x1, y1, x2, y2);
     }
 
     /**

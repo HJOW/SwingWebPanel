@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b7-d3-c3-a SVG 경로 모션과 키 보간 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b7-d3-c3-a 완료.
+완료한 내용: animateMotion의 path·mpath·좌표 경로를 기존 SVG 변환 위에 합성하고, 텍스트 경로와 거리·접선 계산을 공유한다. 수치 키 시각, paced 길이 및 keySplines를 표본화한다.
+변경 파일: SvgMotion, SvgRoute, SvgSmil, SvgRenderer, SvgElement, SvgText, Easing, MixedDocumentsIntegrationTest 및 작업 문서.
+검증 결과: JDK·JRE 6u45 혼합 문서·DOM·SVG 참조 그림 회귀 78건 통과(build/p63-svg-smil-motion-regression.log). mpath의 접선 방향, 원래 scale 변환과의 합성, 키 시각·등속·스플라인 길이의 animVal 및 화면 화소를 확인했다.
+미해결 사항: 연결형 시간·이벤트와 반복 누적·보간 잔여 조합. P63의 국제화·적합성·최종 검증 뒤 P64로 이어진다.
+다음 작업 번호: P63-10-c3-b3-b7-d3-c2 및 c3-b.
+
 === P63-10-c3-b3-b7-d3-c1 SVG 스크립트 시간 구간 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b7-d3-c1 완료.
 완료한 내용: SVG 1.1 ElementTimeControl의 beginElement·endElement와 오프셋 메서드를 SVG 구간 계산에 연결했다. restart 정책, 구간 종료 및 되감기의 현재 표본을 DOM과 렌더러에서 공유한다.

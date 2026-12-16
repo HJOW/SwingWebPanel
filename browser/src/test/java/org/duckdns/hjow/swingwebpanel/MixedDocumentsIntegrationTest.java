@@ -501,6 +501,33 @@ public class MixedDocumentsIntegrationTest {
         awaitPixel(7, 4, 0xff0000, "the earlier SVG sample is visible");
     }
 
+    /** Checks that SVG motion preserves the authored transform and follows the linked path's tangent. / SVG 모션이 작성자 변환을 보존하고 연결 경로의 접선을 따르는지 확인한다. */
+    public void testSvgSmilMotionRepaint() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='90' height='75'>"
+                + "<defs><path id='route' d='M10 10H30V40'/></defs>"
+                + "<rect id='r' width='8' height='5' fill='red' transform='scale(1.5)'>"
+                + "<animateMotion dur='2s' rotate='auto' fill='freeze'><mpath href='#route'/></animateMotion></rect>"
+                + "<rect id='g' y='60' width='8' height='8' fill='green'>"
+                + "<animate attributeName='x' values='0;5;25' keyTimes='0;0.5;1' dur='2s' fill='freeze'/></rect>"
+                + "<rect id='paced' y='46' width='8' height='8' fill='black'><animate attributeName='x' values='0;10;50' calcMode='paced' dur='2s'/></rect>"
+                + "<rect id='spline' y='36' width='8' height='8' fill='purple'>"
+                + "<animate attributeName='x' from='0' to='40' calcMode='spline' keySplines='0.5 0 0.5 0' dur='2s'/></rect></svg>"
+                + REPORT + "<script>var s=document.getElementById('s');s.pauseAnimations();s.setCurrentTime(0);"
+                + "window.onload=function(){document.body.onclick=function(){s.setCurrentTime(1);var d=document,r=d.getElementById('r'),"
+                + "g=d.getElementById('g'),m=r.getCTM();put('motion',[Math.round(m.a),m.b,m.e,m.f,r.transform.baseVal.length,"
+                + "r.transform.baseVal.getItem(0).matrix.a,g.x.animVal.value,Math.round(d.getElementById('paced').x.animVal.value),"
+                + "Math.round(d.getElementById('spline').x.animVal.value)].join());};put('ready','1');};</script>";
+        open("/svg-smil-motion", "text/html; charset=UTF-8", html);
+        await("ready");
+        awaitPixel(18, 18, 0xff0000, "the motion begins at the referenced path origin");
+        clickSvgViewPage();
+        Check.equal("0,1.5,45,22.5,1,1.5,5,25,5", await("motion"), "motion, keyed values, paced lengths and splines agree with DOM geometry");
+        awaitPixel(41, 28, 0xff0000, "the red rectangle is rotated into the path direction");
+        awaitPixel(9, 64, 0x008000, "the green rectangle uses the middle keyed value");
+        awaitPixel(29, 50, 0x000000, "the paced rectangle travels half the total distance");
+        awaitPixel(9, 40, 0x800080, "the spline rectangle stays near the beginning of its range");
+    }
+
     /** Confirms that assigning a native marker angle changes its painted orientation. / 네이티브 마커 각도를 지정하면 그리기 방향이 바뀌는지 확인한다. */
     public void testSvgMarkerAngleRepaints() throws Exception {
         String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='48' height='40'>"

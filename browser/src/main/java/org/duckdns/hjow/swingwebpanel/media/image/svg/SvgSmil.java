@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.duckdns.hjow.swingwebpanel.css.anim.Easing;
 import org.duckdns.hjow.swingwebpanel.dom.SvgTimeline;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
 
@@ -28,7 +29,7 @@ final class SvgSmil {
 
     /** Identifies the supported animation elements during the SVG index traversal. / SVG 색인을 순회하면서 지원하는 애니메이션 요소인지 식별한다. */
     static boolean isAnimation(SvgElement element) {
-        return element.is("animate") || element.is("set") || element.is("animateTransform") || element.is("animateColor");
+        return element.is("animate") || element.is("set") || element.is("animateTransform") || element.is("animateColor") || element.is("animateMotion");
     }
 
     /** Samples a supported SVG animation element and assigns its private presentation value. / 지원하는 SVG 애니메이션 요소를 표본화하여 전용 표현 값을 지정한다. */
@@ -36,7 +37,9 @@ final class SvgSmil {
         String ref = animation.href();
         SvgElement target = ref == null ? animation.parent : ref.startsWith("#") ? ids.get(UrlUtil.percentDecode(ref.substring(1))) : null;
         String name = animation.attr("attributeName");
-        if (target == null || !animatable(name) || "CSS".equals(animation.attr("attributeType")) && !SvgCss.isPresentationAttribute(name)) {
+        boolean motion = animation.is("animateMotion");
+        if (target == null || !motion && (!animatable(name) || "CSS".equals(animation.attr("attributeType"))
+                && !SvgCss.isPresentationAttribute(name))) {
             return Double.POSITIVE_INFINITY;
         }
         SvgAnimationInterval interval = SvgAnimationInterval.resolve(animation.attr("begin"), animation.attr("end"), animation.attr("dur"),
@@ -49,6 +52,10 @@ final class SvgSmil {
         double delay = Math.min(interval.next - time, nextDelay(animation, interval.simple, active, elapsed));
         double progress = progress(animation, interval.simple, active, elapsed);
         if (Double.isNaN(progress)) {
+            return delay;
+        }
+        if (motion) {
+            SvgMotion.apply(animation, target, ids, progress);
             return delay;
         }
         String type = animation.is("animateTransform") ? animation.attr("type") : null;
@@ -136,15 +143,147 @@ final class SvgSmil {
             values = new String[] {from == null ? base == null ? "0" : base : from, to};
         }
         boolean discrete = "discrete".equals(animation.attr("calcMode"));
+        boolean paced = "paced".equals(animation.attr("calcMode"));
         double point = progress * (discrete ? values.length : values.length - 1);
         int left = Math.min(values.length - 1, (int) point);
+        double ratio = discrete ? 0 : point - left;
+        String keys = animation.attr("keyTimes");
+        if (paced && values.length > 1) {
+            double[] times = pacing(values, transformType);
+            if (times != null) {
+                left = keyIndex(times, progress);
+                ratio = left + 1 >= times.length ? 0 : (progress - times[left]) / (times[left + 1] - times[left]);
+            }
+        } else if (keys != null) {
+            double[] times = keyList(keys);
+            if (times == null || times.length != values.length || !validTimes(times, discrete)) {
+                return null;
+            }
+            left = keyIndex(times, progress);
+            ratio = discrete || left + 1 >= times.length ? 0 : (progress - times[left]) / (times[left + 1] - times[left]);
+        }
+        ratio = ease(animation, left, values.length, ratio);
+        if (Double.isNaN(ratio)) {
+            return null;
+        }
         String first = values[left].trim();
         String second = values[Math.min(left + 1, values.length - 1)].trim();
-        double ratio = discrete ? 0 : point - left;
         if (transformType != null) {
             return transform(transformType, first, second, ratio);
         }
         return interpolate(first, second, ratio);
+    }
+
+    /** Converts an SVG spline's interval progress to eased progress. / SVG 스플라인 구간의 진행률을 완화 진행률로 바꾼다. */
+    static double ease(SvgElement animation, int index, int count, double ratio) {
+        if (!"spline".equals(animation.attr("calcMode")) || index == count - 1) {
+            return ratio;
+        }
+        String source = animation.attr("keySplines");
+        String[] splines = source == null ? new String[0] : source.split(";", -1);
+        if (splines.length != count - 1) {
+            return Double.NaN;
+        }
+        double[] control = SvgScanner.numberList(splines[index]);
+        if (control == null || control.length != 4) {
+            return Double.NaN;
+        }
+        for (double value : control) { // SVG 키 스플라인의 제어점은 두 축 모두 단위 범위에 속한다.
+            if (!(value >= 0 && value <= 1)) {
+                return Double.NaN;
+            }
+        }
+        return Easing.cubicBezier(control[0], control[1], control[2], control[3]).at(ratio);
+    }
+
+    /** Uses distances between values to compute constant-speed key times. / 값 사이의 거리로 등속 키 시각을 계산한다. */
+    private static double[] pacing(String[] values, String type) {
+        double[] time = new double[values.length];
+        for (int i = 1; i < values.length; i++) { // 값 차이를 누적한 뒤 전체 거리에 대한 비율로 바꾼다.
+            double distance = distance(values[i - 1], values[i], type);
+            if (Double.isNaN(distance)) {
+                return null;
+            }
+            time[i] = time[i - 1] + distance;
+        }
+        double extent = time[time.length - 1];
+        if (extent == 0 || Double.isInfinite(extent)) {
+            return null;
+        }
+        for (int i = 1; i < time.length; i++) { // 마지막 키는 정확히 1이 된다.
+            time[i] /= extent;
+        }
+        return time;
+    }
+
+    /** Measures an SVG value distance in its interpolation space. / 보간 공간에서 SVG 값의 거리를 잰다. */
+    private static double distance(String first, String second, String type) {
+        if (type != null) {
+            double[] a = SvgScanner.numberList(first);
+            double[] b = SvgScanner.numberList(second);
+            if (a == null || b == null || a.length != b.length || a.length == 0) {
+                return Double.NaN;
+            }
+            int count = "rotate".equals(type) ? 1 : a.length;
+            double space = 0;
+            for (int i = 0; i < count; i++) { // rotate는 중심 좌표를 제외한 각도로 속도를 정한다.
+                space = Math.hypot(space, b[i] - a[i]);
+            }
+            return space;
+        }
+        SvgLength left = SvgLength.parse(first);
+        SvgLength right = SvgLength.parse(second);
+        if (left != null && right != null && left.unit.equals(right.unit)) {
+            return Math.abs(right.value - left.value);
+        }
+        Integer a = SvgColors.parse(first);
+        Integer b = SvgColors.parse(second);
+        if (a == null || b == null) {
+            return Double.NaN;
+        }
+        int c1 = a.intValue();
+        int c2 = b.intValue();
+        return Math.hypot(Math.hypot((c2 >>> 16 & 255) - (c1 >>> 16 & 255), (c2 >>> 8 & 255) - (c1 >>> 8 & 255)),
+                (c2 & 255) - (c1 & 255));
+    }
+
+    /** Reads a semicolon-delimited list of fractional key times or positions. / 세미콜론으로 구분한 비율 키 시각 또는 위치 목록을 읽는다. */
+    static double[] keyList(String text) {
+        if (text == null) {
+            return null;
+        }
+        String[] entries = text.split(";", -1);
+        double[] result = new double[entries.length];
+        for (int i = 0; i < entries.length; i++) { // 각 항목은 [0, 1] 범위의 수 하나여야 한다.
+            double[] parsed = SvgScanner.numberList(entries[i]);
+            if (parsed == null || parsed.length != 1 || !(parsed[0] >= 0 && parsed[0] <= 1)) {
+                return null;
+            }
+            result[i] = parsed[0];
+        }
+        return result;
+    }
+
+    /** Tests the starting key, ordering and terminal key of a time list. / 시간 목록의 시작값·순서·마지막 값을 검사한다. */
+    static boolean validTimes(double[] times, boolean discrete) {
+        if (times[0] != 0 || (!discrete && times.length > 1 && times[times.length - 1] != 1)) {
+            return false;
+        }
+        for (int i = 1; i < times.length; i++) { // 같은 시각의 키는 마지막 값을 선택할 수 있게 허용한다.
+            if (times[i] < times[i - 1]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Returns the last key at or before the current progress. / 현재 경과율까지 도달한 마지막 키를 반환한다. */
+    static int keyIndex(double[] times, double progress) {
+        int index = 0;
+        while (index + 1 < times.length && times[index + 1] <= progress) { // 현재 시각에 도달한 키까지 이동한다.
+            index++;
+        }
+        return index;
     }
 
     /** Interpolates lengths in the same unit, colors, and discrete values. / 단위가 같은 길이와 색 및 이산 값을 보간한다. */

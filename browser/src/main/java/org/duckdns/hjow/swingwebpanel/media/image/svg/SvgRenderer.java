@@ -883,7 +883,7 @@ final class SvgRenderer {
      */
     AffineTransform transformOf(SvgElement e, SvgStyle st) {
         if (hostRootTransform && e == doc.root) { // 외부 상자가 적용한 CSS transform과 SVG의 대체 속성을 다시 적용하지 않는다.
-            return new AffineTransform();
+            return e.motionTransform == null ? new AffineTransform() : new AffineTransform(e.motionTransform);
         }
         AffineTransform t = null;
         String css = e.declared == null ? null : e.declared.get("transform");
@@ -903,7 +903,10 @@ final class SvgRenderer {
             }
         }
         if (t == null) {
-            return new AffineTransform();
+            t = new AffineTransform();
+        }
+        if (e.motionTransform != null) {
+            t.concatenate(e.motionTransform);
         }
         double det = t.getDeterminant();
         if (det == 0 || Double.isNaN(det) || Double.isInfinite(det)) {

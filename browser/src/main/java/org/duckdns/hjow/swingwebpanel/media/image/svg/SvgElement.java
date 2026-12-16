@@ -19,6 +19,8 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
 final class SvgElement {
     /** Supplemental transform selected by an SVG view specification. / SVG 뷰 명세로 선택한 추가 변환. */
     java.awt.geom.AffineTransform viewTransform;
+    /** Supplemental animateMotion transform for this paint sample. / 이번 그리기 표본의 animateMotion 추가 변환. */
+    java.awt.geom.AffineTransform motionTransform;
     /** Animated attribute values on a sampled renderer tree. / 표본화한 렌더러 트리의 애니메이션 속성 값. */
     Map<String, String> animatedValues;
     /** Original animation node when sampling an inline fragment. / 인라인 프래그먼트 표본화 중 원래 애니메이션 노드. */

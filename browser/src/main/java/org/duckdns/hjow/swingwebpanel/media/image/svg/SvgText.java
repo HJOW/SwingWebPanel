@@ -11,7 +11,6 @@ import java.awt.font.TextLayout;
 import java.awt.font.TextHitInfo;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.GeneralPath;
-import java.awt.geom.PathIterator;
 import java.awt.geom.Rectangle2D;
 import java.text.Bidi;
 import java.util.ArrayList;
@@ -274,8 +273,8 @@ final class SvgText {
      */
     private static final class PathPlacement {
 
-        /** Drawn segments as start x/y, end x/y and cumulative end distance. / 시작·끝 좌표와 끝까지의 누적 거리로 저장한 그리기 선분. */
-        final List<double[]> segments = new ArrayList<double[]>();
+        /** Geometry shared with SVG path motion. / SVG 경로 모션과 공유하는 기하. */
+        SvgRoute route;
 
         /**
          * The start offset along the path.
@@ -284,12 +283,6 @@ final class SvgText {
          */
         double offset;
 
-        /**
-         * The total length.
-         * <p>
-         * 전체 길이.
-         */
-        double total;
     }
 
     /**
@@ -911,79 +904,23 @@ final class SvgText {
         if (t != null && !t.isIdentity()) {
             shape = t.createTransformedShape(shape);
         }
-        PathPlacement pp = new PathPlacement();
-        PathIterator it = shape.getPathIterator(null, 0.1);
-        double[] c = new double[6];
-        double sx = 0;
-        double sy = 0;
-        double x = 0;
-        double y = 0;
-        // 그리는 선분만 거리에 포함한다. 다음 하위 경로로 이동하는 구간은 길이가 없다.
-        while (!it.isDone()) {
-            r.tick();
-            int type = it.currentSegment(c);
-            double nextX = type == PathIterator.SEG_CLOSE ? sx : c[0];
-            double nextY = type == PathIterator.SEG_CLOSE ? sy : c[1];
-            if (type == PathIterator.SEG_MOVETO) {
-                sx = nextX;
-                sy = nextY;
-            } else {
-                double length = Math.hypot(nextX - x, nextY - y);
-                if (length > 0) {
-                    pp.total += length;
-                    pp.segments.add(new double[] {x, y, nextX, nextY, pp.total});
-                }
-            }
-            x = nextX;
-            y = nextY;
-            it.next();
-        }
-        if (pp.segments.isEmpty()) {
+        SvgRoute route = new SvgRoute(shape, r);
+        if (route.length() == 0) {
             return null;
         }
+        PathPlacement pp = new PathPlacement();
+        pp.route = route;
         SvgLength so = SvgLength.parse(tp.attrs.get("startOffset"));
         if (so != null) {
             // 백분율은 실제 경로 길이의 비율이고, 길이 값은 경로의 작가 지정 척도로 환산한다.
             double[] lengths = SvgScanner.numberList(pe.attr("pathLength"));
             double authorLength = lengths != null && lengths.length == 1 ? lengths[0] : 0;
-            pp.offset = so.isPercent() ? so.value * pp.total / 100 : st.px(so, 0);
+            pp.offset = so.isPercent() ? so.value * route.length() / 100 : st.px(so, 0);
             if (!so.isPercent() && authorLength > 0 && !Double.isInfinite(authorLength)) {
-                pp.offset *= pp.total / authorLength;
+                pp.offset *= route.length() / authorLength;
             }
         }
         return pp;
-    }
-
-    /**
-     * Looks up the position and direction on a placement path at a distance.
-     * <p>
-     * 경로 배치에서 거리에 해당하는 위치와 방향을 구한다.
-     *
-     * @param pp   the placement / 배치
-     * @param dist the distance from the start / 시작에서의 거리
-     * @return {x, y, angle in radians}, or null if outside the path / {x, y, 각도(라디안)}. 경로 밖이면 null
-     */
-    private static double[] pointAt(PathPlacement pp, double dist) {
-        if (dist < 0 || dist > pp.total) {
-            return null;
-        }
-        int low = 0;
-        int high = pp.segments.size() - 1;
-        // 누적 거리에서 해당 선분을 이진 탐색한다.
-        while (low < high) {
-            int mid = (low + high) >>> 1;
-            if (pp.segments.get(mid)[4] < dist) {
-                low = mid + 1;
-            } else {
-                high = mid;
-            }
-        }
-        double[] segment = pp.segments.get(low);
-        double start = low == 0 ? 0 : pp.segments.get(low - 1)[4];
-        double t = (dist - start) / (segment[4] - start);
-        double dx = segment[2] - segment[0];
-        double dy = segment[3] - segment[1];
-        return new double[] {segment[0] + dx * t, segment[1] + dy * t, Math.atan2(dy, dx)};
     }
 
     /**
@@ -1405,7 +1342,7 @@ final class SvgText {
         double glyphWidth = run.advance - run.gapAfter;
         if (run.path != null) {
             double mid = run.x + glyphWidth / 2;
-            double[] p = pointAt(run.path, mid);
+            double[] p = run.path.route.pointAt(mid);
             if (p == null) {
                 run.outline = null;
                 return;
