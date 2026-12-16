@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.media.image.svg;
 
 import java.awt.Shape;
+import java.awt.geom.Path2D;
 import java.awt.geom.PathIterator;
 import java.util.ArrayList;
 import java.util.List;
@@ -51,6 +52,71 @@ final class SvgRoute {
     /** Measures the drawn segments. / 그리는 선분의 길이를 반환한다. */
     double length() {
         return length;
+    }
+
+    /** Returns normalized distances at authored path commands, excluding inner move commands. / 내부 이동 명령을 제외한 작성 경로 명령의 거리를 정규화해 반환한다. */
+    double[] keyPositions(SvgPath path) {
+        List<Double> positions = new ArrayList<Double>();
+        positions.add(Double.valueOf(0));
+        PathIterator it = path.shape.getPathIterator(null);
+        double[] coordinates = new double[6];
+        double accumulated = 0;
+        double x = 0;
+        double y = 0;
+        double startX = 0;
+        double startY = 0;
+        int segment = 0;
+        int pieces = 0;
+        while (!it.isDone()) { // Java2D가 분할한 호라도 작성한 SVG 명령의 끝점만 키로 저장한다.
+            int type = it.currentSegment(coordinates);
+            it.next();
+            if (type == PathIterator.SEG_MOVETO) {
+                x = startX = coordinates[0];
+                y = startY = coordinates[1];
+                continue;
+            }
+            while (segment < path.segs.size() && path.segs.get(segment).kind == SvgPath.MOVE) { // 내부 이동은 키 수 증가 없이 건너뛴다.
+                segment++;
+            }
+            if (segment == path.segs.size()) {
+                break;
+            }
+            if (type == PathIterator.SEG_CLOSE) {
+                accumulated += Math.hypot(startX - x, startY - y);
+                x = startX;
+                y = startY;
+            } else if (type == PathIterator.SEG_LINETO) {
+                accumulated += Math.hypot(coordinates[0] - x, coordinates[1] - y);
+                x = coordinates[0];
+                y = coordinates[1];
+            } else {
+                Path2D.Double curve = new Path2D.Double();
+                curve.moveTo(x, y);
+                if (type == PathIterator.SEG_QUADTO) {
+                    curve.quadTo(coordinates[0], coordinates[1], coordinates[2], coordinates[3]);
+                    x = coordinates[2];
+                    y = coordinates[3];
+                } else {
+                    curve.curveTo(coordinates[0], coordinates[1], coordinates[2], coordinates[3], coordinates[4], coordinates[5]);
+                    x = coordinates[4];
+                    y = coordinates[5];
+                }
+                accumulated += new SvgRoute(curve, null).length();
+            }
+            if (++pieces == path.segs.get(segment).pieces) {
+                positions.add(Double.valueOf(length == 0 ? 0 : Math.min(1, accumulated / length)));
+                segment++;
+                pieces = 0;
+            }
+        }
+        double[] result = new double[positions.size()];
+        for (int i = 0; i < result.length; i++) { // 수치 배열로 복사한다.
+            result[i] = positions.get(i).doubleValue();
+        }
+        if (length > 0) {
+            result[result.length - 1] = 1;
+        }
+        return result;
     }
 
     /** Returns x, y and angle at a distance, or null outside the path. / 거리의 x·y·각도를 반환한다. 경로 바깥이면 null이다. */

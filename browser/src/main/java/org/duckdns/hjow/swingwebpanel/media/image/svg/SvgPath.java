@@ -65,6 +65,9 @@ final class SvgPath {
          */
         final double y;
 
+        /** Number of Java2D drawing pieces for this single SVG command. / SVG 명령 하나에 대응하는 Java2D 그리기 조각 수. */
+        int pieces = 1;
+
         /**
          * The direction (not normalized) in which the segment leaves its start point.
          * <p>
@@ -185,30 +188,8 @@ final class SvgPath {
                 sc.skipWsAndCommas();
                 continue;
             }
-            double[] a = new double[7];
-            int need = argCount(up);
-            // 명령이 요구하는 수만큼 인수를 읽는다(호 플래그는 한 글자).
-            boolean ok = true;
-            for (int i = 0; i < need; i++) {
-                if (i > 0) {
-                    sc.skipSep();
-                }
-                if (up == 'A' && (i == 3 || i == 4)) {
-                    char f = sc.peek();
-                    if (f != '0' && f != '1') {
-                        ok = false;
-                        break;
-                    }
-                    a[i] = f - '0';
-                    sc.p++;
-                } else if (sc.number()) {
-                    a[i] = sc.value;
-                } else {
-                    ok = false;
-                    break;
-                }
-            }
-            if (!ok) {
+            double[] a = arguments(sc, up);
+            if (a == null) {
                 break;
             }
             double ox = rel ? cx : 0;
@@ -335,8 +316,36 @@ final class SvgPath {
      * @param c the character / 문자
      * @return true for a command / 명령이면 true
      */
-    private static boolean isCommand(char c) {
+    static boolean isCommand(char c) {
         return "MmLlHhVvCcSsQqTtAaZz".indexOf(c) >= 0;
+    }
+
+    /** Reads all operands of a command, including single-character arc flags. / 한 글자의 호 플래그를 포함해 명령의 피연산자를 읽는다. */
+    static double[] arguments(SvgScanner scanner, char upper) {
+        double[] values = new double[argCount(upper)];
+        for (int i = 0; i < values.length; i++) { // 명령에 맞는 순서로 수치와 호 플래그를 읽는다.
+            if (i > 0) {
+                scanner.skipSep();
+            }
+            if (isFlag(upper, i)) {
+                char flag = scanner.peek();
+                if (flag != '0' && flag != '1') {
+                    return null;
+                }
+                values[i] = flag - '0';
+                scanner.p++;
+            } else if (scanner.number()) {
+                values[i] = scanner.value;
+            } else {
+                return null;
+            }
+        }
+        return values;
+    }
+
+    /** Identifies the binary operands in an arc command. / 호 명령의 이진 피연산자를 식별한다. */
+    static boolean isFlag(char upper, int index) {
+        return upper == 'A' && (index == 3 || index == 4);
     }
 
     /**
@@ -624,6 +633,7 @@ final class SvgPath {
         }
         // 호 전체를 꼭짓점 하나로 보고 시작/끝 접선을 합친다.
         Seg whole = new Seg(DRAW, x, y);
+        whole.pieces = n;
         whole.startDx = first.startDx;
         whole.startDy = first.startDy;
         whole.endDx = last.endDx;

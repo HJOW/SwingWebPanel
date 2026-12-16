@@ -559,6 +559,35 @@ public class MixedDocumentsIntegrationTest {
         Check.equal("35,5,5,3,20,20", await("sample2"), "at a repeat boundary the new sample uses its initial value");
     }
 
+    /** Checks path operands, point lists, and motion keys without explicit keyPoints. / 경로 피연산자, 점 목록과 keyPoints를 생략한 모션 키를 확인한다. */
+    public void testSvgSmilPathAndImplicitKeys() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='130' height='88'>"
+                + "<path id='outline' d='M0 0H8V8H0Z' fill='red'>"
+                + "<animate attributeName='d' values='M0 0H8V8H0Z;M60 0H68V8H60z' dur='2s'/></path>"
+                + "<polygon id='p' points='0,14 8,14 4,22' fill='blue'>"
+                + "<animate attributeName='points' from='0,14 8,14 4,22' to='60,14 68,14 64,22' dur='2s'/></polygon>"
+                + "<rect id='l' width='5' height='5' y='30' fill='green'>"
+                + "<animate attributeName='x' from='0px' to='1in' dur='2s'/></rect>"
+                + "<rect id='m' width='5' height='5' y='43' fill='purple'>"
+                + "<animateMotion path='M0 0H10H110' calcMode='linear' keyTimes='0;0.25;1' dur='2s'/></rect>"
+                + "<rect id='d' width='5' height='5' y='56' fill='black'>"
+                + "<animateMotion values='0,0;10,0;110,0' calcMode='discrete' dur='2s'/></rect></svg>"
+                + REPORT + "<script>var s=document.getElementById('s');s.pauseAnimations();s.setCurrentTime(0);"
+                + "window.onload=function(){put('ready','1');document.body.onclick=function(){s.setCurrentTime(1);"
+                + "function by(id){return document.getElementById(id);}"
+                + "put('sample',[by('outline').getBBox().x,by('p').getBBox().x,by('l').x.animVal.value,"
+                + "Math.round(by('m').getCTM().e),by('d').getCTM().e].join());};};</script>";
+        open("/svg-smil-path-keys", "text/html; charset=UTF-8", html);
+        await("ready");
+        clickSvgViewPage();
+        Check.equal("30,30,48,43,10", await("sample"), "the coordinate queries use matching path operands and authored motion keys");
+        awaitPixel(33, 3, 0xff0000, "interpolated SVG path operands move the painted shape");
+        awaitPixel(34, 16, 0x0000ff, "matching polygon coordinates are interpolated as pairs");
+        awaitPixel(50, 32, 0x008000, "absolute lengths are converted to shared user units");
+        awaitPixel(45, 45, 0x800080, "linear key time is assigned to the authored short segment");
+        awaitPixel(12, 58, 0x000000, "discrete motion holds the selected authored position");
+    }
+
     /** Checks trusted SVG TimeEvents at the beginning, repeat and end of an interval. / 구간의 시작·반복·종료에 신뢰된 SVG TimeEvent가 오는지 확인한다. */
     public void testSvgSmilTimeEvents() throws Exception {
         String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='60' height='20'>"

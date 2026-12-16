@@ -369,6 +369,10 @@ final class SvgSmil {
         if (ratio == 0 || first.equals(second)) {
             return first;
         }
+        if ("d".equals(name)) {
+            String path = SvgAnimatedPath.interpolate(first, second, ratio);
+            return path == null ? ratio < 0.5 ? first : second : path;
+        }
         SvgLength a = SvgLength.parse(first);
         SvgLength b = SvgLength.parse(second);
         if (a != null && b != null && a.unit.equals(b.unit)) {
