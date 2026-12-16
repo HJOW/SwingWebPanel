@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.duckdns.hjow</groupId>
+    <artifactId>swingwebpanel-parent</artifactId>
+    <version>0.5.0</version>
+  </parent>
+  <artifactId>swingwebpanel-wasm</artifactId>
+  <name>SwingWebPanel WebAssembly</name>
+  <description>Optional pure Java WebAssembly implementation</description>
+  <properties>
+    <swp.jdk6.checkPhase>none</swp.jdk6.checkPhase>
+    <swp.createdBy>wasm (JDK 6)</swp.createdBy>
+  </properties>
+  <build>
+    <finalName>swingwebpanel-wasm</finalName>
+    <plugins>
+      <plugin>
+        <artifactId>maven-jar-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>default-jar</id>
+            <phase>process-classes</phase>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+  <profiles>
+    <profile>
+      <id>compile-regression-tests</id>
+      <activation><property><name>maven.test.skip</name><value>!true</value></property></activation>
+      <dependencies>
+        <dependency>
+          <groupId>${project.groupId}</groupId>
+          <artifactId>swingwebpanel</artifactId>
+          <version>${project.version}</version>
+          <scope>test</scope>
+        </dependency>
+      </dependencies>
+      <build>
+        <plugins>
+          <plugin>
+            <artifactId>maven-antrun-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>run-wasm-bootstrap-checks</id>
+                <phase>test</phase>
+                <goals><goal>run</goal></goals>
+                <configuration>
+                  <skip>${skipTests}</skip>
+                  <target>
+                    <!-- 테스트 실행기 외에는 각 제품 JAR만 넣어 모듈 의존성과 전역 노출을 확인한다. -->
+                    <path id="wasm.test.classes" location="${project.build.testOutputDirectory}"/>
+                    <path id="wasm.test.addon" location="${project.build.directory}/swingwebpanel-wasm.jar"/>
+                    <path id="wasm.test.browser" location="${project.basedir}/../browser/target/swingwebpanel.jar"/>
+                    <java classname="org.duckdns.hjow.swingwebpanel.wasm.WasmHeaderTest"
+                          jvm="${swp.java}" fork="true" failonerror="true" timeout="30000">
+                      <classpath><path refid="wasm.test.classes"/><path refid="wasm.test.addon"/></classpath>
+                    </java>
+                    <java classname="org.duckdns.hjow.swingwebpanel.wasm.WasmEngineSmoke"
+                          jvm="${swp.java}" fork="true" failonerror="true" timeout="30000">
+                      <classpath>
+                        <path refid="wasm.test.classes"/>
+                        <pathelement location="${project.basedir}/../engine/target/swingwebpanel-js.jar"/>
+                      </classpath>
+                    </java>
+                    <java classname="org.duckdns.hjow.swingwebpanel.wasm.WasmBrowserSmoke"
+                          jvm="${swp.java}" fork="true" failonerror="true" timeout="30000">
+                      <jvmarg value="-Djava.awt.headless=true"/>
+                      <classpath><path refid="wasm.test.classes"/><path refid="wasm.test.browser"/></classpath>
+                      <arg value="absent"/>
+                    </java>
+                    <java classname="org.duckdns.hjow.swingwebpanel.wasm.WasmBrowserSmoke"
+                          jvm="${swp.java}" fork="true" failonerror="true" timeout="30000">
+                      <jvmarg value="-Djava.awt.headless=true"/>
+                      <classpath>
+                        <path refid="wasm.test.classes"/><path refid="wasm.test.browser"/><path refid="wasm.test.addon"/>
+                      </classpath>
+                      <arg value="present"/>
+                    </java>
+                  </target>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>

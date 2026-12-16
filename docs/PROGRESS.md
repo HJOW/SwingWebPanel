@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P65-01-a 선택형 WebAssembly 모듈 기본 구조 (2026-12-16) ===
+현재 작업 번호: P65-01-a 완료. P65-01-b와 해석기·바인딩은 후속 작업이다.
+완료한 내용: Java 6용 Maven 모듈 wasm과 독립 swingwebpanel-wasm.jar를 추가했다. Core 2.0과 JS·Web API의 W3C 2024-12-17 Snapshot을 기준으로 기록했다. 바이너리 버전 1 헤더를 판별하고 코어, 엔진 바인딩, 브라우저 웹 연동의 의존 방향을 설계했다. 제품 JAR에는 코어 코드만 들어가며 테스트 전용 브라우저 의존성은 별도 범위로 둔다.
+변경 파일: 부모 POM, wasm 모듈, AGENTS.md, docs/ARCHITECTURE.md, docs/FEATURE_MATRIX.md, docs/progress/webassembly.md, 이 문서.
+검증 결과: JDK·JRE 6u45에서 독립 패키징 성공(클래스 버전 50). 모듈 관련 엔진·브라우저 회귀 79건과 새 JVM 검사 4건(헤더, 독립 엔진, 브라우저·Worker에서 JAR 유무 각각) 통과. 기본 데스크톱 회귀 2건과 실행 JAR 시작 검사를 통과했다. 변경 소스 검사 위반 0건. 로그는 build/p65-wasm-core-package.log, build/p65-wasm-bootstrap.log, build/p65-wasm-desktop-baseline.log에 있다.
+미해결 사항: 공식 시험 리비전 고정·선택 로딩 접점, Core 해석기, JS·Web API, 데스크톱 선택 배포. 현재 JAR는 WebAssembly 전역을 등록하지 않는다. Linux 실기는 별도 LNX-01에 남아 있다.
+다음 작업 번호: P65-01-b.
+
 === P64-04 선택형 미디어 최종 검증 (2026-12-16) ===
 현재 작업 번호: P64-01~04 완료. 실제 Linux 후속 검증은 LNX-01로 분리했다.
 완료한 내용: 제품 JAR 8개 조합에서 기본 브라우저, 선택 이미지·오디오·비디오, 비디오의 음성 트랙과 미지원 형식을 확인했다. ZIP과 tar.gz의 기본 실행 JAR는 매니페스트를 통해 lib의 선택 JAR를 사용한다.
@@ -10271,6 +10279,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P65-01-a | 독립 Java 6 WebAssembly JAR 기본 구조, 2.0 기준 판본과 엔진·브라우저 경계 검증
 
 - 2026-12-16 | P64-04 완료 | JRE 6u45 6,646건 통과·65건 건너뜀, 최종 배포 검증 및 Linux 실기 LNX-01 이관
 

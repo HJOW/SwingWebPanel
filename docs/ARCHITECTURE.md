@@ -645,3 +645,7 @@ P63-07-l의 `CredentialOperations`는 보안 문서의 작업을 제한된 백�
 `image`, `audio`, `video`는 각자 `browser` API를 사용한다. 실제 AV1 비트스트림 복호·화소 변환과 VP8 공용 코드는 `browser`가 보유한다. MP4·WebM·Ogg 컨테이너 색인·타임라인은 공용이며 영상 경로에 선택 이미지·오디오 JAR의 컴파일 또는 로드 의존성을 만들지 않는다. 선택 음성 코덱 공급자가 있을 때만 그 공급자가 영상 트랙의 음성을 반환한다. WebRTC 실시간 패킷화와 코덱 경로는 미디어 파일 디코더와 독립적으로 유지한다. AAC·H.265 및 `commercialCodecs`는 제품 분리 경계 밖에 둔다. 대표 입력과 시험 경계는 기능 표 §8에 기록한다.
 
 `OptionalMedia`는 실행 클래스패스에서 공급자를 찾아 전달한다. 브라우저 회귀 시험은 선택 이미지·오디오 소스를 테스트 클래스패스에 별도로 컴파일한다. `tools/mediamatrix`는 그 테스트 클래스패스를 사용하지 않고 제품 JAR로만 각 조합을 확인한다. 데스크톱 배포 실행 JAR의 매니페스트는 `lib/`의 선택 JAR들을 가리킨다.
+
+## 선택형 WebAssembly 모듈 (P65)
+
+`wasm`은 JRE 6에만 의존하는 코어 코드를 `swingwebpanel-wasm.jar`로 조립한다. 브라우저 의존은 개발 중 경계 확인에 사용하는 Maven `test` 범위다. 향후 JavaScript 바인딩은 엔진의 `JsRealm`과 표준 값 표현을 사용하며, 브라우저는 문서·Worker별 Fetch와 실행 정책을 제공한다. [구현 경계와 검증](progress/webassembly.md)

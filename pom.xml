@@ -38,6 +38,7 @@
     <module>audio</module>
     <module>video</module>
     <module>pdf</module>
+    <module>wasm</module>
     <module>examples</module>
     <module>desktopapp</module>
   </modules>
