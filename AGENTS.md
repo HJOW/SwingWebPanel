@@ -3034,6 +3034,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
                     - [ ] P63-10-c3-b3-b7-d3-c3. animateMotion과 키 시각·보간의 잔여 변형을 좌표 및 화소에 대조한다.
                       - [x] P63-10-c3-b3-b7-d3-c3-a. 경로와 mpath를 따라 움직이는 모션, 접선 회전과 keyTimes·paced·spline의 대표 길이 표본을 JRE 6의 좌표와 화소에서 검증했다.
                       - [ ] P63-10-c3-b3-b7-d3-c3-b. 반복 누적·합성 및 키 값의 나머지 보간 조합을 대조한다.
+                        - [x] P63-10-c3-b3-b7-d3-c3-b1. `SvgSmil`·`SvgMotion`에 반복 끝값, 시작 순서, by 및 합성 값을 연결했다. JRE 6에서 반복 경계·고정 값, 합성 행렬과 실제 화소를 확인했다.
+                        - [ ] P63-10-c3-b3-b7-d3-c3-b2. 길이·경로·좌표 목록 및 모션 키의 남은 보간을 항목별로 확인한다. JRE 6에서 경로 명령과 좌표를 표본화하고 화면과 대조한다.
             - [x] P63-10-c3-b3-b1. `selectSubString`과 DOM Selection 경계점을 연결했다. 중첩 tspan, 압축한 공백, 보충 문자 및 범위 오류를 JRE 6에서 검증했다.
             - [x] P63-10-c3-b3-b2. 같은 SVG text 배치의 선택 강조와 클립보드 복사를 연결했다. HTML 조상의 CSS 변환과 Swing Ctrl+C를 JRE 6에서 확인했다.
             - [x] P63-10-c3-b3-b3. SVG 루트 CSS 변환 중복을 수정하고 SVG·HTML에 걸친 선택과 복사를 확인했다.
@@ -3112,6 +3114,10 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P63-13-g3-c. `Intl.RelativeTimeFormat`의 상대 표현, 숫자 체계와 서식 부분을 CLDR로 검증했다.
       - [x] P63-13-g3-d. `Intl.Collator`의 로케일별 비교 및 `String.prototype.localeCompare` 연결을 검증했다.
       - [x] P63-13-g3-e. Unicode 18 UAX #29 기본 글자·단어·문장 경계와 `Intl.Segmenter`의 Segments 순회·위치 조회를 검증했다.
+      - [ ] P63-13-g3-f. `Intl.NumberFormat`과 Number·BigInt의 지역화 문자열을 연결한다. JRE 6에서 반올림·값 범위·옵션·로케일·서식 부분을 대조한다.
+      - [ ] P63-13-g3-g. `Intl.DateTimeFormat`과 Date의 지역화 문자열을 연결한다. JRE 6에서 달력·시간대·날짜 구성 요소와 범위 서식을 대조한다.
+      - [ ] P63-13-g3-h. `Intl.DisplayNames`와 `Intl.supportedValuesOf`를 로케일 자료에 연결한다. JRE 6에서 코드 정규화, 대체 동작, 정렬된 지원 값과 오류를 검증한다.
+      - [ ] P63-13-g3-i. 기존 내장 객체에서 호출되는 지역화 연산과 전체 ECMA-402 시험 범위를 대조한다. 선택 옵션을 기본과 비교하고 누락된 시험을 기록한다.
   - [x] P63-13-h. 캔버스 히트 영역(W3C HTML Canvas 2D Context REC 2015의 `addHitRegion`, `removeHitRegion`, `clearHitRegions`, `MouseEvent.region`)과 포인터 입력 연결. EXC-08을 해제했다. JRE 6 Swing 클릭 및 HTML5test `canvas.hittest`를 검증했다.
   - [x] P63-13-i. OffscreenCanvas 2D 컨텍스트의 `instanceof CanvasRenderingContext2D` 호환. 현행 규격의 두 인터페이스는 상속 관계가 없으므로 방식(프로토타입 체인 또는 그 밖의 방법)과 규격 차이를 기능 표에 기록하고, 두 컨텍스트의 메서드·브랜드 검사 회귀를 확인한다.
   - [x] P63-13-j. Web SQL Database는 명시적 미지원으로 기록한다(2026-12-15 사용자 결정, EXC-18). `openDatabase`·`openDatabaseSync`와 Web SQL 인터페이스를 정의하지 않는다. JRE 6u45 데스크톱 페이지에서 두 함수가 없고 `storage.sqlDatabase`가 No임을 확인했다.

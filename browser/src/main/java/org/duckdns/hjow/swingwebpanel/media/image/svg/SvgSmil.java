@@ -3,6 +3,9 @@ package org.duckdns.hjow.swingwebpanel.media.image.svg;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.regex.Pattern;
 import org.duckdns.hjow.swingwebpanel.css.anim.Easing;
 import org.duckdns.hjow.swingwebpanel.dom.SvgTimeline;
@@ -14,6 +17,28 @@ final class SvgSmil {
     private static final Pattern GEOMETRY = Pattern.compile(
             "x|y|x1|x2|y1|y2|cx|cy|r|rx|ry|width|height|offset|d|points|transform|pathLength|textLength|startOffset");
 
+    /** A sample and its interval used for sandwich ordering. / 합성 순서 결정에 사용하는 표본과 시간 구간. */
+    private static final class Sample {
+        /** Source animation. / 원본 애니메이션. */
+        final SvgElement animation;
+        /** Active or frozen interval. / 활성 또는 고정 구간. */
+        final SvgAnimationInterval interval;
+
+        /** Records the sampled animation and interval. / 표본의 애니메이션과 구간을 저장한다. */
+        Sample(SvgElement animation, SvgAnimationInterval interval) {
+            this.animation = animation;
+            this.interval = interval;
+        }
+    }
+
+    /** Orders samples by begin time, preserving document order for simultaneous starts. / 시작 시각에 따라 정렬하고 동시 시작은 문서 순서를 보존한다. */
+    private static final Comparator<Sample> PRIORITY = new Comparator<Sample>() {
+        /** Compares the two active interval starts. / 두 활성 구간의 시작을 비교한다. */
+        public int compare(Sample first, Sample second) {
+            return Double.compare(first.interval.start, second.interval.start);
+        }
+    };
+
     /** Prevents construction. / 인스턴스 생성을 막는다. */
     private SvgSmil() {
     }
@@ -21,8 +46,15 @@ final class SvgSmil {
     /** Applies one time sample of the SVG animation sandwich without changing the source DOM. / 원본 DOM을 변경하지 않고 해당 시각의 SVG 애니메이션을 합성한다. */
     static double sample(List<SvgElement> animations, Map<String, SvgElement> ids, double time, SvgTimeline clock, boolean painting) {
         double delay = Double.POSITIVE_INFINITY;
-        for (SvgElement animation : animations) { // 문서 순서로 합성하고 뒤의 애니메이션이 이전 값을 덮어쓸 수 있게 한다.
-            delay = Math.min(delay, apply(animation, ids, time, clock, painting));
+        List<Sample> ordered = new ArrayList<Sample>(animations.size());
+        for (SvgElement animation : animations) { // 구간을 먼저 계산해야 서로 다른 시작 시각의 효과를 우선순위대로 합성할 수 있다.
+            SvgAnimationInterval interval = SvgAnimationInterval.resolve(animation.attr("begin"), animation.attr("end"), animation.attr("dur"),
+                    animation.attr("repeatCount"), animation.attr("repeatDur"), animation.attr("restart"), time, clock, animation.animationSource);
+            ordered.add(new Sample(animation, interval));
+        }
+        Collections.sort(ordered, PRIORITY);
+        for (Sample sample : ordered) { // 더 늦게 시작한 애니메이션을 앞선 효과 위에 합성한다.
+            delay = Math.min(delay, apply(sample, ids, time, clock, painting));
         }
         return delay;
     }
@@ -33,7 +65,8 @@ final class SvgSmil {
     }
 
     /** Samples a supported SVG animation element and assigns its private presentation value. / 지원하는 SVG 애니메이션 요소를 표본화하여 전용 표현 값을 지정한다. */
-    private static double apply(SvgElement animation, Map<String, SvgElement> ids, double time, SvgTimeline clock, boolean painting) {
+    private static double apply(Sample sample, Map<String, SvgElement> ids, double time, SvgTimeline clock, boolean painting) {
+        SvgElement animation = sample.animation;
         if (painting && animation.animationSource != null) {
             animation.animationSource.getOwnerDocument().observeSvgAnimation(animation.animationSource);
         }
@@ -45,8 +78,7 @@ final class SvgSmil {
                 && !SvgCss.isPresentationAttribute(name))) {
             return Double.POSITIVE_INFINITY;
         }
-        SvgAnimationInterval interval = SvgAnimationInterval.resolve(animation.attr("begin"), animation.attr("end"), animation.attr("dur"),
-                animation.attr("repeatCount"), animation.attr("repeatDur"), animation.attr("restart"), time, clock, animation.animationSource);
+        SvgAnimationInterval interval = sample.interval;
         if (Double.isInfinite(interval.start)) {
             return interval.next - time;
         }
@@ -60,8 +92,18 @@ final class SvgSmil {
         if (Double.isNaN(progress)) {
             return delay;
         }
+        boolean byOnly = animation.attr("values") == null && animation.attr("from") == null
+                && animation.attr("to") == null && animation.attr("by") != null;
+        boolean toOnly = animation.attr("values") == null && animation.attr("from") == null && animation.attr("to") != null;
+        double repeats = 0;
+        if ("sum".equals(animation.attr("accumulate")) && (!toOnly || motion && hasMotionPath(animation))) {
+            // 고정된 완전 주기의 끝값에는 이미 직전 주기가 포함된다.
+            repeats = Math.max(0, Math.floor(Math.min(elapsed, active) / interval.simple) - (progress == 1 ? 1 : 0));
+        }
+        boolean additive = !animation.is("set") && (byOnly || !toOnly && "sum".equals(animation.attr("additive")));
         if (motion) {
-            SvgMotion.apply(animation, target, ids, progress);
+            SvgMotion.apply(animation, target, ids, progress, repeats,
+                    "sum".equals(animation.attr("additive")) || byOnly && !hasMotionPath(animation));
             return delay;
         }
         String type = animation.is("animateTransform") ? animation.attr("type") : null;
@@ -72,12 +114,13 @@ final class SvgSmil {
         if (base == null) {
             base = target.attr(name);
         }
-        String value = value(animation, type, base, progress);
+        String value = value(animation, name, type, base, progress, repeats);
         if (value == null) {
             return Double.POSITIVE_INFINITY;
         }
-        if (type != null && "sum".equals(animation.attr("additive")) && base != null) {
-            value = base + " " + value;
+        if (additive && base != null) {
+            String combined = type == null ? add(base, value, 1) : base + " " + value;
+            value = combined == null ? value : combined;
         }
         target.attrs.put(name, value);
         if (target.animatedValues == null) {
@@ -88,6 +131,19 @@ final class SvgSmil {
             target.declared.put(name, value);
         }
         return delay;
+    }
+
+    /** Determines whether a motion path overrides coordinate endpoints. / 이동 경로가 좌표 끝점보다 우선하는지 확인한다. */
+    private static boolean hasMotionPath(SvgElement animation) {
+        if (animation.attr("path") != null) {
+            return true;
+        }
+        for (SvgElement child : animation.children) { // 자식 mpath도 좌표 속성보다 우선한다.
+            if (child.is("mpath")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Recognizes supported geometry and presentation attributes. / 지원하는 기하 속성과 표현 속성을 식별한다. */
@@ -127,7 +183,7 @@ final class SvgSmil {
     }
 
     /** Resolves the active pair of key values and samples it. / 활성 키 값 쌍을 구하여 표본을 계산한다. */
-    private static String value(SvgElement animation, String transformType, String base, double progress) {
+    private static String value(SvgElement animation, String name, String transformType, String base, double progress, double repeats) {
         if (animation.is("set")) {
             return animation.attr("to");
         }
@@ -138,13 +194,27 @@ final class SvgSmil {
             String to = animation.attr("to");
             if (to == null) {
                 String by = animation.attr("by");
-                double[] added = SvgScanner.numberList(by);
-                double[] start = SvgScanner.numberList(from == null ? base : from);
-                if (added == null || added.length != 1 || start != null && start.length != 1 || transformType != null) {
+                if (by == null) {
                     return null;
                 }
-                from = start == null ? "0" : Double.toString(start[0]);
-                to = Double.toString(added[0] + (start == null ? 0 : start[0]));
+                if (from == null) {
+                    from = zero(by, transformType);
+                    to = by;
+                } else {
+                    to = transformType == null ? add(from, by, 1) : vectorSum(from, by, 1, transformType);
+                }
+                if (from == null || to == null) {
+                    return null;
+                }
+            } else if (from == null && transformType != null) {
+                String underlying = base == null ? "" : base.trim();
+                String prefix = transformType + "(";
+                from = underlying.startsWith(prefix) && underlying.endsWith(")")
+                        && underlying.indexOf(')', prefix.length()) == underlying.length() - 1
+                        ? underlying.substring(prefix.length(), underlying.length() - 1) : zero(to, transformType);
+                if (from == null) {
+                    return null;
+                }
             }
             values = new String[] {from == null ? base == null ? "0" : base : from, to};
         }
@@ -175,9 +245,11 @@ final class SvgSmil {
         String first = values[left].trim();
         String second = values[Math.min(left + 1, values.length - 1)].trim();
         if (transformType != null) {
-            return transform(transformType, first, second, ratio);
+            return transform(transformType, first, second, ratio, values[values.length - 1], repeats);
         }
-        return interpolate(first, second, ratio);
+        String value = interpolate(name, first, second, ratio);
+        String accumulated = repeats > 0 ? add(value, values[values.length - 1].trim(), repeats) : null;
+        return accumulated == null ? value : accumulated;
     }
 
     /** Converts an SVG spline's interval progress to eased progress. / SVG 스플라인 구간의 진행률을 완화 진행률로 바꾼다. */
@@ -293,7 +365,7 @@ final class SvgSmil {
     }
 
     /** Interpolates lengths in the same unit, colors, and discrete values. / 단위가 같은 길이와 색 및 이산 값을 보간한다. */
-    private static String interpolate(String first, String second, double ratio) {
+    private static String interpolate(String name, String first, String second, double ratio) {
         if (ratio == 0 || first.equals(second)) {
             return first;
         }
@@ -301,6 +373,24 @@ final class SvgSmil {
         SvgLength b = SvgLength.parse(second);
         if (a != null && b != null && a.unit.equals(b.unit)) {
             return Double.toString(mix(a.value, b.value, ratio)) + a.unit;
+        }
+        if (a != null && b != null) {
+            double x = absoluteLength(a);
+            double y = absoluteLength(b);
+            if (!Double.isNaN(x) && !Double.isNaN(y)) {
+                return Double.toString(mix(x, y, ratio));
+            }
+        }
+        if ("points".equals(name)) {
+            double[] x = SvgScanner.numberList(first);
+            double[] y = SvgScanner.numberList(second);
+            if (x != null && y != null && x.length == y.length && x.length % 2 == 0) {
+                StringBuilder result = new StringBuilder();
+                for (int i = 0; i < x.length; i++) { // 대응하는 각 좌표를 독립적으로 보간한다.
+                    result.append(i == 0 ? "" : " ").append(mix(x[i], y[i], ratio));
+                }
+                return result.toString();
+            }
         }
         Integer c1 = SvgColors.parse(first);
         Integer c2 = SvgColors.parse(second);
@@ -314,22 +404,94 @@ final class SvgSmil {
         return ratio < 0.5 ? first : second;
     }
 
-    /** Builds an interpolated SVG transform function. / 보간한 SVG 변환 함수를 만든다. */
-    private static String transform(String type, String first, String second, double ratio) {
-        double[] a = SvgScanner.numberList(first);
-        double[] b = SvgScanner.numberList(second);
-        if (a == null || b == null || a.length != b.length || a.length == 0) {
+    /** Converts a context-independent SVG length to user units. / 문맥에 독립적인 SVG 길이를 사용자 단위로 바꾼다. */
+    private static double absoluteLength(SvgLength value) {
+        return "rem".equals(value.unit) ? Double.NaN : value.toPx(Double.NaN, Double.NaN, Double.NaN, Double.NaN);
+    }
+
+    /** Resolves the additive zero in the value's unit or vector type. / 값의 단위 또는 벡터 타입에 맞는 덧셈의 영을 구한다. */
+    private static String zero(String value, String type) {
+        if (type != null) {
+            double[] vector = SvgScanner.numberList(value);
+            return vector == null ? null : vector(new double[vector.length]);
+        }
+        SvgLength length = SvgLength.parse(value);
+        if (length != null) {
+            return "0" + length.unit;
+        }
+        return SvgColors.parse(value) == null ? null : "rgb(0,0,0)";
+    }
+
+    /** Adds repeated values in a common length or RGB color space. / 같은 길이 또는 RGB 색 공간에서 반복 값을 더한다. */
+    private static String add(String first, String second, double factor) {
+        SvgLength a = SvgLength.parse(first);
+        SvgLength b = SvgLength.parse(second);
+        if (a != null && b != null) {
+            if (a.unit.equals(b.unit)) {
+                return Double.toString(a.value + factor * b.value) + a.unit;
+            }
+            double result = absoluteLength(a) + factor * absoluteLength(b);
+            return Double.isNaN(result) ? null : Double.toString(result);
+        }
+        Integer x = SvgColors.parse(first);
+        Integer y = SvgColors.parse(second);
+        if (x == null || y == null) {
             return null;
         }
-        StringBuilder value = new StringBuilder(type).append('(');
-        for (int i = 0; i < a.length; i++) { // 같은 타입의 변환 매개변수를 각각 보간한다.
-            if (i > 0) {
-                value.append(' ');
-            }
-            value.append(mix(a[i], b[i], ratio));
+        int c1 = x.intValue();
+        int c2 = y.intValue();
+        return "rgba(" + addedChannel(c1, c2, 16, factor) + "," + addedChannel(c1, c2, 8, factor) + ","
+                + addedChannel(c1, c2, 0, factor) + "," + ((c1 >>> 24) / 255.0) + ")";
+    }
+
+    /** Adds a color component and bounds it to the displayable range. / 색 성분을 더하여 표시 가능한 범위로 제한한다. */
+    private static int addedChannel(int first, int second, int shift, double factor) {
+        return (int) Math.round(Math.min(255, (first >>> shift & 255) + factor * (second >>> shift & 255)));
+    }
+
+    /** Builds an interpolated SVG transform function. / 보간한 SVG 변환 함수를 만든다. */
+    private static String transform(String type, String first, String second, double ratio, String last, double repeats) {
+        double[] a = SvgScanner.numberList(first);
+        double[] b = SvgScanner.numberList(second);
+        double[] end = repeats == 0 ? new double[0] : SvgScanner.numberList(last);
+        if (a == null || b == null || end == null || a.length == 0 || b.length == 0) {
+            return null;
         }
-        String transform = value.append(')').toString();
+        double[] parameters = new double[Math.max(Math.max(a.length, b.length), end.length)];
+        for (int i = 0; i < parameters.length; i++) { // 변환 행렬에 곱하는 대신 매개변수 벡터를 보간하고 누적한다.
+            parameters[i] = mix(component(a, i, type), component(b, i, type), ratio)
+                    + (repeats == 0 ? 0 : repeats * component(end, i, type));
+        }
+        String transform = type + "(" + vector(parameters) + ")";
         return SvgTransforms.parse(transform, false, 0, 0) == null ? null : transform;
+    }
+
+    /** Adds typed transform operands before interpolation. / 보간 전에 형식이 있는 변환 피연산자를 더한다. */
+    private static String vectorSum(String first, String second, double factor, String type) {
+        double[] a = SvgScanner.numberList(first);
+        double[] b = SvgScanner.numberList(second);
+        if (a == null || b == null || a.length == 0 || b.length == 0) {
+            return null;
+        }
+        double[] result = new double[Math.max(a.length, b.length)];
+        for (int i = 0; i < result.length; i++) { // from과 by의 대응 매개변수를 더한다.
+            result[i] = component(a, i, type) + factor * component(b, i, type);
+        }
+        return vector(result);
+    }
+
+    /** Returns a coordinate or its implied value. / 좌표 또는 생략 시의 기본값을 반환한다. */
+    private static double component(double[] values, int index, String type) {
+        return index < values.length ? values[index] : "scale".equals(type) ? 1 : 0;
+    }
+
+    /** Serializes an SVG numeric vector. / SVG 수치 벡터를 직렬화한다. */
+    private static String vector(double[] values) {
+        StringBuilder result = new StringBuilder();
+        for (int i = 0; i < values.length; i++) { // 다음 수치 앞에 공백을 넣는다.
+            result.append(i == 0 ? "" : " ").append(values[i]);
+        }
+        return result.toString();
     }
 
     /** Interpolates one 8-bit color component. / 8비트 색 성분 하나를 보간한다. */

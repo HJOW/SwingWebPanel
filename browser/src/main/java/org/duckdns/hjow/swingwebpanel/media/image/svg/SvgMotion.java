@@ -13,7 +13,7 @@ final class SvgMotion {
     }
 
     /** Resolves the path position, tangent and optional additive transform for this sample. / 이 표본에서 경로 위치·접선·선택적 합성 변환을 구한다. */
-    static void apply(SvgElement animation, SvgElement target, Map<String, SvgElement> ids, double progress) {
+    static void apply(SvgElement animation, SvgElement target, Map<String, SvgElement> ids, double progress, double repeats, boolean additive) {
         Shape path = path(animation, ids);
         if (path == null) {
             return;
@@ -24,11 +24,19 @@ final class SvgMotion {
         if (point == null) {
             return;
         }
+        if (repeats > 0) {
+            // 완료한 각 반복의 끝 위치를 현재 위치에 더하고 회전은 현재 접선을 따른다.
+            double[] end = route.pointAt(route.length() * keyPosition(animation, 1));
+            if (end != null) {
+                point[0] += end[0] * repeats;
+                point[1] += end[1] * repeats;
+            }
+        }
         String rotation = animation.attr("rotate");
         double radians = angle(rotation, point[2]);
         AffineTransform matrix = AffineTransform.getTranslateInstance(point[0], point[1]);
         matrix.rotate(radians);
-        if (target.motionTransform != null && "sum".equals(animation.attr("additive"))) {
+        if (target.motionTransform != null && additive) {
             target.motionTransform.concatenate(matrix);
         } else {
             target.motionTransform = matrix;

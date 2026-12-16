@@ -528,6 +528,37 @@ public class MixedDocumentsIntegrationTest {
         awaitPixel(9, 40, 0x800080, "the spline rectangle stays near the beginning of its range");
     }
 
+    /** Checks repeat accumulation, by animation, and interval composition order. / 반복 누적, by 애니메이션과 시작 시각의 합성 순서를 확인한다. */
+    public void testSvgSmilAccumulationAndComposition() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='95' height='72'>"
+                + "<rect id='r' x='5' width='6' height='6' fill='red'>"
+                + "<animate attributeName='x' from='10' to='20' dur='1s' repeatCount='2' additive='sum' accumulate='sum' fill='freeze'/></rect>"
+                + "<rect id='t' x='2' y='3' width='2' height='2' fill='blue' transform='translate(3 5)'>"
+                + "<animateTransform attributeName='transform' type='scale' from='2' to='3' dur='1s' repeatCount='2'"
+                + " accumulate='sum' additive='sum' fill='freeze'/></rect>"
+                + "<rect id='m' y='40' width='6' height='6' fill='green'>"
+                + "<animateMotion path='M5 0H15' dur='1s' repeatCount='2' accumulate='sum' fill='freeze'/></rect>"
+                + "<rect id='p' x='5' y='52' width='6' height='6' fill='purple'>"
+                + "<animate attributeName='x' by='20' begin='1s' dur='1s' fill='freeze'/>"
+                + "<animate attributeName='x' values='10;30' dur='2s' fill='freeze'/></rect>"
+                + "</svg>" + REPORT + "<script>var s=document.getElementById('s'),step=0;s.pauseAnimations();"
+                + "s.setCurrentTime(1.5);function read(){var r=document.getElementById('r'),t=document.getElementById('t').getCTM(),"
+                + "m=document.getElementById('m').getCTM(),p=document.getElementById('p');return "
+                + "[r.x.animVal.value,r.x.baseVal.value,t.a,t.e,m.e,p.x.animVal.value].join();}"
+                + "window.onload=function(){put('active',read());document.body.onclick=function(){"
+                + "s.setCurrentTime(step++===0?2:1);put('sample'+step,read());};};</script>";
+        open("/svg-smil-accumulate", "text/html; charset=UTF-8", html);
+        Check.equal("40,5,5.5,3,25,35", await("active"), "partial repeat adds the preceding end value and the authored base");
+        awaitPixel(42, 3, 0xff0000, "the additive numeric sample moves painted geometry");
+        awaitPixel(27, 43, 0x008000, "the accumulated motion endpoint offsets the next repeat");
+        awaitPixel(37, 55, 0x800080, "the later start is applied after an earlier start declared later");
+        clickSvgViewPage();
+        Check.equal("45,5,6,3,30,50", await("sample1"), "the final frozen sample counts only the preceding iterations");
+        awaitPixel(48, 3, 0xff0000, "the final accumulated value remains painted");
+        clickSvgViewPage();
+        Check.equal("35,5,5,3,20,20", await("sample2"), "at a repeat boundary the new sample uses its initial value");
+    }
+
     /** Checks trusted SVG TimeEvents at the beginning, repeat and end of an interval. / 구간의 시작·반복·종료에 신뢰된 SVG TimeEvent가 오는지 확인한다. */
     public void testSvgSmilTimeEvents() throws Exception {
         String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='60' height='20'>"
