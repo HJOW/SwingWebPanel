@@ -243,19 +243,26 @@ public class WebFontIntegrationTest {
      */
     public void testWoff2FontIsUsedByThePage() throws Exception {
         byte[] ttf = org.duckdns.hjow.swingwebpanel.media.font.Woff2Fonts.jreFont("LucidaBrightDemiBold.ttf");
-        // 그 글꼴이 없으면 JRE 의 다른 글꼴을 쓴다.
+        FontRenderContext frc = new FontRenderContext(null, true, true);
+        double monoWidth = new Font(Font.MONOSPACED, Font.PLAIN, 20).getStringBounds(TEXT, frc).getWidth();
+        // 첫 글꼴이 비교 글꼴과 너무 비슷하면 전제를 만족하는지 다른 글꼴로 확인한다.
+        if (ttf != null) {
+            Font preferred = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(ttf)).deriveFont(20f);
+            if (Math.abs(preferred.getStringBounds(TEXT, frc).getWidth() - monoWidth) <= 5) {
+                ttf = null;
+            }
+        }
+        // 그 글꼴이 없거나 비교에 맞지 않으면 JRE 의 다른 글꼴을 쓴다.
         if (ttf == null) {
             ttf = jreFont();
         }
         if (ttf == null) {
-            Check.skip("the JRE has no lib/fonts/LucidaBrightDemiBold.ttf or LucidaSansRegular.ttf to convert to WOFF2");
+            Check.skip("the JRE has no suitable lib/fonts/LucidaBrightDemiBold.ttf or LucidaSansRegular.ttf to convert to WOFF2");
             return;
         }
         final byte[] woff2 = org.duckdns.hjow.swingwebpanel.media.font.Woff2Fonts.woff2(ttf, true);
         Font web = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(org.duckdns.hjow.swingwebpanel.media.font.Woff2.toSfnt(woff2))).deriveFont(20f);
-        FontRenderContext frc = new FontRenderContext(null, true, true);
         double webWidth = web.getStringBounds(TEXT, frc).getWidth();
-        double monoWidth = new Font(Font.MONOSPACED, Font.PLAIN, 20).getStringBounds(TEXT, frc).getWidth();
         Check.isTrue(Math.abs(webWidth - monoWidth) > 5, "the two fonts have different widths: " + webWidth + " and " + monoWidth);
         final CountDownLatch release = new CountDownLatch(1);
         TestHttpServer server = new TestHttpServer();
