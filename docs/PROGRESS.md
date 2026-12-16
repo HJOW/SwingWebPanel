@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-f1 Intl.NumberFormat 기본 표기 (2026-12-16) ===
+현재 작업 번호: P63-13-g3-f1 완료.
+완료한 내용: CLDR 48 십진·백분율 패턴과 숫자 기호를 다시 생성했다. Intl.NumberFormat, Number·BigInt.prototype.toLocaleString에 십진·백분율·과학·공학 표기, 자리·반올림·부호 옵션 및 부분 배열을 연결했다.
+변경 파일: NumberFormatBuiltins, IntlInstaller, LocalizedDecimal, IntlNumberDigits, NumberLib, BigIntLib, CldrGen과 생성 locale.tsv, 엔진 회귀 및 작업 문서.
+검증 결과: JDK·JRE 6u45의 Maven -pl engine test로 927건 통과, 실패·건너뜀 0건(build/p63-intl-number-maven.log). 큰 정수·소수 문자열의 정밀도와 프랑스어 백분율 부분, 부호 0·지수 및 수신 객체를 검증했다.
+미해결 사항: 통화·단위·축약·범위 서식과 NumberFormat 레거시 생성, 나머지 Intl 서비스 및 SVG 잔여 검증.
+다음 작업 번호: P63-13-g3-f2 및 P63-10-c3-b3-b7-d3-c3-b3.
+
 === P63-10-c3-b3-b7-d3-c3-b2 SVG 경로·점 목록과 암묵 키 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b7-d3-c3-b2 완료.
 완료한 내용: 같은 경로 명령의 피연산자와 같은 수의 점을 보간한다. 비등속 모션은 분할된 호를 포함한 원래 SVG 명령의 끝을 키로 사용한다. 명세와 대조해 남은 문맥 의존·초기 조회 사례 및 Intl.DurationFormat을 계획에 추가했다.

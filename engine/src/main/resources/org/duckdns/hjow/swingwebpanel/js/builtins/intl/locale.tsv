@@ -15255,6 +15255,9 @@ locale	zh-latn	zh-Latn
 locale	zh-latn-cn	zh-Latn-CN
 locale	zu	zu
 locale	zu-za	zu-ZA
+numberDecimalPattern	az:arab	standart onluq kəsr0.###
+numberDecimalPattern	az:arabext	standart onluq kəsr0.###
+numberDecimalPattern	te:telu	#,##0.###
 numberGrouping	be	2
 numberGrouping	bg	2
 numberGrouping	ee	3
@@ -15306,12 +15309,148 @@ numberPattern	ta-sg	#,##0.###
 numberPattern	te	#,##,##0.###
 numberPattern	tok	#,#0.###
 numberPattern	xnr	#,##,##0.###
+numberPercentPattern	ab:latn	#,##0 %
+numberPercentPattern	as:latn	#,##,##0%
+numberPercentPattern	bas:latn	#,##0 %
+numberPercentPattern	be:latn	#,##0 %
+numberPercentPattern	blo:latn	% #,#0;% -#,#0
+numberPercentPattern	bn:beng	#,##0%
+numberPercentPattern	bn:latn	#,##,##0%
+numberPercentPattern	br:arab	#,##0 %
+numberPercentPattern	br:latn	#,##0 %
+numberPercentPattern	brx:latn	#,##,##0%
+numberPercentPattern	bs:adlm	#,##0 %
+numberPercentPattern	bs:arabext	#,##0 %
+numberPercentPattern	bs:bali	#,##0 %
+numberPercentPattern	bs:beng	#,##0 %
+numberPercentPattern	bs:brah	#,##0 %
+numberPercentPattern	bs:cakm	#,##0 %
+numberPercentPattern	bs:cham	#,##0 %
+numberPercentPattern	bs:deva	#,##0 %
+numberPercentPattern	bs:fullwide	#,##0 %
+numberPercentPattern	bs:gong	#,##0 %
+numberPercentPattern	bs:gonm	#,##0 %
+numberPercentPattern	bs:gujr	#,##0 %
+numberPercentPattern	bs:guru	#,##0 %
+numberPercentPattern	bs:hanidec	#,##0 %
+numberPercentPattern	bs:java	#,##0 %
+numberPercentPattern	bs:kali	#,##0 %
+numberPercentPattern	bs:khmr	#,##0 %
+numberPercentPattern	bs:knda	#,##0 %
+numberPercentPattern	bs:lana	#,##0 %
+numberPercentPattern	bs:lanatham	#,##0 %
+numberPercentPattern	bs:laoo	#,##0 %
+numberPercentPattern	bs:lepc	#,##0 %
+numberPercentPattern	bs:limb	#,##0 %
+numberPercentPattern	bs:mlym	#,##0 %
+numberPercentPattern	bs:mong	#,##0 %
+numberPercentPattern	bs:mtei	#,##0 %
+numberPercentPattern	bs:mymr	#,##0 %
+numberPercentPattern	bs:mymrshan	#,##0 %
+numberPercentPattern	bs:nkoo	#,##0 %
+numberPercentPattern	bs:olck	#,##0 %
+numberPercentPattern	bs:orya	#,##0 %
+numberPercentPattern	bs:osma	#,##0 %
+numberPercentPattern	bs:rohg	#,##0 %
+numberPercentPattern	bs:saur	#,##0 %
+numberPercentPattern	bs:shrd	#,##0 %
+numberPercentPattern	bs:sora	#,##0 %
+numberPercentPattern	bs:sund	#,##0 %
+numberPercentPattern	bs:takr	#,##0 %
+numberPercentPattern	bs:talu	#,##0 %
+numberPercentPattern	bs:tamldec	#,##0 %
+numberPercentPattern	bs:telu	#,##0 %
+numberPercentPattern	bs:thai	#,##0 %
+numberPercentPattern	bs:tibt	#,##0 %
+numberPercentPattern	bs:vaii	#,##0 %
+numberPercentPattern	bua:latn	#,##0 %
+numberPercentPattern	ca:latn	#,##0 %
+numberPercentPattern	ccp:cakm	#,##0%
+numberPercentPattern	ccp:latn	#,##,##0%
+numberPercentPattern	ce:latn	#,##0 %
+numberPercentPattern	ckb:arab	#,##0 %
+numberPercentPattern	co:latn	#,##0 %
+numberPercentPattern	cs:latn	#,##0 %
+numberPercentPattern	cu:latn	#,##0 %
+numberPercentPattern	cv:arab	#,##0 %
+numberPercentPattern	cv:latn	#,##0 %
+numberPercentPattern	da:latn	#,##0 %
+numberPercentPattern	de-ch:latn	#,##0%
+numberPercentPattern	de-li:latn	#,##0%
+numberPercentPattern	de:latn	#,##0 %
+numberPercentPattern	dsb:latn	#,##0 %
+numberPercentPattern	dua:latn	#,##0 %
+numberPercentPattern	dv:latn	#,##,##0%
+numberPercentPattern	dz:latn	#,##,##0 %
+numberPercentPattern	en-at:latn	#,##0 %
+numberPercentPattern	en-de:latn	#,##0 %
+numberPercentPattern	en-dk:latn	#,##0 %
+numberPercentPattern	en-fi:latn	#,##0 %
+numberPercentPattern	en-in:latn	#,##,##0%
+numberPercentPattern	en-no:latn	#,##0 %
+numberPercentPattern	en-se:latn	#,##0 %
+numberPercentPattern	en-us-posix:latn	0%
+numberPercentPattern	en:latn	#,##0%
+numberPercentPattern	es-419:latn	#,##0%
+numberPercentPattern	es:latn	#,##0 %
+numberPercentPattern	eu:latn	% #,##0
+numberPercentPattern	fi:latn	#,##0 %
+numberPercentPattern	fo:latn	#,##0 %
+numberPercentPattern	fr-ch:latn	#,##0%
+numberPercentPattern	fr:latn	#,##0 %
+numberPercentPattern	gl:latn	#,##0 %
+numberPercentPattern	gsw:latn	#,##0 %
+numberPercentPattern	gu:gujr	#,##0%
+numberPercentPattern	gu:latn	#,##,##0%
+numberPercentPattern	hi:latn	#,##,##0%
+numberPercentPattern	hr:latn	#,##0 %
+numberPercentPattern	hsb:latn	#,##0 %
+numberPercentPattern	ig:arab	#,##0 %
+numberPercentPattern	kl:arab	#,##0 %
+numberPercentPattern	kl:latn	#,##0 %
+numberPercentPattern	ksh:latn	#,##0 %
+numberPercentPattern	ku:latn	%#,##0
+numberPercentPattern	lb:latn	#,##0 %
+numberPercentPattern	lt:latn	#,##0 %
+numberPercentPattern	mk:latn	#,##0 %
+numberPercentPattern	nds:latn	#,##0 %
+numberPercentPattern	ne:deva	#,##,##0%
+numberPercentPattern	nl:arab	#,##0 %
+numberPercentPattern	no:arab	#,##0 %
+numberPercentPattern	no:latn	#,##0 %
+numberPercentPattern	oc:latn	#,##0 %
+numberPercentPattern	pa:latn	#,##,##0%
+numberPercentPattern	qu:latn	#,##0 %
+numberPercentPattern	rif:latn	0%
+numberPercentPattern	rn:latn	#,##0 %
+numberPercentPattern	ro:latn	#,##0 %
+numberPercentPattern	root:arab	#,##0%
+numberPercentPattern	root:latn	#,##0%
+numberPercentPattern	ru:latn	#,##0 %
+numberPercentPattern	sa:latn	#,##,##0%
+numberPercentPattern	sd-deva:arabext	0%
+numberPercentPattern	sd-deva:deva	0%
+numberPercentPattern	se:latn	#,##0 %
+numberPercentPattern	sk:latn	#,##0 %
+numberPercentPattern	sl:latn	#,##0 %
+numberPercentPattern	smn:latn	#,##0 %
+numberPercentPattern	sv:latn	#,##0 %
+numberPercentPattern	ta-my:latn	#,##0%
+numberPercentPattern	ta-sg:latn	#,##0%
+numberPercentPattern	ta:latn	#,##,##0%
+numberPercentPattern	tk:latn	#,##0 %
+numberPercentPattern	to:arab	#,##0 %
+numberPercentPattern	tr:latn	%#,##0
+numberPercentPattern	tt:latn	#,##0 %
+numberPercentPattern	xnr:latn	#,##,##0%
+numberPercentPattern	zgh:latn	#,##0 %
 numberSymbol	ab:latn:decimal	,
 numberSymbol	ab:latn:group	 
 numberSymbol	af:latn:decimal	,
 numberSymbol	af:latn:group	 
 numberSymbol	agq:latn:decimal	,
 numberSymbol	agq:latn:group	 
+numberSymbol	am:latn:nan	በቁጥር ሊገለጽ የማይችል
 numberSymbol	an:latn:decimal	,
 numberSymbol	an:latn:group	.
 numberSymbol	ar-dz:latn:decimal	,
@@ -15324,14 +15463,33 @@ numberSymbol	ar-ma:latn:decimal	,
 numberSymbol	ar-ma:latn:group	.
 numberSymbol	ar-mr:latn:decimal	,
 numberSymbol	ar-mr:latn:group	.
+numberSymbol	ar-sa:latn:percentsign	٪
+numberSymbol	ar-so:latn:percentsign	٪
 numberSymbol	ar-tn:latn:decimal	,
 numberSymbol	ar-tn:latn:group	.
+numberSymbol	ar:arab:exponential	أس
+numberSymbol	ar:arab:nan	ليس رقمًا
+numberSymbol	ar:arabext:nan	ليس رقمًا
+numberSymbol	ar:latn:minussign	‎-
+numberSymbol	ar:latn:nan	ليس رقمًا
+numberSymbol	ar:latn:percentsign	‎%‎
+numberSymbol	ar:latn:plussign	‎+
+numberSymbol	ast:arab:minussign	‏-
+numberSymbol	ast:arab:percentsign	٪
+numberSymbol	ast:arab:plussign	‏+
 numberSymbol	ast:latn:decimal	,
 numberSymbol	ast:latn:group	.
+numberSymbol	ast:latn:nan	ND
 numberSymbol	az-cyrl:latn:decimal	,
 numberSymbol	az-cyrl:latn:group	.
 numberSymbol	az:arab:group	,
+numberSymbol	az:arab:minussign	-
+numberSymbol	az:arab:percentsign	٪
+numberSymbol	az:arab:plussign	+
 numberSymbol	az:arabext:decimal	,
+numberSymbol	az:arabext:minussign	-
+numberSymbol	az:arabext:percentsign	~
+numberSymbol	az:arabext:plussign	+
 numberSymbol	az:latn:decimal	,
 numberSymbol	az:latn:group	.
 numberSymbol	ba:adlm:group	 
@@ -15420,8 +15578,16 @@ numberSymbol	bg:latn:decimal	,
 numberSymbol	bg:latn:group	 
 numberSymbol	bgn:latn:decimal	٫
 numberSymbol	bgn:latn:group	،
+numberSymbol	bgn:latn:nan	ناعدد
+numberSymbol	bgn:latn:percentsign	٪
 numberSymbol	blo:latn:decimal	,
 numberSymbol	blo:latn:group	 
+numberSymbol	bo:tibt:nan	ཨང་མེན་
+numberSymbol	bqi:arab:percentsign	٪
+numberSymbol	bqi:arabext:minussign	‎−
+numberSymbol	bqi:arabext:plussign	+‎
+numberSymbol	bqi:latn:minussign	‎−
+numberSymbol	bqi:latn:plussign	‎+
 numberSymbol	br:latn:decimal	,
 numberSymbol	br:latn:group	 
 numberSymbol	bs-cyrl:latn:decimal	,
@@ -15432,14 +15598,97 @@ numberSymbol	bua:latn:decimal	,
 numberSymbol	bua:latn:group	 
 numberSymbol	ca:latn:decimal	,
 numberSymbol	ca:latn:group	.
+numberSymbol	ce:latn:nan	Терхьаш дац
+numberSymbol	ckb:arab:minussign	‏-
+numberSymbol	ckb:arab:percentsign	٪
+numberSymbol	ckb:arab:plussign	‏+
+numberSymbol	ckb:latn:plussign	‎+
 numberSymbol	co:latn:decimal	,
 numberSymbol	co:latn:group	 
 numberSymbol	cs:latn:decimal	,
 numberSymbol	cs:latn:group	 
 numberSymbol	cu:latn:decimal	,
 numberSymbol	cu:latn:group	 
+numberSymbol	cv:adlm:nan	хисеп мар
+numberSymbol	cv:ahom:nan	хисеп мар
+numberSymbol	cv:arab:nan	хисеп мар
+numberSymbol	cv:arabext:nan	хисеп мар
+numberSymbol	cv:bali:nan	хисеп мар
+numberSymbol	cv:beng:nan	хисеп мар
+numberSymbol	cv:bhks:nan	хисеп мар
+numberSymbol	cv:brah:nan	хисеп мар
+numberSymbol	cv:cakm:nan	хисеп мар
+numberSymbol	cv:cham:nan	хисеп мар
+numberSymbol	cv:deva:nan	хисеп мар
+numberSymbol	cv:diak:nan	хисеп мар
+numberSymbol	cv:fullwide:nan	хисеп мар
+numberSymbol	cv:gara:nan	хисеп мар
+numberSymbol	cv:gong:nan	хисеп мар
+numberSymbol	cv:gonm:nan	хисеп мар
+numberSymbol	cv:gujr:nan	хисеп мар
+numberSymbol	cv:gukh:nan	хисеп мар
+numberSymbol	cv:guru:nan	хисеп мар
+numberSymbol	cv:hanidec:nan	хисеп мар
+numberSymbol	cv:hmng:nan	хисеп мар
+numberSymbol	cv:hmnp:nan	хисеп мар
+numberSymbol	cv:java:nan	хисеп мар
+numberSymbol	cv:kali:nan	хисеп мар
+numberSymbol	cv:kawi:nan	хисеп мар
+numberSymbol	cv:khmr:nan	хисеп мар
+numberSymbol	cv:knda:nan	хисеп мар
+numberSymbol	cv:krai:nan	хисеп мар
+numberSymbol	cv:lana:nan	хисеп мар
+numberSymbol	cv:lanatham:nan	хисеп мар
+numberSymbol	cv:laoo:nan	хисеп мар
 numberSymbol	cv:latn:decimal	,
 numberSymbol	cv:latn:group	 
+numberSymbol	cv:latn:nan	хисеп мар
+numberSymbol	cv:lepc:nan	хисеп мар
+numberSymbol	cv:limb:nan	хисеп мар
+numberSymbol	cv:mathbold:nan	хисеп мар
+numberSymbol	cv:mathdbl:nan	хисеп мар
+numberSymbol	cv:mathmono:nan	хисеп мар
+numberSymbol	cv:mathsanb:nan	хисеп мар
+numberSymbol	cv:mathsans:nan	хисеп мар
+numberSymbol	cv:mlym:nan	хисеп мар
+numberSymbol	cv:modi:nan	хисеп мар
+numberSymbol	cv:mong:nan	хисеп мар
+numberSymbol	cv:mroo:nan	хисеп мар
+numberSymbol	cv:mtei:nan	хисеп мар
+numberSymbol	cv:mymr:nan	хисеп мар
+numberSymbol	cv:mymrepka:nan	хисеп мар
+numberSymbol	cv:mymrpao:nan	хисеп мар
+numberSymbol	cv:mymrshan:nan	хисеп мар
+numberSymbol	cv:mymrtlng:nan	хисеп мар
+numberSymbol	cv:nagm:nan	хисеп мар
+numberSymbol	cv:newa:nan	хисеп мар
+numberSymbol	cv:nkoo:nan	хисеп мар
+numberSymbol	cv:olck:nan	хисеп мар
+numberSymbol	cv:onao:nan	хисеп мар
+numberSymbol	cv:orya:nan	хисеп мар
+numberSymbol	cv:osma:nan	хисеп мар
+numberSymbol	cv:outlined:nan	хисеп мар
+numberSymbol	cv:rohg:nan	хисеп мар
+numberSymbol	cv:saur:nan	хисеп мар
+numberSymbol	cv:segment:nan	хисеп мар
+numberSymbol	cv:shrd:nan	хисеп мар
+numberSymbol	cv:sind:nan	хисеп мар
+numberSymbol	cv:sinh:nan	хисеп мар
+numberSymbol	cv:sora:nan	хисеп мар
+numberSymbol	cv:sund:nan	хисеп мар
+numberSymbol	cv:sunu:nan	хисеп мар
+numberSymbol	cv:takr:nan	хисеп мар
+numberSymbol	cv:talu:nan	хисеп мар
+numberSymbol	cv:tamldec:nan	хисеп мар
+numberSymbol	cv:telu:nan	хисеп мар
+numberSymbol	cv:thai:nan	хисеп мар
+numberSymbol	cv:tibt:nan	хисеп мар
+numberSymbol	cv:tirh:nan	хисеп мар
+numberSymbol	cv:tnsa:nan	хисеп мар
+numberSymbol	cv:tols:nan	хисеп мар
+numberSymbol	cv:vaii:nan	хисеп мар
+numberSymbol	cv:wara:nan	хисеп мар
+numberSymbol	cv:wcho:nan	хисеп мар
 numberSymbol	da:latn:decimal	,
 numberSymbol	da:latn:group	.
 numberSymbol	de-at:latn:group	 
@@ -15456,10 +15705,15 @@ numberSymbol	dua:latn:decimal	,
 numberSymbol	dua:latn:group	 
 numberSymbol	dyo:latn:decimal	,
 numberSymbol	dyo:latn:group	 
+numberSymbol	dz:tibt:infinity	གྲངས་མེད
+numberSymbol	dz:tibt:nan	ཨང་མད
+numberSymbol	ee:latn:nan	mnn
 numberSymbol	el:latn:decimal	,
+numberSymbol	el:latn:exponential	e
 numberSymbol	el:latn:group	.
 numberSymbol	en-at:latn:decimal	,
 numberSymbol	en-at:latn:group	.
+numberSymbol	en-au:latn:exponential	e
 numberSymbol	en-be:latn:decimal	,
 numberSymbol	en-be:latn:group	.
 numberSymbol	en-ch:latn:group	'
@@ -15500,17 +15754,27 @@ numberSymbol	en-pt:latn:group	 
 numberSymbol	en-ro:latn:decimal	,
 numberSymbol	en-ro:latn:group	.
 numberSymbol	en-se:latn:decimal	,
+numberSymbol	en-se:latn:exponential	×10^
 numberSymbol	en-se:latn:group	 
 numberSymbol	en-si:latn:decimal	,
+numberSymbol	en-si:latn:exponential	e
 numberSymbol	en-si:latn:group	.
 numberSymbol	en-sk:latn:decimal	,
+numberSymbol	en-sk:latn:exponential	e
 numberSymbol	en-sk:latn:group	 
 numberSymbol	en-ua:latn:decimal	,
 numberSymbol	en-ua:latn:group	 
+numberSymbol	en-us-posix:latn:infinity	INF
 numberSymbol	en-za:latn:decimal	,
 numberSymbol	en-za:latn:group	 
 numberSymbol	en:latn:decimal	.
+numberSymbol	en:latn:exponential	E
 numberSymbol	en:latn:group	,
+numberSymbol	en:latn:infinity	∞
+numberSymbol	en:latn:minussign	-
+numberSymbol	en:latn:nan	NaN
+numberSymbol	en:latn:percentsign	%
+numberSymbol	en:latn:plussign	+
 numberSymbol	eo:latn:decimal	,
 numberSymbol	eo:latn:group	 
 numberSymbol	es-419:latn:decimal	.
@@ -15536,53 +15800,98 @@ numberSymbol	es-ve:latn:group	.
 numberSymbol	es:latn:decimal	,
 numberSymbol	es:latn:group	.
 numberSymbol	et:latn:decimal	,
+numberSymbol	et:latn:exponential	×10^
 numberSymbol	et:latn:group	 
+numberSymbol	et:latn:minussign	−
+numberSymbol	eu:arab:minussign	-
+numberSymbol	eu:arab:plussign	+
 numberSymbol	eu:latn:decimal	,
 numberSymbol	eu:latn:group	.
+numberSymbol	eu:latn:minussign	−
 numberSymbol	ewo:latn:decimal	,
 numberSymbol	ewo:latn:group	 
+numberSymbol	fa:arab:exponential	E
+numberSymbol	fa:arab:nan	ناعدد
+numberSymbol	fa:arab:percentsign	٪
+numberSymbol	fa:arabext:minussign	‎−
+numberSymbol	fa:arabext:nan	ناعدد
+numberSymbol	fa:arabext:plussign	‎+
+numberSymbol	fa:latn:minussign	‎−
+numberSymbol	fa:latn:nan	ناعدد
+numberSymbol	fa:latn:plussign	‎+
+numberSymbol	ff-adlm:adlm:exponential	𞤉
 numberSymbol	ff-adlm:latn:group	⹁
 numberSymbol	ff:latn:decimal	,
 numberSymbol	ff:latn:group	 
 numberSymbol	fi:latn:decimal	,
 numberSymbol	fi:latn:group	 
+numberSymbol	fi:latn:minussign	−
+numberSymbol	fi:latn:nan	epäluku
 numberSymbol	fo:latn:decimal	,
 numberSymbol	fo:latn:group	.
+numberSymbol	fo:latn:minussign	−
 numberSymbol	fr-ca:latn:group	 
 numberSymbol	fr-lu:latn:group	.
 numberSymbol	fr-ma:latn:group	.
+numberSymbol	fr:arab:minussign	‏−
+numberSymbol	fr:arab:percentsign	٪
+numberSymbol	fr:arab:plussign	‏+
+numberSymbol	fr:arabext:minussign	‎−
+numberSymbol	fr:arabext:plussign	‎+
 numberSymbol	fr:latn:decimal	,
 numberSymbol	fr:latn:group	 
 numberSymbol	frr:latn:decimal	,
 numberSymbol	frr:latn:group	.
+numberSymbol	frr:latn:nan	nian taal
 numberSymbol	fur:latn:decimal	,
 numberSymbol	fur:latn:group	.
 numberSymbol	fy:latn:decimal	,
 numberSymbol	fy:latn:group	.
+numberSymbol	ga:latn:nan	Nuimh
+numberSymbol	gd:arab:percentsign	٪
+numberSymbol	gd:arabext:minussign	-
 numberSymbol	gez:latn:group	ወ
 numberSymbol	gl:latn:decimal	,
 numberSymbol	gl:latn:group	.
 numberSymbol	gn:latn:decimal	,
 numberSymbol	gn:latn:group	.
 numberSymbol	gsw:latn:group	'
+numberSymbol	gsw:latn:minussign	−
 numberSymbol	ha:arab:decimal	.
+numberSymbol	ha:arab:exponential	^
 numberSymbol	ha:arab:group	,
+numberSymbol	ha:arab:minussign	-
+numberSymbol	ha:arab:percentsign	%
+numberSymbol	ha:arab:plussign	+
 numberSymbol	ha:arabext:decimal	.
+numberSymbol	ha:arabext:exponential	^
+numberSymbol	ha:arabext:minussign	-
+numberSymbol	ha:arabext:percentsign	%
+numberSymbol	ha:arabext:plussign	+
+numberSymbol	he:latn:minussign	‎-
+numberSymbol	he:latn:plussign	‎+
 numberSymbol	hr:latn:decimal	,
 numberSymbol	hr:latn:group	.
+numberSymbol	hr:latn:minussign	−
 numberSymbol	hsb:latn:decimal	,
 numberSymbol	hsb:latn:group	.
 numberSymbol	ht:latn:group	 
+numberSymbol	ht:latn:minussign	-
+numberSymbol	ht:latn:percentsign	%
 numberSymbol	hu:latn:decimal	,
 numberSymbol	hu:latn:group	 
 numberSymbol	hy:latn:decimal	,
 numberSymbol	hy:latn:group	 
+numberSymbol	hy:latn:nan	ՈչԹ
 numberSymbol	ia:latn:decimal	,
 numberSymbol	ia:latn:group	.
 numberSymbol	id:latn:decimal	,
 numberSymbol	id:latn:group	.
 numberSymbol	ie:latn:decimal	,
 numberSymbol	ie:latn:group	 
+numberSymbol	ig:arab:minussign	‏-
+numberSymbol	ig:arab:percentsign	٪‏
+numberSymbol	ig:arab:plussign	‏+
 numberSymbol	is:latn:decimal	,
 numberSymbol	is:latn:group	.
 numberSymbol	it-ch:latn:decimal	.
@@ -15595,30 +15904,43 @@ numberSymbol	jv:latn:decimal	,
 numberSymbol	jv:latn:group	.
 numberSymbol	ka:latn:decimal	,
 numberSymbol	ka:latn:group	 
+numberSymbol	ka:latn:nan	არ არის რიცხვი
+numberSymbol	kaa:latn:nan	сан емес
 numberSymbol	kab:latn:decimal	,
 numberSymbol	kab:latn:group	 
+numberSymbol	kab:latn:nan	MdM
 numberSymbol	kea:latn:decimal	,
 numberSymbol	kea:latn:group	 
 numberSymbol	kgp:latn:decimal	,
 numberSymbol	kgp:latn:group	.
 numberSymbol	khq:latn:group	 
+numberSymbol	kk-arab:latn:nan	سان ەمەس
 numberSymbol	kk:latn:decimal	,
 numberSymbol	kk:latn:group	 
+numberSymbol	kk:latn:nan	сан емес
 numberSymbol	kkj:latn:decimal	,
 numberSymbol	kkj:latn:group	.
 numberSymbol	kl:latn:decimal	,
+numberSymbol	kl:latn:exponential	×10^
 numberSymbol	kl:latn:group	.
+numberSymbol	kl:latn:minussign	−
 numberSymbol	km:khmr:decimal	,
 numberSymbol	km:khmr:group	.
+numberSymbol	ko:arab:minussign	‏-
+numberSymbol	ko:arab:plussign	‏+
+numberSymbol	kok:deva:nan	0/0
 numberSymbol	ks:latn:group	،
 numberSymbol	ksf:latn:decimal	,
 numberSymbol	ksf:latn:group	 
 numberSymbol	ksh:latn:decimal	,
+numberSymbol	ksh:latn:exponential	×10^
 numberSymbol	ksh:latn:group	 
+numberSymbol	ksh:latn:minussign	−
 numberSymbol	ku:latn:decimal	,
 numberSymbol	ku:latn:group	.
 numberSymbol	ky:latn:decimal	,
 numberSymbol	ky:latn:group	 
+numberSymbol	ky:latn:nan	сан эмес
 numberSymbol	la:latn:decimal	,
 numberSymbol	la:latn:group	 
 numberSymbol	lb:latn:decimal	,
@@ -15633,14 +15955,18 @@ numberSymbol	ln:latn:decimal	,
 numberSymbol	ln:latn:group	.
 numberSymbol	lo:latn:decimal	,
 numberSymbol	lo:latn:group	.
+numberSymbol	lo:latn:nan	ບໍ່​ແມ່ນ​ໂຕ​ເລກ
 numberSymbol	lt:latn:decimal	,
+numberSymbol	lt:latn:exponential	×10^
 numberSymbol	lt:latn:group	 
+numberSymbol	lt:latn:minussign	−
 numberSymbol	ltg:latn:decimal	,
 numberSymbol	ltg:latn:group	 
 numberSymbol	lu:latn:decimal	,
 numberSymbol	lu:latn:group	.
 numberSymbol	lv:latn:decimal	,
 numberSymbol	lv:latn:group	 
+numberSymbol	lv:latn:nan	NS
 numberSymbol	mfe:latn:group	 
 numberSymbol	mgh:latn:decimal	,
 numberSymbol	mgh:latn:group	.
@@ -15657,6 +15983,7 @@ numberSymbol	ms-id:latn:group	.
 numberSymbol	ms:arabext:decimal	.
 numberSymbol	mua:latn:decimal	,
 numberSymbol	mua:latn:group	.
+numberSymbol	my:latn:nan	ဂဏန်းမဟုတ်သော
 numberSymbol	nds:latn:decimal	,
 numberSymbol	nds:latn:group	.
 numberSymbol	nl:latn:decimal	,
@@ -15666,10 +15993,13 @@ numberSymbol	nmg:latn:group	 
 numberSymbol	nnh:latn:decimal	,
 numberSymbol	nnh:latn:group	.
 numberSymbol	no:arab:group	 
+numberSymbol	no:arab:minussign	؜−
 numberSymbol	no:arabext:decimal	,
 numberSymbol	no:arabext:group	 
+numberSymbol	no:arabext:minussign	‎−‎
 numberSymbol	no:latn:decimal	,
 numberSymbol	no:latn:group	 
+numberSymbol	no:latn:minussign	−
 numberSymbol	nqo:latn:group	،
 numberSymbol	nqo:nkoo:group	،
 numberSymbol	nr:latn:decimal	,
@@ -15768,17 +16098,29 @@ numberSymbol	oc:latn:decimal	,
 numberSymbol	oc:latn:group	 
 numberSymbol	os:latn:decimal	,
 numberSymbol	os:latn:group	 
+numberSymbol	os:latn:nan	НН
+numberSymbol	pa-arab:latn:minussign	‎-
+numberSymbol	pa-arab:latn:plussign	‎+
 numberSymbol	pa:arab:decimal	.
+numberSymbol	pa:arab:exponential	E
 numberSymbol	pa:arab:group	,
+numberSymbol	pa:arab:minussign	-
+numberSymbol	pa:arab:percentsign	%
+numberSymbol	pa:arab:plussign	+
 numberSymbol	pa:arabext:group	,
+numberSymbol	pa:arabext:minussign	-
+numberSymbol	pa:arabext:plussign	+
 numberSymbol	pl:latn:decimal	,
 numberSymbol	pl:latn:group	 
 numberSymbol	pms:latn:decimal	,
 numberSymbol	pms:latn:group	.
 numberSymbol	prg:latn:decimal	,
 numberSymbol	prg:latn:group	 
+numberSymbol	ps:arab:exponential	^
 numberSymbol	ps:latn:decimal	,
 numberSymbol	ps:latn:group	.
+numberSymbol	ps:latn:minussign	‎−
+numberSymbol	ps:latn:plussign	‎+
 numberSymbol	pt-pt:latn:group	 
 numberSymbol	pt:latn:decimal	,
 numberSymbol	pt:latn:group	.
@@ -15793,17 +16135,37 @@ numberSymbol	rn:latn:group	.
 numberSymbol	ro:latn:decimal	,
 numberSymbol	ro:latn:group	.
 numberSymbol	root:arab:decimal	٫
+numberSymbol	root:arab:exponential	اس
 numberSymbol	root:arab:group	٬
+numberSymbol	root:arab:infinity	∞
+numberSymbol	root:arab:minussign	؜-
+numberSymbol	root:arab:nan	NaN
+numberSymbol	root:arab:percentsign	٪؜
+numberSymbol	root:arab:plussign	؜+
 numberSymbol	root:arabext:decimal	٫
+numberSymbol	root:arabext:exponential	×۱۰^
 numberSymbol	root:arabext:group	٬
+numberSymbol	root:arabext:infinity	∞
+numberSymbol	root:arabext:minussign	‎-‎
+numberSymbol	root:arabext:nan	NaN
+numberSymbol	root:arabext:percentsign	٪
+numberSymbol	root:arabext:plussign	‎+‎
 numberSymbol	root:latn:decimal	.
+numberSymbol	root:latn:exponential	E
 numberSymbol	root:latn:group	,
+numberSymbol	root:latn:infinity	∞
+numberSymbol	root:latn:minussign	-
+numberSymbol	root:latn:nan	NaN
+numberSymbol	root:latn:percentsign	%
+numberSymbol	root:latn:plussign	+
 numberSymbol	ru:latn:decimal	,
 numberSymbol	ru:latn:group	 
+numberSymbol	ru:latn:nan	не число
 numberSymbol	rw:latn:decimal	,
 numberSymbol	rw:latn:group	.
 numberSymbol	sah:latn:decimal	,
 numberSymbol	sah:latn:group	 
+numberSymbol	sah:latn:nan	чыыһыла буотах
 numberSymbol	sc:latn:decimal	,
 numberSymbol	sc:latn:group	.
 numberSymbol	scn:latn:decimal	,
@@ -15814,7 +16176,9 @@ numberSymbol	sd:arabext:decimal	.
 numberSymbol	sd:arabext:group	،
 numberSymbol	sd:deva:group	،
 numberSymbol	se:latn:decimal	,
+numberSymbol	se:latn:exponential	·10^
 numberSymbol	se:latn:group	 
+numberSymbol	se:latn:minussign	−
 numberSymbol	seh:latn:decimal	,
 numberSymbol	seh:latn:group	.
 numberSymbol	ses:latn:group	 
@@ -15825,11 +16189,38 @@ numberSymbol	shi-latn:latn:group	 
 numberSymbol	shi:latn:decimal	,
 numberSymbol	shi:latn:group	 
 numberSymbol	sk:latn:decimal	,
+numberSymbol	sk:latn:exponential	e
 numberSymbol	sk:latn:group	 
 numberSymbol	sl:latn:decimal	,
+numberSymbol	sl:latn:exponential	e
 numberSymbol	sl:latn:group	.
+numberSymbol	sl:latn:minussign	−
 numberSymbol	smn:latn:decimal	,
 numberSymbol	smn:latn:group	 
+numberSymbol	smn:latn:nan	epiloho
+numberSymbol	so:arab:exponential	E
+numberSymbol	so:arabext:exponential	E
+numberSymbol	so:bali:nan	NaN
+numberSymbol	so:cham:nan	NaN
+numberSymbol	so:gong:nan	NaN
+numberSymbol	so:kali:nan	NaN
+numberSymbol	so:knda:nan	NaN
+numberSymbol	so:lana:nan	NaN
+numberSymbol	so:lanatham:nan	NaN
+numberSymbol	so:latn:nan	MaL
+numberSymbol	so:lepc:nan	NaN
+numberSymbol	so:limb:nan	NaN
+numberSymbol	so:mong:nan	NaN
+numberSymbol	so:mymr:nan	NaN
+numberSymbol	so:mymrshan:nan	NaN
+numberSymbol	so:sund:nan	NaN
+numberSymbol	so:takr:nan	NaN
+numberSymbol	so:talu:nan	NaN
+numberSymbol	so:tamldec:nan	NaN
+numberSymbol	so:telu:nan	NaN
+numberSymbol	so:thai:nan	NaN
+numberSymbol	so:tibt:nan	NaN
+numberSymbol	so:vaii:nan	NaN
 numberSymbol	sq:latn:decimal	,
 numberSymbol	sq:latn:group	 
 numberSymbol	sr-latn:latn:decimal	,
@@ -15840,20 +16231,33 @@ numberSymbol	ss:latn:decimal	,
 numberSymbol	ss:latn:group	 
 numberSymbol	su:latn:decimal	,
 numberSymbol	su:latn:group	.
+numberSymbol	sv:arab:exponential	×۱۰^
 numberSymbol	sv:arab:group	 
+numberSymbol	sv:arab:minussign	؜−
 numberSymbol	sv:arabext:decimal	,
 numberSymbol	sv:arabext:group	 
+numberSymbol	sv:arabext:minussign	‎−‎
 numberSymbol	sv:latn:decimal	,
+numberSymbol	sv:latn:exponential	×10^
 numberSymbol	sv:latn:group	 
+numberSymbol	sv:latn:minussign	−
 numberSymbol	sw-cd:latn:decimal	,
 numberSymbol	sw-cd:latn:group	.
+numberSymbol	syr:latn:nan	ܠܝܬ ܡܢܝܢܐ
 numberSymbol	szl:latn:decimal	,
 numberSymbol	szl:latn:group	 
 numberSymbol	tg:latn:decimal	,
 numberSymbol	tg:latn:group	 
+numberSymbol	tk:arabext:nan	San däl
 numberSymbol	tk:latn:decimal	,
 numberSymbol	tk:latn:group	 
+numberSymbol	tk:latn:nan	san däl
 numberSymbol	tn:latn:group	'
+numberSymbol	to:arab:minussign	‏-
+numberSymbol	to:arab:nan	TF
+numberSymbol	to:arab:plussign	‏+
+numberSymbol	to:arabext:nan	TF
+numberSymbol	to:latn:nan	TF
 numberSymbol	tok:latn:decimal	,
 numberSymbol	tok:latn:group	 
 numberSymbol	tr:latn:decimal	,
@@ -15867,15 +16271,35 @@ numberSymbol	tyv:latn:group	 
 numberSymbol	tzm:latn:decimal	,
 numberSymbol	tzm:latn:group	 
 numberSymbol	uk:latn:decimal	,
+numberSymbol	uk:latn:exponential	Е
 numberSymbol	uk:latn:group	 
 numberSymbol	ur:arab:decimal	،
+numberSymbol	ur:arab:exponential	E
 numberSymbol	ur:arab:group	,
+numberSymbol	ur:arab:plussign	+
+numberSymbol	ur:arabext:percentsign	%
+numberSymbol	ur:latn:minussign	‎-
+numberSymbol	ur:latn:plussign	‎+
 numberSymbol	uz-arab:latn:decimal	,
 numberSymbol	uz-arab:latn:group	.
+numberSymbol	uz-arab:latn:minussign	‎−
+numberSymbol	uz-arab:latn:plussign	‎+
+numberSymbol	uz-cyrl:arab:minussign	-
+numberSymbol	uz-cyrl:arab:nan	ҳақиқий сон эмас
+numberSymbol	uz-cyrl:arab:plussign	+
+numberSymbol	uz-cyrl:arabext:minussign	-
+numberSymbol	uz-cyrl:arabext:nan	ҳақиқий сон эмас
+numberSymbol	uz-cyrl:arabext:plussign	+
 numberSymbol	uz-cyrl:latn:decimal	,
 numberSymbol	uz-cyrl:latn:group	 
+numberSymbol	uz-cyrl:latn:nan	ҳақиқий сон эмас
+numberSymbol	uz:arab:exponential	^
+numberSymbol	uz:arabext:minussign	-
+numberSymbol	uz:arabext:nan	son emas
+numberSymbol	uz:arabext:plussign	+
 numberSymbol	uz:latn:decimal	,
 numberSymbol	uz:latn:group	 
+numberSymbol	uz:latn:nan	son emas
 numberSymbol	ve:latn:decimal	,
 numberSymbol	ve:latn:group	 
 numberSymbol	vec:latn:decimal	,
@@ -15894,8 +16318,15 @@ numberSymbol	yav:latn:decimal	,
 numberSymbol	yav:latn:group	 
 numberSymbol	yrl:latn:decimal	,
 numberSymbol	yrl:latn:group	.
+numberSymbol	yue-hans:latn:nan	非数值
+numberSymbol	yue:latn:nan	非數值
 numberSymbol	zgh:latn:decimal	,
 numberSymbol	zgh:latn:group	 
+numberSymbol	zh-hant:arab:minussign	-
+numberSymbol	zh-hant:arab:nan	非數值
+numberSymbol	zh-hant:arabext:nan	非數值
+numberSymbol	zh-hant:arabext:plussign	+‎
+numberSymbol	zh-hant:latn:nan	非數值
 numbering	ar	latn
 numbering	ar-ae	latn
 numbering	ar-bh	arab

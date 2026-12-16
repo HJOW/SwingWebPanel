@@ -13,6 +13,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
+import org.duckdns.hjow.swingwebpanel.js.builtins.intl.IntlInstaller;
 
 /**
  * Installs BigInt and its prototype (ECMA-262, 17th edition, section 21.2).
@@ -82,8 +83,9 @@ final class BigIntLib {
             }
         });
         realm.method(proto, "toLocaleString", 0, new NativeFunction.Call() {
+            /** Formats a BigInt exactly, retaining every integer digit. / 정수 자릿수를 보존하여 BigInt를 정확히 표시한다. */
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                return Js.str(thisBigIntValue(thisValue).toString());
+                return IntlInstaller.formatNumber(r, JsBigInt.of(thisBigIntValue(thisValue)), Js.arg(args, 0), Js.arg(args, 1));
             }
         });
         realm.method(proto, "valueOf", 0, new NativeFunction.Call() {

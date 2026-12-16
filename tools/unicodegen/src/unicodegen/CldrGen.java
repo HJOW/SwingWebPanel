@@ -77,6 +77,10 @@ final class CldrGen extends DefaultHandler {
     private StringBuilder localizedText;
     /** Active number symbol group's numbering system. / 현재 숫자 기호 그룹의 숫자 체계. */
     private String symbols;
+    /** Numbering system of the current decimal or percentage pattern. / 현재 십진 또는 백분율 패턴의 숫자 체계. */
+    private String numericPatternSystem;
+    /** Decimal or percentage pattern table for the current LDML group. / 현재 LDML 그룹의 십진 또는 백분율 패턴 표. */
+    private String numericPatternTable;
 
     /** Constructs one extractor with empty output. / 빈 출력으로 변환기 하나를 만든다. */
     private CldrGen() {
@@ -227,6 +231,11 @@ final class CldrGen extends DefaultHandler {
             addPlural("pluralRange", subkey, attributes.getValue("result"));
         } else if (locale != null && "decimalFormats".equals(name)) {
             latinDecimal = "latn".equals(attributes.getValue("numberSystem"));
+            numericPatternSystem = attributes.getValue("numberSystem");
+            numericPatternTable = "numberDecimalPattern";
+        } else if (locale != null && "percentFormats".equals(name)) {
+            numericPatternSystem = attributes.getValue("numberSystem");
+            numericPatternTable = "numberPercentPattern";
         } else if (latinDecimal && "decimalFormatLength".equals(name)) {
             compactLength = attributes.getValue("type");
         } else if (compactLength != null && "pattern".equals(name) && "other".equals(attributes.getValue("count"))
@@ -253,7 +262,7 @@ final class CldrGen extends DefaultHandler {
             localized("relativePattern", locale + ":" + relativeField + ":" + relativeDirection + ":" + attributes.getValue("count"));
         } else if (locale != null && "symbols".equals(name)) {
             symbols = attributes.getValue("numberSystem");
-        } else if (symbols != null && ("decimal".equals(name) || "group".equals(name)) && attributes.getValue("alt") == null) {
+        } else if (symbols != null && isNumberSymbol(name) && attributes.getValue("alt") == null) {
             localized("numberSymbol", locale + ":" + symbols + ":" + name);
         } else if (locale != null && "minimumGroupingDigits".equals(name)) {
             localized("numberGrouping", locale);
@@ -261,6 +270,10 @@ final class CldrGen extends DefaultHandler {
                 && attributes.getValue("alt") == null
                 && (attributes.getValue("type") == null || "standard".equals(attributes.getValue("type")))) {
             localized("numberPattern", locale);
+        } else if (numericPatternSystem != null && compactLength == null && "pattern".equals(name)
+                && attributes.getValue("alt") == null
+                && (attributes.getValue("type") == null || "standard".equals(attributes.getValue("type")))) {
+            localized(numericPatternTable, locale + ":" + numericPatternSystem);
         }
     }
 
@@ -301,6 +314,9 @@ final class CldrGen extends DefaultHandler {
             compactLength = null;
         } else if ("decimalFormats".equals(name)) {
             latinDecimal = false;
+            numericPatternSystem = null;
+        } else if ("percentFormats".equals(name)) {
+            numericPatternSystem = null;
         } else if ("field".equals(name)) {
             relativeField = null;
         } else if ("relativeTime".equals(name)) {
@@ -308,13 +324,19 @@ final class CldrGen extends DefaultHandler {
         } else if ("symbols".equals(name)) {
             symbols = null;
         } else if (localizedText != null && ("relative".equals(name) || "relativeTimePattern".equals(name)
-                || "group".equals(name) || "decimal".equals(name) || "minimumGroupingDigits".equals(name) || "pattern".equals(name))) {
+                || isNumberSymbol(name) || "minimumGroupingDigits".equals(name) || "pattern".equals(name))) {
             String data = localizedText.toString();
             if (!"↑↑↑".equals(data) && !"∅∅∅".equals(data)) {
                 add(dataTable, dataKey, data);
             }
             localizedText = null;
         }
+    }
+
+    /** Identifies the number symbols used by decimal and percentage formatting. / 십진 및 백분율 서식의 숫자 기호를 식별한다. */
+    private static boolean isNumberSymbol(String name) {
+        return "decimal".equals(name) || "group".equals(name) || "minusSign".equals(name) || "plusSign".equals(name)
+                || "nan".equals(name) || "infinity".equals(name) || "percentSign".equals(name) || "exponential".equals(name);
     }
 
     /** Collects split SAX text events for the selected LDML value. / 선택한 LDML 값의 분할 SAX 텍스트 이벤트를 모은다. */
@@ -461,7 +483,7 @@ final class CldrGen extends DefaultHandler {
         String[] tables = {"languageAlias", "scriptAlias", "territoryAlias", "variantAlias", "subdivisionAlias", "likelySubtag",
             "extensionType", "calendars", "hours", "firstDay", "weekendStart", "weekendEnd", "numbering", "collations", "direction",
             "listPattern", "listAlias", "locale", "pluralCardinal", "pluralOrdinal", "pluralRange", "relativeName",
-            "relativePattern", "numberSymbol", "numberGrouping", "numberPattern", "digits"};
+            "relativePattern", "numberSymbol", "numberGrouping", "numberPattern", "numberDecimalPattern", "numberPercentPattern", "digits"};
         for (String table : tables) { // 누락된 필수 자료에서 불완전한 출력 파일을 만들지 않는다.
             if (rows.subMap(table + "\t", table + "\n").isEmpty()) {
                 throw new IOException("Missing CLDR table: " + table);

@@ -121,6 +121,11 @@ final class IntlNumberDigits {
         return value.signum() == 0 ? 0 : value.precision() - value.scale() - 1;
     }
 
+    /** Returns the number of integral digits required by formatting. / 서식에 필요한 정수부 자릿수를 반환한다. */
+    int minimumInteger() {
+        return minimumInteger;
+    }
+
     /** Converts a signed Intl rounding option to the equivalent unsigned mode. / 부호 있는 Intl 반올림 옵션을 동등한 절대값 모드로 바꾼다. */
     private RoundingMode roundingMode(boolean negative) {
         if ("ceil".equals(mode)) {

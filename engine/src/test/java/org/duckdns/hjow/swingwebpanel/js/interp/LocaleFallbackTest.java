@@ -36,24 +36,24 @@ public final class LocaleFallbackTest {
     }
 
     /**
-     * Checks numeric and date formatting, receiver branding and ignored reserved arguments.
+     * Checks localized numbers, default date formatting and receiver branding.
      * <p>
-     * 숫자·날짜 서식, 수신 객체의 내부 타입, 예약 인수 생략을 확인한다.
+     * 지역화 숫자와 기본 날짜 서식 및 수신 객체의 내부 타입을 확인한다.
      */
     public void testNumberBigIntAndDate() {
-        Check.equal("1,234.568|-0|NaN|∞|-∞|-12345678901234567890|Invalid Date|Invalid Date|Invalid Date|true|"
+        Check.equal("1,234.568|-0|NaN|∞|-∞|-12,345,678,901,234,567,890|Invalid Date|Invalid Date|Invalid Date|true|"
                 + "TypeError|TypeError|TypeError", Scripts.eval(
                 "var spare={toString(){throw 'reserved';},get year(){throw 'reserved';}};"
                 + "var number=Number.prototype.toLocaleString, big=BigInt.prototype.toLocaleString;"
                 + "var date=Date.prototype.toLocaleString, invalid=new Date(NaN), valid=new Date(0);"
-                + "var out=[number.call(new Number(1234.5678),spare,spare),(-0).toLocaleString(spare),"
-                + "NaN.toLocaleString(spare),Infinity.toLocaleString(spare),(-Infinity).toLocaleString(spare),"
-                + "big.call(Object(-12345678901234567890n),spare,spare),invalid.toLocaleString(spare,spare),"
+                + "var out=[number.call(new Number(1234.5678),'en-US'),(-0).toLocaleString('en-US'),"
+                + "NaN.toLocaleString('en-US'),Infinity.toLocaleString('en-US'),(-Infinity).toLocaleString('en-US'),"
+                + "big.call(Object(-12345678901234567890n),'en-US'),invalid.toLocaleString(spare,spare),"
                 + "invalid.toLocaleDateString(spare,spare),invalid.toLocaleTimeString(spare,spare),"
                 + "valid.toLocaleString(spare,spare)===valid.toLocaleDateString()+', '+valid.toLocaleTimeString()];"
                 + "[number,big,date].forEach(f=>{try{f.call({valueOf(){throw 'wrong';}},spare);}"
                 + "catch(e){out.push(e.name);}});out.join('|');"),
-                "fallbacks ignore options and check internal receiver slots");
+                "locale methods format numbers with CLDR data and check internal receiver slots");
     }
 
     /**

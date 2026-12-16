@@ -1,7 +1,5 @@
 package org.duckdns.hjow.swingwebpanel.js.builtins.corelib;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsBigInt;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
@@ -12,6 +10,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.builtins.intl.IntlInstaller;
 import org.duckdns.hjow.swingwebpanel.js.num.NumberConversion;
 import org.duckdns.hjow.swingwebpanel.js.num.NumberRangeException;
 
@@ -19,13 +18,13 @@ import org.duckdns.hjow.swingwebpanel.js.num.NumberRangeException;
  * Installs the <code>Number</code> constructor and <code>Number.prototype</code> (ECMA-262 6th edition 20.1): the numeric constants,
  * the static predicates, the identical <code>parseInt</code>/<code>parseFloat</code> function objects, and the prototype methods
  * <code>toString(radix)</code>, <code>toFixed</code>, <code>toExponential</code>, <code>toPrecision</code>, <code>toLocaleString</code>
- * and <code>valueOf</code>. All number formatting is delegated to {@link NumberConversion}; its range errors become RangeError.
- * <code>toLocaleString</code> formats like the en-US locale (grouping with commas, at most three fraction digits).
+ * and <code>valueOf</code>. Nonlocalized number formatting uses {@link NumberConversion}; its range errors become RangeError.
+ * <code>toLocaleString</code> uses the realm's international number formatter.
  * <p>
  * <code>Number</code> 생성자와 <code>Number.prototype</code>(ECMA-262 6판 20.1)을 설치한다: 수치 상수, 정적 판별 함수, 같은 함수 객체인
  * <code>parseInt</code>/<code>parseFloat</code>, 프로토타입 메서드 <code>toString(radix)</code>, <code>toFixed</code>,
- * <code>toExponential</code>, <code>toPrecision</code>, <code>toLocaleString</code>, <code>valueOf</code>. 숫자 서식은 모두
- * {@link NumberConversion} 에 맡기며 그 범위 오류는 RangeError 가 된다. <code>toLocaleString</code> 은 en-US 형식(쉼표 묶음, 소수 최대 세 자리)이다.
+ * <code>toExponential</code>, <code>toPrecision</code>, <code>toLocaleString</code>, <code>valueOf</code>. 일반 숫자 서식은
+ * {@link NumberConversion} 에 맡기며 범위 오류는 RangeError 가 된다. <code>toLocaleString</code> 은 렐름의 국제 수 서식을 사용한다.
  */
 final class NumberLib {
 
@@ -133,8 +132,9 @@ final class NumberLib {
             }
         });
         realm.method(proto, "toLocaleString", 0, new NativeFunction.Call() {
+            /** Formats a Number with optional locales and formatting options. / 선택 로케일과 서식 옵션으로 Number를 표시한다. */
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                return Js.str(toLocaleString(thisNumberValue(thisValue)));
+                return IntlInstaller.formatNumber(r, Js.num(thisNumberValue(thisValue)), Js.arg(args, 0), Js.arg(args, 1));
             }
         });
         realm.method(proto, "toPrecision", 1, new NativeFunction.Call() {
@@ -189,37 +189,4 @@ final class NumberLib {
         throw JsException.typeError("Number.prototype method called on incompatible receiver " + LibSupport.describe(v));
     }
 
-    /**
-     * Formats a number like the en-US locale: NaN, the infinity sign, commas between groups of three integer digits, and at most three
-     * fraction digits (rounded half away from zero, trailing zeros removed).
-     * <p>
-     * 숫자를 en-US 형식으로 만든다: NaN, 무한대 기호, 정수부 세 자리마다 쉼표, 소수 최대 세 자리(0 에서 먼 쪽으로 반올림, 끝의 0 제거).
-     *
-     * @param x the number / 숫자
-     * @return the formatted text / 서식을 적용한 문자열
-     */
-    static String toLocaleString(double x) {
-        if (Double.isNaN(x)) {
-            return "NaN";
-        }
-        if (Double.isInfinite(x)) {
-            return x > 0 ? "∞" : "-∞";
-        }
-        boolean negative = x < 0 || (x == 0 && 1 / x < 0);
-        BigDecimal v = new BigDecimal(Math.abs(x)).setScale(3, RoundingMode.HALF_UP);
-        // JRE 6 의 stripTrailingZeros 는 0 을 "0.000" 으로 남기므로 0 은 따로 처리한다.
-        String plain = v.signum() == 0 ? "0" : v.stripTrailingZeros().toPlainString();
-        int dot = plain.indexOf('.');
-        String intPart = dot < 0 ? plain : plain.substring(0, dot);
-        String frac = dot < 0 ? "" : plain.substring(dot);
-        StringBuilder sb = new StringBuilder();
-        // 정수부를 오른쪽부터 세 자리씩 끊어 쉼표를 넣는다.
-        for (int i = 0; i < intPart.length(); i++) {
-            if (i > 0 && (intPart.length() - i) % 3 == 0) {
-                sb.append(',');
-            }
-            sb.append(intPart.charAt(i));
-        }
-        return (negative ? "-" : "") + sb + frac;
-    }
 }

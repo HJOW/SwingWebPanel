@@ -16,6 +16,8 @@ final class LocalizedDecimal {
     final String numbering;
     /** Resolved locale including a retained numbering system extension. / 유지한 숫자 체계 확장을 포함한 결정 로케일. */
     final String locale;
+    /** Locale used for inherited data lookup. / 자료 상속 조회에 사용하는 로케일. */
+    private final String dataLocale;
     /** Digit for every ASCII value from zero through nine. / ASCII 0~9에 대응하는 숫자. */
     private final int[] digits = new int[10];
     /** Localized decimal separator. / 지역화한 소수 구분자. */
@@ -31,6 +33,7 @@ final class LocalizedDecimal {
 
     /** Resolves a decimal numbering system, applicable separators and grouping sizes. / 적용할 십진 숫자 체계, 구분자, 그룹 크기를 결정한다. */
     LocalizedDecimal(IntlServiceLocales.Match match, JsValue explicit) {
+        dataLocale = match.locale;
         String request = match.requested == null ? null : LocaleIdentifier.unicodeKeywords(match.requested).values.get("nu");
         String selected = supported(request) ? request : CldrLocaleData.inherited("numbering", match.locale, "");
         if (!explicit.isUndefined()) {
@@ -53,7 +56,7 @@ final class LocalizedDecimal {
         }
         decimal = symbol(match.locale, numbering, "decimal", ".");
         group = symbol(match.locale, numbering, "group", ",");
-        String pattern = CldrLocaleData.inherited("numberPattern", match.locale, "");
+        String pattern = pattern("decimal");
         String integerPattern = pattern == null ? "#,##0" : pattern.split("\\.", 2)[0];
         int comma = integerPattern.lastIndexOf(',');
         int previous = comma <= 0 ? -1 : integerPattern.lastIndexOf(',', comma - 1);
@@ -63,6 +66,20 @@ final class LocalizedDecimal {
         minimumGrouping = min == null ? 1 : Integer.parseInt(min);
     }
 
+    /** Reads a decimal or percent pattern for the configured digit system. / 구성 숫자 체계의 십진 또는 백분율 패턴을 읽는다. */
+    String pattern(String style) {
+        if ("percent".equals(style)) {
+            String pattern = CldrLocaleData.inherited("numberPercentPattern", dataLocale, ":" + numbering);
+            if (pattern == null) {
+                pattern = CldrLocaleData.inherited("numberPercentPattern", dataLocale, ":latn");
+            }
+            return pattern == null ? "#,##0%" : pattern;
+        }
+        String pattern = "latn".equals(numbering) ? null
+                : CldrLocaleData.inherited("numberDecimalPattern", dataLocale, ":" + numbering);
+        return pattern == null ? CldrLocaleData.inherited("numberPattern", dataLocale, "") : pattern;
+    }
+
     /** Checks if the chosen system has an explicit ten-digit glyph mapping. / 선택 숫자 체계에 열 개의 숫자 매핑이 있는지 확인한다. */
     private static boolean supported(String system) {
         return system != null && CldrLocaleData.table("digits").containsKey(system);
@@ -70,17 +87,32 @@ final class LocalizedDecimal {
 
     /** Finds a localized symbol or its default when missing. / 지역 구분자 또는 없으면 기본값을 찾는다. */
     private static String symbol(String locale, String numbering, String name, String fallback) {
-        String value = CldrLocaleData.inherited("numberSymbol", locale, ":" + numbering + ":" + name);
+        String key = LocaleIdentifier.lowerAscii(name);
+        String value = CldrLocaleData.inherited("numberSymbol", locale, ":" + numbering + ":" + key);
         return value == null ? fallback : value;
+    }
+
+    /** Finds a localized symbol for the digit system. / 숫자 체계의 지역 기호를 찾는다. */
+    String symbol(String name, String fallback) {
+        return symbol(dataLocale, numbering, name, fallback);
     }
 
     /** Adds decimal number parts to an existing formatted result. / 기존 서식 결과에 십진 숫자 부분을 추가한다. */
     void append(BigDecimal value, String unit, Parts result) {
+        append(value, unit, result, 1, "auto");
+    }
+
+    /** Appends a decimal with the selected grouping policy and integer padding. / 선택한 그룹 정책과 정수 자리 채움으로 십진수를 추가한다. */
+    void append(BigDecimal value, String unit, Parts result, int minimumInteger, String grouping) {
         String text = value.toPlainString();
         int separator = text.indexOf('.');
         String integral = separator < 0 ? text : text.substring(0, separator);
+        if (integral.length() < minimumInteger) {
+            integral = "000000000000000000000".substring(0, minimumInteger - integral.length()) + integral;
+        }
         int length = integral.length();
-        if (primary > 0 && length >= primary + minimumGrouping) {
+        int minimum = "always".equals(grouping) ? 1 : "min2".equals(grouping) ? Math.max(2, minimumGrouping) : minimumGrouping;
+        if (grouping != null && primary > 0 && length >= primary + minimum) {
             int end = length - primary;
             int first = (end - 1) % secondary + 1;
             result.add("integer", translate(integral.substring(0, first)), unit);
@@ -100,7 +132,7 @@ final class LocalizedDecimal {
     }
 
     /** Replaces ASCII digits with digits from the resolved numbering system. / ASCII 숫자를 결정한 체계의 숫자로 바꾼다. */
-    private String translate(String text) {
+    String translate(String text) {
         StringBuilder result = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) { // 숫자 하나를 스칼라 값 하나로 변환한다.
             result.appendCodePoint(digits[text.charAt(i) - '0']);
