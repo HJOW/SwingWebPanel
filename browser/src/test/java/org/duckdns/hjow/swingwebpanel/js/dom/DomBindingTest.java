@@ -332,6 +332,22 @@ public class DomBindingTest {
                 "spacing keeps the combining mark with its base and positions logical Hebrew glyphs from right to left");
     }
 
+    /** Checks nested position lists and relative movement in a reordered text chunk. / 재배열된 텍스트 덩어리의 중첩 위치 목록과 상대 이동을 확인한다. */
+    public void testSvgTextLengthBidiRelativePosition() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg viewBox='0 0 300 120'>"
+                + "<text id='t' x='10' y='20' textLength='150' dx='0 40 60'>"
+                + "A<tspan id='s' dx='0 6' dy='2 4' textLength='40' lengthAdjust='spacingAndGlyphs'>&#x5d0;&#x5d1;</tspan>B</text>"
+                + "<text id='nested' x='10 80 110' y='50 55 60' rotate='25'>A"
+                + "<tspan x='35' y='75' rotate='0'>B</tspan>C</text></svg>");
+        Check.equal("true,22,26,26,160,35,75,0,110,25", e.eval(
+                "function p(t,n){return t.getStartPositionOfChar(n)}"
+                + "var t=document.getElementById('t'),n=document.getElementById('nested');"
+                + "[t.getExtentOfChar(2).x<t.getExtentOfChar(1).x,Math.round(p(t,1).y),Math.round(p(t,2).y),"
+                + "Math.round(p(t,3).y),Math.round(t.getEndPositionOfChar(3).x),"
+                + "p(n,1).x,p(n,1).y,Math.round(n.getRotationOfChar(1)),p(n,2).x,Math.round(n.getRotationOfChar(2))].join()"),
+                "descendant positioning overrides inherited list entries and logical offsets survive visual reordering");
+    }
+
     /** Checks that adjusted SVG spacing preserves a modern extended grapheme cluster. / SVG 간격 보정에서 최신 확장 글자 군집을 유지하는지 확인한다. */
     public void testSvgTextLengthEmojiCluster() {
         DomTestEnv e = new DomTestEnv("<!doctype html><svg viewBox='0 0 300 100'>"

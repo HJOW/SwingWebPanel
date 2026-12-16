@@ -225,12 +225,18 @@ final class SvgText {
          */
         double dx;
 
+        /** Whether an element supplied the relative x position, including zero. / 요소가 0을 포함한 x 상대 위치를 지정했는지 여부. */
+        boolean hasDx;
+
         /**
          * Relative y shift.
          * <p>
          * y 상대 이동.
          */
         double dy;
+
+        /** Whether an element supplied the relative y position, including zero. / 요소가 0을 포함한 y 상대 위치를 지정했는지 여부. */
+        boolean hasDy;
 
         /**
          * Rotation in degrees or NaN.
@@ -853,22 +859,24 @@ final class SvgText {
         SvgLength[] dxs = SvgLength.parseList(el.attrs.get("dx"));
         SvgLength[] dys = SvgLength.parseList(el.attrs.get("dy"));
         double[] rot = SvgScanner.numberList(el.attrs.get("rotate"));
-        // 목록의 k 번째 값을 요소의 k 번째 문자에 지정한다(문자가 모자라면 남는 값은 버린다).
+        // 자손을 먼저 읽으므로 아직 지정하지 않은 위치에만 조상의 목록 값을 넣는다.
         for (int k = 0; k < chars.size() - start; k++) {
             Ch ch = chars.get(start + k);
-            if (xs != null && k < xs.length) {
+            if (xs != null && k < xs.length && Double.isNaN(ch.x)) {
                 ch.x = st.px(xs[k], 0);
             }
-            if (ys != null && k < ys.length) {
+            if (ys != null && k < ys.length && Double.isNaN(ch.y)) {
                 ch.y = st.px(ys[k], 1);
             }
-            if (dxs != null && k < dxs.length) {
-                ch.dx += st.px(dxs[k], 0);
+            if (dxs != null && k < dxs.length && !ch.hasDx) {
+                ch.dx = st.px(dxs[k], 0);
+                ch.hasDx = true;
             }
-            if (dys != null && k < dys.length) {
-                ch.dy += st.px(dys[k], 1);
+            if (dys != null && k < dys.length && !ch.hasDy) {
+                ch.dy = st.px(dys[k], 1);
+                ch.hasDy = true;
             }
-            if (rot != null && rot.length > 0) {
+            if (rot != null && rot.length > 0 && Double.isNaN(ch.rot)) {
                 ch.rot = k < rot.length ? rot[k] : rot[rot.length - 1];
             }
         }
@@ -1266,17 +1274,23 @@ final class SvgText {
         if (from == to || adjustment == null || adjustment.scaleGlyphs) {
             return;
         }
-        Run[] visual = new Run[to - from + 1];
+        Integer[] visual = new Integer[to - from + 1];
         double[] gaps = new double[visual.length];
+        double[] shifts = new double[visual.length];
         int[] offsets = new int[visual.length];
         StringBuilder text = new StringBuilder();
+        double accumulatedDx = 0;
         for (int i = 0; i < visual.length; i++) { // 같은 수평 축과 길이 보정을 공유하는 군집에서만 시각 순서를 계산한다.
             Run run = runs.get(from + i);
             Ch ch = chars.get(run.first);
-            if (run.adjusted != adjustment || run.path != first.path || ch.lineBreak || (i != 0 && (ch.dx != 0 || ch.dy != 0))) {
+            if (run.adjusted != adjustment || run.path != first.path || ch.lineBreak) {
                 return;
             }
-            visual[i] = run;
+            if (i != 0) { // 첫 문자의 이동량은 이미 덩어리의 기준점에 들어 있다.
+                accumulatedDx += ch.dx;
+            }
+            shifts[i] = accumulatedDx;
+            visual[i] = Integer.valueOf(i);
             gaps[i] = run.gapAfter;
             offsets[i] = text.length();
             text.append(run.text);
@@ -1291,9 +1305,10 @@ final class SvgText {
         }
         Bidi.reorderVisually(levels, 0, visual, 0, visual.length);
         double x = first.x;
-        for (int i = 0; i < visual.length; i++) { // 보정 간격은 시각 군집 사이에 두고 DOM 주소는 논리 순서로 남긴다.
-            Run run = visual[i];
-            run.x = x;
+        for (int i = 0; i < visual.length; i++) { // 보정 간격은 시각 순서에서 배분하고 누적 상대 이동은 각 논리 군집에 적용한다.
+            int logical = visual[i].intValue();
+            Run run = runs.get(from + logical);
+            run.x = x + shifts[logical];
             x += run.advance - run.gapAfter + gaps[i];
         }
     }

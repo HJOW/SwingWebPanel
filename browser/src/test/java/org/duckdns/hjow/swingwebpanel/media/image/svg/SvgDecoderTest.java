@@ -623,6 +623,36 @@ public class SvgDecoderTest {
         Check.isTrue(scaledInk > 1200, "spacingAndGlyphs scales the actual first glyph into the area");
     }
 
+    /** Checks pixel positions for nested spacing and relative shifts in bidirectional SVG text. / 양방향 SVG 텍스트의 중첩 길이 보정과 상대 이동 결과를 화소로 확인한다. */
+    public void testTextLengthBidiRelativeInk() throws Exception {
+        String text = "<text x='10' y='28' textLength='160' dx='0 90 100' font-family='sans-serif' font-size='24'>A"
+                + "<tspan dx='0 4' dy='0 26' textLength='48' lengthAdjust='spacingAndGlyphs'>"
+                + "<tspan fill='red'>&#x5d0;</tspan><tspan fill='blue'>&#x5d1;</tspan></tspan>B</text>";
+        DecodedImage image = SvgTestKit.decode(SvgTestKit.doc(180, 60, text));
+        int redX = 180;
+        int blueX = 180;
+        int redY = 60;
+        int blueY = 60;
+        for (int y = 0; y < 60; y++) { // 두 색의 첫 불투명 화소가 나타나는 위치를 독립적으로 확인한다.
+            for (int x = 0; x < 180; x++) {
+                int pixel = SvgTestKit.px(image, x, y);
+                if ((pixel >>> 24) < 128) {
+                    continue;
+                }
+                if ((pixel & 0xffffff) == 0xff0000) {
+                    redX = Math.min(redX, x);
+                    redY = Math.min(redY, y);
+                }
+                if ((pixel & 0xffffff) == 0x0000ff) {
+                    blueX = Math.min(blueX, x);
+                    blueY = Math.min(blueY, y);
+                }
+            }
+        }
+        Check.isTrue(blueX < redX && redX < 180, "the blue Hebrew glyph is drawn to the left of red");
+        Check.isTrue(blueY > redY + 20 && blueY < 60, "the second logical glyph keeps its lowered baseline");
+    }
+
     /**
      * Checks that the left side of a Hebrew run starts with its visually first letter.
      * 히브리어 구간의 왼쪽에 시각 순서의 첫 글자가 그려지는지 확인한다.

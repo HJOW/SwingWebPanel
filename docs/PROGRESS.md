@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b7-c 중첩 양방향 SVG 좌표 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b7-c 완료.
+완료한 내용: SVG 2 §11의 중첩 위치 해석 순서대로 자손의 x·y·dx·dy·rotate를 먼저 적용했다. 가로 spacing의 시각 재배열 뒤에도 누적 상대 이동을 원래 문자에 적용한다.
+변경 파일: SvgText, DomBindingTest, SvgDecoderTest, AGENTS.md, docs/FEATURE_MATRIX.md, docs/PROGRESS.md.
+검증 결과: JDK 6u45 직접 컴파일. JRE 6u45 SVG 텍스트 7건 및 DOM·SVG 디코더·참조 그림 회귀 70건 통과(build/p63-svg-relative-focus.log, build/p63-svg-relative-regression.log). 중첩된 두 히브리 글자의 실제 색 화소를 확인했다.
+미해결 사항: SVG 1.1 레거시 뷰포트·애니메이션과 P63의 나머지 작업.
+다음 작업 번호: P63-10-c3-b3-b7-d.
+
 === P63-10-c3-b3-b7-b SVG 텍스트 경로 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b7-b 완료.
 완료한 내용: 하위 경로 사이의 이동을 경로 길이에서 제외하고, 시작 거리의 pathLength 환산과 경로 위 글리프의 dx·dy 및 접선 기준 회전을 적용했다. 같은 경로에서 상대 이동 없는 양방향 spacing을 시각 순서로 배치한다. 저장된 SVG 2 §11 조회 자료와 대조했다.
