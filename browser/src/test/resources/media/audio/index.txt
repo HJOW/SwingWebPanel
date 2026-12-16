@@ -71,7 +71,7 @@ opus_audio_64k_48000_webm_native|webm/opus_audio_64k_48000_webm_native.webm|audi
 wav_u8_8000_mono|wav/wav_u8_8000_mono.wav|audio/wav|wav|exact|8000|1|FC|1500|1500|md5:7e7a5d03f62375510010c63dcdb69359|WAV PCM 8 bit unsigned
 wav_s16_44100_st|wav/wav_s16_44100_st.wav|audio/wav|wav|exact|44100|2|FL,FR|1500|1500|md5:76c323ed83834be218dc31e17393ba83|WAV PCM 16 bit
 wav_s24_48000_st|wav/wav_s24_48000_st.wav|audio/wav|wav|exact|48000|2|FL,FR|1000|1000|md5:f18fe1f3619447849446709757a3c2c3|WAV PCM 24 bit (WAVE_FORMAT_EXTENSIBLE)
-wav_s32_44100_st|wav/wav_s32_44100_st.wav|audio/wav|wav|exact|44100|2|FL,FR|800|800|md5:ad0649c36a937e59e0ab500c55b9192c|WAV PCM 32 bit
+wav_s32_44100_st|wav/wav_s32_44100_st.wav|audio/wav|wav|exact|44100|2|FL,FR|800|800|md5:ad0649c36a937e59e0ab500c55b9192c|WAV PCM 32 bit (WAVE_FORMAT_EXTENSIBLE)
 wav_f32_44100_st|wav/wav_f32_44100_st.wav|audio/wav|wav|exact|44100|2|FL,FR|800|800|md5:ad0649c36a937e59e0ab500c55b9192c|WAV IEEE float 32 bit
 wav_f64_22050_mono|wav/wav_f64_22050_mono.wav|audio/wav|wav|exact|22050|1|FC|1000|1000|md5:ed621ad33ea47e1e55ed815ee489ead3|WAV IEEE float 64 bit
 wav_alaw_8000_mono|wav/wav_alaw_8000_mono.wav|audio/wav|wav|exact|8000|1|FC|2000|2000|md5:6648e24765e36928964b3229aeb75f98|WAV A-law

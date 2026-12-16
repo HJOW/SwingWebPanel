@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P18-02 JRE 6 기본 이미지·오디오 리더 재측정 (2026-12-16) ===
+현재 작업 번호: P18-02의 실측 자료를 보완해 P64-01 입력을 준비했다.
+완료한 내용: JRE 6u45에서 APNG 기본 프레임과 WBMP 화소를 확인했다. Java Sound로 42개 기존·합성 오디오 입력을 읽어 지원 변형, 보고 프레임 수와 실제 프레임 수를 대조했다. 24·32비트 기본 WAV와 확장 헤더 WAV를 따로 확인하고 시험 색인의 32비트 파일 설명을 고쳤다.
+변경 파일: ImageIoFactsTest, ReferenceDecodeTest, 오디오 시험 색인, 기능 표, docs/progress/media-matrix.md, 이 문서.
+검증 결과: JDK·JRE 6u45 이미지·오디오 집중 24건 통과(build/p18-jre6-media-facts.log). 22개 오디오 입력의 전체 프레임을 읽었고 20개 입력을 기본 리더가 거부했다. 변경 Java 파일의 sourcecheck 위반 0건(build/p18-jre6-media-sourcecheck.log).
+미해결 사항: P63-05-a2-b3의 ISO/IEC 18181-1:2024 및 ISO/IEC 18181-3:2025 전체 본문과 P64 모듈 분리.
+다음 작업 번호: P63-05-a2-b3, 선행 조건을 충족한 뒤 P64-01.
+
 === P63-14-b2 Maven 전체 회귀와 데스크톱 배포 (2026-12-16) ===
 현재 작업 번호: P63-14 최종 재검사 완료.
 완료한 내용: 비디오·PDF·데스크톱 배포 프로필로 Maven 설치 단계까지 실행하고 Windows ZIP·Linux tar.gz의 런처 및 CLDR·IANA 고지를 확인했다.

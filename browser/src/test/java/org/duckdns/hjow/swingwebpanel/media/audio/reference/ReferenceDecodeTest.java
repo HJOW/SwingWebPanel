@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.media.audio.reference;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -7,6 +8,10 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioInputStream;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.UnsupportedAudioFileException;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
@@ -54,6 +59,45 @@ public class ReferenceDecodeTest {
      * 스위트를 만든다(실행기가 필요로 함).
      */
     public ReferenceDecodeTest() {
+    }
+
+    /** Measures the default Java Sound reader on the repository's audio container fixtures. / 저장소 오디오 컨테이너 시험 자료에서 JRE 기본 Java Sound 리더를 실측한다. */
+    public void testJavaSoundContainerFacts() throws IOException {
+        for (ReferenceFixture fixture : ReferenceFixture.loadAll()) { // WAV·AIFF/AIFC·AU의 각 변형을 같은 시험 자료로 비교한다.
+            if (!"wav".equals(fixture.group) && !"aiff".equals(fixture.group) && !"au".equals(fixture.group)) {
+                continue;
+            }
+            measureJavaSound(fixture.name, fixture.readFile(), fixture.frames);
+        }
+        measureJavaSound("wav_plain_s24", AudioKit.wav(1, 2, 48000, 24, new byte[24], -1), 4);
+        measureJavaSound("wav_plain_s32", AudioKit.wav(1, 2, 48000, 32, new byte[32], -1), 4);
+    }
+
+    /** Records announced and delivered frames separately for one input. / 입력 하나에 대해 보고한 프레임 수와 실제로 읽은 수를 따로 기록한다. */
+    private static void measureJavaSound(String name, byte[] encoded, int expectedFrames) throws IOException {
+        AudioInputStream in;
+        try {
+            in = AudioSystem.getAudioInputStream(new ByteArrayInputStream(encoded));
+        } catch (UnsupportedAudioFileException e) {
+            System.out.println("[JRE audio] " + name + " unsupported");
+            return;
+        }
+        try {
+            AudioFormat format = in.getFormat();
+            int frameSize = format.getFrameSize();
+            int readFrames = 0;
+            if (frameSize > 0) {
+                byte[] buffer = new byte[128 * frameSize];
+                int count;
+                while ((count = in.read(buffer)) > 0) { // 양수 길이만 누적하고 EOF 또는 무진행이면 끝낸다.
+                    readFrames += count / frameSize;
+                }
+            }
+            System.out.println("[JRE audio] " + name + " " + format + ", announced=" + in.getFrameLength()
+                    + ", read=" + readFrames + ", expected=" + expectedFrames);
+        } finally {
+            in.close();
+        }
     }
 
     /**

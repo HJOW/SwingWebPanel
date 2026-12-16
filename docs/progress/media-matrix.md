@@ -36,6 +36,22 @@ Encodings convertible from PCM_SIGNED: [ALAW, PCM_FLOAT, PCM_SIGNED, PCM_UNSIGNE
 - **이 PC 의 Java Sound 믹서 수**: 위 실행에서 3개였다(이전 문서의 "믹서 0개" 와 다르다. 오디오 장치의 상태에 따라 달라지는 값으로 보인다). 믹서가 있을 때만 실제 장치 시험이 돌고, 없으면
   `JavaSoundDeviceTest` 가 이유를 대고 건너뛴다.
 
+### 2026-12-16 기본 리더 재측정
+
+JRE 6u45의 `ImageIoFactsTest.testOtherFormatsFacts`에서 두 프레임이 빨강·초록으로 다른 APNG를 열자 PNG 리더는 빨강 기본 이미지 한 장을 내놓았다. WBMP 형식 0의 2×1 입력은 지정한 WBMP 리더로 검정·흰색 화소를 복원했다. GIF 리더는 두 하위 이미지를, BMP 리더는 RLE8 입력을 읽었다.
+
+`ReferenceDecodeTest.testJavaSoundContainerFacts`에서 저장소 표본과 합성 입력 42건을 Java Sound 기본 리더로 열었다. 보고된 프레임 수와 EOF까지 직접 읽은 수를 따로 기록했다. 22건에서 전체 프레임을 읽었고 20건은 리더가 형식을 거부했다. 원본은 `build/p18-jre6-media-facts.log`에 있다.
+
+| 형식·변형 | 표본과 JRE 6u45 결과 |
+| --- | --- |
+| RIFF WAV 기본 정수 PCM·G.711 | `wav_u8_8000_mono`, `wav_s16_44100_st`, 합성 `wav_plain_s24`·`wav_plain_s32` 및 μ-law·A-law 표본의 프레임을 읽었다. |
+| RIFF WAV 부동 소수점 | `wav_f32_44100_st`와 `wav_f64_22050_mono`에서 각각 800·1,000프레임을 읽었다. 기본 리더는 같은 파일의 데이터 바이트 수 6,400·8,000을 프레임 수로 보고했다. |
+| 확장 WAV, RF64, ADPCM | `wav_s24_48000_st`와 `wav_s32_44100_st`의 `fmt` 코드는 모두 WAVE_FORMAT_EXTENSIBLE `0xFFFE`다. 두 파일과 확장 멀티채널, `wav_s16_44100_rf64`, IMA·MS·Yamaha ADPCM 표본을 거부했다. |
+| AIFF와 AIFF-C | AIFF의 8·16·24·32비트 정수 PCM과 6채널 표본을 읽었다. AIFF-C μ-law도 읽었고, `sowt`, `fl32`, `fl64`, `alaw`, `raw `, `ima4` 표본은 거부했다. |
+| AU | 8·16·24·32비트 정수 PCM과 μ-law·A-law를 읽었다. 32·64비트 부동 소수점 표본은 거부했다. |
+
+이 자료는 P64-01이 요구하는 JRE 기본 리더의 형식·변형별 입력으로 사용한다. 제품의 사용자 지정 디코더나 모듈 없는 재생을 판정하는 검증은 각각의 구현 회귀에서 진행한다.
+
 ## 2. 이미지 형식 (P18-01, P18-03)
 
 | ID | 형식 (MIME) | 구현 | JRE 6 이 직접 | 시험 (JDK 6u45, 클래스: 건수) | 변형 독립 검증 | 알려진 차이 |

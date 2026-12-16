@@ -203,12 +203,34 @@ public class ImageIoFactsTest {
         s.plte = new byte[12];
         fact("PNG: ImageIO reads a 2-bit palette file as type " + ImageIO.read(new ByteArrayInputStream(PngBuilder.encode(s))).getType());
         List<PngBuilder.FrameSpec> frames = new ArrayList<PngBuilder.FrameSpec>();
-        PngBuilder.Spec c = new PngBuilder.Spec(2, 2);
-        c.samples = new int[16];
-        frames.add(new PngBuilder.FrameSpec(2, 2, 0, 0, new int[16]));
-        frames.add(new PngBuilder.FrameSpec(2, 2, 0, 0, new int[16]));
-        BufferedImage first = ImageIO.read(new ByteArrayInputStream(PngBuilder.encodeApng(c, 0, true, frames, false)));
-        fact("APNG: ImageIO reads only the default image (" + first.getWidth() + "x" + first.getHeight() + "), animation is ignored");
+        PngBuilder.Spec c = new PngBuilder.Spec(1, 1);
+        c.samples = new int[] { 255, 0, 0, 255 };
+        frames.add(new PngBuilder.FrameSpec(1, 1, 0, 0, c.samples));
+        frames.add(new PngBuilder.FrameSpec(1, 1, 0, 0, new int[] { 0, 255, 0, 255 }));
+        byte[] apng = PngBuilder.encodeApng(c, 0, true, frames, false);
+        ImageReader png = ImageIO.getImageReadersByFormatName("png").next();
+        MemoryCacheImageInputStream input = new MemoryCacheImageInputStream(new ByteArrayInputStream(apng));
+        try {
+            png.setInput(input);
+            int count = png.getNumImages(true);
+            BufferedImage first = png.read(0);
+            fact("APNG: ImageIO exposes " + count + " image(s), first pixel 0x" + Integer.toHexString(first.getRGB(0, 0)));
+        } finally {
+            png.dispose();
+            input.close();
+        }
+        // WBMP 형식 0의 2×1 단색 비트맵에서 첫 픽셀은 검정, 둘째는 흰색이다.
+        byte[] wbmp = { 0, 0, 2, 1, 0x40 };
+        ImageReader wbmpReader = ImageIO.getImageReadersByFormatName("wbmp").next();
+        MemoryCacheImageInputStream wbmpInput = new MemoryCacheImageInputStream(new ByteArrayInputStream(wbmp));
+        try {
+            wbmpReader.setInput(wbmpInput);
+            BufferedImage bitmap = wbmpReader.read(0);
+            fact("WBMP: ImageIO pixels = " + Integer.toHexString(bitmap.getRGB(0, 0)) + "/" + Integer.toHexString(bitmap.getRGB(1, 0)));
+        } finally {
+            wbmpReader.dispose();
+            wbmpInput.close();
+        }
         byte[] gif = new GifBuilder(2, 2, new int[] { 0, 0xFFFFFF }).frame(0, 0, 2, 2, new byte[4], null, false, 0, 5, -1, 2)
                 .frame(0, 0, 2, 2, new byte[] { 1, 1, 1, 1 }, null, false, 0, 5, -1, 2).build();
         ImageReader gr = ImageIO.getImageReadersByFormatName("gif").next();
