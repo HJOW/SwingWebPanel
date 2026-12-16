@@ -81,6 +81,54 @@ public final class PdfBrowserIntegrationTest {
         }
     }
 
+    /** Snapshots the opener's file fonts in a popup and retains them through refresh. / 창을 여는 쪽의 파일 글꼴을 팝업에서 이어받아 새로고침에도 적용한다.
+     * @throws Exception if the popup, page or repaint is unavailable / 팝업·쪽·다시 그리기를 사용할 수 없을 때
+     */
+    public void testPopupInheritsRegisteredFallbackFontSnapshot() throws Exception {
+        PdfFallbackFontTest.assumeNoSystemGlyph(PdfFallbackFontTest.FIRST);
+        File font = PdfFallbackFontTest.face(new int[] { PdfFallbackFontTest.FIRST }, 650);
+        TestHttpServer server = new TestHttpServer();
+        MenuBrowser panel = browser();
+        try {
+            server.routeFixed("/page", TestHttpServer.Response.html(
+                    "<!doctype html><button id='open' onclick=\"window.open('/font.pdf','font')\">Open PDF</button>"));
+            server.routeFixed("/font.pdf", new TestHttpServer.Response(200).bytes("application/pdf", PdfFallbackFontTest.coloredSquare()));
+            server.start();
+            panel.setPopupBlockingEnabled(false);
+            panel.setPdfFallbackFontFiles(font);
+            panel.setPage(server.url("/page"));
+            click(panel, awaitBox(panel, "open", false));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            // JavaScript의 팝업이 별도 SwingWebPanel을 생성할 때까지 기다린다.
+            while (panel.popup == null && System.nanoTime() < deadline) {
+                Thread.sleep(15);
+            }
+            SwingWebPanel child = panel.popup;
+            Check.isTrue(child != null, "PDF popup was created");
+            awaitPage(child, 60, 0xff00ff);
+            panel.setPdfFallbackFontFiles();
+            child.refresh(true);
+            // 기존 래스터와 별개로 새로고침의 응답까지 읽었는지 확인한다.
+            deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (server.count("/font.pdf") < 2 && System.nanoTime() < deadline) {
+                Thread.sleep(15);
+            }
+            Check.isTrue(server.count("/font.pdf") >= 2, "the popup refreshed independently");
+            awaitPage(child, 60, 0xff00ff);
+            child.setPdfFallbackFontFiles();
+            child.refresh(true);
+            BufferedImage baseline = PdfMeshTest.render(PdfFallbackFontTest.coloredSquare(), 1);
+            awaitPage(child, 60, baseline.getRGB(30, 35) & 0xffffff);
+        } finally {
+            if (panel.popup != null) {
+                panel.popup.dispose();
+            }
+            panel.dispose();
+            server.stop();
+            font.delete();
+        }
+    }
+
     /** Displays two independent PDF responses inside frames and replaces their parent.
      * 서로 독립된 PDF 응답 두 개를 프레임에 표시하고 부모 문서를 교체한다.
      * @throws Exception on loading or painting failure / 읽기 또는 그리기 실패 시 */

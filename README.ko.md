@@ -125,6 +125,14 @@ Maven에서 필요에 따라 `org.duckdns.hjow:swingwebpanel-image`와 `org.duck
 
 선택 PDF JAR과 브라우저·엔진 의존성을 실행 클래스패스에 넣습니다. 독립 `SwingWebPanel`은 PDF 표시가 기본적으로 꺼져 있으므로 `isPdfModuleAvailable()`로 공급자를 확인한 뒤 이동 전에 `setPdfModuleEnabled(true)`를 호출합니다. 활성화하면 주 문서·프레임·팝업의 PDF를 도구 모음과 함께 표시합니다. 첨부 응답은 다운로드합니다. 별도 Swing 컴포넌트 `org.duckdns.hjow.swingwebpanel.pdf.PdfViewer`도 제공하며 `setSource(File)`, `setSource(URL)`, `setSource(byte[])`로 문서를 열고 사용 후 폐기합니다. 데스크톱 배포판은 모듈을 포함하고 PDF 표시를 기본 활성화합니다.
 
+PDF에 글꼴이 내장되어 있지 않고 시스템에서 해당 문자를 표시할 수 없으면 단일 TrueType 윤곽 글꼴 파일을 등록할 수 있습니다. 파일을 등록 순서대로 검사해 문자를 표시할 수 있는 글꼴을 선택합니다. 아래처럼 문서를 열기 전에 등록합니다. 이미 표시한 문서에 적용하려면 다시 열거나 새로고침합니다. 같은 메서드를 인수 없이 호출하면 이후 문서의 파일 등록을 해제합니다.
+
+```java
+viewer.setFallbackFontFiles(new File("first.ttf"), new File("second.ttf"));
+panel.setPdfModuleEnabled(true);
+panel.setPdfFallbackFontFiles(new File("first.ttf"), new File("second.ttf"));
+```
+
 PDF 인쇄는 쪽마다 원본 용지 크기를 요청하지만 실제 용지는 JRE와 프린터가 결정합니다. JRE 6의 Microsoft Print to PDF에서는 Letter와 A4가 유지됐고 비표준 크기는 A4로 바뀌었습니다. PDF 2.0 전체와 임의 용지 크기의 지원은 아직 완성되지 않았습니다. [PDF API와 제약](docs/API_CONTRACT.md#543-독립-pdf-뷰어-및-브라우저-표시-p62)
 
 ### Maven Central 배포

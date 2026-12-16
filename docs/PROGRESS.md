@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P64-05-c PDF 대체 글꼴 JRE 6 화면 및 격리 검증 (2026-12-16) ===
+현재 작업 번호: P64-05 및 P64-05-c 완료.
+완료한 내용: 독립 뷰어의 화면·가상 인쇄, 팝업의 등록 상속과 독립 해제, Adobe Korea1과 ToUnicode의 한글 표시, 미지원 글꼴의 등록 실패를 보충 검증했다. 두 README에 등록 예시와 적용 시점을 적었다.
+변경 파일: PdfFallbackFontTest.java, PdfBrowserIntegrationTest.java, AGENTS.md, docs/FEATURE_MATRIX.md, docs/progress/pdf.md, README.md, README.ko.md와 이 문서.
+검증 결과: Windows JRE 6u45 집중 시험은 독립 뷰어·메트릭·한글 3건 및 팝업 1건이 통과했다. 앞선 JRE 6 PDF 스위트 446건, 모듈 없는 브라우저 PDF 경계 3건이 통과했다. 변경 Java 16파일의 sourcecheck 위반 0건. 최신 Windows 전체 회귀는 진행 중이다.
+미해결 사항: 이 PC의 JRE가 해당 한글을 표시할 수 있어 시스템 한글 글리프 없는 조건의 파일 화소는 미확인이다. 누락 글리프의 파일 대체는 이 PC의 사마리아·만다야 문자 사례로 확인했다. Linux·물리 장치 조건과 P65는 이번 범위에 포함하지 않는다. JPEG XL 규범 본문과 공식 잔여 적합성은 이전 사용자 결정에 따라 미확인으로 둔다.
+다음 작업 번호: Windows 전체 회귀와 배포 결과 기록.
+
 === P10-03-d fit-content 트랙의 자동 최소 크기 수정 (2026-12-16) ===
 현재 작업 번호: P10-03-d Windows에서 재현한 추가 회귀 수정 완료.
 완료한 내용: CSS Grid 6.6의 자동 최소 크기와 11.5의 제한된 고유 크기 기여에서 fit-content 인수의 적용을 구분했다.

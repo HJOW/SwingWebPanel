@@ -1,7 +1,10 @@
 package org.duckdns.hjow.swingwebpanel.pdf;
 
 import java.awt.Font;
+import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
+import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -12,6 +15,7 @@ import java.nio.ByteBuffer;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Tests file-backed PDF substitutes without depending on installed language fonts. / 설치 언어 글꼴에 의존하지 않고 PDF 파일 대체 글꼴을 검증한다. */
@@ -62,14 +66,37 @@ public final class PdfFallbackFontTest {
                     SIMPLE_MAP.replace("0800", "0860"));
             Check.isTrue(PdfMissingFontTest.equal(render(unmapped, PdfFallbackFonts.EMPTY), render(unmapped, files)),
                     "the previous missing glyph survives when no file covers it");
-            byte[] collection = PdfMissingFontTest.composite("UniKS-UTF16-H", "Korea1", "<AC00AC01>", 18, "");
-            if (new Font(Font.DIALOG, Font.PLAIN, 1000).canDisplay(0xAC00)) {
-                Check.isTrue(PdfMissingFontTest.equal(render(collection, PdfFallbackFonts.EMPTY), render(collection, files)),
-                        "an installed Korean glyph takes precedence over the registered square");
-            }
         } finally {
             first.delete();
             next.delete();
+        }
+    }
+
+    /** Checks the Adobe Korean collection without an explicit ToUnicode stream. / 명시 ToUnicode 스트림 없이 Adobe 한국어 문자 모음을 확인한다.
+     * @throws IOException on fixture or rendering errors / 시험 자료 또는 그리기 오류 시
+     */
+    public void testKoreanCollectionKeepsSystemGlyphOrUsesFile() throws IOException {
+        File font = face(new int[] { 0xAC00 }, 650);
+        try {
+            byte[] named = PdfMissingFontTest.composite("UniKS-UTF16-H", "Korea1", "<AC00>", 18, "");
+            String map = "begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange"
+                    + " 1 beginbfchar <0001> <AC00> endbfchar endcmap";
+            byte[] explicit = PdfMissingFontTest.composite("Identity-H", "Identity", "<0001>", 18, map);
+            PdfFallbackFonts fonts = PdfFallbackFonts.load(new File[] { font });
+            BufferedImage baseline = render(named, PdfFallbackFonts.EMPTY);
+            BufferedImage registered = render(named, fonts);
+            Check.isTrue(PdfMissingFontTest.equal(registered, render(explicit, fonts)),
+                    "Korean CID collection and ToUnicode use the same fallback");
+            // 시스템 한글이 있으면 그 화면을 유지하고, 없으면 등록한 외곽선의 내부 화소를 검사한다.
+            if (new Font(Font.DIALOG, Font.PLAIN, 1000).canDisplay(0xAC00)
+                    || new Font(Font.SANS_SERIF, Font.PLAIN, 1000).canDisplay(0xAC00)) {
+                Check.isTrue(PdfMissingFontTest.equal(baseline, registered), "the existing system Hangul glyph takes precedence");
+            } else if (!hasSystemGlyph(0xAC00)) {
+                Check.equal(0xff000000, registered.getRGB(21, 43), "the registered file supplies the missing Hangul glyph");
+                Check.isTrue(!PdfMissingFontTest.equal(baseline, registered), "registration changes the missing Hangul outline");
+            }
+        } finally {
+            font.delete();
         }
     }
 
@@ -80,6 +107,7 @@ public final class PdfFallbackFontTest {
         assumeNoSystemGlyph(FIRST);
         File font = face(new int[] { FIRST }, 650);
         File corrupt = temp(new byte[] { 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+        File unsupported = temp(new byte[] { 'O', 'T', 'T', 'O', 0, 0, 0, 0, 0, 0, 0, 0 });
         File missing = new File(corrupt.getPath() + ".missing");
         PdfViewer viewer = new PdfViewer();
         PdfViewer other = new PdfViewer();
@@ -89,7 +117,7 @@ public final class PdfFallbackFontTest {
         try {
             viewer.setFallbackFontFiles(font);
             // 목록 전체 로드 중 오류가 발생하면 앞에서 설정한 글꼴 목록을 유지한다.
-            for (File invalid : new File[] { corrupt, missing }) {
+            for (File invalid : new File[] { corrupt, unsupported, missing }) {
                 try {
                     viewer.setFallbackFontFiles(font, invalid);
                     Check.fail("invalid font replaced the registration");
@@ -101,6 +129,7 @@ public final class PdfFallbackFontTest {
             byte[] source = coloredSquare();
             viewer.setSource(source);
             log.expect(PdfViewer.Status.READY);
+            awaitViewerOutline(viewer);
             other.setSource(source);
             otherLog.expect(PdfViewer.Status.READY);
             int original = print(other);
@@ -122,6 +151,45 @@ public final class PdfFallbackFontTest {
             other.dispose();
             font.delete();
             corrupt.delete();
+            unsupported.delete();
+        }
+    }
+
+    /** Waits for the component to paint the file glyph through its real canvas. / 컴포넌트가 실제 캔버스에 파일 글리프를 그릴 때까지 기다린다.
+     * @param viewer laid out while taking each sample / 표본을 얻을 때 배치하는 뷰어
+     * @throws Exception on a paint or scheduling failure / 그리기 또는 스케줄 실패 시
+     */
+    private static void awaitViewerOutline(final PdfViewer viewer) throws Exception {
+        final BufferedImage image = new BufferedImage(580, 350, BufferedImage.TYPE_INT_RGB);
+        final int[] pixel = new int[1];
+        try {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            // 독립 뷰어의 백그라운드 페이지 렌더가 그려질 때까지 화면을 표본으로 얻는다.
+            while (pixel[0] != 0xffff00ff && System.nanoTime() < deadline) {
+                SwingUtilities.invokeAndWait(new Runnable() {
+                    /** Samples the document canvas within the full viewer paint. / 뷰어 전체 그리기에서 문서 캔버스의 화소를 표본으로 얻는다. */
+                    public void run() {
+                        viewer.setSize(image.getWidth(), image.getHeight());
+                        PdfViewerCanvasTest.layout(viewer);
+                        PdfViewerCanvas canvas = PdfViewerCanvasTest.find(viewer, PdfViewerCanvas.class);
+                        Rectangle page = canvas.pageBounds(0);
+                        Point sample = SwingUtilities.convertPoint(canvas, page.x + 30, page.y + 35, viewer);
+                        Graphics2D graphics = image.createGraphics();
+                        try {
+                            viewer.paint(graphics);
+                            pixel[0] = image.getRGB(sample.x, sample.y);
+                        } finally {
+                            graphics.dispose();
+                        }
+                    }
+                });
+                if (pixel[0] != 0xffff00ff) {
+                    Thread.sleep(15);
+                }
+            }
+            Check.equal(0xffff00ff, pixel[0], "standalone PDF viewer paints the registered outline");
+        } finally {
+            image.flush();
         }
     }
 
@@ -166,12 +234,23 @@ public final class PdfFallbackFontTest {
      * @param code Unicode code point for the synthetic face / 합성 글꼴의 유니코드 코드 포인트
      */
     static void assumeNoSystemGlyph(int code) {
+        if (hasSystemGlyph(code)) {
+            Check.skip("local font already has synthetic fixture character " + code);
+        }
+    }
+
+    /** Checks whether any installed face covers a Unicode scalar. / 설치 글꼴에 해당 유니코드 스칼라가 있는지 확인한다.
+     * @param code Unicode scalar / 유니코드 스칼라
+     * @return true if a system face covers it / 시스템 글꼴이 표시할 수 있으면 true
+     */
+    private static boolean hasSystemGlyph(int code) {
         // 설치 글꼴이 같은 문자를 지원하면 파일 글꼴 쪽 화소를 검증할 수 없다.
         for (Font face : GraphicsEnvironment.getLocalGraphicsEnvironment().getAllFonts()) {
             if (face.canDisplay(code)) {
-                Check.skip("local font already has synthetic fixture character " + code);
+                return true;
             }
         }
+        return false;
     }
 
     /** Builds a stand-alone TrueType face mapping the requested codes to a square. / 요청한 코드에 사각형을 매핑하는 독립 TrueType 글꼴을 만든다.
