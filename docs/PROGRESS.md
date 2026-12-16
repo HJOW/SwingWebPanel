@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b7-d3-a SVG 애니메이션 시계 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b7-d3-a 완료.
+완료한 내용: SVG 1.1 §5.11.1과 §19의 단조 시간축을 중첩 SVG와 애니메이션 요소가 공유한다. 시작 전 탐색·정지, 정적 시간 목록과 대상·단순 지속 시간 조회를 연결했다. 애니메이션 규격은 tools/webfetch·JRE 25로 조회했다(build/p63-10-svg11-animate.log).
+변경 파일: SvgTimeline, Element, SvgAnimationTime, SvgAnimationBindings, SvgDomBindings, InlineSvg, DomBindingTest 및 작업 문서.
+검증 결과: JDK·JRE 6u45 DOM·혼합 문서 회귀 62건 통과(build/p63-svg-clock-regression.log). 시작 전 0, 시작 시 보관한 탐색 위치, 정지·재개와 예외를 대조했다.
+미해결 사항: 값 표본과 프레임 갱신, 동적 시간 구간 및 SVG 애니메이션 이벤트.
+다음 작업 번호: P63-10-c3-b3-b7-d3-b.
+
 === P63-10-c3-b3-b7-d2-c2-b SVG 명시적 뷰 프래그먼트 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b7-d2 완료.
 완료한 내용: SVG 1.1 §17.3.2의 svgView 문법으로 viewBox·preserveAspectRatio·transform·zoomAndPan·viewTarget을 읽는다. 잘못되거나 중복된 속성이 있는 명세는 기본 뷰로 처리한다. 명시적 뷰의 변환을 렌더링과 DOM 좌표 조회에서 공유한다.

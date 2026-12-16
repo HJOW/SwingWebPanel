@@ -145,6 +145,7 @@ final class SvgDomBindings {
         }
         new SvgFilterBindings(bridge, env).install();
         new SvgMoreElements(bridge, env).install();
+        new SvgAnimationBindings(bridge, env).install(root);
         SvgAnimatedAngle.install(bridge);
         new SvgGeometryQueries(bridge).install();
         SvgPointList.install(bridge);

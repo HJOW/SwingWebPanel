@@ -10,6 +10,7 @@ import org.duckdns.hjow.swingwebpanel.dom.XmlSerializer;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
+import org.duckdns.hjow.swingwebpanel.media.image.svg.SvgAnimationTime;
 import org.duckdns.hjow.swingwebpanel.media.image.svg.SvgImage;
 
 /**
@@ -86,6 +87,7 @@ final class InlineSvg {
             XmlSerializer.Filter filter = document != null && document.getContentSecurityPolicy() != null ? STYLE_POLICY : null;
             String xml = XmlSerializer.serialize(svg, filter);
             SvgImage image = SvgImage.parse(xml.getBytes("UTF-8"), DecodeLimits.DEFAULT, svg);
+            SvgAnimationTime.timeline(svg).start();
             return new DecodedImage(width, height, image.renderArgb(width, height, hostRootTransform, svg.getSvgViewportTransform()));
         } catch (MediaException e) {
             // 그릴 수 없는 SVG 는 아무것도 그리지 않는다(상자 크기와 배경은 그대로이다).

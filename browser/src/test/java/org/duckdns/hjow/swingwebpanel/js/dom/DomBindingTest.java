@@ -448,6 +448,24 @@ public class DomBindingTest {
                 "duplicate attributes invalidate the whole view specification");
     }
 
+    /** Tests the pending, paused and resumed SVG clock and static animation timing queries. / 시작 전·정지·재개 상태의 SVG 시계와 정적 애니메이션 시간을 검사한다. */
+    public void testSvgAnimationClock() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg id='s'><rect id='r'><animate id='a' attributeName='x'"
+                + " begin='5s;00:02.50' dur='125ms'/></rect><svg id='nested'><set id='wait' href='#r' begin='indefinite' attributeName='x' to='1'/></svg></svg>");
+        Check.equal("0,0,true,2.5,0.125,true,true,InvalidStateError,NotSupportedError,TypeError", e.eval(
+                "function id(x){return document.getElementById(x)}var s=id('s'),n=id('nested'),a=id('a'),w=id('wait');"
+                + "s.pauseAnimations();s.setCurrentTime(3.5);function probe(f){try{f()}catch(e){return e.name}}"
+                + "[s.getCurrentTime(),a.getCurrentTime(),n.animationsPaused(),a.getStartTime(),a.getSimpleDuration(),"
+                + "a.targetElement===id('r'),w.targetElement===id('r'),probe(()=>w.getStartTime()),"
+                + "probe(()=>w.getSimpleDuration()),probe(()=>s.setCurrentTime(Infinity))].join()"),
+                "initial zero time, seek, nested fragment and interval queries");
+        e.document.getElementById("s").getSvgTimeline().start();
+        Check.equal("3.5,3.5,true,4.25,true,true", e.eval(
+                "var p=[s.getCurrentTime(),a.getCurrentTime(),s.animationsPaused()];n.setCurrentTime(4.25);"
+                + "p.push(a.getCurrentTime());s.unpauseAnimations();p.push(!n.animationsPaused(),s.getCurrentTime()>=4.25);p.join()"),
+                "pre-start seek becomes visible at start and nested seek, pause and resume share the fragment clock");
+    }
+
     /** Checks DOM selection endpoints through collapsed white space and nested SVG text. / 축약 공백 및 중첩 SVG 텍스트를 지나는 DOM 선택 끝점을 확인한다. */
     public void testSvgSelectSubString() {
         DomTestEnv e = new DomTestEnv("<!doctype html><svg><text id='t'>  A  <tspan id='u'> B&#x1f600;C</tspan></text></svg>");

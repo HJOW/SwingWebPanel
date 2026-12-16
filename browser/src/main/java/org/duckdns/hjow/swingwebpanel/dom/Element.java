@@ -28,6 +28,17 @@ public class Element extends Node {
     /** Published SVG viewport magnification and panning, or null for the default. / 공개한 SVG 뷰포트 확대·이동 상태. 기본값이면 null. */
     private volatile AffineTransform svgViewportTransform;
 
+    /** Presentation clock allocated only when the SVG fragment uses it. / SVG 프래그먼트에서 쓰일 때만 생성하는 표현 시계. */
+    private SvgTimeline svgTimeline;
+
+    /** Returns the element's SVG presentation clock. / 요소의 SVG 표현 시계를 반환한다. */
+    public synchronized SvgTimeline getSvgTimeline() {
+        if (svgTimeline == null) {
+            svgTimeline = new SvgTimeline();
+        }
+        return svgTimeline;
+    }
+
     /** Returns a copy of the outer SVG's viewport transform. / 바깥 SVG 뷰포트 변환의 사본을 반환한다. */
     public AffineTransform getSvgViewportTransform() {
         AffineTransform value = svgViewportTransform;
