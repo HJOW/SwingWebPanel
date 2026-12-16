@@ -107,6 +107,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 2026-12-16에 2·4·8배 기본 커널을 사용한 Modular·VarDCT 503×379 파일 여섯 개, 다른 확대율의 알파 한 개, 사용자 4배 최근접 커널 한 개를 독립 인코딩했다. 참조 RGBA에 비해 기본 커널의 색·알파 차이는 8비트 양자화 한 단계 이내였으며 사용자 커널의 96화소는 일치했다. [libjxl upsampling stage](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/render_pipeline/stage_upsampling.cc) [libjxl default kernels](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/image-metadata.cc)
 
+같은 날 1000 cd/m² PQ·HLG의 중성 및 유색 48×15 밝기 단계를 만들고 djxl의 255 cd/m² sRGB 출력과 대조했다. VarDCT와 동일 장면의 무손실 Modular 모두 8비트 RGB 최대 오차가 1·1·1이었다. [libjxl tone mapping stage](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/render_pipeline/stage_tone_mapping.cc) [libjxl tone mapper](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/cms/tone_mapping.h)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)

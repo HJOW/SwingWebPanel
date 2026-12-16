@@ -46,7 +46,7 @@ final class JpegXlModularImage {
         }
         alpha = firstAlpha;
         displayColor = new JpegXlDisplayColor(image, color, embedded);
-        sourceColor = image.xyb ? new JpegXlSourceColor(transform, image.tone.maxNits) : null;
+        sourceColor = image.xyb ? new JpegXlSourceColor(transform, image) : null;
     }
 
     /** Reads an image or animation, including displayed frame delays and orientation. / 표시 프레임 지연과 방향을 포함한 이미지 또는 애니메이션을 읽는다. */

@@ -27,9 +27,23 @@ final class JpegXlSourceColor {
     private final double[] root = new double[3];
     /** Scale from the codestream intensity target to nominal sRGB. / 코드스트림 밝기 목표에서 명목 sRGB로의 배율. */
     private final double intensity;
+    /** Optional HDR adaptation and its reusable linear sample. / 선택 HDR 보정과 재사용하는 선형 표본. */
+    private final JpegXlToneMap toneMap;
+    /** Temporary RGB triplet used before transfer encoding. / 전달 함수를 적용하기 전에 사용하는 임시 RGB 값 세 개. */
+    private final double[] linear = new double[3];
 
     /** Precomputes the inverse opsin transform for this image. / 이 이미지의 옵신 역변환을 준비한다. */
     JpegXlSourceColor(JpegXlTransformData transform, float maxNits) {
+        this(transform, maxNits, null);
+    }
+
+    /** Precomputes the opsin inverse together with the original image's tone mapping. / 원본 이미지의 톤 매핑과 함께 옵신 역변환을 준비한다. */
+    JpegXlSourceColor(JpegXlTransformData transform, JpegXlImageMetadata image) {
+        this(transform, image.tone.maxNits, new JpegXlToneMap(image.tone, image.color.transfer, false, JpegXlToneMap.SRGB_LUMA));
+    }
+
+    /** Stores the inverse transform and the optional linear HDR stage. / 역변환과 선택 선형 HDR 단계를 보관한다. */
+    private JpegXlSourceColor(JpegXlTransformData transform, float maxNits, JpegXlToneMap tone) {
         float[] custom = transform.opsin;
         if (custom == null) {
             matrix = DEFAULT_MATRIX;
@@ -43,7 +57,8 @@ final class JpegXlSourceColor {
             bias[index] = custom == null ? DEFAULT_BIAS : custom[9 + index];
             root[index] = Math.cbrt(bias[index]);
         }
-        intensity = 255.0 / maxNits;
+        intensity = JpegXlToneMap.DISPLAY_NITS / maxNits;
+        toneMap = tone != null && tone.needed() ? tone : null;
     }
 
     /** Converts Modular Y, X, B-minus-Y samples to the unfiltered XYB planes. / Modular의 Y, X, B-Y 표본을 필터 적용 전 XYB 평면으로 바꾼다. */
@@ -69,8 +84,13 @@ final class JpegXlSourceColor {
         double mixed2 = cube(b - root[2]) + bias[2];
         for (int channel = 0; channel < 3; channel++) {
             int offset = channel * 3;
-            double light = (matrix[offset] * mixed0 + matrix[offset + 1] * mixed1 + matrix[offset + 2] * mixed2) * intensity;
-            output[channel][index] = (float) encode(light);
+            linear[channel] = (matrix[offset] * mixed0 + matrix[offset + 1] * mixed1 + matrix[offset + 2] * mixed2) * intensity;
+        }
+        if (toneMap != null) {
+            toneMap.map(linear);
+        }
+        for (int channel = 0; channel < 3; channel++) {
+            output[channel][index] = (float) encode(linear[channel]);
         }
     }
 

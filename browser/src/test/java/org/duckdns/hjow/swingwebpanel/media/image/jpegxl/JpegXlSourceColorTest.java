@@ -9,6 +9,24 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
  * XYB 및 중심화한 JFIF YCbCr의 원본 색 변환을 검증한다.
  */
 public final class JpegXlSourceColorTest {
+    /** Checks that the SDR mapping anchors black and peak light while preserving a neutral ramp. / SDR 매핑에서 검정과 최고 밝기를 고정하고 중성 밝기 단계가 유지되는지 확인한다. */
+    public void testHdrToneRange() {
+        JpegXlImageMetadata.Tone tone = new JpegXlImageMetadata.Tone(1000, 0, false, 0);
+        for (int transfer : new int[] {16, 18}) {
+            JpegXlToneMap mapper = new JpegXlToneMap(tone, transfer, false, JpegXlToneMap.SRGB_LUMA);
+            double previous = -1;
+            for (int i = 0; i <= 10; i++) {
+                double value = i / 10.0;
+                double[] gray = {value, value, value};
+                mapper.map(gray);
+                Check.isTrue(gray[0] > previous, "light ramp increases");
+                Check.isTrue(Math.abs(gray[0] - gray[1]) < 1e-8 && Math.abs(gray[1] - gray[2]) < 1e-8, "gray stays neutral");
+                previous = gray[0];
+            }
+            Check.isTrue(Math.abs(1 - previous) < 1e-6, "HDR peak maps to SDR white");
+        }
+    }
+
     /** Creates the suite. / 시험 모음을 만든다. */
     public JpegXlSourceColorTest() {
     }

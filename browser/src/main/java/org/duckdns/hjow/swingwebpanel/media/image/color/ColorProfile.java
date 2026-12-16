@@ -664,6 +664,15 @@ public final class ColorProfile {
         return curve == null ? null : fromTransfer(primaries, white, curve, gamma == 0 && transfer == 18);
     }
 
+    /** Returns the luminance contribution of each device RGB primary. / 장치 RGB 원색 각각의 휘도 기여값을 반환한다.
+     * @param primaries red, green, and blue chromaticities / 빨강, 초록, 파랑 색도
+     * @param white white-point chromaticity / 백색점 색도
+     * @return a new row of relative luminance weights or null for invalid chromaticities / 상대 휘도 가중치의 새 행. 잘못된 색도이면 null */
+    public static double[] chromaticityLuminance(double[][] primaries, double[] white) {
+        double[][] conversion = ColorMath.primariesToXyz(primaries, white);
+        return conversion == null ? null : conversion[1];
+    }
+
     /** Builds the matrix and optional HLG luma weights for a transfer. / 전달 함수의 행렬과 선택 HLG 휘도 가중치를 만든다. */
     private static ColorProfile fromTransfer(double[][] primaries, double[] white, Transfer curve, boolean hlg) {
         double[][] m = ColorMath.toSrgb(primaries, white);

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-d2-c2-b JPEG XL HDR의 SDR 표시 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-d2 완료.
+완료한 내용: JPEG XL의 원본 최대 밝기를 기준으로 PQ 어깨 압축과 HLG 화면 감마를 255 cd/m² SDR 출력에 연결했다. XYB는 옵신 역변환 뒤, 명시 PQ·HLG 장치 색은 선형화 뒤 적응하고 색역을 맞춘다.
+변경 파일: JpegXlToneMap, JpegXlSourceColor, JpegXlDisplayColor, JpegXlModularImage, ColorProfile, JPEG XL 시험 및 작업 문서.
+검증 결과: JDK·JRE 6u45 JPEG XL 62건 통과(build/p63-jxl-tone-focus.log). 48×15, 1000 cd/m² PQ·HLG를 각 VarDCT와 무손실 Modular로 만들었다. djxl v0.11.1의 255 cd/m² sRGB VarDCT 출력과 비교해 두 구현 경로 모두 8비트 RGB 최대 오차가 1·1·1이었다(build/p63-jxl-tone-diff.log, build/p63-jxl-tone-modular-same-light.log).
+미해결 사항: 별도 사용자 HDR 표시 설정을 제공하지 않는다. ICC 내부 HDR 특성은 기존 ICC 경로를 따른다. 최소 밝기·선형 경계는 메타데이터에 보존하며 검증 기준과 같은 SDR 변환에서는 최대 밝기를 사용한다.
+다음 작업 번호: P63-05-a3-d3-d.
+
 === Maven install 수정본 전체 검증 (2026-12-16) ===
 현재 작업 번호: P63-14-b 중 다른 PC 설치 회귀 로컬 검증 완료.
 완료한 내용: 수정 커밋 51ffafeb를 공백이 있는 별도 디렉터리에 풀어 루트에서 `mvn -B install`을 실행했다.

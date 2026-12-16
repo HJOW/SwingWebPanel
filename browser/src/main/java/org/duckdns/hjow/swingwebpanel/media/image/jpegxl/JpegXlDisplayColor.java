@@ -36,6 +36,10 @@ final class JpegXlDisplayColor {
     private final IccLookupProfile.Mapper lookup;
     /** Reusable device components for the lookup. / 조회가 사용하는 재사용 장치 성분 배열. */
     private final double[] device;
+    /** HDR adaptation for explicitly encoded PQ or HLG device colors. / 명시 PQ·HLG 장치 색의 HDR 보정. */
+    private final JpegXlToneMap toneMap;
+    /** Reusable linear sample for the HDR path. / HDR 경로가 재사용하는 선형 표본. */
+    private final double[] linear = new double[3];
 
     /** Connects metadata and an optional embedded ICC profile to the display conversion. / 메타데이터와 선택 내장 ICC 프로파일을 표시 변환에 연결한다. */
     JpegXlDisplayColor(JpegXlImageMetadata image, int color, byte[] embedded) throws MediaException {
@@ -45,8 +49,14 @@ final class JpegXlDisplayColor {
                 && embedded[16] == 'C' && embedded[17] == 'M' && embedded[18] == 'Y' && embedded[19] == 'K';
         black = cmyk ? findBlack(image, color) : -1;
         int size = cmyk ? 4 : color;
+        boolean hdr = !image.xyb && embedded == null && image.color.gamma == 0 && (image.color.transfer == 16 || image.color.transfer == 18);
+        double[] white = white(image.color);
+        double[][] primaries = primaries(image.color);
+        double[] luma = hdr ? ColorProfile.chromaticityLuminance(primaries, white) : null;
+        toneMap = luma == null ? null : new JpegXlToneMap(image.tone, image.color.transfer, image.color.transfer == 18, luma);
         ColorProfile conversion = image.xyb ? ColorProfile.SRGB
-                : cmyk ? null : embedded != null ? ColorProfile.fromIcc(embedded) : fromEncoding(image.color);
+                : cmyk ? null : embedded != null ? ColorProfile.fromIcc(embedded)
+                        : ColorProfile.fromChromaticities(primaries, white, toneMap == null ? image.color.transfer : 8, image.color.gamma);
         IccLookupProfile table = conversion == null ? IccLookupProfile.fromIcc(embedded, size) : null;
         if (conversion == null && table == null) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL display profile cannot be converted");
@@ -72,6 +82,11 @@ final class JpegXlDisplayColor {
             }
         }
         if (matrix != null) {
+            if (toneMap != null) {
+                toneMap.linearize(red, green, blue, linear);
+                toneMap.map(linear);
+                return matrix.convertLinear(linear[0], linear[1], linear[2], alpha);
+            }
             return matrix.convertEncoded(red, green, blue, alpha);
         }
         if (black >= 0) {
@@ -100,16 +115,17 @@ final class JpegXlDisplayColor {
         throw JpegXlFrameHeader.invalid("CMYK profile without a black channel");
     }
 
-    /** Uses independent white-point and primary identifiers rather than a single CICP color code. / 단일 CICP 색 코드 대신 백색점과 원색의 독립 식별자를 사용한다. */
-    private static ColorProfile fromEncoding(JpegXlImageMetadata.Color encoding) {
-        double[] white = encoding.white == 2 ? toXy(encoding.whiteXY) : encoding.white == 10 ? E : encoding.white == 11 ? DCI : D65;
-        double[][] primaries;
+    /** Resolves the encoded white point. / 부호화 백색점을 구한다. */
+    private static double[] white(JpegXlImageMetadata.Color encoding) {
+        return encoding.white == 2 ? toXy(encoding.whiteXY) : encoding.white == 10 ? E : encoding.white == 11 ? DCI : D65;
+    }
+
+    /** Resolves the encoded color primaries. / 부호화 원색을 구한다. */
+    private static double[][] primaries(JpegXlImageMetadata.Color encoding) {
         if (encoding.primaries == 2) {
-            primaries = new double[][] {toXy(encoding.primaryXY[0]), toXy(encoding.primaryXY[1]), toXy(encoding.primaryXY[2])};
-        } else {
-            primaries = encoding.primaries == 9 ? BT2100 : encoding.primaries == 11 ? P3 : SRGB;
+            return new double[][] {toXy(encoding.primaryXY[0]), toXy(encoding.primaryXY[1]), toXy(encoding.primaryXY[2])};
         }
-        return ColorProfile.fromChromaticities(primaries, white, encoding.transfer, encoding.gamma);
+        return encoding.primaries == 9 ? BT2100 : encoding.primaries == 11 ? P3 : SRGB;
     }
 
     /** Converts codestream millionths to CIE xy values. / 코드스트림 백만분율을 CIE xy 값으로 바꾼다. */
