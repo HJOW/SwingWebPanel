@@ -80,7 +80,8 @@ public class WorkerBroadcastTest {
         try {
             server.routeFixed("/w.js", WorkerTestSupport.js(
                     "var bc = new BroadcastChannel('room'); var mine = ''; var heard = [];"
-                    + "onmessage = function (e) { mine = e.data; bc.postMessage('hello from ' + mine); postMessage('ready:' + mine); };"
+                    + "onmessage = function (e) { if (e.data === 'send') { bc.postMessage('hello from ' + mine); }"
+                    + " else { mine = e.data; postMessage('ready:' + mine); } };"
                     + "postMessage('up');"
                     + "bc.onmessage = function (e) { heard.push(e.data); postMessage('heard:' + mine + ':' + e.data); };"));
             server.routeFixed("/page", TestHttpServer.Response.html(WorkerTestSupport.page(
@@ -89,8 +90,9 @@ public class WorkerBroadcastTest {
                     + "var closedPost = (function () { late.close(); late.close(); try { late.postMessage('x'); return 'no error'; } catch (e) { return e.name + ':' + e.code; } })();"
                     + "late.onmessage = function () { log.push('LATE-CLOSED-HEARD'); };"
                     + "bc.onmessage = function (e) { log.push('page:' + e.data); };"
-                    + "var ups = 0;"
-                    + "function note(e) { log.push(e.data); if (e.data === 'up' && ++ups === 2) { a.postMessage('A'); b.postMessage('B');"
+                    + "var ups = 0, ready = 0;"
+                    + "function note(e) { log.push(e.data); if (e.data === 'up' && ++ups === 2) { a.postMessage('A'); b.postMessage('B'); }"
+                    + " if (e.data.indexOf('ready:') === 0 && ++ready === 2) { a.postMessage('send'); b.postMessage('send');"
                     + " setTimeout(function () { a.terminate(); bc.postMessage('after-terminate'); }, 700);"
                     + " setTimeout(function () { log.sort(); put('log', closedPost + '|' + log.join(',')); }, 1400); } }"
                     + "a.onmessage = note; b.onmessage = note;")));
