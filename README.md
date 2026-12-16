@@ -358,7 +358,7 @@ This direct connection has no component HTTP fallback. With TLS 1.3, the module 
 
 ### Standalone JavaScript and JSR 223
 
-Put `swingwebpanel-js.jar` on the classpath to embed the engine without Swing. Tested features include JSON modules and import attributes, resizable and shared buffers, `Atomics.waitAsync`, `Float16Array`, `Uint8Array` Base64 and hex methods, iterator helpers, regex `/v` and Unicode 18 normalization. Intl includes locale lookup, list formatting, plural rules, relative time formatting and collation. `localeCompare` uses the same locale resolution and comparison options as `Intl.Collator`. [ECMAScript feature coverage](docs/FEATURE_MATRIX.md)
+Put `swingwebpanel-js.jar` on the classpath to embed the engine without Swing. Tested features include JSON modules and import attributes, resizable and shared buffers, `Atomics.waitAsync`, `Float16Array`, `Uint8Array` Base64 and hex methods, iterator helpers, regex `/v` and Unicode 18 normalization. Intl offers locale lookup, number, date, duration, list and relative time formatting, display names, plural rules, collation and segmentation. Date formatting uses CLDR 48 patterns and IANA 2026c time zone rules. [ECMAScript feature coverage](docs/FEATURE_MATRIX.md)
 
 ```java
 import org.duckdns.hjow.swingwebpanel.js.embed.*;

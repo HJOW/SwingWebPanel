@@ -177,6 +177,24 @@ final class LocalizedDecimal {
             }
         }
 
+        /** Returns the partition's field count. / 분할된 필드 수를 반환한다. */
+        int size() {
+            return list.size();
+        }
+
+        /** Returns a field from a recorded partition. / 기록한 분할 결과에서 필드를 반환한다. */
+        Field field(int index) {
+            return list.get(index);
+        }
+
+        /** Copies the selected fields with an assigned range source. / 선택한 필드를 지정한 범위 출처와 함께 복사한다. */
+        void addRange(Parts parts, int from, int to, String source) {
+            for (int i = from; i < to; i++) { // 선택한 필드와 단위를 순서대로 복사한다.
+                Field field = parts.field(i);
+                add(field.type, field.value, field.unit, source);
+            }
+        }
+
         /** Appends number fields carrying the duration's simple unit. / 기간의 단일 단위를 붙여 수치 필드를 추가한다. */
         void addUnit(Parts parts, String unit) {
             for (Field field : parts.list) { // 한 수치 서식에서 만들어진 부분 전체에 기간 단위를 붙인다.
@@ -218,7 +236,7 @@ final class LocalizedDecimal {
         }
 
         /** Internal record whose JavaScript shape is allocated only for visible parts. / 외부에 노출할 때만 JavaScript 모양을 할당하는 내부 필드. */
-        private static final class Field {
+        static final class Field {
             /** Part type. / 부분 유형. */
             final String type;
             /** Formatted part value. / 서식에 맞춘 부분 값. */

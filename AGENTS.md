@@ -3084,7 +3084,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
           - [x] P63-11-b3-b2-e. 이미지 요청의 대상과 no-cors 모드, 원격 응답의 표시·캔버스 화소 보호 및 가상 교차 오리진 이미지 응답을 검증했다.
   - 메모: Push API와 Web SQL의 미지원 동작은 EXC-17·18에 기록한다. 기본 비활성 FileSystem API는 P63-13-k에서 구현한다.
 - P63-12. WebAssembly 구현·검증은 최종 단계 P65로 이관한다(2026-12-16 사용자 결정). 이 번호는 이전 기록의 참조용이며 P63의 완료 판정은 P63-14를 따른다.
-- [ ] P63-13. P63-04 결정에 따른 구현. 각 하위 항목은 규격의 조회 판본, `docs/API_CONTRACT.md`와 기능 표의 갱신, JRE 6 시험을 갖춘다.
+- [x] P63-13. P63-04 결정에 따른 구현. 각 하위 항목은 규격의 조회 판본, `docs/API_CONTRACT.md`와 기능 표의 갱신, JRE 6 시험을 갖춘다.
   - [x] P63-13-a. User-Agent 정책 변경. 입력: 기본 상태, `setUserAgent("Foo/1.0")`, 빈 문자열과 공백, `null`, CR·LF, 32·64비트 JVM, Windows·Linux·macOS의 `os.name`·`os.version`·`os.arch`, Java 6·7·8 이상. 기대: User-Agent 헤더, `navigator.userAgent`·`appVersion`·`platform`, Worker와 팝업이 모두 `swingwebpanel/<메이저>.<마이너> (<운영체제 정보>) <추가사항>` 형식을 쓴다. 버전은 기존과 같이 `pom.xml` 버전의 메이저·마이너다. `setUserAgent`의 인수는 `<추가사항>` 자리의 값이며 앞부분은 바꿀 수 없다. `getUserAgent()`는 `<추가사항>`만 반환하고 기본값은 빈 문자열이다. `<추가사항>`이 비어 있으면 앞부분만 보내고 뒤에 공백을 붙이지 않는다. 인수의 앞뒤 공백은 제거하고 `null`·CR·LF는 거부한다. 폐기 뒤 조회와 `clean()` 뒤 유지 규칙은 기존 계약을 따른다. 운영체제 정보는 Chromium 형식(`Windows NT 10.0; Win64; x64`, `X11; Linux x86_64`, `Macintosh; Intel Mac OS X 10_15_7` 등)으로 만든다. JRE 6·7은 Windows 10·11에서 각각 `Windows 8`·`6.2`, `Windows 8.1`·`6.3`을 보고하므로(2026-12-14 이 PC에서 확인), 네이티브 코드와 외부 프로그램 없이 실제 버전을 구하는 방법(예: 시스템 DLL의 버전 자원을 순수 Java로 읽음)을 정한다. 구현: `SwingWebPanel`, `core.BrowserSession`, 요청 계층, `js.host` 탐색기 객체, 데스크톱 앱 설정의 User-Agent 항목(추가 값으로 의미 변경). 완료 조건: 계약 5.1절 갱신, 단위·실제 HTTP 시험, `tools/html5test`에서 드래그 앤 드롭·편집 행 통과.
   - [x] P63-13-b. `data:` 스킴 지원. 기준: RFC 2397과 WHATWG Fetch의 `data:` URL 처리기, HTML의 탐색 규칙. 입력: base64·퍼센트 인코딩, MIME·charset 매개변수, 잘못된 형식, 큰 URL, 이미지·CSS·스크립트·글꼴·미디어·Fetch·XHR·Worker 하위 리소스, iframe, 페이지가 시작한 최상위 탐색, 호스트의 `setPage`, CSP의 `data:` 소스. 기대: 하위 리소스와 iframe 문서(불투명 오리진)를 지원한다. 페이지가 시작한 최상위 `data:` 탐색을 차단하는 현행 브라우저 정책을 계약에 반영했다. 구현: `net.SchemePolicy`, `ResourceFetcher`, 탐색과 다운로드 계층, EXC-05 갱신. 완료(2026-12-15): JRE 6u45 전용 시험 7건과 실제 `tools/html5test`의 `svg.image`·`canvas.webpLoad`·`canvas.avif` 통과.
   - [x] P63-13-c. `javascript:` 스킴 지원. 기준: HTML의 "javascript: URL로 탐색" 알고리즘과 CSP의 인라인 검사. 입력: 링크 클릭, `location.href` 대입, iframe `src`, 폼 `action`, `window.open`, 호스트 `setPage`, 결과가 문자열·비문자열·예외인 식, 다른 오리진 대상, JavaScript 비활성과 P36 실행 정책, `script-src`의 `'unsafe-inline'` 유무. 같은 오리진 대상 문서에서 실행하고 문자열 결과는 새 HTML 문서로 대체하며 이력 규칙을 따른다. 정책이 막으면 실행하지 않는다. 호스트 `setPage`는 기존 미지원 오류 페이지를 표시한다. 구현: `net.SchemePolicy`, 탐색 계층, `js.host.PageScripts`. 완료(2026-12-15): 세 하위 작업의 JRE 6u45 검증 및 기능 표·계약 갱신.
@@ -3100,7 +3100,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
     - [x] P63-13-f1. 음향 학습 자료의 이용 조건, 원본 크기 및 발음 범위를 확인한다.
     - [x] P63-13-f2. 화자가 겹치지 않는 학습·검증 자료로 순수 Java 인식기를 검증했다. 로컬 모델은 영어 명령어 여덟 단어를 지원하며 실제 검증 수치는 자료 기록에서 확인할 수 있다.
     - [x] P63-13-f3. 입력 장치의 권한과 수명 주기, 인식 API의 결과·오류 이벤트를 브라우저에 연결했다. JRE 6u45의 Swing 페이지와 실제 HTML5test `audio.speechrecognition` Yes를 확인했다.
-  - [ ] P63-13-g. 국제화 API `Intl`(ECMA-402 제13판 이상: `Collator`, `NumberFormat`, `DateTimeFormat`, `PluralRules`, `RelativeTimeFormat`, `ListFormat`, `Segmenter`, `DisplayNames`, `Locale`, `supportedValuesOf`)와 `toLocaleString` 계열의 연결. JRE 6 `java.text`·`java.util` 지역 자료로 가능한 범위와 번들해야 할 CLDR 자료의 크기·이용 조건을 정한다. 엔진 모듈의 무의존 경계를 지킨다. EXC-16을 해제한다.
+  - [x] P63-13-g. 국제화 API `Intl`(ECMA-402 제13판 이상: `Collator`, `NumberFormat`, `DateTimeFormat`, `PluralRules`, `RelativeTimeFormat`, `ListFormat`, `Segmenter`, `DisplayNames`, `Locale`, `supportedValuesOf`)와 `toLocaleString` 계열의 연결. JRE 6 `java.text`·`java.util` 지역 자료로 가능한 범위와 번들해야 할 CLDR 자료의 크기·이용 조건을 정한다. 엔진 모듈의 무의존 경계를 지킨다. EXC-16을 해제한다.
     - [x] P63-13-g1. ECMA-402 제13판과 UTS #35의 로케일 태그 문법을 엔진에서 검증한다. `js.builtins.intl`에서 잘못된 구분자·변형·확장과 비공개 사용 및 반복 키의 허용 범위를 대조한다.
     - [x] P63-13-g2. CLDR 별칭과 likelySubtags를 사용해 로케일을 정규화하고 `Intl.getCanonicalLocales` 및 `Intl.Locale`의 옵션과 변환을 연결했다.
       - [x] P63-13-g2-a. 고정 CLDR의 별칭·likelySubtags 및 확장 키·값을 Java 6 변환기로 생성하고 엔진 JAR의 자료와 이용 조건을 확인한다.
@@ -3108,7 +3108,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P63-13-g2-c. `Intl.getCanonicalLocales`와 `Intl.Locale`을 노출하고 인수, 옵션, 로케일 변환·정보를 검증했다.
         - [x] P63-13-g2-c1. 로케일 목록 처리, `Intl.Locale` 생성자·부분 태그와 키워드 옵션, 내부 슬롯, 변환 및 하위 클래스를 검증한다.
         - [x] P63-13-g2-c2. CLDR 48과 IANA tzdb 2026c로 달력·정렬·시각·숫자 체계·시간대·문자 방향·주간 정보 조회를 구현하고 JRE 6에서 검증했다.
-    - [ ] P63-13-g3. 지역별 수치·날짜·비교·언어 자료를 명세 알고리즘에 연결하고 나머지 `Intl` 객체와 기존 프로토타입 지역화 연산을 검증한다.
+    - [x] P63-13-g3. 지역별 수치·날짜·비교·언어 자료를 명세 알고리즘에 연결하고 나머지 `Intl` 객체와 기존 프로토타입 지역화 연산을 검증한다.
       - [x] P63-13-g3-a. `Intl.ListFormat`의 CLDR 목록 자료, 생성·로케일 조회, `format`과 `formatToParts`를 연결하고 JRE 6에서 검증했다.
       - [x] P63-13-g3-b. `Intl.PluralRules`의 CLDR 복수형 선택과 숫자 옵션을 연결하고 JRE 6에서 검증했다.
         - [x] P63-13-g3-b1. 기수·서수·구간 자료를 생성하고 UTS #35 십진 피연산자로 모든 고정 CLDR 규칙을 읽어 평가했다.
@@ -3120,19 +3120,19 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
         - [x] P63-13-g3-f1. `CldrGen`·`LocalizedDecimal`·`NumberFormatBuiltins`에 십진·백분율·과학·공학 표기, 부호·그룹·자리 옵션과 Number·BigInt 메서드를 연결했다. JRE 6에서 문자열·부분 배열, 큰 정수, 부호 0, 여러 숫자 체계를 검증했다.
         - [x] P63-13-g3-f2. CLDR의 통화·단위·축약 서식과 선택 옵션을 연결했다. JRE 6에서 통화 기호와 회계 형식, 단위·복수형, 축약 자리 올림과 부분 배열을 검증했다.
         - [x] P63-13-g3-f3. CLDR 범위 패턴을 사용해 `formatRange`·`formatRangeToParts`와 레거시 생성 동작을 연결했다. JRE 6에서 동일 표본, 부호, 공유 부분 및 예외 순서를 검증했다.
-      - [ ] P63-13-g3-g. `Intl.DateTimeFormat`과 Date의 지역화 문자열을 연결한다. JRE 6에서 달력·시간대·날짜 구성 요소와 범위 서식을 대조한다.
+      - [x] P63-13-g3-g. `Intl.DateTimeFormat`과 Date의 지역화 문자열을 연결한다. JRE 6에서 달력·시간대·날짜 구성 요소와 범위 서식을 대조한다.
         - [x] P63-13-g3-g1. CLDR의 날짜·시간 패턴, 달력 기호와 날짜 구성 요소를 고정하고 기본 시간대·시간 주기에 연결했다. JRE 6에서 UTC·고정 오프셋·이름 있는 시간대, 월·요일과 서식 부분을 검증했다.
-        - [ ] P63-13-g3-g2. 달력별 날짜 변환, 시간대 이름, 날짜 스타일과 패턴 조합을 대조한다. JRE 6에서 선호 달력·명시 옵션 및 전환일을 검증한다.
+        - [x] P63-13-g3-g2. 달력별 날짜 변환, 시간대 이름, 날짜 스타일과 패턴 조합을 대조한다. JRE 6에서 선호 달력·명시 옵션 및 전환일을 검증한다.
           - [x] P63-13-g3-g2-a. 구현 달력의 연·월·일과 시대, 달력 이름 및 지원 값의 일관성을 확인했다. JRE 6에서 그레고리·ISO 8601·불기·중화민국·일본력의 윤일·시대 전환 사례를 검증했다.
-          - [ ] P63-13-g3-g2-b. 시간대 이름·오프셋 규칙 및 CLDR의 시간 주기·스타일 패턴 조합을 확인한다. JRE 6에서 미국·유럽의 DST 경계와 해당 JRE 출시 이후 변경된 시간대 규칙을 대조하고 확인 범위를 기록한다.
+          - [x] P63-13-g3-g2-b. 시간대 이름·오프셋 규칙 및 CLDR의 시간 주기·스타일 패턴 조합을 확인한다. JRE 6에서 미국·유럽의 DST 경계와 해당 JRE 출시 이후 변경된 시간대 규칙을 대조하고 확인 범위를 기록한다.
         - [x] P63-13-g3-g3. Date 프로토타입, 바인딩 서식과 날짜 범위의 공유 부분을 실제 호출에 연결했다. JRE 6에서 오류와 지역 설정을 검증했다.
       - [x] P63-13-g3-h. `Intl.DisplayNames`와 `Intl.supportedValuesOf`를 로케일 자료에 연결했다. JRE 6에서 코드 정규화, 대체 동작, 정렬된 지원 값과 오류를 검증했다.
         - [x] P63-13-g3-h1. `CldrGen`과 `DisplayNamesBuiltins`에 언어·문자·지역·통화·달력·날짜 필드 표시 이름 및 조합 패턴을 연결했다. JRE 6에서 여섯 유형, 하위 클래스·대체 동작과 오류를 검증했다.
         - [x] P63-13-g3-h2. 실제 구현에서 사용하는 달력·정렬·통화·숫자 체계·시간대·단위를 `Intl.supportedValuesOf`의 정렬된 값으로 노출하고 JRE 6에서 목록과 해당 서비스의 사용 가능성을 대조했다.
-      - [ ] P63-13-g3-i. 기존 내장 객체에서 호출되는 지역화 연산과 전체 ECMA-402 시험 범위를 대조한다. 선택 옵션을 기본과 비교하고 누락된 시험을 기록한다.
+      - [x] P63-13-g3-i. 기존 내장 객체에서 호출되는 지역화 연산과 전체 ECMA-402 시험 범위를 대조한다. 선택 옵션을 기본과 비교하고 누락된 시험을 기록한다.
         - [x] P63-13-g3-i1. Array·TypedArray에 로케일 인수 전달을 연결하고 Unicode 18의 언어별 String 대소문자 변환을 JRE 6에서 검증했다.
         - [x] P63-13-g3-i2. 고정 Test262의 일반·staging ECMA-402 파일을 Java 6 도구로 실행했다. JRE 6의 strict·일반·예외 결과와 제외 사례 및 실패 목록을 기록했다.
-        - [ ] P63-13-g3-i3. Test262 실패를 P00 적용 판본의 요구사항과 맞춰 재현한다. 지원 로케일 옵션, 수·단위 서식, 날짜·정렬의 실패를 수정하고 판본 밖 및 구현 정의 사례의 근거와 재실행 결과를 기록한다.
+        - [x] P63-13-g3-i3. Test262 실패를 P00 적용 판본의 요구사항과 맞춰 재현한다. 지원 로케일 옵션, 수·단위 서식, 날짜·정렬의 실패를 수정하고 판본 밖 및 구현 정의 사례의 근거와 재실행 결과를 기록한다.
       - [x] P63-13-g3-j. `Intl.DurationFormat`의 기간 단위·디지털 서식 및 부분 배열을 지역 자료와 연결했다. JRE 6에서 부호, 단위별 옵션, 소수 초와 입력 오류를 대조했다.
         - [x] P63-13-g3-j1. `DurationFormatBuiltins`에서 정수 기간 레코드, 표시 값과 단위별 옵션을 검증하고 숫자·목록 서식으로 지역별 기간과 부분 배열을 만들었다.
         - [x] P63-13-g3-j2. 숫자 시·분·초와 소수 단위를 LDML 구분자로 이어 붙였다. JRE 6에서 디지털 기본값, 음수 부호, 소수 자릿수 및 자리 표시 오류를 검증했다.

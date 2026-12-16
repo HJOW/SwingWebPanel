@@ -110,8 +110,9 @@ final class NumberFormatBuiltins {
         LocalizedDecimal decimal = new LocalizedDecimal(locale, options.get("numberingSystem"));
         NumberStyle style = new NumberStyle(locale.locale, decimal.numbering, options);
         String notation = IntlServiceLocales.option(options, "notation", "standard|scientific|engineering|compact", "standard");
-        int minimum = style.currency == null || "compact".equals(notation) ? 0 : style.currencyDigits();
-        int maximum = "percent".equals(style.style) ? 0 : style.currency == null || "compact".equals(notation) ? 3 : minimum;
+        boolean fixedCurrency = style.currency != null && "standard".equals(notation);
+        int minimum = fixedCurrency ? style.currencyDigits() : 0;
+        int maximum = "percent".equals(style.style) ? 0 : fixedCurrency ? minimum : 3;
         IntlNumberDigits digits = new IntlNumberDigits(options, minimum, maximum, notation);
         String compact = IntlServiceLocales.option(options, "compactDisplay", "short|long", "short");
         String grouping = grouping(options.get("useGrouping"), "compact".equals(notation) ? "min2" : "auto");
@@ -233,12 +234,52 @@ final class NumberFormatBuiltins {
                 result.add("approximatelySign", decimal.symbol("approximatelySign", "~"), null, "shared");
                 result.addAll(left, "shared");
             } else {
-                String separator = style.numbered("numberRangePattern", "");
-                result.addAll(left, "startRange");
-                result.add("literal", separator == null ? "–" : separator.replace("{0}", "").replace("{1}", ""), null, "shared");
-                result.addAll(right, "endRange");
+                appendRange(result, left, right);
             }
             return result.result();
+        }
+
+        /** Emits endpoint fields with their common sign and trailing currency where the pattern permits. / 패턴이 허용하면 공통 부호와 후행 통화를 두 끝값과 함께 표시한다. */
+        private void appendRange(LocalizedDecimal.Parts result, LocalizedDecimal.Parts left, LocalizedDecimal.Parts right) {
+            String pattern = style.numbered("numberRangePattern", "");
+            String separator = pattern == null ? "–" : pattern.replace("{0}", "").replace("{1}", "");
+            int leading = 0;
+            int trailing = 0;
+            boolean duplicatedCurrencyPrefix = false;
+            if (style.currency != null) {
+                if ("plusSign".equals(left.field(0).type) && same(left.field(0), right.field(0))) {
+                    leading = 1;
+                }
+                // 반복되는 통화 기호는 한쪽 부호를 공유하는 경우에만 앞에서 합친다.
+                if ("currency".equals(left.field(leading).type) && same(left.field(leading), right.field(leading))) {
+                    duplicatedCurrencyPrefix = leading == 0;
+                    if (leading != 0) {
+                        leading++;
+                    }
+                }
+                if ("currency".equals(left.field(left.size() - 1).type) && same(left.field(left.size() - 1), right.field(right.size() - 1))) {
+                    trailing = 1;
+                    while (left.size() - trailing > leading + 1 && right.size() - trailing > leading + 1
+                            && "literal".equals(left.field(left.size() - trailing - 1).type)
+                            && same(left.field(left.size() - trailing - 1), right.field(right.size() - trailing - 1))) {
+                        // 통화 기호 앞의 로케일 공백도 같은 후행 접사에 포함한다.
+                        trailing++;
+                    }
+                }
+            }
+            if (duplicatedCurrencyPrefix && separator.equals("–")) {
+                separator = " – ";
+            }
+            result.addRange(left, 0, leading, "shared");
+            result.addRange(left, leading, left.size() - trailing, "startRange");
+            result.add("literal", separator, null, "shared");
+            result.addRange(right, leading, right.size() - trailing, "endRange");
+            result.addRange(right, right.size() - trailing, right.size(), "shared");
+        }
+
+        /** Compares the type and displayed value of two number fields. / 두 수 필드 유형과 표시 값을 비교한다. */
+        private static boolean same(LocalizedDecimal.Parts.Field left, LocalizedDecimal.Parts.Field right) {
+            return left.type.equals(right.type) && left.value.equals(right.value);
         }
 
         /** Writes a mathematical value to an existing formatting result. / 수학적 값을 기존 서식 결과에 쓴다. */
@@ -337,12 +378,21 @@ final class NumberFormatBuiltins {
         /** Returns the most specific compact pattern up to the last defined magnitude. / 정의된 마지막 자릿수까지 가장 구체적인 축약 패턴을 구한다. */
         private String compactPattern(int magnitude, String category) {
             for (int power = Math.min(18, magnitude); power >= 3; power--) { // 지원하는 가장 가까운 축약 자릿수를 현재 수 크기 아래에서 찾는다.
-                String pattern = style.compactPattern(compact, power, category);
+                String pattern = compactForm(power, category);
                 if (pattern != null) {
                     return pattern;
                 }
             }
             return null;
+        }
+
+        /** Reads a compact pattern with short form fallback and unquotes CLDR affixes. / 짧은 형태로 대체할 수 있는 축약 패턴을 읽고 CLDR 접사의 인용을 해제한다. */
+        private String compactForm(int power, String category) {
+            String form = style.compactPattern(compact, power, category);
+            if (form == null && "long".equals(compact)) {
+                form = style.compactPattern("short", power, category);
+            }
+            return form == null ? null : form.replace("''", "\u0001").replace("'", "").replace("\u0001", "'");
         }
 
         /** Computes the exponent appropriate for the configured notation. / 구성한 표기에 맞는 지수를 구한다. */
@@ -352,7 +402,7 @@ final class NumberFormatBuiltins {
             }
             if ("compact".equals(notation)) {
                 for (int power = Math.min(18, magnitude); power >= 3; power--) { // 현지 최댓값보다 큰 수는 마지막 축약 단위를 그대로 사용한다.
-                    String pattern = style.compactPattern(compact, power, "other");
+                    String pattern = compactForm(power, "other");
                     if (pattern != null) {
                         Matcher marker = QUANTITY.matcher(pattern);
                         return !"0".equals(pattern) && marker.find() ? power + 1 - marker.group().length() : 0;

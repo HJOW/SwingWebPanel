@@ -244,7 +244,8 @@ final class CollatorBuiltins {
             } catch (TextRangeException e) {
                 throw JsException.rangeError(e.getMessage());
             }
-            if ("phonebk".equals(collation)) {
+            if ("phonebk".equals(collation) || "search".equals(usage) && (locale.equals("de") || locale.startsWith("de-"))) {
+                // 독일어 검색은 움라우트를 모음 두 개와 같은 기본 비교 계열에 둔다.
                 value = value.replace("ä", "aë").replace("ö", "oë").replace("ü", "uë")
                         .replace("Ä", "Aë").replace("Ö", "Oë").replace("Ü", "Uë");
             }
@@ -252,11 +253,12 @@ final class CollatorBuiltins {
                 return value;
             }
             StringBuilder result = new StringBuilder(value.length());
-            for (int i = 0; i < value.length();) { // UTF-16 대리 쌍을 유지하며 유니코드 구두점 범주만 제외한다.
+            for (int i = 0; i < value.length();) { // UTF-16 대리 쌍을 유지하며 구두점과 공백만 제외한다.
                 int cp = value.codePointAt(i);
                 i += Character.charCount(cp);
                 int kind = Character.getType(cp);
-                if ((kind < Character.DASH_PUNCTUATION || kind > Character.OTHER_PUNCTUATION)
+                if (!Character.isSpaceChar(cp) && !Character.isWhitespace(cp)
+                        && (kind < Character.DASH_PUNCTUATION || kind > Character.OTHER_PUNCTUATION)
                         && kind != Character.INITIAL_QUOTE_PUNCTUATION && kind != Character.FINAL_QUOTE_PUNCTUATION) {
                     result.appendCodePoint(cp);
                 }

@@ -105,6 +105,10 @@ final class CldrGen extends DefaultHandler {
     private boolean localizedNames;
     /** Current date-time field identifier for display names. / 날짜 필드 표시 이름을 위한 현재 식별자. */
     private String dateField;
+    /** Whether the current day-period set supplies interval selection for formatting. / 현재 하루 시간대 집합이 서식 구간 선택을 제공하는지 여부. */
+    private boolean dayPeriodFormatting;
+    /** Locales sharing the current flexible day-period rules. / 현재 유연한 하루 시간대 규칙을 공유하는 로케일. */
+    private String dayPeriodLocales;
     /** Unit identifiers from ECMA-402 table 2. / ECMA-402 표 2의 단위 식별자. */
     private static final String SANCTIONED_UNITS =
             "acre|bit|byte|celsius|centimeter|day|degree|fahrenheit|fluid-ounce|foot|gallon|gigabit|gigabyte|gram|hectare|hour|inch"
@@ -128,6 +132,7 @@ final class CldrGen extends DefaultHandler {
             data.read(parser, archive, archive.getEntry("common/supplemental/ordinals.xml"));
             data.read(parser, archive, archive.getEntry("common/supplemental/pluralRanges.xml"));
             data.read(parser, archive, archive.getEntry("common/supplemental/numberingSystems.xml"));
+            data.read(parser, archive, archive.getEntry("common/supplemental/dayPeriods.xml"));
             ZipEntry scripts = archive.getEntry("common/properties/scriptMetadata.txt");
             if (scripts == null || scripts.getSize() < 1 || scripts.getSize() > MAX_ENTRY) {
                 throw new IOException("Missing or oversized CLDR script metadata");
@@ -228,6 +233,19 @@ final class CldrGen extends DefaultHandler {
             }
         } else if ("calendarPreference".equals(name)) {
             addAll("calendars", attributes.getValue("territories"), attributes.getValue("ordering"));
+        } else if ("dayPeriodRuleSet".equals(name)) {
+            dayPeriodFormatting = attributes.getValue("type") == null;
+        } else if (dayPeriodFormatting && "dayPeriodRules".equals(name)) {
+            dayPeriodLocales = attributes.getValue("locales");
+        } else if (dayPeriodLocales != null && "dayPeriodRule".equals(name)) {
+            String exact = attributes.getValue("at");
+            String from = attributes.getValue("from");
+            String before = attributes.getValue("before");
+            if (exact != null || from != null && before != null) {
+                for (String tag : dayPeriodLocales.split("\\s+")) { // 같은 하루 시간대 규칙을 공유하는 로케일마다 조회 행을 기록한다.
+                    add("dateDayPeriodRule", tag + ":" + attributes.getValue("type"), exact == null ? from + "/" + before : exact);
+                }
+            }
         } else if ("hours".equals(name)) {
             Set<String> values = new LinkedHashSet<String>();
             values.add(hourCycle(attributes.getValue("preferred")));
@@ -315,7 +333,7 @@ final class CldrGen extends DefaultHandler {
         } else if (unitLength != null && "unit".equals(name)) {
             String type = attributes.getValue("type");
             String shortName = type.substring(type.indexOf('-') + 1);
-            unit = shortName.matches(SANCTIONED_UNITS) ? shortName : null;
+            unit = shortName.matches("(?:" + SANCTIONED_UNITS + ")(?:-per-(?:" + SANCTIONED_UNITS + "))?") ? shortName : null;
         } else if (unitLength != null && "compoundUnit".equals(name)) {
             perUnit = "per".equals(attributes.getValue("type"));
         } else if (unit != null && "unitPattern".equals(name) && attributes.getValue("alt") == null
@@ -385,6 +403,10 @@ final class CldrGen extends DefaultHandler {
             key = null;
         } else if ("parentLocales".equals(name)) {
             parents = null;
+        } else if ("dayPeriodRuleSet".equals(name)) {
+            dayPeriodFormatting = false;
+        } else if ("dayPeriodRules".equals(name)) {
+            dayPeriodLocales = null;
         } else if ("defaultNumberingSystem".equals(name) && numbering != null) {
             String value = numbering.toString().trim();
             if (!"↑↑↑".equals(value)) {
@@ -629,7 +651,8 @@ final class CldrGen extends DefaultHandler {
             "relativePattern", "numberSymbol", "numberGrouping", "numberPattern", "numberDecimalPattern", "numberPercentPattern", "digits",
             "numberCompactPattern", "numberCurrencyDigits", "numberCurrencySymbol", "numberCurrencyName", "numberCurrencyPattern",
             "numberCurrencyUnit", "numberUnitPattern", "numberUnitPer", "numberCompoundPer", "numberRangePattern", "displayName", "displayPattern",
-            "dateStylePattern", "dateSkeleton", "dateSymbol", "dateZonePattern", "dateZoneAlias", "dateEraStart", "dateInterval", "dateDurationPattern"};
+            "dateStylePattern", "dateSkeleton", "dateSymbol", "dateZonePattern", "dateZoneAlias", "dateEraStart", "dateInterval",
+            "dateDurationPattern", "dateDayPeriodRule"};
         for (String table : tables) { // 누락된 필수 자료에서 불완전한 출력 파일을 만들지 않는다.
             if (rows.subMap(table + "\t", table + "\n").isEmpty()) {
                 throw new IOException("Missing CLDR table: " + table);

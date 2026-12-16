@@ -75,7 +75,8 @@ final class IntlServiceLocales {
     /** Returns the requested canonical tags supported by the selected matcher. / 선택한 조회 방식이 지원하는 요청 정준 태그를 돌려준다. */
     static JsValue supported(JsRealm realm, JsValue locales, JsValue options) {
         Set<String> requested = IntlInstaller.canonicalList(realm, locales);
-        boolean bestFit = "best fit".equals(option(options(options), "localeMatcher", "lookup|best fit", "best fit"));
+        JsObject dictionary = options.isUndefined() ? new JsObject(null) : Ops.toObject(realm, options);
+        boolean bestFit = "best fit".equals(option(dictionary, "localeMatcher", "lookup|best fit", "best fit"));
         List<JsValue> result = new ArrayList<JsValue>();
         for (String tag : requested) { // 선택된 언어만 원래 요청의 정준 태그 순서로 반환한다.
             if (match(tag, bestFit) != null) {

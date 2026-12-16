@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.js.builtins.intl;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -16,9 +17,9 @@ final class IntlValues {
     /** Holds supplementary lists built only when their values are queried. / 값을 조회할 때만 만드는 보충 목록 보관 클래스. */
     private static final class Values {
         /** Currency codes with CLDR display names. / CLDR 표시 이름이 있는 통화 코드. */
-        static final Set<String> CURRENCIES = currencies();
+        static final Set<String> CURRENCIES = Collections.unmodifiableSet(currencies());
         /** Canonical time zone identifiers with usable rules. / 사용 가능한 규칙을 가진 정준 시간대 식별자. */
-        static final Set<String> ZONES = zones();
+        static final Set<String> ZONES = Collections.unmodifiableSet(zones());
 
         /** Prevents construction of the data holder. / 자료 보관 객체의 인스턴스 생성을 막는다. */
         private Values() {

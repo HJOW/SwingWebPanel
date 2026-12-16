@@ -43,6 +43,9 @@ public class BrowserJarsTest {
     /** License notice for the CLDR locale data in the engine. / 엔진의 CLDR 로케일 자료 라이선스. */
     private static final String CLDR_LICENSE = "META-INF/LICENSE-cldr.txt";
 
+    /** Notices for bundled IANA transition data. / 번들 IANA 전환 자료의 고지. */
+    private static final String TZDATA_LICENSE = "META-INF/LICENSE-tzdata.txt";
+
     /**
      * Creates the suite.
      * <p>
@@ -106,7 +109,8 @@ public class BrowserJarsTest {
      * @return true for an engine entry / 엔진 항목이면 true
      */
     private static boolean isEngineEntry(String name) {
-        if (name.startsWith("META-INF/services/") || UNICODE_LICENSE.equals(name) || CLDR_LICENSE.equals(name)) {
+        if (name.startsWith("META-INF/services/") || UNICODE_LICENSE.equals(name) || CLDR_LICENSE.equals(name)
+                || TZDATA_LICENSE.equals(name)) {
             return true;
         }
         return name.startsWith(PREFIX + "js/") && !name.startsWith(PREFIX + "js/host/") && !name.startsWith(PREFIX + "js/dom/") && !name.startsWith(PREFIX + "js/worker/");
@@ -136,6 +140,7 @@ public class BrowserJarsTest {
         Check.isTrue(engine.contains(PREFIX + "js/embed/JsEngine.class"), "the embedding API is in the engine jar");
         Check.isTrue(engine.contains(UNICODE_LICENSE), "the engine jar preserves the license notice for Unicode data");
         Check.isTrue(engine.contains(CLDR_LICENSE), "the engine jar preserves the license notice for CLDR data");
+        Check.isTrue(engine.contains(TZDATA_LICENSE), "the engine jar preserves the license notices for IANA transition data");
         Set<String> common = new HashSet<String>(browser);
         common.retainAll(engine);
         Check.isTrue(common.isEmpty(), "the two jars share entries: " + common);

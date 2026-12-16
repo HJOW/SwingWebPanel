@@ -57,6 +57,14 @@
       <outputDirectory>licenses</outputDirectory>
     </file>
     <file>
+      <source>../engine/src/main/resources/META-INF/LICENSE-cldr.txt</source>
+      <outputDirectory>licenses</outputDirectory>
+    </file>
+    <file>
+      <source>../engine/src/main/resources/META-INF/LICENSE-tzdata.txt</source>
+      <outputDirectory>licenses</outputDirectory>
+    </file>
+    <file>
       <source>../tls13/src/main/resources/META-INF/LICENSE-ccadb.txt</source>
       <outputDirectory>licenses</outputDirectory>
     </file>

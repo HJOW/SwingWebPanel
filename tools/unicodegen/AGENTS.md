@@ -61,3 +61,5 @@ Windows는 클래스패스 구분자로 세미콜론을 쓰고, 실행한 `java`
 
 같은 날 내려받은 [IANA tzdb 2026c](https://data.iana.org/time-zones/releases/tzdata2026c.tar.gz)의 SHA-256은 `E4A178A4477F3D0EA77CC31828FF72AA38FEFF8D61AA13E7E99E142E9D902BE4`이고, 추출한 `zone.tab`은 `7CC78EA166261B3DEDF951CDD721051460851E6FCD96C12B8E3194CF25677F21`이다. 배포본의 `LICENSE`에서 이 자료의 퍼블릭 도메인 정책을 확인했다.
 
+`tools/unicodegen/run.bat --tzif <tzdata.whl> <tzif-2026c.zip>` 또는 같은 인수의 `run.sh`는 공식 tzdata 2026.3 배포 ZIP의 `tzdata/zones` 목록을 검증하고, 이름이 있는 IANA 2026c TZif 바이트만 제품 자료로 복사한다. Python 실행 환경은 사용하지 않는다. 2026-12-16에 `tools/webfetch`와 JRE 25로 받은 휠의 SHA-256은 `dc096730c87af6cab1b171c9d532be840741ff5d459015e7f6947bd7d7e54931`이다. JRE 6u45에서 생성한 출력 ZIP은 `810f2c74c7ac1406d6f7401d55411ea9b18a110912ec19141f5a5ce062f0dcc8`이다. `engine/src/main/resources/META-INF/LICENSE-tzdata.txt`에 두 고지를 둔다. 종료 코드는 기본 모드와 같다. [PyPI tzdata 2026.3](https://pypi.org/project/tzdata/2026.3/)
+

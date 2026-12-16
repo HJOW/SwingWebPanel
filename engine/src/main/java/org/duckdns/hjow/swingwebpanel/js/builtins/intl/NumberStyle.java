@@ -86,8 +86,13 @@ final class NumberStyle {
     /** Reads a number pattern for the currency label, using spacing for alphabetic symbols. / 통화 표기의 패턴을 읽고 문자 기호일 때 띄어쓰기를 사용한다. */
     String currencyPattern(String label) {
         String ordinary = numbered("numberCurrencyPattern", ":" + currencySign);
-        String alpha = numbered("numberCurrencyPattern", ":" + currencySign + ":alpha");
-        boolean letter = Character.isLetterOrDigit(label.codePointAt(0)) || Character.isLetterOrDigit(label.codePointBefore(label.length()));
+        String kind = ordinary == null ? "standard" : currencySign;
+        if (ordinary == null) {
+            ordinary = numbered("numberCurrencyPattern", ":standard");
+        }
+        String alpha = numbered("numberCurrencyPattern", ":" + kind + ":alpha");
+        boolean prefix = ordinary == null || ordinary.indexOf('¤') < Math.max(ordinary.indexOf('#'), ordinary.indexOf('0'));
+        boolean letter = Character.isLetterOrDigit(prefix ? label.codePointBefore(label.length()) : label.codePointAt(0));
         if (letter && alpha != null) {
             return alpha;
         }
@@ -107,6 +112,10 @@ final class NumberStyle {
     String unitPattern(String category) {
         int at = unit.indexOf("-per-");
         String numerator = at < 0 ? unit : unit.substring(0, at);
+        String direct = unitLabelPattern(unit, category);
+        if (direct != null) {
+            return direct;
+        }
         String left = simpleUnit(numerator, category);
         if (at < 0) {
             return left;
@@ -130,8 +139,20 @@ final class NumberStyle {
 
     /** Looks up a sanctioned simple unit in its selected plural form. / 허용된 단일 단위를 선택한 복수형으로 찾는다. */
     private String simpleUnit(String name, String category) {
-        String pattern = pluralPattern("numberUnitPattern", ":" + unitDisplay + ":" + name, category);
+        String pattern = unitLabelPattern(name, category);
         return pattern == null ? "{0} " + name : pattern;
+    }
+
+    /** Finds a complete unit pattern, using another width if a locale inherits an alias. / 완전한 단위 패턴을 찾고 로케일이 별칭을 상속하면 다른 너비를 사용한다. */
+    private String unitLabelPattern(String name, String category) {
+        String pattern = pluralPattern("numberUnitPattern", ":" + unitDisplay + ":" + name, category);
+        if (pattern == null && !"short".equals(unitDisplay)) {
+            pattern = pluralPattern("numberUnitPattern", ":short:" + name, category);
+        }
+        if (pattern == null && !"long".equals(unitDisplay)) {
+            pattern = pluralPattern("numberUnitPattern", ":long:" + name, category);
+        }
+        return pattern;
     }
 
     /** Tries the selected plural category before the other category. / other 범주보다 선택한 복수형 범주를 우선한다. */

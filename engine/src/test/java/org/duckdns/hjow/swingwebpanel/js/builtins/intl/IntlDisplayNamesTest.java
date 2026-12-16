@@ -41,7 +41,7 @@ public final class IntlDisplayNamesTest {
     /** Checks canonical list ordering, freshness, and use by the corresponding formatters. / 정준 목록 순서와 새 배열 및 해당 서식기에서의 사용을 확인한다. */
     public void testSupportedValuesOf() {
         Check.equal("true|true|buddhist,gregory,iso8601,japanese,roc|phonebk|true|true|true|true|"
-                        + "japanese|phonebk|USD|arab|America/New_York|kilogram|RangeError|TypeError",
+                        + "japanese|phonebk|USD|arab|US/Eastern|kilogram|RangeError|TypeError",
                 Scripts.eval("let values=Intl.supportedValuesOf,keys=['calendar','collation','currency','numberingSystem','timeZone','unit'];"
                         + "let a=keys.map(values),f=Intl.DateTimeFormat,n=Intl.NumberFormat;"
                         + "let shape=a.every(v=>v.join()===v.slice().sort().join()&&v.length===new Set(v).size);"

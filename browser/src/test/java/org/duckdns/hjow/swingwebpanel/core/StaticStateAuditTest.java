@@ -95,6 +95,8 @@ public class StaticStateAuditTest {
         // 한 번 채우는 불변 표와 클래스 이름 목록.
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.JsNumber#CACHE", "array of immutable JsNumber values for small integers, filled once");
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.date.DateParser#ZONES", "constant table of time zone abbreviations (name and offset)");
+        REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.builtins.intl.IntlValues$Values#ZONES",
+                "immutable sorted names from CLDR and IANA; contains no realm or component references");
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders#OPTIONAL_DECODERS", "class names of optional decoders, constant");
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders#OPTIONAL_DECODERS", "class names of optional decoders, constant");
         // 지연 초기화하는 공유 표와 싱글턴: 페이지와 컴포넌트를 모른다.

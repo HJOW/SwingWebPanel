@@ -1089,6 +1089,9 @@ Java 호스트 설정, 페이지·프레임·Worker의 비동기 진입점 노�
 - `Intl.RelativeTimeFormat`은 CLDR 48의 긴·짧은·좁은 상대 시간 표현을 사용한다. `numeric: "auto"`는 로케일에 있는 `어제`와 같은 표현을 쓴다. `formatToParts`는 분할한 숫자 부분에 시간 단위를 붙인다. `numberingSystem`이나 `nu`로 지정할 수 있는 자료는 열 개의 십진 숫자 매핑을 제공하는 체계다. [ECMA-402 제13판 §18](https://tc39.es/ecma402/2026/#relativetimeformat-objects)
 - `Intl.Collator`와 `String.prototype.localeCompare`는 같은 로케일 조회와 비교 옵션을 사용한다. Unicode 18 NFC 정규화 후 JRE의 지역별 정렬 자료를 적용하며 숫자 열, 민감도, 대소문자 우선 및 구두점 무시를 처리한다. 명시적 정렬 맞춤화는 독일어 전화번호부 `phonebk`를 제공한다. 다른 맞춤화의 기본 선택은 JRE의 해당 로케일에 따른다. [ECMA-402 제13판 §10](https://tc39.es/ecma402/2026/#collator-objects)
 - `Intl.Segmenter`는 Unicode 18 UAX #29의 기본 글자·단어·문장 경계를 사용한다. Segments의 `containing()`과 반복자가 원래 UTF-16 위치를 제공하며, 단어 단위에는 `isWordLike`가 붙는다. 언어별 사전 분할과 약어 맞춤화는 제공 범위에 포함되지 않는다. [ECMA-402 제13판 §19](https://tc39.es/ecma402/2026/#segmenter-objects), [UAX #29 개정 49](https://www.unicode.org/reports/tr29/tr29-49.html)
+- `Intl.NumberFormat`, `Number.prototype.toLocaleString`, `BigInt.prototype.toLocaleString`은 CLDR 십진·백분율·과학·공학·통화·단위·축약 서식을 적용한다. 범위 출력은 반올림된 끝값에 따라 공유 부호·통화와 양쪽 수를 표시한다. [ECMA-402 제13판 §16](https://tc39.es/ecma402/2026/#numberformat-objects)
+- `Intl.DateTimeFormat`과 Date의 세 지역화 메서드는 CLDR 48 날짜·시간 패턴과 IANA 2026c 전환을 사용한다. ISO 8601·그레고리·불기·중화민국·일본력, 명시 IANA 이름 또는 숫자 오프셋, 시간대에 따른 하루 시간대 및 날짜 범위의 공유 부분을 제공한다. 시간대 이름은 가능한 경우 JRE 번역을 쓰고 약어·오프셋으로 대체한다. [ECMA-402 제13판 §11](https://tc39.es/ecma402/2026/#datetimeformat-objects)
+- `Intl.DisplayNames`는 언어·지역·문자·통화·달력·날짜 필드의 표시 이름을 사용하며 `Intl.supportedValuesOf`는 각 키의 정준 지원 값으로 새 배열을 만든다. `Intl.DurationFormat`은 단위 이름 또는 디지털 시·분·초와 소수를 표시하고 조각마다 단위를 제공한다. [ECMA-402 제13판 DisplayNames](https://tc39.es/ecma402/2026/#displaynames-objects) [ECMA-402 제13판 DurationFormat](https://tc39.es/ecma402/2026/#durationformat-objects)
 - 로케일별 자료 조회와 숫자·날짜·정렬 등의 서비스는 P63-13-g에서 구현을 추적한다. 현재 `toLocaleString`과 `localeCompare`에는 기존 ECMA-262 기본 동작이 적용된다.
 
 ## 8.6 스크립트 음성 합성 (P63-13-e)

@@ -124,9 +124,11 @@ public final class IntlCheck {
         }
         Set<String> flags = entries(values, "flags");
         Set<String> features = entries(values, "features");
-        if (flags.contains("module") || features.contains("Temporal") || flags.contains("async") || script.indexOf("$262.") >= 0) {
+        if (flags.contains("module") || features.contains("Temporal") || features.contains("Intl.Era-monthcode")
+                || flags.contains("async") || script.indexOf("$262.") >= 0) {
             // 이 실행기는 동기 일반 스크립트만 다루며 제외된 이유를 파일마다 기록한다.
             String reason = flags.contains("module") ? "module" : features.contains("Temporal") ? "Temporal"
+                    : features.contains("Intl.Era-monthcode") ? "Intl.Era-monthcode (ECMA-402 2027)"
                     : flags.contains("async") ? "async" : "host binding";
             counts.skipped++;
             System.out.println("SKIP " + path + " " + reason);

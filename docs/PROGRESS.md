@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-g2-b·i3 Intl 시간대 및 적용 판본 대조 (2026-12-16) ===
+현재 작업 번호: P63-13-g 완료.
+완료한 내용: IANA 2026c TZif 전환과 POSIX 연례 규칙을 Java 6에서 읽는다. CLDR 하루 시간대, 24시간 스타일의 이름 너비, 날짜 범위의 소수 초와 리터럴 출처를 보완했다. 숫자의 단위·통화·범위와 로케일 조회 옵션, 독일어 검색과 공백 비교를 수정했다.
+변경 파일: IntlTimeZone, IntlValues, TzifRules, PosixTzRule, DateTimeFormatBuiltins, DatePatterns, IntlServiceLocales, CollatorBuiltins, NumberStyle, NumberFormatBuiltins, LocalizedDecimal, 로케일 자료·회귀, tools/unicodegen·intlcheck 및 작업 문서.
+검증 결과: JDK·JRE 6u45 Maven 엔진 948건 통과(build/p63-intl-edition-maven.log). 고정 Test262에서 2,418 이형 통과, 30 이형 실패, 2,117 파일 건너뜀(build/p63-intl-test262-edition.log). 실패한 15파일은 선택 달력·정렬의 범위 또는 CLDR 48의 영문 표시와 시험 기대값 차이에 해당한다. 시험별 판정과 판본 근거는 docs/progress/es2026.md에 기록했다. 전체 회귀에서 시간대 고지가 JAR 분류 시험의 허용 목록에 빠진 점을 확인해 수정했다. 분류·합본·실행 회귀 3건과 정적 상태 검사 통과(build/p63-intl-jar-licenses.log, build/p63-14-maven-final.log).
+미해결 사항: P63의 JPEG XL 2판 전체 본문 및 최종 HTML5test·Maven 확인.
+다음 작업 번호: P63-14-b, P63-05-a2-b3.
+
 === P63-05-c2-c2-d3-c2 JPEG XR 하드 타일 최소 폭 (2026-12-16) ===
 현재 작업 번호: P63-05-c 완료.
 완료한 내용: T.832 (06/2019) §8.3.25에서 YUV420·YUV422의 겹침 모드 2 하드 타일 최소 폭을 확인했다. 헤더 단계에서 한 매크로블록 폭을 손상으로 분류한다. 이 제약은 T.834 표본 목록과도 일치한다.

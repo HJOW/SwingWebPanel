@@ -175,7 +175,7 @@ bat 는 MS949(현재는 ASCII 만 사용), sh/java/md 는 UTF-8 이다.
 | `tools/netstormparse` | 외부 NetstormReborn 경로의 webpack 번들, `debug.html` inline module, `dist` 밖 모든 ES 모듈과 상대 static import를 JDK 6의 자체 JavaScript 파서로 검사한다(P28-02-f). 자산은 저장소에 복사하지 않는다 | `tools/netstormparse/AGENTS.md`, `README.md` |
 | `tools/cabundle` | CCADB 의 "Mozilla Included CA Certificate Report"(CSV, CDLA-Permissive-2.0)를 TLS 모듈의 루트 목록 자료 `tls13/src/main/resources/.../x509/mozilla-roots.txt` 로 바꾼다(P32-04-c). 웹 사이트 신뢰 비트가 있는 루트만 고르고 불신 날짜와 적용 제약을 옮긴다. 자동 갱신은 없으며 사람이 다시 실행한다 | `tools/cabundle/AGENTS.md`, `README.md` |
 | `tools/tlsvectors` | 새 JRE의 표준 공급자로 TLS 모듈의 암호 대조 벡터를 만든다(P32-03). `ChainCapture`는 실제 인증서 사슬을 기록한다(P32-04). `LiveProbe`는 Java 6·7과 선택 모듈로 HTTPS의 TLS 버전·HTTP 상태·인증서 실패를 확인한다(P32-06). | `tools/tlsvectors/AGENTS.md`, `README.md` |
-| `tools/unicodegen` | Unicode 18.0.0 UCD에서 ECMAScript 속성·별칭·대소문자 매핑 `UnicodePropertyData`와 TURN의 결합 문자·자모 범위 `TurnUnicodeData`를 생성한다. RFC 3454로 PDF의 Unicode 3.2 암호 전처리 표 `PdfStringprepData`, CLDR 48의 보충·BCP 47 XML로 ECMA-402 로케일 자료 `locale.tsv`를 생성한다. 이모지 전용 속성에는 EXC-15가 적용된다. | `tools/unicodegen/AGENTS.md`, `README.md` |
+| `tools/unicodegen` | Unicode 18.0.0 UCD에서 ECMAScript 속성·별칭·대소문자 매핑 `UnicodePropertyData`와 TURN의 결합 문자·자모 범위 `TurnUnicodeData`를 생성한다. RFC 3454로 PDF의 Unicode 3.2 암호 전처리 표 `PdfStringprepData`를 생성한다. ECMA-402에 쓰는 CLDR 48 로케일 자료와 IANA 2026c 시간대 전환 자료를 생성한다. 이모지 전용 속성에는 EXC-15가 적용된다. | `tools/unicodegen/AGENTS.md`, `README.md` |
 | `tools/speechmodel` | Speech Commands 발췌 WAV로 로컬 명령어 음향 모델을 학습하고 화자 분리 검증 결과를 출력한다. | `tools/speechmodel/AGENTS.md`, `README.md` |
 | `tools/intlcheck` | 로컬 Test262 ZIP의 ECMA-402 스크립트 시험을 독립 엔진과 JRE 6에서 별도 렐름으로 실행하고 결과를 기록한다. | `tools/intlcheck/AGENTS.md`, `README.md` |
 

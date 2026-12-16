@@ -1,6 +1,5 @@
 package org.duckdns.hjow.swingwebpanel.js.builtins.intl;
 
-import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -188,6 +187,9 @@ final class DateTimeFormatBuiltins {
             throw JsException.typeError("The Date method does not accept that date-time style");
         }
         char hour = cycle.equals("h11") ? 'K' : cycle.equals("h12") ? 'h' : cycle.equals("h24") ? 'k' : 'H';
+        if (timeFields.containsKey("dayPeriod") && timeFields.containsKey("hour") && !DatePatterns.isTwelveHour(hour)) {
+            timeFields.remove("dayPeriod");
+        }
         String pattern;
         if (dateStyle != null || timeStyle != null) {
             String date = dateStyle == null ? "" : patterns.style("date", dateStyle);
@@ -399,7 +401,7 @@ final class DateTimeFormatBuiltins {
 
         /** Populates typed parts for the local fields of an instant. / 시점의 지역 필드로 유형별 부분을 채운다. */
         private void partition(LocalizedDecimal.Parts result, double value) {
-            double local = DateMath.localTime(value, zone.rules);
+            double local = zone.local(value);
             IntlCalendars.Year year = IntlCalendars.year(calendar, local);
             for (DatePatterns.Token token : pattern) { // 문서 순서대로 리터럴과 날짜·시간 필드를 출력한다.
                 String field = DatePatterns.field(token.letter);
@@ -408,7 +410,7 @@ final class DateTimeFormatBuiltins {
                 } else if (token.letter == 0) {
                     result.add("literal", token.literal, null);
                 } else if (field.length() != 0) {
-                    result.add(field, value(token, local, value, year), null);
+                    result.add(partName(field), value(token, local, value, year), null);
                 }
             }
         }
@@ -434,8 +436,8 @@ final class DateTimeFormatBuiltins {
 
         /** Uses the interval skeleton matching the largest changed calendar field. / 차이가 가장 큰 달력 필드에 일치하는 범위 스켈레톤을 사용한다. */
         private boolean appendInterval(LocalizedDecimal.Parts result, double start, double end) {
-            double left = DateMath.localTime(start, zone.rules);
-            double right = DateMath.localTime(end, zone.rules);
+            double left = zone.local(start);
+            double right = zone.local(end);
             IntlCalendars.Year first = IntlCalendars.year(calendar, left);
             IntlCalendars.Year last = IntlCalendars.year(calendar, right);
             String difference = first.era != last.era ? "G" : first.value != last.value ? "y"
@@ -472,20 +474,37 @@ final class DateTimeFormatBuiltins {
                 return false;
             }
             Set<String> seen = new HashSet<String>();
+            String precedingSource = "shared";
             for (int i = 0; i < interval.size(); i++) { // 양쪽에 있는 필드에 시작·끝 출처를 붙이고 나머지는 공유한다.
                 DatePatterns.Token token = interval.get(i);
                 String field = DatePatterns.field(token.letter);
                 if (token.letter == 0) {
-                    result.add("literal", token.literal, null, "shared");
+                    String source = "shared";
+                    if (i + 1 < interval.size()) {
+                        String next = DatePatterns.field(interval.get(i + 1).letter);
+                        if (counts.containsKey(next) && counts.get(next).intValue() > 1) {
+                            String nextSource = seen.contains(next) ? "endRange" : "startRange";
+                            if (nextSource.equals(precedingSource)) {
+                                source = nextSource;
+                            }
+                        }
+                    }
+                    result.add("literal", token.literal, null, source);
                 } else if (field.length() != 0) {
                     boolean unique = counts.get(field).intValue() == 1;
                     boolean fromStart = seen.add(field);
                     DatePatterns.Token adjusted = intervalWidth(token, field);
-                    result.add(field, value(adjusted, fromStart ? left : right, fromStart ? start : end, fromStart ? first : last), null,
-                            unique ? "shared" : fromStart ? "startRange" : "endRange");
+                    precedingSource = unique ? "shared" : fromStart ? "startRange" : "endRange";
+                    result.add(partName(field), value(adjusted, fromStart ? left : right, fromStart ? start : end,
+                            fromStart ? first : last), null, precedingSource);
                 }
             }
             return true;
+        }
+
+        /** Returns the public part name for a pattern field. / 패턴 필드의 공개 부분 이름을 반환한다. */
+        private static String partName(String field) {
+            return "fractionalSecondDigits".equals(field) ? "fractionalSecond" : field;
         }
 
         /** Applies the formatter's explicit display width to compatible range fields. / 호환 범위 필드에 서식기의 명시 표시 너비를 적용한다. */
@@ -540,7 +559,9 @@ final class DateTimeFormatBuiltins {
                 return symbol(data.symbol("day", token.letter == 'c' ? "stand-alone" : "format", width(width), day), day);
             case 'a': case 'b': case 'B':
                 String period = hour < 12 ? "am" : "pm";
-                return symbol(data.symbol("dayperiod", "format", width(width), period), hour < 12 ? "AM" : "PM");
+                String desired = token.letter == 'a' ? period : data.dayPeriod((int) DateMath.timeWithinDay(local), token.letter == 'b');
+                return symbol(data.symbol("dayperiod", "format", width(width), desired),
+                        symbol(data.symbol("dayperiod", "format", width(width), period), hour < 12 ? "AM" : "PM"));
             case 'h': return number(hour % 12 == 0 ? 12 : hour % 12, width);
             case 'K': return number(hour % 12, width);
             case 'k': return number(hour == 0 ? 24 : hour, width);
@@ -559,10 +580,20 @@ final class DateTimeFormatBuiltins {
             boolean offset = zone.fixed || "shortOffset".equals(zoneName) || "longOffset".equals(zoneName);
             boolean longName = zoneName == null ? width >= 4 : zoneName.startsWith("long");
             if (!offset) {
-                boolean dst = !zoneNameIsGeneric() && zone.rules.inDaylightTime(new Date((long) instant));
-                return zone.rules.getDisplayName(dst, longName ? TimeZone.LONG : TimeZone.SHORT, javaLocale);
+                if ("UTC".equals(CldrLocaleData.table("dateZoneAlias").get(LocaleIdentifier.lowerAscii(zone.id)))
+                        && "en".equals(javaLocale.getLanguage())) {
+                    return longName ? "Coordinated Universal Time" : "UTC";
+                }
+                if (zone.rules != null) {
+                    boolean dst = !zoneNameIsGeneric() && zone.daylight(instant);
+                    return zone.rules.getDisplayName(dst, longName ? TimeZone.LONG : TimeZone.SHORT, javaLocale);
+                }
+                String abbreviation = zone.abbreviation(instant);
+                if (!longName && abbreviation != null && abbreviation.matches("[A-Za-z]{2,}")) {
+                    return abbreviation;
+                }
             }
-            int minutes = (int) (DateMath.localTZA(instant, true, zone.rules) / DateMath.MS_PER_MINUTE);
+            int minutes = zone.offset(instant) / 60000;
             if (minutes == 0) {
                 return data.zone("gmtZeroFormat", "GMT");
             }

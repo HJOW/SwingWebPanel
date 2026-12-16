@@ -7,6 +7,9 @@ import java.util.Map;
 
 /** Selects and tokenizes LDML date and time patterns. / LDML 날짜 및 시간 패턴을 선택하고 토큰으로 나눈다. */
 final class DatePatterns {
+    /** Flexible interval labels in CLDR, preferring exact clock matches. / 정확한 시각 일치를 우선하는 CLDR 유연 시간대 이름. */
+    private static final String[] DAY_PERIODS = {"midnight", "noon", "morning1", "morning2", "afternoon1", "afternoon2",
+        "evening1", "evening2", "night1", "night2"};
     /** Calendar formatting token and its consecutive field width or literal text. / 연속 필드 너비 또는 리터럴을 가진 달력 서식 토큰. */
     static final class Token {
         /** LDML field letter, or zero for a literal. / LDML 필드 문자. 리터럴이면 0. */
@@ -146,6 +149,12 @@ final class DatePatterns {
         if (requested.isEmpty()) {
             return "";
         }
+        if (requested.size() == 1 && requested.containsKey("dayPeriod")) {
+            return adjust("B", requested, hour);
+        }
+        if (requested.size() == 1 && requested.containsKey("fractionalSecondDigits")) {
+            return adjust("S", requested, hour);
+        }
         Map<String, String> all = CldrLocaleData.table("dateSkeleton");
         String winner = null;
         int best = Integer.MIN_VALUE;
@@ -212,7 +221,8 @@ final class DatePatterns {
                 quote(result, token.literal);
             } else if ("hour".equals(name)) {
                 append(result, hour, width != null && "2-digit".equals(width) ? 2 : token.width);
-            } else if (width != null && name.matches("minute|second") && present.containsKey("hour")) {
+            } else if (width != null && name.matches("minute|second") && (present.containsKey("hour")
+                    || present.containsKey("minute") && present.containsKey("second"))) {
                 append(result, token.letter, Math.max(2, token.width));
             } else if (width != null) {
                 append(result, token.letter, fieldWidth(name, width, token.width));
@@ -225,15 +235,54 @@ final class DatePatterns {
             }
         }
         if (!present.containsKey("timeZoneName") && requested.containsKey("timeZoneName")) {
-            result.append(" z");
+            result.append(requested.get("timeZoneName").startsWith("long") ? " zzzz" : " z");
         }
         return result.toString();
+    }
+
+    /** Resolves the flexible CLDR day period of a local clock instant. / 지역 시계 시점의 유연한 CLDR 하루 시간대를 결정한다. */
+    String dayPeriod(int millisOfDay, boolean exactOnly) {
+        String tag = LocaleIdentifier.lowerAscii(locale);
+        while (tag != null) { // 더 구체적인 로케일에 일치하는 시간대 규칙을 우선한다.
+            Map<String, String> rules = CldrLocaleData.table("dateDayPeriodRule");
+            for (int i = 0; i < (exactOnly ? 2 : DAY_PERIODS.length); i++) { // 자정과 정오의 정확한 시각은 범위보다 먼저 평가한다.
+                String period = DAY_PERIODS[i];
+                String rule = rules.get(tag + ":" + period);
+                if (rule != null) {
+                    int slash = rule.indexOf('/');
+                    if (slash < 0) {
+                        if (millisOfDay == clock(rule)) {
+                            return period;
+                        }
+                    } else {
+                        int from = clock(rule.substring(0, slash));
+                        int before = clock(rule.substring(slash + 1));
+                        boolean contains = from < before ? millisOfDay >= from && millisOfDay < before : millisOfDay >= from || millisOfDay < before;
+                        if (contains) {
+                            return period;
+                        }
+                    }
+                }
+            }
+            tag = CldrLocaleData.parent(tag, false);
+        }
+        return millisOfDay < 43200000 ? "am" : "pm";
+    }
+
+    /** Converts a pinned CLDR clock boundary to milliseconds within the day. / 고정 CLDR 시계 경계를 하루 내 밀리초 값으로 바꾼다. */
+    private static int clock(String source) {
+        String[] parts = source.split(":");
+        return Integer.parseInt(parts[0]) * 3600000 + Integer.parseInt(parts[1]) * 60000
+                + (parts.length > 2 ? Integer.parseInt(parts[2]) * 1000 : 0);
     }
 
     /** Converts an ECMA-402 display width to a field's LDML run length. / ECMA-402 표시 너비를 필드의 LDML 반복 길이로 바꾼다. */
     private static int fieldWidth(String field, String width, int fallback) {
         if ("fractionalSecondDigits".equals(field)) {
             return Integer.parseInt(width);
+        }
+        if ("timeZoneName".equals(field)) {
+            return width.startsWith("long") ? 4 : 1;
         }
         if ("month".equals(field) || "year".equals(field) || "day".equals(field) || "minute".equals(field) || "second".equals(field)) {
             if ("numeric".equals(width)) {

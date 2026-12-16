@@ -47,3 +47,9 @@ tools\unicodegen\run.bat --cldr build\core.zip engine\src\main\resources\org\duc
 
 생성 표에는 NumberFormat이 사용하는 숫자 체계별 기호와 십진·백분율·통화·단위·축약·범위의 서식 자료도 포함됩니다. DisplayNames의 언어·지역 등 이름은 같은 디렉터리의 `display-names.tsv`에, DateTimeFormat의 날짜·시간 패턴, 달력 기호와 시간대 별칭은 `date-formats.tsv`에 생성됩니다.
 
+이름 시간대의 전환과 오프셋은 `tzif-2026c.zip`에서 읽습니다. IANA 2026c 자료가 포함된 `tzdata` 2026.3 휠을 받아 Java 6 도구로 다시 묶습니다. 두 배포 고지는 `engine/src/main/resources/META-INF/LICENSE-tzdata.txt`에 둡니다. [PyPI tzdata 2026.3](https://pypi.org/project/tzdata/2026.3/)
+
+```bat
+tools\unicodegen\run.bat --tzif build\tzdata-2026.3-py2.py3-none-any.whl engine\src\main\resources\org\duckdns\hjow\swingwebpanel\js\builtins\intl\tzif-2026c.zip
+```
+

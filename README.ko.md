@@ -390,7 +390,7 @@ connection.setSSLSocketFactory(new Tls13SocketFactory(Tls13Config.defaults()
 
 ### 독립 JavaScript 엔진과 `javax.script`
 
-`swingwebpanel-js.jar` 하나를 클래스패스에 두고 Java 6 이상에서 실행할 수 있습니다. 지원 기능에는 JSON 모듈과 import attributes, 가변·공유 버퍼, `Atomics.waitAsync`, `Float16Array`와 `Uint8Array`의 Base64·16진 변환, 이터레이터 헬퍼, 정규식 `/v`, Unicode 18 정규화가 포함됩니다. 정규식의 이모지 전용 속성은 미지원이며 `Intl`은 제공하지 않습니다. `localeCompare`와 `toLocaleString` 계열은 ECMA-262의 기본 동작을 사용합니다. [기능 표 7절](docs/FEATURE_MATRIX.md#7-ecmascript-es2026-목표-및-이전-버전-호환-p00-04-p28-p29)
+`swingwebpanel-js.jar` 하나를 클래스패스에 두고 Java 6 이상에서 실행할 수 있습니다. 지원 기능에는 JSON 모듈과 import attributes, 가변·공유 버퍼, `Atomics.waitAsync`, `Float16Array`와 `Uint8Array`의 Base64·16진 변환, 이터레이터 헬퍼, 정규식 `/v`, Unicode 18 정규화가 포함됩니다. `Intl`은 로케일 조회, 숫자·날짜·기간·목록·상대 시간 서식, 표시 이름·복수형·정렬·문자 분할을 제공합니다. 날짜 서식에 CLDR 48 패턴과 IANA 2026c 시간대 규칙을 사용합니다. 정규식 이모지 전용 속성의 제한과 국제화 검증 범위는 기능 표에 있습니다. [기능 표 7절](docs/FEATURE_MATRIX.md#7-ecmascript-es2026-목표-및-이전-버전-호환-p00-04-p28-p29)
 
 ```java
 import org.duckdns.hjow.swingwebpanel.js.embed.*;

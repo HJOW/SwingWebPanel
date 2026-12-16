@@ -24,7 +24,7 @@ public final class IntlDateTimeFormatTest {
 
     /** Checks absolute and named offsets with hour-cycle and fraction fields. / 시간 주기 및 소수 자릿수 필드와 절대·이름 시간대를 확인한다. */
     public void testTimeZonesAndCycle() {
-        Check.equal("05:30:00.125|+05:30|20:00|America/New_York|00|24|٢٤",
+        Check.equal("05:30:00.125|+05:30|20:00|US/Eastern|00|24|٢٤",
                 Scripts.eval("let f=Intl.DateTimeFormat,t=Date.UTC(2024,6,1,0,0,0,125),"
                         + "a=new f('en',{timeZone:'+0530',hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit',fractionalSecondDigits:3}),"
                         + "ny=new f('en',{timeZone:'us/eastern',hourCycle:'h23',hour:'2-digit',minute:'2-digit'});"
@@ -33,6 +33,29 @@ public final class IntlDateTimeFormatTest {
                         + "[a.format(t),a.resolvedOptions().timeZone,ny.format(t),ny.resolvedOptions().timeZone,"
                         + "hour('h23','en'),hour('h24','en'),hour('h24','ar-u-nu-arab')].join('|');"),
                 "fixed offsets, canonical names, daylight rules, and hour cycles are applied to the instant");
+    }
+
+    /** Checks both a time zone created after JRE 6 and seasonal clock transitions. / JRE 6 이후 생성한 시간대와 계절별 시계 전환을 확인한다. */
+    public void testBundledIanaTimeZoneRules() {
+        Check.equal("01:00|02:00|01:59|03:00|01:59|03:00|America/Coyhaique|Etc/GMT|Africa/Abidjan",
+                Scripts.eval("let f=Intl.DateTimeFormat;let clock=(timeZone,t)=>f('en',{timeZone,hourCycle:'h23',hour:'2-digit',minute:'2-digit'}).format(t);"
+                        + "let winter=Date.UTC(2026,6,15,5),ny=Date.UTC(2026,2,8,7),berlin=Date.UTC(2026,2,29,1);"
+                        + "[clock('America/Santiago',winter),clock('America/Coyhaique',winter),"
+                        + "clock('America/New_York',ny-60000),clock('America/New_York',ny),clock('Europe/Berlin',berlin-60000),"
+                        + "clock('Europe/Berlin',berlin),f('en',{timeZone:'america/coyhaique'}).resolvedOptions().timeZone,"
+                        + "f('en',{timeZone:'etc/gmt'}).resolvedOptions().timeZone,f('en',{timeZone:'africa/ABIDJAN'}).resolvedOptions().timeZone].join('|');"),
+                "the named zone archive applies modern offsets without discarding accepted aliases");
+    }
+
+    /** Checks CLDR day periods and style width under a different hour cycle. / CLDR 하루 시간대와 다른 시간 주기의 스타일 너비를 확인한다. */
+    public void testDayPeriodAndStyleWidth() {
+        Check.equal("midnight|in the morning|noon|in the evening|14:05:06 Coordinated Universal Time|fractionalSecond",
+                Scripts.eval("let f=Intl.DateTimeFormat,p=f('en',{dayPeriod:'long',timeZone:'UTC'}),"
+                        + "full=f('en',{timeStyle:'full',hourCycle:'h23',timeZone:'UTC'}),"
+                        + "fraction=f('en',{minute:'numeric',second:'numeric',fractionalSecondDigits:2,timeZone:'UTC'});"
+                        + "[p.format(0),p.format(3*3600000),p.format(12*3600000),p.format(19*3600000),"
+                        + "full.format(Date.UTC(2026,0,1,14,5,6)),fraction.formatToParts(234).slice(-1)[0].type].join('|');"),
+                "clock points and range rules retain the pinned label and field widths");
     }
 
     /** Verifies locale calendar preferences and Japanese era transitions at local midnight. / 로케일의 달력 선호도와 지역 자정의 일본력 시대 전환을 검증한다. */
