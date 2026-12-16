@@ -58,8 +58,13 @@ final class DatePatterns {
     }
 
     /** Returns a specific era display field. / 지정한 시대 표시 필드를 구한다. */
-    String era(String field, int index) {
-        return calendarData("dateSymbol", ":era:" + field + ":" + index);
+    String era(String field, int index, boolean gregorian) {
+        String suffix = ":era:" + field + ":" + index;
+        String value = gregorian ? CldrLocaleData.inherited("dateSymbol", locale, ":gregorian" + suffix) : calendarData("dateSymbol", suffix);
+        if (value == null && !"eraabbr".equals(field)) {
+            return era("eraabbr", index, gregorian);
+        }
+        return value;
     }
 
     /** Reads an LDML time-zone text pattern. / LDML 시간대 표시 패턴을 읽는다. */

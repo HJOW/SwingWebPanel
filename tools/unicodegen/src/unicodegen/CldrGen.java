@@ -628,7 +628,7 @@ final class CldrGen extends DefaultHandler {
             "relativePattern", "numberSymbol", "numberGrouping", "numberPattern", "numberDecimalPattern", "numberPercentPattern", "digits",
             "numberCompactPattern", "numberCurrencyDigits", "numberCurrencySymbol", "numberCurrencyName", "numberCurrencyPattern",
             "numberCurrencyUnit", "numberUnitPattern", "numberUnitPer", "numberCompoundPer", "numberRangePattern", "displayName", "displayPattern",
-            "dateStylePattern", "dateSkeleton", "dateSymbol", "dateZonePattern", "dateZoneAlias"};
+            "dateStylePattern", "dateSkeleton", "dateSymbol", "dateZonePattern", "dateZoneAlias", "dateEraStart"};
         for (String table : tables) { // 누락된 필수 자료에서 불완전한 출력 파일을 만들지 않는다.
             if (rows.subMap(table + "\t", table + "\n").isEmpty()) {
                 throw new IOException("Missing CLDR table: " + table);

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-g2-a Intl 달력과 시대 전환 (2026-12-16) ===
+현재 작업 번호: P63-13-g3-g2-a 완료.
+완료한 내용: 지원 달력을 실제 변환 규칙과 연결했다. 일본력의 CLDR 시대 시작일에 현지 시간대를 적용해 해당 시대와 연도를 구하며 불기·중화민국·그레고리·ISO 8601을 지원한다.
+변경 파일: IntlCalendars, DateTimeFormatBuiltins, DatePatterns, CldrDateData, CldrGen과 date-formats.tsv, IntlDateTimeFormatTest 및 작업 문서.
+검증 결과: JDK·JRE 6u45 날짜 서식 집중 4건 통과(build/p63-intl-calendar.log). 도쿄 자정의 헤이세이·레이와 전환, 태국 선호 달력, 그레고리력 기원전 및 윤일을 검증했다. 지원 값 변경과 함께 Maven 엔진 회귀 938건, 실패·건너뜀 0건(build/p63-intl-calendar-values-maven.log).
+미해결 사항: JRE의 시대별 시간대 규칙과 CLDR 이름, Date 프로토타입 및 범위 서식.
+다음 작업 번호: P63-13-g3-g2-b·g3.
+
 === P63-13-g3-g1 Intl.DateTimeFormat 기본 패턴 (2026-12-16) ===
 현재 작업 번호: P63-13-g3-g1 완료.
 완료한 내용: CLDR 날짜·시간 스타일, 스켈레톤, 달력 기호 및 시간대 이름 별칭을 별도 자료로 생성했다. Intl.DateTimeFormat의 바인딩 함수, 날짜 구성과 서식 부분을 연결했다. 이름 있는 시간대는 CLDR 별칭을 현재 JRE가 가진 규칙에 연결하며 분 단위 고정 오프셋을 지원한다.

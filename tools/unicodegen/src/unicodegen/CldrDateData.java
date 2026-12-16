@@ -24,9 +24,13 @@ final class CldrDateData {
     }
 
     /** Tracks ancestors and selects relevant text leaves. / 조상을 추적하고 관련 텍스트 말단 요소를 선별한다. */
-    void start(String locale, String name, Attributes attrs) {
+    void start(String locale, String name, Attributes attrs) throws SAXException {
         Tag parent = path.isEmpty() ? null : path.get(path.size() - 1);
         path.add(new Tag(name, attrs.getValue("type")));
+        if (locale == null && "era".equals(name) && "japanese".equals(ancestorType("calendar")) && attrs.getValue("start") != null) {
+            output.add("dateEraStart", "japanese:" + attrs.getValue("type"), attrs.getValue("start"));
+            return;
+        }
         if (locale == null || parent == null || attrs.getValue("alt") != null) {
             return;
         }

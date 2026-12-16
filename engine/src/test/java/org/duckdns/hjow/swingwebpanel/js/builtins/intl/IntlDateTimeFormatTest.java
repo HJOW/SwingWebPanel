@@ -35,6 +35,23 @@ public final class IntlDateTimeFormatTest {
                 "fixed offsets, canonical names, daylight rules, and hour cycles are applied to the instant");
     }
 
+    /** Verifies locale calendar preferences and Japanese era transitions at local midnight. / 로케일의 달력 선호도와 지역 자정의 일본력 시대 전환을 검증한다. */
+    public void testCalendarEraAndLocalBoundary() {
+        Check.equal("平成,31|令和,元|ปฏิทินญี่ปุ่น,buddhist,2567|roc,113|1,BC|gregory,2024",
+                Scripts.eval("let f=Intl.DateTimeFormat,j=f('ja-JP-u-ca-japanese',{timeZone:'Asia/Tokyo',year:'numeric',era:'long'});"
+                        + "const fields=(x,t)=>x.formatToParts(t).filter(p=>p.type==='era'||p.type==='year').map(p=>p.value).join();"
+                        + "let thai=f('th-TH',{year:'numeric',timeZone:'UTC'}),"
+                        + "roc=f('en-u-ca-roc',{year:'numeric',timeZone:'UTC'}),"
+                        + "greg=f('en',{calendar:'gregory',year:'numeric',era:'short',timeZone:'UTC'}),"
+                        + "forced=f('th-TH-u-ca-buddhist',{calendar:'gregory',year:'numeric',timeZone:'UTC'}),"
+                        + "year=Date.UTC(2024,1,29),bc=new Date(0);bc.setUTCFullYear(0);"
+                        + "[fields(j,Date.UTC(2019,3,30,14,59)),fields(j,Date.UTC(2019,3,30,15)),"
+                        + "[new Intl.DisplayNames('th',{type:'calendar'}).of('japanese'),thai.resolvedOptions().calendar,fields(thai,year)].join(),"
+                        + "[roc.resolvedOptions().calendar,roc.formatToParts(year).filter(p=>p.type==='year')[0].value].join(),"
+                        + "fields(greg,bc),[forced.resolvedOptions().calendar,fields(forced,year)].join()].join('|');"),
+                "calendar data uses the era for the selected local date rather than the UTC date");
+    }
+
     /** Checks constructor forms, branding, and invalid timestamps or options. / 생성자 형태와 내부 타입, 잘못된 시각 및 옵션을 확인한다. */
     public void testBrandAndValidation() {
         Check.equal("true|true|[object Intl.DateTimeFormat]|RangeError,RangeError,RangeError,TypeError,TypeError",

@@ -22,8 +22,6 @@ import org.duckdns.hjow.swingwebpanel.js.date.DateMath;
 final class DateTimeFormatBuiltins {
     /** DateTimeFormat prototype intrinsic. / DateTimeFormat 프로토타입 내재 객체. */
     private static final String PROTOTYPE = "%Intl.DateTimeFormat.prototype%";
-    /** Calendars with conversion rules provided here. / 여기에서 날짜 변환 규칙을 제공하는 달력. */
-    static final String[] CALENDARS = {"buddhist", "gregory", "iso8601", "roc"};
     /** Weekday abbreviations used as stable CLDR keys. / 고정 CLDR 키로 사용하는 요일 약어. */
     private static final String[] WEEKDAYS = {"sun", "mon", "tue", "wed", "thu", "fri", "sat"};
 
@@ -162,6 +160,10 @@ final class DateTimeFormatBuiltins {
                 dateFields.put("month", "numeric");
                 dateFields.put("day", "numeric");
             }
+            if (dateFields.containsKey("year") && ("japanese".equals(calendar) || "roc".equals(calendar)) && !dateFields.containsKey("era")) {
+                // 시대가 바뀌면 연도가 다시 시작하므로 연도만 요청해도 구분할 시대를 포함한다.
+                dateFields.put("era", "short");
+            }
             String date = patterns.best(dateFields, hour);
             String time = patterns.best(timeFields, hour);
             pattern = patterns.join(date, time, "medium", false);
@@ -224,16 +226,16 @@ final class DateTimeFormatBuiltins {
 
     /** Chooses an implemented calendar from options, extensions, or territory preferences. / 옵션·확장·지역 선호도에서 구현한 달력을 선택한다. */
     private static String calendar(String option, String extension, String region) {
-        if (supportedCalendar(option)) {
+        if (IntlCalendars.supports(option)) {
             return option;
         }
-        if (supportedCalendar(extension)) {
+        if (IntlCalendars.supports(extension)) {
             return extension;
         }
         String preferences = CldrLocaleData.table("calendars").get(region);
         if (preferences != null) {
             for (String name : preferences.split(" ")) { // 지역 선호도에서 첫 번째 구현 달력을 고른다.
-                if (supportedCalendar(name)) {
+                if (IntlCalendars.supports(name)) {
                     return name;
                 }
                 if ("gregorian".equals(name)) {
@@ -242,11 +244,6 @@ final class DateTimeFormatBuiltins {
             }
         }
         return "gregory";
-    }
-
-    /** Reports whether the formatter implements the requested calendar's date conversion. / 요청 달력의 날짜 변환이 구현되어 있는지 확인한다. */
-    private static boolean supportedCalendar(String name) {
-        return name != null && name.matches("buddhist|gregory|iso8601|roc");
     }
 
     /** Gets the locale's likely region for calendar and hour cycle preferences. / 달력·시간 주기 선호도에 필요한 로케일의 예상 지역을 구한다. */
@@ -350,6 +347,7 @@ final class DateTimeFormatBuiltins {
         /** Populates typed parts for the local fields of an instant. / 시점의 지역 필드로 유형별 부분을 채운다. */
         private void partition(LocalizedDecimal.Parts result, double value) {
             double local = DateMath.localTime(value, zone.rules);
+            IntlCalendars.Year year = IntlCalendars.year(calendar, local);
             for (DatePatterns.Token token : pattern) { // 문서 순서대로 리터럴과 날짜·시간 필드를 출력한다.
                 String field = DatePatterns.field(token.letter);
                 if (token.letter == 'F') {
@@ -357,23 +355,24 @@ final class DateTimeFormatBuiltins {
                 } else if (token.letter == 0) {
                     result.add("literal", token.literal, null);
                 } else if (field.length() != 0) {
-                    result.add(field, value(token, local, value), null);
+                    result.add(field, value(token, local, value, year), null);
                 }
             }
         }
 
         /** Formats one LDML pattern field using DateMath and localized symbols. / DateMath와 지역 기호로 LDML 패턴 필드 하나를 표시한다. */
-        private String value(DatePatterns.Token token, double local, double utc) {
+        private String value(DatePatterns.Token token, double local, double utc, IntlCalendars.Year year) {
             int width = token.width;
             int hour = (int) DateMath.hourFromTime(local);
             switch (token.letter) {
             case 'G':
-                return symbol(data.era(width == 5 ? "eranarrow" : width == 4 ? "eranames" : "eraabbr", year(local) > 0 ? 1 : 0),
-                        year(local) > 0 ? "AD" : "BC");
+                return symbol(data.era(width == 5 ? "eranarrow" : width == 4 ? "eranames" : "eraabbr", year.era, year.gregorianEra),
+                        year.era > 0 ? "AD" : "BC");
             case 'y': case 'u': case 'U': case 'r':
-                int year = year(local);
-                int inEra = year > 0 ? year : 1 - year;
-                return number(width == 2 ? inEra % 100 : inEra, width == 2 ? 2 : 1);
+                if ("japanese".equals(calendar) && !year.gregorianEra && year.value == 1 && width == 1 && "ja".equals(javaLocale.getLanguage())) {
+                    return "元";
+                }
+                return number(width == 2 ? year.value % 100 : year.value, width == 2 ? 2 : 1);
             case 'M': case 'L':
                 int month = (int) DateMath.monthFromTime(local) + 1;
                 return width <= 2 ? number(month, width) : symbol(data.symbol("month", token.letter == 'L' ? "stand-alone" : "format",
@@ -397,12 +396,6 @@ final class DateTimeFormatBuiltins {
                 return digits.translate(millis.substring(1, 1 + Math.min(3, width)));
             default: return zoneName(width, utc);
             }
-        }
-
-        /** Converts the Gregorian year to the requested calendar year. / 그레고리 연도를 요청 달력의 연도로 변환한다. */
-        private int year(double value) {
-            int year = (int) DateMath.yearFromTime(value);
-            return "buddhist".equals(calendar) ? year + 543 : "roc".equals(calendar) ? year - 1911 : year;
         }
 
         /** Selects the time zone name or formats its offset. / 시간대 이름을 고르거나 오프셋을 서식화한다. */
@@ -430,13 +423,13 @@ final class DateTimeFormatBuiltins {
             return zoneName != null && zoneName.endsWith("Generic");
         }
 
-        /** Formats a nonnegative integer with localized digits and a minimum width. / 음이 아닌 정수를 지역 숫자와 최소 너비로 표시한다. */
+        /** Formats an integer with localized digits and a minimum width. / 정수를 지역 숫자와 최소 너비로 표시한다. */
         private String number(int value, int width) {
-            String text = Integer.toString(value);
+            String text = Integer.toString(Math.abs(value));
             if (width > text.length()) {
                 text = "000000000".substring(0, Math.min(9, width - text.length())) + text;
             }
-            return digits.translate(text);
+            return value < 0 ? digits.symbol("minusSign", "-") + digits.translate(text) : digits.translate(text);
         }
 
         /** Converts a field width to a CLDR symbol width. / 필드 너비를 CLDR 기호 너비로 바꾼다. */
