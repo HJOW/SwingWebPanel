@@ -72,6 +72,22 @@ public class HangingPunctuationLayoutTest {
     }
 
     /**
+     * Measures the opening character in the font of the first rendered fragment.
+     * <p>
+     * 첫 렌더링 조각의 글꼴로 시작 글자의 너비를 잰다.
+     *
+     * @param text text beginning with the character / 해당 글자로 시작하는 텍스트
+     * @return character advance / 글자 전진 폭
+     */
+    private static double firstAdvance(String text) {
+        double cw = LayoutTestSupport.charWidth();
+        LayoutResult r = LayoutTestSupport.layout("<p id=p style='margin:0;width:" + (10 * cw) + "px;hanging-punctuation:first'>" + text + "</p>", 600);
+        List<LayoutBox> fragments = new ArrayList<LayoutBox>();
+        LayoutTestSupport.collect(LayoutTestSupport.box(r, "p"), LayoutBox.Type.TEXT, fragments);
+        return LayoutTestSupport.advance(fragments.get(0).getFont(), text.substring(0, 1));
+    }
+
+    /**
      * <code>first</code>: the opening quote at the start of the first line hangs to the left of the box, so a word that is one character too long fits, and the text
      * of the line starts one character to the left of the content box; the later lines are not moved.
      * <p>
@@ -90,7 +106,9 @@ public class HangingPunctuationLayoutTest {
         Check.isTrue(l.size() >= 2, "the text goes on to the next line");
         Check.near(cw, l.get(1).getX() - l.get(0).getX(), 0.01, "the second line is not moved: it starts where the hung quote ended");
         Check.near(-cw, firstX("hanging-punctuation:first", "(abcdefgh i"), 0.01, "an opening bracket hangs too");
-        Check.isTrue(firstX("hanging-punctuation:first", "「abcdefg i") <= -cw + 0.01, "so does a corner bracket (it is wide, so it hangs by its own advance)");
+        double cornerWidth = firstAdvance("「abcdefg i");
+        Check.isTrue(cornerWidth > 0, "the corner bracket has a measurable advance");
+        Check.near(-cornerWidth, firstX("hanging-punctuation:first", "「abcdefg i"), 0.01, "a corner bracket hangs by its own advance");
         Check.near(0, firstX("hanging-punctuation:first", "abcdefgh ij"), 0.01, "a letter does not hang");
         Check.near(0, firstX("hanging-punctuation:first", ")abcdefgh i"), 0.01, "a closing bracket does not hang at the start");
     }
