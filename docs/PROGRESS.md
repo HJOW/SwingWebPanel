@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-14-b JPEG XL 등록 후 picture 회귀 자료 수정 (2026-12-16) ===
+현재 작업 번호: P63-14-b의 picture 시험 자료 수정 완료. P63 최종 재검사는 진행 중이다.
+완료한 내용: JPEG XL 등록 이전에 미지원 형식으로 사용한 picture 시험 자료를 등록되지 않은 전용 시험 MIME으로 교체했다.
+변경 파일: ImageSelectionTest, docs/PROGRESS.md.
+검증 결과: 비디오·PDF·배포 프로필 Maven install에서 엔진 923건과 TLS 134건이 통과했다. 브라우저는 4,932건 통과, 1건 실패, 56건 건너뜀으로 종료했다(build/p63-svg-maven-install.log). 실패 항목은 이제 지원하는 image/jxl을 여전히 건너뛰도록 기대하는 ImageSelectionTest.testPicture였다. 수정 후 JRE 6u45 이미지 선택·로드 12건 통과(build/p63-svg-resource-view-regression.log).
+미해결 사항: 변경을 반영한 전체 Maven 실행과 P63 잔여 작업.
+다음 작업 번호: P63-10-c3-b3-b7-d2-c2.
+
 === P63-10-c3-b3-b7-d2-c1 인라인 SVG 뷰 탐색 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b7-d2-c1 완료.
 완료한 내용: 인라인 SVG의 view를 URL 프래그먼트로 선택하거나 해제하면 렌더러 사본 및 좌표 조회에 반영한다. SVG 1.1의 currentView·useCurrentView와 읽기 전용 뷰박스·정렬 값을 연결했다.

@@ -160,13 +160,13 @@ public class ImageSelectionTest {
      * picture 는 쓸 수 있는 첫 source 를 고른다: 지원하지 않는 형식과 맞지 않는 미디어 질의는 건너뛰고 img 가 대체이다.
      */
     public void testPicture() {
-        String html = "<picture><source srcset='x.jxl' type='image/jxl'><source srcset='wide.png' media='(min-width: 700px)'>"
+        String html = "<picture><source srcset='unknown.img' type='image/x-unsupported-test'><source srcset='wide.png' media='(min-width: 700px)'>"
                 + "<source srcset='narrow.webp 1x, narrow2.webp 2x' type='image/webp'><img id=t src='fallback.png'></picture>";
         Element e = target(html);
         Check.equal("wide.png", pick(e, 800, 1), "a wide viewport takes the media source");
         Check.equal("narrow.webp", pick(e, 500, 1), "a narrow viewport skips it and takes the webp source (decoded here)");
         Check.equal("narrow2.webp", pick(e, 500, 2), "and its 2x candidate at ratio 2");
-        Element f = target("<picture><source srcset='x.jxl' type='image/jxl'><img id=t src='fallback.png'></picture>");
+        Element f = target("<picture><source srcset='unknown.img' type='image/x-unsupported-test'><img id=t src='fallback.png'></picture>");
         Check.equal("fallback.png", pick(f, 800, 1), "an unsupported type falls back to the img");
         Element g = target("<picture><source type='image/png'><source srcset='ok.png'><img id=t src='fallback.png'></picture>");
         Check.equal("ok.png", pick(g, 800, 1), "a source without srcset is skipped");
