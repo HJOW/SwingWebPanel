@@ -148,7 +148,10 @@ final class SvgTransformList {
 
     /** Resynchronizes items after a direct content attribute edit. / 콘텐츠 속성을 직접 편집한 뒤 항목을 동기화한다. */
     void refresh() {
-        String raw = element.getAttributeNS(null, attribute);
+        String raw = readOnly ? SvgImage.animatedAttribute(element, attribute) : null;
+        if (raw == null) {
+            raw = element.getAttributeNS(null, attribute);
+        }
         raw = raw == null ? "" : raw;
         if (raw.equals(observed)) {
             return;

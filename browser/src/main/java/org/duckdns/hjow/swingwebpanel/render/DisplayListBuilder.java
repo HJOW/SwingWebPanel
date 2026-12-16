@@ -49,6 +49,8 @@ import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
  * <code>overflow</code> 클립에 둥근 도형({@link RoundedBox})을 쓴다.
  */
 final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.ElementPictures {
+    /** Earliest next inline SVG sample relative to this pass. / 이번 그리기에서 가장 이른 다음 인라인 SVG 표본까지의 시간. */
+    private long svgDelayMillis = Long.MAX_VALUE;
 
     /**
      * The notice that is shown instead of a plug-in (<code>embed</code>, or an <code>object</code> without fallback content).
@@ -251,6 +253,7 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
         } else {
             PaintWalker.walkAsImage(principal, sub);
         }
+        svgDelayMillis = Math.min(svgDelayMillis, sub.svgDelayMillis);
         return new GeneratedImages.ElementPicture(sub.out, bounds);
     }
 
@@ -385,7 +388,7 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
         b.run();
         double w = Math.max(result.getContentWidth(), result.getViewportWidth());
         double h = Math.max(result.getContentHeight(), result.getViewportHeight());
-        return new DisplayList(b.out, w, h, result.getViewportWidth(), result.getViewportHeight());
+        return new DisplayList(b.out, w, h, result.getViewportWidth(), result.getViewportHeight(), b.svgDelayMillis);
     }
 
     /**
@@ -1684,10 +1687,11 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
             }
         } else if ("svg".equals(tag) && InlineSvg.isRoot(e)) {
             // 인라인 SVG 는 하위 트리를 상자 크기의 이미지로 래스터화해서 그린다(그릴 수 없으면 아무것도 내지 않는다).
-            org.duckdns.hjow.swingwebpanel.media.image.DecodedImage drawing = InlineSvg.rasterize(e,
+            InlineSvg.Drawing drawing = InlineSvg.rasterize(e,
                     Math.max(1, (int) Math.round(w)), Math.max(1, (int) Math.round(h)), c.hasCssTransformProperty());
             if (drawing != null) {
-                emit(new DisplayCommands.Image(x, y, w, h, drawing, e));
+                svgDelayMillis = Math.min(svgDelayMillis, drawing.animationDelayMillis);
+                emit(new DisplayCommands.Image(x, y, w, h, drawing.image, e));
             }
         }
     }

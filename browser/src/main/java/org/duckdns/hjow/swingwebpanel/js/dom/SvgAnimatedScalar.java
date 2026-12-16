@@ -73,17 +73,17 @@ final class SvgAnimatedScalar {
                     return Js.UNDEFINED;
                 }
             });
-            prototype.defineAccessor("baseVal", getter(realm, kind, "baseVal"), setter, true, true);
-            prototype.defineAccessor("animVal", getter(realm, kind, "animVal"), null, true, true);
+            prototype.defineAccessor("baseVal", getter(realm, kind, "baseVal", false), setter, true, true);
+            prototype.defineAccessor("animVal", getter(realm, kind, "animVal", true), null, true, true);
         }
     }
 
     /** Creates an accessor reading the current primitive value. / 현재 원시 값을 읽는 접근자를 만든다. */
-    private static NativeFunction getter(JsRealm realm, final Kind kind, String name) {
+    private static NativeFunction getter(JsRealm realm, final Kind kind, String name, final boolean animated) {
         return realm.newFunction("get " + name, 0, new NativeFunction.Call() {
             /** Reads a correctly branded live scalar value. / 브랜드가 맞는 실시간 스칼라 값을 읽는다. */
             public JsValue call(JsRealm r, JsValue receiver, JsValue[] args) {
-                return require(receiver, kind).read();
+                return require(receiver, kind).read(animated);
             }
         });
     }
@@ -98,8 +98,11 @@ final class SvgAnimatedScalar {
     }
 
     /** Reads the live base value; animation uses this value until a timeline supplies an override. / 실시간 기본값을 읽는다. 타임라인의 재정의가 없으면 애니메이션도 이 값을 쓴다. */
-    private JsValue read() {
-        String raw = element.getAttributeNS(null, attribute);
+    private JsValue read(boolean animated) {
+        String raw = animated ? SvgImage.animatedAttribute(element, attribute) : null;
+        if (raw == null) {
+            raw = element.getAttributeNS(null, attribute);
+        }
         if (kind == Kind.ENUMERATION) {
             String keyword = raw == null ? initial : raw.trim();
             int fallback = 0;

@@ -80,6 +80,9 @@ public final class SvgImage {
     /** Animations indexed in document order for sampling. / 표본화를 위해 문서 순서로 색인한 애니메이션. */
     private final List<SvgElement> animations = new ArrayList<SvgElement>();
 
+    /** Milliseconds until the next inline SVG sample, or Long.MAX_VALUE when idle. / 다음 인라인 SVG 표본까지의 밀리초. 대기 중에는 Long.MAX_VALUE. */
+    private long animationDelayMillis = Long.MAX_VALUE;
+
     /**
      * The limits that apply to drawing.
      * <p>
@@ -307,10 +310,34 @@ public final class SvgImage {
         SvgTimeline timeline = SvgAnimationTime.timeline(live);
         if (timeline != null && start) {
             timeline.start();
+            timeline.setHasAnimations(!animations.isEmpty());
         }
-        if (timeline != null) {
-            SvgSmil.sample(animations, ids, timeline.currentTime());
+        if (timeline != null && !animations.isEmpty()) {
+            double delay = SvgSmil.sample(animations, ids, timeline.currentTime());
+            if (!timeline.isPaused() && !Double.isInfinite(delay)) {
+                animationDelayMillis = Math.max(1, (long) Math.ceil(Math.min(delay * 1000, Integer.MAX_VALUE)));
+            }
         }
+    }
+
+    /** Returns the delay requested for the next inline animation sample. / 다음 인라인 애니메이션 표본화에 필요한 지연을 반환한다. */
+    public long getAnimationDelayMillis() {
+        return animationDelayMillis;
+    }
+
+    /** Returns a live sampled attribute value, or null when the animation does not supply one. / 실시간 표본 속성값을 반환한다. 애니메이션 값이 없으면 null이다. */
+    public static String animatedAttribute(Element element, String name) {
+        SvgTimeline timeline = SvgAnimationTime.timeline(element);
+        if (timeline == null || !timeline.hasAnimations()) {
+            return null;
+        }
+        SvgDomTree snapshot = new SvgDomTree(element);
+        try {
+            fromSnapshot(snapshot);
+        } catch (MediaException failure) {
+            return null;
+        }
+        return snapshot.selected.animatedValues == null ? null : snapshot.selected.animatedValues.get(name);
     }
 
     /** Parses the transform attribute as individual functions for a DOM list. / DOM 목록으로 쓰도록 변환 속성을 개별 함수로 해석한다. */

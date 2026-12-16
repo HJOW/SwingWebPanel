@@ -441,20 +441,38 @@ public class MixedDocumentsIntegrationTest {
                 + "</rect></svg>" + REPORT + "<script>var s=document.getElementById('s');s.pauseAnimations();s.setCurrentTime(0);"
                 + "window.onload=function(){var i=0,r=document.getElementById('r'),g=document.getElementById('g');"
                 + "document.body.onclick=function(){i++;s.setCurrentTime(i===1?.75:i===2?1.25:2);"
-                + "put('step'+i,[r.getBBox().x,r.x.baseVal.value,r.getAttribute('fill'),g.getCTM().e].join());};put('ready','1');};</script>";
+                + "put('step'+i,[r.getBBox().x,r.x.baseVal.value,r.x.animVal.value,r.getAttribute('fill'),g.getCTM().e,"
+                + "g.transform.animVal.getItem(0).matrix.e].join());};put('ready','1');};</script>";
         open("/svg-smil-samples", "text/html; charset=UTF-8", html);
         await("ready");
         awaitPixel(5, 5, 0xff0000, "initial SVG geometry and fill");
         clickSvgViewPage();
-        Check.equal("30,0,red,15", await("step1"), "geometry queries and transforms read the animation sample while DOM stores the base attributes");
+        Check.equal("30,0,30,red,15,15", await("step1"), "geometry queries and animated DOM values are sampled while base values are preserved");
         awaitPixel(35, 5, 0x0000ff, "the set element temporarily supplies the paint");
         awaitPixel(19, 20, 0x008000, "the transform animation has moved the green rectangle");
         clickSvgViewPage();
-        Check.equal("10,0,red,25", await("step2"), "the second repeat uses its own elapsed time");
+        Check.equal("10,0,10,red,25,25", await("step2"), "the second repeat uses its own elapsed time");
         awaitPixel(15, 5, 0x0000ff, "the discrete value is still active");
         clickSvgViewPage();
-        Check.equal("40,0,red,40", await("step3"), "freeze keeps the sample at the last interval boundary");
+        Check.equal("40,0,40,red,40,40", await("step3"), "freeze keeps the sample at the last interval boundary");
         awaitPixel(45, 5, 0xff0000, "the discrete fill was removed after its duration");
+    }
+
+    /** Verifies that a future animation starts without user input and can be paused and sought afterwards. / 사용자 입력 없이 예약 애니메이션이 시작되고 뒤에 정지·탐색할 수 있는지 확인한다. */
+    public void testSvgSmilSchedulesFrames() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='65' height='20'>"
+                + "<rect id='r' width='8' height='10' fill='red'><animate attributeName='x' from='0' to='40' begin='0.5s' dur='1s' fill='freeze'/>"
+                + "</rect></svg>" + REPORT + "<script>window.onload=function(){"
+                + "document.body.onclick=function(){var s=document.getElementById('s'),r=document.getElementById('r');"
+                + "s.pauseAnimations();s.setCurrentTime(0.75);put('paused',[r.x.animVal.value,s.getCurrentTime(),s.animationsPaused()].join());};"
+                + "put('ready','1');};</script>";
+        open("/svg-smil-frames", "text/html; charset=UTF-8", html);
+        await("ready");
+        awaitPixel(4, 4, 0xff0000, "first SVG frame before the delayed interval");
+        awaitPixel(44, 4, 0xff0000, "the finite animation completed and repainted without input");
+        clickSvgViewPage();
+        Check.equal("10,0.75,true", await("paused"), "a paused seek updates animVal and holds time");
+        awaitPixel(14, 4, 0xff0000, "the paused seek updates the frame");
     }
 
     /** Confirms that assigning a native marker angle changes its painted orientation. / 네이티브 마커 각도를 지정하면 그리기 방향이 바뀌는지 확인한다. */

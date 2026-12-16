@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b7-d3-b2 SVG 애니메이션 프레임과 animVal (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b7-d3-b 완료.
+완료한 내용: 인라인 SVG가 다음 표본 시각을 표시 목록에 전달하고 문서 표현 상태가 다시 그리기를 예약한다. 길이·스칼라·변환의 animVal은 현재 SVG 표본을 조회한다.
+변경 파일: SvgTimeline, SvgElement, SvgSmil, SvgImage, InlineSvg, DisplayList, DisplayListBuilder, PagePresentation, SvgAnimatedLength, SvgAnimatedScalar, SvgTransformList, MixedDocumentsIntegrationTest 및 작업 문서.
+검증 결과: JDK·JRE 6u45 Swing 집중 2건과 혼합 문서·DOM·SVG 참조 그림 회귀 76건 통과(build/p63-svg-smil-frames.log, build/p63-svg-smil-frames-regression.log). 지연 시작, 자동 프레임, 종료 표본, 정지·탐색 및 기본값과 애니메이션 값의 분리를 확인했다. 앞선 리비전 d39a4781의 비디오·PDF·배포 프로필 Maven install은 6,606건 통과, 실패 0건, 건너뜀 65건이었다(build/p63-svg-views-maven-install.log).
+미해결 사항: 시간 이벤트, 동적 구간, motion 및 나머지 보간. SVG 애니메이션 변경을 포함한 전체 회귀는 이후 다시 실행한다.
+다음 작업 번호: P63-10-c3-b3-b7-d3-c.
+
 === P63-10-c3-b3-b7-d3-b1 SVG 애니메이션 표본 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b7-d3-b1 완료.
 완료한 내용: SVG 1.1 §19의 수치 시작·지속·끝·반복 시간에서 animate·set·animateTransform의 표본을 구했다. SVG 그림과 기하 조회에 같은 표본화를 사용하고 원본 DOM 속성은 유지한다.

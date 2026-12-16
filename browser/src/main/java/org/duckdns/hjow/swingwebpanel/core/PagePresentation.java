@@ -106,6 +106,8 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     private Timer frameTimer;
     /** A single pending wake for all marquees in this document. / 이 문서의 모든 marquee가 공유하는 예약 작업 하나. */
     private TimerTask marqueeWake;
+    /** The next request to repaint an inline SVG animation. / 인라인 SVG 애니메이션을 다시 그리는 다음 예약 요청. */
+    private TimerTask svgWake;
     /** Time of the pending marquee wake. / 예약된 marquee 작업의 시각. */
     private long marqueeDeadline = MarqueeMotion.NO_FRAME;
     /** Visual positions of the legacy scrolling elements. / 이전 HTML 움직이는 요소들의 시각 위치. */
@@ -582,6 +584,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         }
         scheduleFrame();
         scheduleMarqueeFrame(marquees.deadline());
+        scheduleSvgFrame(rendered.getDisplayList().getSvgDelayMillis());
         releaseIdleFrameTimer();
         return rendered;
     }
@@ -882,10 +885,38 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         frameTimer.schedule(marqueeWake, Math.max(1, deadline - monotonicMillis()));
     }
 
+    /** Reschedules the next inline SVG sample without invalidating layout. / 레이아웃을 무효화하지 않고 다음 인라인 SVG 표본을 예약한다. */
+    private void scheduleSvgFrame(long delay) {
+        if (svgWake != null) {
+            svgWake.cancel();
+            svgWake = null;
+            frameTimer.purge();
+        }
+        if (delay == Long.MAX_VALUE || parsing || closed.get() || invalidation == null) {
+            return;
+        }
+        if (frameTimer == null) {
+            frameTimer = new Timer("swingwebpanel-animation", true);
+        }
+        svgWake = new TimerTask() {
+            /** Requests a fresh display list once, leaving the DOM on its owner thread. / DOM은 소유자 스레드에 두고 새 표시 목록을 한 번 요청한다. */
+            public void run() {
+                synchronized (PagePresentation.this) {
+                    if (svgWake != this) {
+                        return;
+                    }
+                    svgWake = null;
+                }
+                canvasChanged();
+            }
+        };
+        frameTimer.schedule(svgWake, delay);
+    }
+
     /** Releases the shared timer when no visual or font wake remains. The caller holds the presentation lock.
      * 화면이나 글꼴을 갱신할 예약이 없으면 공용 타이머를 해제한다. 표현 상태의 잠금을 잡고 호출한다. */
     private void releaseIdleFrameTimer() {
-        if (frameTimer != null && blockWake == 0 && !frameQueued.get() && marqueeWake == null) {
+        if (frameTimer != null && blockWake == 0 && !frameQueued.get() && marqueeWake == null && svgWake == null) {
             frameTimer.cancel();
             frameTimer = null;
         }
@@ -1508,6 +1539,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
             t = frameTimer;
             frameTimer = null;
             marqueeWake = null;
+            svgWake = null;
             marqueeDeadline = MarqueeMotion.NO_FRAME;
             if (animations != null) {
                 animations.dispose();

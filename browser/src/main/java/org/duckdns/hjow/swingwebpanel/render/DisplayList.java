@@ -13,6 +13,8 @@ import java.util.List;
  * 올바르게 중첩되며 모든 시작 명령은 끝 명령의 위치를 안다.
  */
 public final class DisplayList {
+    /** Delay until the next inline SVG frame, or Long.MAX_VALUE for no pending frame. / 다음 인라인 SVG 프레임의 지연. 예정 프레임이 없으면 Long.MAX_VALUE. */
+    private final long svgDelayMillis;
 
     /**
      * The commands in paint order.
@@ -72,8 +74,14 @@ public final class DisplayList {
      * @param viewportHeight height of the viewport / 뷰포트의 높이
      */
     DisplayList(List<DisplayCommand> list, double width, double height, double viewportWidth, double viewportHeight) {
+        this(list, width, height, viewportWidth, viewportHeight, Long.MAX_VALUE);
+    }
+
+    /** Creates a list that also records the next requested SVG frame delay. / 다음에 요청할 SVG 프레임 지연을 함께 보관하는 리스트를 만든다. */
+    DisplayList(List<DisplayCommand> list, double width, double height, double viewportWidth, double viewportHeight, long svgDelayMillis) {
         this.viewportWidth = viewportWidth;
         this.viewportHeight = viewportHeight;
+        this.svgDelayMillis = svgDelayMillis;
         this.commands = list.toArray(new DisplayCommand[list.size()]);
         boolean any = false;
         boolean scrolling = false;
@@ -91,6 +99,11 @@ public final class DisplayList {
         this.scrollDependent = scrolling;
         this.width = width;
         this.height = height;
+    }
+
+    /** Returns the delay to the next inline SVG frame. / 다음 인라인 SVG 프레임까지의 지연을 반환한다. */
+    public long getSvgDelayMillis() {
+        return svgDelayMillis;
     }
 
     /**

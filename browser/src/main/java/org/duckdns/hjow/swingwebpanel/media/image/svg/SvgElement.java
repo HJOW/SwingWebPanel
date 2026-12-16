@@ -18,6 +18,8 @@ import org.duckdns.hjow.swingwebpanel.dom.Node;
 final class SvgElement {
     /** Supplemental transform selected by an SVG view specification. / SVG 뷰 명세로 선택한 추가 변환. */
     java.awt.geom.AffineTransform viewTransform;
+    /** Animated attribute values on a sampled renderer tree. / 표본화한 렌더러 트리의 애니메이션 속성 값. */
+    Map<String, String> animatedValues;
 
     /**
      * The local name of the element, for example <code>rect</code>.

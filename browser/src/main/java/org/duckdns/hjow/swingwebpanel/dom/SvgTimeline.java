@@ -11,6 +11,9 @@ public final class SvgTimeline {
     /** Monotonic time at the last start, resume or seek. / 마지막 시작·재개·탐색 때의 단조 시각. */
     private long anchor;
 
+    /** Whether the most recent rendered fragment contains declarative SVG animations. / 마지막으로 그린 프래그먼트에 선언형 SVG 애니메이션이 있는지 여부. */
+    private boolean hasAnimations;
+
     /** Initializes a pending clock at time zero. / 시간 0에서 시작을 기다리는 시계를 초기화한다. */
     SvgTimeline() {
     }
@@ -34,6 +37,16 @@ public final class SvgTimeline {
     /** Reports whether this clock is paused. / 이 시계가 정지 상태인지 반환한다. */
     public synchronized boolean isPaused() {
         return paused;
+    }
+
+    /** Records whether the rendered fragment contains animations. / 그린 프래그먼트에 애니메이션이 있는지 기록한다. */
+    public synchronized void setHasAnimations(boolean value) {
+        hasAnimations = value;
+    }
+
+    /** Tells whether an animated DOM value needs to be resolved. / 애니메이션 DOM 값을 계산해야 하는지 알려 준다. */
+    public synchronized boolean hasAnimations() {
+        return hasAnimations;
     }
 
     /** Holds the current time without changing an earlier seek before start. / 현재 시각을 고정하며 시작 전의 탐색 값은 유지한다. */

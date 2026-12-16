@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.media.image.svg;
 
 import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -15,10 +16,12 @@ final class SvgSmil {
     }
 
     /** Applies one time sample of the SVG animation sandwich without changing the source DOM. / 원본 DOM을 변경하지 않고 해당 시각의 SVG 애니메이션을 합성한다. */
-    static void sample(List<SvgElement> animations, Map<String, SvgElement> ids, double time) {
+    static double sample(List<SvgElement> animations, Map<String, SvgElement> ids, double time) {
+        double delay = Double.POSITIVE_INFINITY;
         for (SvgElement animation : animations) { // 문서 순서로 합성하고 뒤의 애니메이션이 이전 값을 덮어쓸 수 있게 한다.
-            apply(animation, ids, time);
+            delay = Math.min(delay, apply(animation, ids, time));
         }
+        return delay;
     }
 
     /** Identifies the supported animation elements during the SVG index traversal. / SVG 색인을 순회하면서 지원하는 애니메이션 요소인지 식별한다. */
@@ -27,20 +30,25 @@ final class SvgSmil {
     }
 
     /** Samples a supported SVG animation element and assigns its private presentation value. / 지원하는 SVG 애니메이션 요소를 표본화하여 전용 표현 값을 지정한다. */
-    private static void apply(SvgElement animation, Map<String, SvgElement> ids, double time) {
+    private static double apply(SvgElement animation, Map<String, SvgElement> ids, double time) {
         String ref = animation.href();
         SvgElement target = ref == null ? animation.parent : ref.startsWith("#") ? ids.get(ref.substring(1)) : null;
         String name = animation.attr("attributeName");
         if (target == null || !animatable(name) || "CSS".equals(animation.attr("attributeType")) && !SvgCss.isPresentationAttribute(name)) {
-            return;
+            return Double.POSITIVE_INFINITY;
         }
-        double progress = progress(animation, time);
+        double start = SvgAnimationTime.firstStart(animation.attr("begin"));
+        double simple = SvgAnimationTime.duration(animation.attr("dur"));
+        double active = activeDuration(animation, start, simple);
+        double elapsed = time - start;
+        double delay = nextDelay(animation, simple, active, elapsed);
+        double progress = progress(animation, simple, active, elapsed);
         if (Double.isNaN(progress)) {
-            return;
+            return delay;
         }
         String type = animation.is("animateTransform") ? animation.attr("type") : null;
         if (animation.is("animateTransform") && (!"transform".equals(name) || type == null)) {
-            return;
+            return Double.POSITIVE_INFINITY;
         }
         String base = target.declared.get(name);
         if (base == null) {
@@ -48,15 +56,20 @@ final class SvgSmil {
         }
         String value = value(animation, type, base, progress);
         if (value == null) {
-            return;
+            return Double.POSITIVE_INFINITY;
         }
         if (type != null && "sum".equals(animation.attr("additive")) && base != null) {
             value = base + " " + value;
         }
         target.attrs.put(name, value);
+        if (target.animatedValues == null) {
+            target.animatedValues = new HashMap<String, String>();
+        }
+        target.animatedValues.put(name, value);
         if (SvgCss.isPresentationAttribute(name) || target.declared.containsKey(name)) {
             target.declared.put(name, value);
         }
+        return delay;
     }
 
     /** Recognizes supported geometry and presentation attributes. / 지원하는 기하 속성과 표현 속성을 식별한다. */
@@ -64,13 +77,8 @@ final class SvgSmil {
         return name != null && (SvgCss.isPresentationAttribute(name) || GEOMETRY.matcher(name).matches());
     }
 
-    /** Returns the position in the current simple interval or NaN outside the active or frozen interval. / 현재 단순 구간 위치 또는 활성·고정 구간 바깥이면 NaN을 반환한다. */
-    private static double progress(SvgElement animation, double time) {
-        double start = SvgAnimationTime.firstStart(animation.attr("begin"));
-        if (time < start) {
-            return Double.NaN;
-        }
-        double simple = SvgAnimationTime.duration(animation.attr("dur"));
+    /** Computes the active duration after repeat and end restrictions. / 반복 및 끝 제한을 적용한 활성 지속 시간을 구한다. */
+    private static double activeDuration(SvgElement animation, double start, double simple) {
         double repeats = repeatCount(animation.attr("repeatCount"));
         String repeatDuration = animation.attr("repeatDur");
         if (repeatDuration != null && animation.attr("repeatCount") == null) {
@@ -84,7 +92,26 @@ final class SvgSmil {
                 active = Math.min(active, absoluteEnd - start);
             }
         }
-        double elapsed = time - start;
+        return active;
+    }
+
+    /** Returns seconds until another sample matters, or infinity when no frame is needed. / 다음 표본화까지의 초 또는 프레임이 필요 없으면 무한대를 반환한다. */
+    private static double nextDelay(SvgElement animation, double simple, double active, double elapsed) {
+        if (elapsed < 0) {
+            return -elapsed;
+        }
+        double remaining = active - elapsed;
+        if (remaining <= 0 || Double.isNaN(remaining)) {
+            return Double.POSITIVE_INFINITY;
+        }
+        return animation.is("set") || Double.isInfinite(simple) ? remaining : Math.min(0.016, remaining);
+    }
+
+    /** Returns the position in the current simple interval or NaN outside the active or frozen interval. / 현재 단순 구간 위치 또는 활성·고정 구간 바깥이면 NaN을 반환한다. */
+    private static double progress(SvgElement animation, double simple, double active, double elapsed) {
+        if (elapsed < 0) {
+            return Double.NaN;
+        }
         boolean ended = elapsed >= active;
         if (ended && !"freeze".equals(animation.attr("fill"))) {
             return Double.NaN;

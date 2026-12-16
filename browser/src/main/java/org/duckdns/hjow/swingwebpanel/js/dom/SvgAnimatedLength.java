@@ -210,6 +210,12 @@ final class SvgAnimatedLength {
             this.readOnly = readOnly;
         }
 
+        /** Uses the active animation sample for a read-only reflected length. / 읽기 전용 반영 길이에 활성 애니메이션 표본을 사용한다. */
+        private SvgLength current() {
+            SvgLength value = readOnly && owner != null ? SvgLength.parse(SvgImage.animatedAttribute(owner, attribute)) : null;
+            return value == null ? SvgAnimatedLength.this.current() : value;
+        }
+
         /**
          * Returns the legacy unit constant. SVG 길이 단위 상수 값을 반환한다.
          * @return the legacy constant, or zero for other units / 단위 상수 값. 다른 단위는 0
