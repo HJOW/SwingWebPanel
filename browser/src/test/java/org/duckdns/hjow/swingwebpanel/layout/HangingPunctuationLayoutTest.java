@@ -138,6 +138,8 @@ public class HangingPunctuationLayoutTest {
     public void testInheritance() {
         Check.equal(1, lines(9, "hanging-punctuation:last", "ab <span>cdefgh)</span>").size(), "a child inherits it");
         Check.equal(2, lines(9, "hanging-punctuation:last", "ab <span style='hanging-punctuation:none'>cdefgh)</span>").size(), "and can turn it off");
-        Check.equal(2, lines(9, "hanging-punctuation:last", "ab <b style='hanging-punctuation:none'>cdefgh</b>)").size() - 1 + 1, "a bracket after the child");
+        String bracketAfterChild = "ab <span style='hanging-punctuation:none'>cdefgh</span>)";
+        Check.equal(2, lines(9, "", bracketAfterChild).size(), "without last, a bracket after the child wraps");
+        Check.equal(1, lines(9, "hanging-punctuation:last", bracketAfterChild).size(), "a bracket after the child uses the parent's last");
     }
 }
