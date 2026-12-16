@@ -53,6 +53,10 @@ Part 1 D.3.3~D.3.4의 선택 표시 치수, 미리보기와 애니메이션 헤�
 
 Part 3이 가리키는 공식 전자 첨부 파일과 공개 libjxl의 레벨별 목록을 확인했다. 공개 모음의 사례별 `test.json`은 프레임과 RMS·최대 절대 오차, 색 프로파일, 채널 설명과 기준 파일의 해시를 제공한다. `alpha_triangles`의 `reference_image.npy`는 `tools/webfetch`·JRE 25로 받아 SHA-256이 manifest의 `1d8471e3b7f0768f408b5e5bf5fee0de49ad6886d846712b1aaa702379722e2b`와 일치하는 것을 확인했다. [ISO 전자 첨부](https://standards.iso.org/iso-iec/18181/-3/ed-2/en/) [공개 적합성 모음](https://github.com/libjxl/conformance) [alpha_triangles manifest](https://raw.githubusercontent.com/libjxl/conformance/master/testcases/alpha_triangles/test.json)
 
+2026-12-16에 공식 전자 첨부에서 온전히 읽힌 12개 `test.json`과 `tools/webfetch`·JRE 25로 받은 리비전 `b1d0f990b03e57bf6d137c365cd5dc8b470b9191`의 공개 manifest를 비교했다. 알파 세 사례, 애니메이션 다섯 사례, 방향 지정 두 사례, 자전거 두 사례에서 프레임 수와 모든 프레임의 RMS·최대 허용 오차, 기준 NPY·ICC의 SHA-256이 일치했다. 대조 결과는 `build/p63-jxl-conformance-public-compare/index.log`에 있다. [고정 공개 시험 모음](https://github.com/libjxl/conformance/tree/b1d0f990b03e57bf6d137c365cd5dc8b470b9191/testcases)
+
+공식 `alpha_triangles`의 1024×1024 RGBA에서 화면 색 변환 전 원래 9비트 Modular 채널을 읽고 `tools/jpegxlcheck`로 NPY와 직접 비교했다. JRE 6u45에서 네 채널 총 4,194,304표본의 최대 RMS는 `1.766147080e-08`, 최대 절대 오차는 `7.045245676e-08`이었다. 공칭 범위를 넘는 값도 유지했다. 네 채널이 각각의 `0.001953125` 오차 한도를 통과했고 0 오차를 요구하는 대조 실행은 실패했다. 결과는 `build/p63-jxl-alpha-triangles-npy.log`에 있다. 이 시험은 한 사례의 정수 표본 결과이며, Part 1·3 전체 본문과 레벨 전체 코어·확장 적합성은 별도 확인 대상으로 남아 있다.
+
 공식 ZIP은 ISO 목록에 171,814,078바이트로 표시된다. 첫 요청은 도구의 기본 32 MiB 한도에 걸렸으며, `--max-bytes 180000000`으로 다시 요청한 전송은 일시 중지에 맞춰 종료했다. 공식 ZIP의 해시와 내부 목록 대조가 남아 있다.
 
 2026-12-16에 같은 공식 URL을 JRE 25의 tools/webfetch로 재조회했다. 서버가 표기한 길이와 받은 길이는 171,814,078바이트였으며 SHA-256은 `296ade67e1475f3e656bd0e8b9400b2dcddc7f58f28555be828bb0554c83b7c5`였다. 별도 HTTP 206의 마지막 65,536바이트는 전체 다운로드 끝과 동일했으나 ZIP 중앙 디렉터리 종료 레코드가 없었다. 순차 열람도 `bike_5/reference_image.npy` 도중 잘림을 보고했다. 앞쪽의 `alpha_triangles` manifest와 참조 NPY는 읽을 수 있었고 NPY 해시가 manifest와 일치했다. 전체 첨부 검증에는 정상 ZIP과 규범 본문이 필요하다. [ISO 전자 첨부](https://standards.iso.org/iso-iec/18181/-3/ed-2/en/)

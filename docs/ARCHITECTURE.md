@@ -178,6 +178,7 @@ bat 는 MS949(현재는 ASCII 만 사용), sh/java/md 는 UTF-8 이다.
 | `tools/unicodegen` | Unicode 18.0.0 UCD에서 ECMAScript 속성·별칭·대소문자 매핑 `UnicodePropertyData`와 TURN의 결합 문자·자모 범위 `TurnUnicodeData`를 생성한다. RFC 3454로 PDF의 Unicode 3.2 암호 전처리 표 `PdfStringprepData`를 생성한다. ECMA-402에 쓰는 CLDR 48 로케일 자료와 IANA 2026c 시간대 전환 자료를 생성한다. 이모지 전용 속성에는 EXC-15가 적용된다. | `tools/unicodegen/AGENTS.md`, `README.md` |
 | `tools/speechmodel` | Speech Commands 발췌 WAV로 로컬 명령어 음향 모델을 학습하고 화자 분리 검증 결과를 출력한다. | `tools/speechmodel/AGENTS.md`, `README.md` |
 | `tools/intlcheck` | 로컬 Test262 ZIP의 ECMA-402 스크립트 시험을 독립 엔진과 JRE 6에서 별도 렐름으로 실행하고 결과를 기록한다. | `tools/intlcheck/AGENTS.md`, `README.md` |
+| `tools/jpegxlcheck` | JPEG XL 정수 복호 표본을 Part 3 전자 첨부의 NPY 기준값과 비교해 프레임·채널별 RMS와 최대 오차를 출력한다. | `tools/jpegxlcheck/AGENTS.md`, `README.md` |
 
 (도구가 추가되면 이 표에 갱신한다.)
 
