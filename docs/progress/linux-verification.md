@@ -41,7 +41,7 @@ done
 
 ## 4. Linux 플랫폼 및 입력 장치
 
-- [ ] 루프백 HTTP 서버로 이동해 요청 `User-Agent`와 문서·Worker·팝업의 `navigator.userAgent`·`navigator.platform`을 대조한다. `X11; Linux x86_64` 또는 실제 JVM 아키텍처에 맞는 값과 User-Agent 추가 문자열을 확인한다. Windows에서 합성 Linux 입력을 시험한 P63-13-a의 후속 확인이다. [API 계약 5.1절](../API_CONTRACT.md)
+- [x] 루프백 HTTP 서버로 이동해 요청 `User-Agent`와 문서·Worker·팝업의 `navigator.userAgent`·`navigator.platform`을 대조한다. `X11; Linux x86_64` 또는 실제 JVM 아키텍처에 맞는 값과 User-Agent 추가 문자열을 확인한다. Windows에서 합성 Linux 입력을 시험한 P63-13-a의 후속 확인이다. [API 계약 5.1절](../API_CONTRACT.md)
 - [ ] 실제 마이크를 사용할 수 있는 Linux 세션에서 Java Sound의 입력 장치를 기록한다. JRE 6으로 `uicheck.MicrophoneProbe`를 실행해 PCM 표본 수신과 해제를 확인한다. 장치가 없거나 도구가 종료 2를 반환하면 P55-05-b2의 실기 결과를 미확인으로 남긴다. [장치 검사 방법](../../tools/uicheck/README.md) · [이전 장치 결과](webrtc.md#p55-05-b2-실제-입력-장치)
 
 ## 결과 기록
@@ -55,5 +55,15 @@ done
 - 별도의 `-DskipTests install`은 종료 0이며 두 배포판을 생성했다(`build/lnx-01-build.log`). `tar -tvzf`에서 sh 0755, 네 선택 JAR 및 라이선스 파일을 확인했다. `/tmp/swp-linux-tools/배포 시험/`에서 PATH Java 6과 `JAVA_HOME` Java 6은 각각 smoke 통과·종료 0, 둘 다 없으면 안내 후 종료 1, PATH Java 25는 `TLS=JRE`·종료 0이었다. `/tmp`에서 시작 URL을 전달한 앱이 루프백 서버의 `/devtools.html`을 요청했다(시간 제한으로 앱 종료 코드 124).
 - `tools/mediamatrix`의 Java 6 검사 8개 조합과 압축 해제 앱의 기본·전체 구성은 각각 종료 0이었다. 기본 구성의 배포 런처 smoke도 종료 0이었다.
 - X11에서 데스크톱 앱의 로컬 HTTP HTML과 오디오 컨트롤, 두 쪽 PDF 및 도구 모음을 화면 밖 그리기 결과로 확인했다(`build/lnx-01-ui/`). 시스템에 한국어 글꼴이 있지만 이 JRE에서 HTML 한국어 일부가 네모로 표시됐다. 실제 화면을 `--shot`으로 캡처할 때 이 구형 JRE의 `libmawt.so`가 SIGSEGV로 종료 134(`build/lnx-01-xrobot-hs_err.log`); 실제 화면 캡처는 미확인이다.
-- 페이지의 사용자 에이전트는 `swingwebpanel/0.5 (X11; Linux x86_64)`, `navigator.platform`은 `Linux x86_64`였다. HTTP 요청과 팝업의 상속 시험은 통과했다. Worker를 포함한 전체 대조 결과는 회귀 기록을 확인한다.
+- 페이지의 사용자 에이전트는 `swingwebpanel/0.5 (X11; Linux x86_64)`, `navigator.platform`은 `Linux x86_64`였다. HTTP 요청, 추가 문자열, 팝업 상속 및 Worker와 문서의 사용자 에이전트·플랫폼 일치 시험은 통과했다(`build/lnx-01-browser-batch-00.log`, `build/lnx-01-browser-batch-09.log`).
 - 사용자 지시에 따라 실제 물리 마이크·스피커·프린터 검증은 생략한다. 지시 전 Java Sound 검사에서는 48kHz 1,920프레임을 읽고 닫았으나 입력 장치의 물리 여부를 확인하지 못했으므로 P55-05-b2의 실제 물리 마이크 통과로 간주하지 않는다.
+
+### 회귀 재실행과 미해결 사례
+
+- 최초 전체 명령이 엔진에서 멈춘 뒤 나머지 모듈을 독립적으로 실행했다. TLS는 선택 서버 미설정에서 134 통과·5 건너뜀이었고, 이후 JDK 25 루프백 서버를 각 프로세스에 지정해 다시 실행한 결과 139 통과·0 실패·0 건너뜀이었다(`build/lnx-01-tls-rerun.log`). 비디오는 93 통과·2 건너뜀이었으며, TLS JAR를 추가한 두 시험은 1 통과·1 실패였다. Swing 영상의 ICE 재시작 상태 대기는 단독 재실행에서도 실패했다(`build/lnx-01-video-tls*.log`). 이미지·오디오·Wasm·예제 모듈의 개별 Maven verify는 성공했으며, 이 성공만으로 해당 모듈의 전체 시험을 대체하지 않는다.
+- 데스크톱은 73 통과·2 실패·2 건너뜀(`build/lnx-01-desktopapp.log`). GTK 룩앤필은 선택 후 Motif가 남아 단독 재실행에서도 실패했다. 종료된 탭 수거는 전체 실행에서 12개 중 1개가 남았으나 단독 재실행에서는 통과했다. 두 건너뜀은 선택 TLS 서버 미설정이다.
+- 브라우저 Maven 전체 스캔은 중도 종료 143으로 완료되지 않았다(`build/lnx-01-other-modules.log`). 사용자 요청에 따라 동일 테스트 실행기의 테스트 클래스 717개를 40개씩 묶어 새 Java 6 프로세스에서 재실행했다. 각 `build/lnx-01-browser-batch-*.log`에는 합계 또는 JVM 충돌 지점이 있다. 18개 원래 묶음의 출력에는 4,651 통과·17 실패·1 시간 초과·82 건너뜀이 있으며, 이 중 두 묶음은 런타임 충돌로 합계 없이 중단됐다. 미실행 접미부를 별도 실행해 189건, Canvas 후속 두 클래스에서 13건을 추가로 통과했다. 메소드 단위 복구 결과는 `build/lnx-01-single-*.log`다. 중복 재시도와 중단된 묶음을 하나의 전체 통과 건수로 합치지 않는다.
+- 브라우저에서 반복 확인된 문제는 SVG foreignObject 배경, Worker 비추출 키 복제 60초 시간 초과, 없는 Lucida 시험 자료, 0.5배 선택 화소다. 그 밖에 그리드·문장부호·루비 레이아웃 5건, SVG 참조 화소 3건, 텍스트 사각형·한국어 결합 문자·세로 글자 화소 3건이 실패했다. ICE 루프백 바인딩 3건은 재실행 시 2건 통과, `RtcHostTransportTest.testSdpOfferAnswerConnectsAdvertisedHostCandidates`는 `Address already in use`가 재현됐다. 원인 분석과 환경 차이 판정은 미완료다.
+- 구형 JRE가 JPEG ImageIO 작성기 초기화 등에서 종료 134했다. PDF 전체 실행, Canvas 이미지 내보내기, 색상 프로파일 및 WBMP 시험의 충돌 로그는 `build/lnx-01-{pdf,browser-batch-07,browser-batch-12,browser-recovery-314,wbmp}-hs_err.log`에 있다. 같은 충돌을 반복하지 않기 위해 PDF DCT 두 클래스와 일부 JPEG·Canvas 내보내기 사례는 미확인으로 남겼다. 구별 가능한 비JPEG 사례는 개별 실행했다.
+- PDF는 DCT 두 클래스를 제외한 4개 묶음에서 433 통과·4 실패였다(`build/lnx-01-pdf-batch-*.log`). 블렌딩 2건과 중첩 투명도 1건은 `RasterFormatException`, ICC 색상 1건은 기대 색상과 달랐다. 블렌딩 2건은 단독 재실행에서도 실패했다. `PdfMissingFontTest` 2건은 통과했으나, 조건부 한국어 글꼴 화소 비교가 항상 실행되는 시험은 아니므로 P64-05의 구현·검증 근거로 삼지 않는다.
+- 실제 장치 의존 사례를 피하기 위해 `JavaSoundDeviceTest`, `JavaSoundOutputTest`, `JavaSoundDeviceCatalogTest`를 브라우저 전체 묶음에서 제외했다. 이 중 가짜 라인을 사용하는 `JavaSoundOutputTest`의 9개 메소드는 별도 실행해 통과했다. 실제 장치가 필요한 나머지는 사용자 지시에 따라 미확인이다.
