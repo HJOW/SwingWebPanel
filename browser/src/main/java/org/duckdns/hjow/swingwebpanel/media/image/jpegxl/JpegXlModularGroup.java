@@ -33,7 +33,7 @@ final class JpegXlModularGroup {
     /** Reconstructs Modular frame planes from combined or separate DC and AC groups. / 결합 또는 분리된 DC 및 AC 그룹에서 Modular 프레임 평면을 복원한다. */
     static Result read(JpegXlBits stream, JpegXlImageMetadata image, JpegXlFrameHeader frame,
             JpegXlFrameGroups groups, DecodeLimits limits) throws MediaException {
-        if (!frame.modular || (frame.flags & (1 | 2 | 16 | 32)) != 0) {
+        if (!frame.modular || (frame.flags & (2 | 16 | 32)) != 0) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL frame needs additional color or image processing");
         }
         int color = !image.xyb && !frame.ycbcr && image.color.space == 1 ? 1 : 3;
@@ -43,6 +43,7 @@ final class JpegXlModularGroup {
         planes.checkSize(limits.getMaxTotalPixels());
         Layout layout = new Layout(frame);
         JpegXlBits bits = region(stream, groups, 0);
+        JpegXlNoise noise = (frame.flags & JpegXlFrameHeader.NOISE) == 0 ? null : new JpegXlNoise(bits);
         float[] quantization = readDcQuantization(bits);
         Model global = bits.read(1) == 0 ? null : Model.read(bits, (int) Math.min(1 << 22, 1024 + samples(planes) / 16));
         Section header = section(bits, planes, depth, 0, layout.side, limits, global);
@@ -51,7 +52,7 @@ final class JpegXlModularGroup {
         if (groups.sizes.length != 1) {
             readTiles(stream, groups, tiles);
         }
-        return new Result(tiles.finish(), quantization, color);
+        return new Result(tiles.finish(), quantization, color, noise);
     }
 
     /** Creates the untransformed Modular color and extra planes for this frame. / 프레임의 변환 전 Modular 색 및 보조 평면을 만든다. */
@@ -341,12 +342,15 @@ final class JpegXlModularGroup {
         final float[] dc;
         /** Number of color planes before the extra channels. / 보조 채널 앞의 색 평면 개수. */
         final int colors;
+        /** Optional synthetic grain parameters. / 선택 합성 입자 매개변수. */
+        final JpegXlNoise noise;
 
         /** Stores the frame planes together with their numeric layout. / 프레임 평면과 그 수치 배치를 함께 보관한다. */
-        Result(int[][] samples, float[] dc, int colors) {
+        Result(int[][] samples, float[] dc, int colors, JpegXlNoise noise) {
             this.samples = samples;
             this.dc = dc;
             this.colors = colors;
+            this.noise = noise;
         }
     }
 

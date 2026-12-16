@@ -33,6 +33,10 @@ final class JpegXlModularImage {
     private final float[][][] references = new float[4][][];
     /** DC reference planes before color conversion, one for each reduced level. / 색 변환 이전의 DC 참조 평면이며 축소 레벨마다 하나를 보관한다. */
     private final float[][][] dcReferences = new float[4][][];
+    /** Count of frames displayed so far, used as part of the noise seed. / 지금까지 표시한 프레임 수이며 입자 시드 일부로 사용한다. */
+    private int visibleFrames;
+    /** Hidden frame count since the last display, used as part of the noise seed. / 마지막 표시 이후 비표시 프레임 수이며 입자 시드 일부로 사용한다. */
+    private int hiddenFrames;
 
     /** Initializes the color plane count, alpha channel and output profile. / 색 평면 수, 알파 채널과 출력 프로파일을 준비한다. */
     private JpegXlModularImage(JpegXlImageMetadata image, JpegXlTransformData transform, byte[] embedded) throws MediaException {
@@ -80,6 +84,12 @@ final class JpegXlModularImage {
                     && (frame.last || frame.duration != 0);
             if (display && pixelCount > limits.getMaxTotalPixels() / (decoded.size() + 1)) {
                 throw new MediaException(MediaException.Kind.TOO_LARGE, "JPEG XL displayed pixel count exceeds limit");
+            }
+            if (display) {
+                visibleFrames++;
+                hiddenFrames = 0;
+            } else {
+                hiddenFrames++;
             }
             float[][] source = frame.modular ? normalize(JpegXlModularGroup.read(bits, image, frame, groups, limits), frame)
                     : varDct(bits, frame, groups, limits);
@@ -137,11 +147,11 @@ final class JpegXlModularImage {
         if (sourceColor != null) {
             JpegXlSourceColor.modularPlanes(samples, planes, decoded.dc);
         }
-        if (main == 1 && (frame.dcLevel != 0 || frame.filter.gaborish || frame.filter.iterations != 0)) {
+        if (main == 1 && (frame.dcLevel != 0 || frame.filter.gaborish || frame.filter.iterations != 0 || decoded.noise != null)) {
             float[] gray = planes[0];
             planes = new float[][] {gray, gray.clone(), gray.clone()};
         }
-        float[][] result = finishColor(planes, frame, baseWidth, baseHeight, null);
+        float[][] result = finishColor(planes, frame, baseWidth, baseHeight, null, decoded.noise);
         if (frame.dcLevel != 0) {
             return result;
         }
@@ -178,7 +188,7 @@ final class JpegXlModularImage {
             }
             input[channel] = JpegXlPostfilter.chroma(samples, width, height, blocks.horizontal[channel], blocks.vertical[channel]);
         }
-        float[][] result = finishColor(input, frame, width, height, blocks);
+        float[][] result = finishColor(input, frame, width, height, blocks, blocks.noise);
         if (frame.dcLevel != 0) {
             return result;
         }
@@ -201,11 +211,17 @@ final class JpegXlModularImage {
     }
 
     /** Runs loop filtering and frame enlargement before color conversion. / 색 변환 전에 루프 필터와 프레임 확대를 실행한다. */
-    private float[][] finishColor(float[][] planes, JpegXlFrameHeader frame, int width, int height, JpegXlVarDctGroups blocks)
-            throws MediaException {
+    private float[][] finishColor(float[][] planes, JpegXlFrameHeader frame, int width, int height, JpegXlVarDctGroups blocks,
+            JpegXlNoise noise) throws MediaException {
         float[][] result = JpegXlPostfilter.apply(planes, width, height, frame.filter, blocks);
         for (int channel = 0; channel < result.length; channel++) {
             result[channel] = JpegXlUpsampling.expand(result[channel], frame.outputWidth(), frame.outputHeight(), frame.upsampling, transform);
+        }
+        if (noise != null) {
+            float ratioX = blocks == null ? 0 : blocks.global.baseX;
+            float ratioB = blocks == null ? image.xyb ? 1 : 0 : blocks.global.baseB;
+            noise.apply(result, frame.outputWidth(), frame.outputHeight(), 128 << frame.groupShift,
+                    visibleFrames, hiddenFrames, ratioX, ratioB);
         }
         if (frame.dcLevel != 0) {
             return result; // 후속 프레임의 DC는 색 변환 전의 표본을 사용한다.

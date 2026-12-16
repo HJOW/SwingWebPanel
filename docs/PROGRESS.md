@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-d3-d3-a JPEG XL 합성 필름 입자 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-d3-d3-a 완료.
+완료한 내용: 8개 입자 강도, 표시·비표시 프레임 번호와 타일 위치로 초기화하는 결정적 수열, 고역 합성곱과 원본 색 상관을 연결했다. 프레임 확대 뒤와 색 변환 전에 실행한다.
+변경 파일: JpegXlNoise, JpegXlFrameHeader, JpegXlModularGroup, JpegXlVarDctGroups, JpegXlModularImage 및 작업 문서.
+검증 결과: JDK·JRE 6u45 JPEG XL 63건 통과(build/p63-jxl-var-noise-focus.log). cjxl·djxl v0.11.1로 ISO 3200의 512×384·503×379 VarDCT, 2배 확대 VarDCT, Modular를 비교했다. 네 파일의 8비트 RGBA 최대 오차는 1·1·1·0이었다(build/p63-jxl-var-noise-diff.log).
+미해결 사항: 원본 색 참조 패치와 스플라인, 브라우저 등록.
+다음 작업 번호: P63-05-a3-d3-d3-b.
+
 === P63-05-a3-d3-d2-b JPEG XL VarDCT의 Modular 보조 평면 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-d3-d2 완료.
 완료한 내용: VarDCT 전역 헤더, 각 DC 그룹 및 점진 AC 패스의 Modular 보조 절을 공통 타일 코드에 연결했다. 빈 전역 절에서 일부 인코더가 쓰는 ANS 종료 상태를 인식한다.

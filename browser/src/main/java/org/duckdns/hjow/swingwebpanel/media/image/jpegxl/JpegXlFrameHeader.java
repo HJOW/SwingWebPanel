@@ -20,6 +20,8 @@ final class JpegXlFrameHeader {
     static final int REFERENCE = 2;
     /** A displayed frame without progressive rendering. / 점진 렌더링을 적용하지 않는 표시 프레임. */
     static final int SKIP_PROGRESSIVE = 3;
+    /** Frame carries a synthetic noise model. / 프레임에 합성 입자 모델이 들어 있다. */
+    static final long NOISE = 1;
     /** Indicates that the frame uses a previous DC frame. / 이전 DC 프레임을 이용한다는 플래그. */
     static final long USE_DC = 32;
     /** Frame flag disabling the adaptive DC filter. / 적응 DC 필터를 끄는 프레임 플래그. */

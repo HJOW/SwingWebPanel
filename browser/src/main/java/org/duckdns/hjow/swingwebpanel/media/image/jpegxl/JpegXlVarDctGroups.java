@@ -32,6 +32,8 @@ final class JpegXlVarDctGroups {
     final Model modularModel;
     /** Optional independently coded auxiliary planes. / 독립적으로 부호화한 선택 보조 평면. */
     final JpegXlModularGroup.Tiles auxiliary;
+    /** Optional synthetic grain parameters. / 선택 합성 입자 매개변수. */
+    final JpegXlNoise noise;
     /** Full block dimensions and tile geometry. / 전체 블록 치수와 타일 배치. */
     final Layout layout;
     /** Chroma downsampling shifts for each component. / 각 성분의 색차 축소 시프트. */
@@ -57,10 +59,11 @@ final class JpegXlVarDctGroups {
 
     /** Initializes frame-wide buffers, determines shifts and records the AC-global stream. / 프레임 버퍼를 초기화하고 시프트를 구하며 전역 AC 스트림을 준비한다. */
     private JpegXlVarDctGroups(JpegXlVarDctHeader global, Model modularModel, Layout layout, JpegXlFrameHeader frame,
-            JpegXlBits acGlobal, JpegXlModularGroup.Tiles auxiliary, DecodeLimits limits) throws MediaException {
+            JpegXlBits acGlobal, JpegXlModularGroup.Tiles auxiliary, JpegXlNoise noise, DecodeLimits limits) throws MediaException {
         this.global = global;
         this.modularModel = modularModel;
         this.auxiliary = auxiliary;
+        this.noise = noise;
         this.layout = layout;
         this.acGlobal = acGlobal;
         limits.checkImageSize(layout.blocksX, layout.blocksY);
@@ -93,12 +96,13 @@ final class JpegXlVarDctGroups {
     /** Restores DC from a previous level when requested, then reads the rest of the group metadata. / 필요하면 앞선 레벨에서 DC를 복원하고 나머지 그룹 메타데이터를 읽는다. */
     static JpegXlVarDctGroups read(JpegXlBits bits, JpegXlImageMetadata image, JpegXlFrameHeader frame, JpegXlFrameGroups groups,
             DecodeLimits limits, float[][] reference) throws MediaException {
-        if (frame.modular || (frame.flags & (1 | 2 | 16)) != 0) {
+        if (frame.modular || (frame.flags & (2 | 16)) != 0) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL VarDCT DC extensions");
         }
         Layout layout = new Layout(frame);
         boolean combined = groups.sizes.length == 1;
         JpegXlBits dcGlobal = JpegXlModularGroup.region(bits, groups, 0);
+        JpegXlNoise noise = (frame.flags & JpegXlFrameHeader.NOISE) == 0 ? null : new JpegXlNoise(dcGlobal);
         JpegXlVarDctHeader header = JpegXlVarDctHeader.read(dcGlobal, image.xyb);
         long sourceSamples = (long) JpegXlUpsampling.divideUp(frame.outputWidth(), frame.upsampling)
                 * JpegXlUpsampling.divideUp(frame.outputHeight(), frame.upsampling);
@@ -115,7 +119,7 @@ final class JpegXlVarDctGroups {
         }
         int dcCount = (int) layout.dcGroups;
         JpegXlBits ac = combined ? dcGlobal : JpegXlModularGroup.region(bits, groups, 1 + dcCount);
-        JpegXlVarDctGroups result = new JpegXlVarDctGroups(header, globalTree, layout, frame, ac, auxiliary, limits);
+        JpegXlVarDctGroups result = new JpegXlVarDctGroups(header, globalTree, layout, frame, ac, auxiliary, noise, limits);
         boolean useReference = (frame.flags & JpegXlFrameHeader.USE_DC) != 0;
         if (useReference) {
             result.setReference(reference);
