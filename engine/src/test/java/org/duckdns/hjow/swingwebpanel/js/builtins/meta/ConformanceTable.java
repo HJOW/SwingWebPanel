@@ -76,7 +76,7 @@ final class ConformanceTable {
         "Intl.Segmenter.prototype: tag @@toStringTag=Intl.Segmenter",
         "Intl.NumberFormat: fn supportedLocalesOf=1",
         "Intl.NumberFormat.prototype: getter format",
-        "Intl.NumberFormat.prototype: fn formatToParts=1 resolvedOptions=0",
+        "Intl.NumberFormat.prototype: fn formatToParts=1 formatRange=2 formatRangeToParts=2 resolvedOptions=0",
         "Intl.NumberFormat.prototype: tag @@toStringTag=Intl.NumberFormat",
         "%IntlSegmentsPrototype%: fn containing=1 @@iterator=0",
         "%IntlSegmentIteratorPrototype%: fn next=0",

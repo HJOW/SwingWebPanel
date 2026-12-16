@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-f3 Intl.NumberFormat 범위 서식 (2026-12-16) ===
+현재 작업 번호: P63-13-g3-f 완료.
+완료한 내용: CLDR 범위 구분자·근삿값 기호를 적용하여 끝값과 공유 부분을 생성한다. 끝값의 기존 서식을 유지하는 ECMA-402의 범위 축약 구현을 사용한다. 선택적 레거시 생성이 사용하는 렐름별 대체 기호와 수신 객체 검사를 연결했다.
+변경 파일: IntlInstaller, NumberFormatBuiltins, LocalizedDecimal, IntlNumberFormatTest, ConformanceTable 및 작업 문서.
+검증 결과: JDK·JRE 6u45 숫자 서식 8건 및 Maven 엔진 전체 931건 통과, 실패·건너뜀 0건(build/p63-intl-numberrange.log, build/p63-numberrange-maven-install.log의 엔진 구간). 전체 비디오·PDF·배포 프로필은 진행 중이다.
+미해결 사항: 날짜·기간·표시 이름·지원 값, 기존 내장 지역화 연산과 추가 ECMA-402 적합성, SVG 및 P63 코덱 적합성.
+다음 작업 번호: P63-13-g3-g 및 독립 항목 h, P63-10-c3-b3-b7-d3-c3-b3.
+
 === P63-13-g3-f2 Intl.NumberFormat 통화·단위·축약 (2026-12-16) ===
 현재 작업 번호: P63-13-g3-f2 완료.
 완료한 내용: CLDR 48에 있는 통화 자릿수·이름·기호·회계 패턴과 허용 단위·복합 단위·축약 패턴을 생성하고 반올림한 수의 복수형에 적용했다. 범위 구분자와 근삿값 기호 데이터도 함께 생성했다.

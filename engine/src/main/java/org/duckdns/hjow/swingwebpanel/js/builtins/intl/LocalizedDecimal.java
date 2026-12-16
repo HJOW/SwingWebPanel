@@ -147,33 +147,87 @@ final class LocalizedDecimal {
         /** String consumer when the caller requested text. / 호출자가 문자열을 요청했을 때 수집기. */
         private final StringBuilder text;
         /** Individual formatted parts when the caller requested objects. / 호출자가 객체를 요청했을 때 각 서식 부분. */
-        private final List<JsValue> list;
+        private final List<Field> list;
 
         /** Selects the requested result shape. / 요청한 결과 형태를 선택한다. */
         Parts(JsRealm realm, boolean parts) {
             this.realm = realm;
             text = parts ? null : new StringBuilder();
-            list = parts ? new ArrayList<JsValue>() : null;
+            list = parts ? new ArrayList<Field>() : null;
         }
 
         /** Appends a part and optionally associates it with a relative unit. / 부분 하나를 추가하고 필요한 경우 상대 단위를 연결한다. */
         void add(String type, String value, String unit) {
+            add(type, value, unit, null);
+        }
+
+        /** Appends a field with an optional range source. / 선택적 범위 출처와 함께 필드를 추가한다. */
+        void add(String type, String value, String unit, String source) {
             if (text != null) {
                 text.append(value);
             } else if (value.length() != 0) {
-                JsObject part = realm.newObject();
-                part.defineData("type", Js.str(type), true, true, true);
-                part.defineData("value", Js.str(value), true, true, true);
-                if (unit != null) {
-                    part.defineData("unit", Js.str(unit), true, true, true);
-                }
-                list.add(part);
+                list.add(new Field(type, value, unit, source));
             }
+        }
+
+        /** Appends the formatted fields using a single range source. / 서식 필드에 하나의 범위 출처를 적용해 추가한다. */
+        void addAll(Parts parts, String source) {
+            for (Field field : parts.list) { // 시작과 끝의 필드를 순서대로 출력하고 각 필드에 출처를 지정한다.
+                add(field.type, field.value, field.unit, source);
+            }
+        }
+
+        /** Returns the assembled text, including for a partition that also tracks fields. / 필드를 추적하는 표본에서도 조립된 문자열을 반환한다. */
+        String asText() {
+            if (text != null) {
+                return text.toString();
+            }
+            StringBuilder result = new StringBuilder();
+            for (Field field : list) { // 로케일의 숫자와 리터럴을 누락 없이 이어 붙인다.
+                result.append(field.value);
+            }
+            return result.toString();
         }
 
         /** Returns the completed text or parts array. / 완성한 문자열 또는 부분 배열을 반환한다. */
         JsValue result() {
-            return text == null ? realm.newArray(list) : Js.str(text.toString());
+            if (text != null) {
+                return Js.str(text.toString());
+            }
+            List<JsValue> output = new ArrayList<JsValue>(list.size());
+            for (Field field : list) { // 공개 객체의 프로퍼티를 명세 순서대로 생성한다.
+                JsObject part = realm.newObject();
+                part.defineData("type", Js.str(field.type), true, true, true);
+                part.defineData("value", Js.str(field.value), true, true, true);
+                if (field.unit != null) {
+                    part.defineData("unit", Js.str(field.unit), true, true, true);
+                }
+                if (field.source != null) {
+                    part.defineData("source", Js.str(field.source), true, true, true);
+                }
+                output.add(part);
+            }
+            return realm.newArray(output);
+        }
+
+        /** Internal record whose JavaScript shape is allocated only for visible parts. / 외부에 노출할 때만 JavaScript 모양을 할당하는 내부 필드. */
+        private static final class Field {
+            /** Part type. / 부분 유형. */
+            final String type;
+            /** Formatted part value. / 서식에 맞춘 부분 값. */
+            final String value;
+            /** Relative time unit when applicable. / 해당하는 경우 상대 시간 단위. */
+            final String unit;
+            /** Number range source when applicable. / 해당하는 경우 수 범위 출처. */
+            final String source;
+
+            /** Stores the emitted field and its optional metadata. / 출력 필드와 선택 메타데이터를 저장한다. */
+            Field(String type, String value, String unit, String source) {
+                this.type = type;
+                this.value = value;
+                this.unit = unit;
+                this.source = source;
+            }
         }
     }
 }

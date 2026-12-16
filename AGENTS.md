@@ -3115,10 +3115,10 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
       - [x] P63-13-g3-c. `Intl.RelativeTimeFormat`의 상대 표현, 숫자 체계와 서식 부분을 CLDR로 검증했다.
       - [x] P63-13-g3-d. `Intl.Collator`의 로케일별 비교 및 `String.prototype.localeCompare` 연결을 검증했다.
       - [x] P63-13-g3-e. Unicode 18 UAX #29 기본 글자·단어·문장 경계와 `Intl.Segmenter`의 Segments 순회·위치 조회를 검증했다.
-      - [ ] P63-13-g3-f. `Intl.NumberFormat`과 Number·BigInt의 지역화 문자열을 연결한다. JRE 6에서 반올림·값 범위·옵션·로케일·서식 부분을 대조한다.
+      - [x] P63-13-g3-f. `Intl.NumberFormat`과 Number·BigInt의 지역화 문자열을 연결했다. JRE 6에서 반올림·값 범위·옵션·로케일·서식 부분을 대조했다.
         - [x] P63-13-g3-f1. `CldrGen`·`LocalizedDecimal`·`NumberFormatBuiltins`에 십진·백분율·과학·공학 표기, 부호·그룹·자리 옵션과 Number·BigInt 메서드를 연결했다. JRE 6에서 문자열·부분 배열, 큰 정수, 부호 0, 여러 숫자 체계를 검증했다.
         - [x] P63-13-g3-f2. CLDR의 통화·단위·축약 서식과 선택 옵션을 연결했다. JRE 6에서 통화 기호와 회계 형식, 단위·복수형, 축약 자리 올림과 부분 배열을 검증했다.
-        - [ ] P63-13-g3-f3. CLDR 범위 패턴을 사용해 `formatRange`·`formatRangeToParts`와 레거시 생성 동작을 연결한다. JRE 6에서 동일 표본, 부호, 공유 부분 및 예외 순서를 검증한다.
+        - [x] P63-13-g3-f3. CLDR 범위 패턴을 사용해 `formatRange`·`formatRangeToParts`와 레거시 생성 동작을 연결했다. JRE 6에서 동일 표본, 부호, 공유 부분 및 예외 순서를 검증했다.
       - [ ] P63-13-g3-g. `Intl.DateTimeFormat`과 Date의 지역화 문자열을 연결한다. JRE 6에서 달력·시간대·날짜 구성 요소와 범위 서식을 대조한다.
       - [ ] P63-13-g3-h. `Intl.DisplayNames`와 `Intl.supportedValuesOf`를 로케일 자료에 연결한다. JRE 6에서 코드 정규화, 대체 동작, 정렬된 지원 값과 오류를 검증한다.
       - [ ] P63-13-g3-i. 기존 내장 객체에서 호출되는 지역화 연산과 전체 ECMA-402 시험 범위를 대조한다. 선택 옵션을 기본과 비교하고 누락된 시험을 기록한다.

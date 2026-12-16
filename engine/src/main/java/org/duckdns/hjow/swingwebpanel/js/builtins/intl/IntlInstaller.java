@@ -8,6 +8,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsString;
+import org.duckdns.hjow.swingwebpanel.js.JsSymbol;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
@@ -15,13 +16,24 @@ import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
 
 /** Installs the realm's internationalization namespace and language tag operations. / 렐름의 국제화 이름 공간과 언어 태그 연산을 설치한다. */
 public final class IntlInstaller implements BuiltinInstaller {
+    /** Intl namespace with its per-realm private legacy-construction symbol. / 렐름별 레거시 생성 기호를 가진 Intl 이름 공간. */
+    private static final class Namespace extends JsObject {
+        /** Own key shared by legacy Intl constructors in this realm. / 이 렐름의 레거시 Intl 생성자가 공유하는 자체 키. */
+        final JsSymbol fallback = new JsSymbol("IntlLegacyConstructedSymbol");
+
+        /** Creates the Intl namespace with the ordinary Object prototype. / 일반 Object 프로토타입으로 Intl 이름 공간을 생성한다. */
+        Namespace(JsObject prototype) {
+            super(prototype);
+        }
+    }
+
     /** Creates the installer for StandardBuiltins. / StandardBuiltins가 사용할 설치기를 만든다. */
     public IntlInstaller() {
     }
 
     /** Creates Intl and installs its verified locale operations. / Intl을 만들고 검증한 로케일 연산을 설치한다. */
     public void install(JsRealm realm) {
-        JsObject intl = realm.newObject();
+        JsObject intl = new Namespace(realm.getObjectPrototype());
         intl.defineData(WellKnownSymbols.TO_STRING_TAG, Js.str("Intl"), false, false, true);
         realm.getGlobalObject().defineBuiltin("Intl", intl);
         realm.setIntrinsic("%Intl%", intl);
@@ -54,6 +66,11 @@ public final class IntlInstaller implements BuiltinInstaller {
     /** Formats an unboxed Number or BigInt with the prototype method's locale arguments. / 원시 Number 또는 BigInt에 프로토타입 메서드의 로케일 인수를 적용한다. */
     public static JsValue formatNumber(JsRealm realm, JsValue number, JsValue locales, JsValue options) {
         return NumberFormatBuiltins.format(realm, number, locales, options);
+    }
+
+    /** Returns the shared fallback symbol used by legacy Intl constructors. / 레거시 Intl 생성자가 공유하는 대체 기호를 반환한다. */
+    static JsSymbol fallbackSymbol(JsRealm realm) {
+        return ((Namespace) realm.getIntrinsic("%Intl%")).fallback;
     }
 
     /** Reads a tag from a String or an initialized Locale or converts another Object to String. / 문자열이나 초기화된 Locale에서 태그를 읽거나 다른 객체를 문자열로 바꾼다. */

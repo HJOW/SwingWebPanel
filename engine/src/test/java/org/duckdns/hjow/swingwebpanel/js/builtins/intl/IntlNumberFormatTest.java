@@ -82,6 +82,33 @@ public final class IntlNumberFormatTest {
                 "unit and compact categories use localized templates at the rounded value");
     }
 
+    /** Verifies localized interval parts, approximate equality and ordered conversion. / 지역화 범위 부분, 근사 동일성과 변환 순서를 확인한다. */
+    public void testRangesAndApproximation() {
+        Check.equal("3–1|−∞–∞|integer=1@startRange,literal=–@shared,integer=2@endRange|"
+                        + "approximatelySign=~@shared,integer=1@shared|≃1|TypeError,RangeError|start,end",
+                Scripts.eval("let f=Intl.NumberFormat('en',{maximumFractionDigits:0}),"
+                        + "parts=items=>items.map(p=>p.type+'='+p.value+'@'+p.source).join(), trace=[];"
+                        + "let bad=[()=>f.formatRange(1),()=>f.formatRange({valueOf(){trace.push('start');return NaN;}},"
+                        + "{valueOf(){trace.push('end');return 1;}})];"
+                        + "[f.formatRange(3,1),Intl.NumberFormat('sv').formatRange(-Infinity,Infinity),parts(f.formatRangeToParts(1,2)),"
+                        + "parts(f.formatRangeToParts(1.1,1.3)),Intl.NumberFormat('fr').formatRange(1,1),"
+                        + "bad.map(g=>{try{g();}catch(e){return e.name;}}).join(),trace.join()].join('|');"),
+                "the range identifies each endpoint and treats matching display values as approximate");
+    }
+
+    /** Verifies the optional legacy constructor and its limited unwrapping. / 선택적인 레거시 생성자와 제한된 내부 서식기 조회를 확인한다. */
+    public void testLegacyConstructorReceiver() {
+        Check.equal("true|50 %|percent|false,false,false|TypeError,TypeError,TypeError|true",
+                Scripts.eval("let nf=Intl.NumberFormat, receiver=Object.create(nf.prototype),"
+                        + "fromCall=nf.call(receiver,'fr',{style:'percent'}),"
+                        + "symbol=Object.getOwnPropertySymbols(receiver)[0], d=Object.getOwnPropertyDescriptor(receiver,symbol);"
+                        + "let bad=[()=>receiver.formatToParts(1),()=>receiver.formatRange(1,2),()=>nf.call(receiver,'en')];"
+                        + "[receiver===fromCall,receiver.format(0.5),receiver.resolvedOptions().style,"
+                        + "[d.writable,d.enumerable,d.configurable].join(),"
+                        + "bad.map(g=>{try{g();}catch(e){return e.name;}}).join(),nf.call({}) instanceof nf].join('|');"),
+                "legacy receiver wrapping preserves real slot checks on partition and range methods");
+    }
+
     /** Checks branding, bound identities, and ordered option reads. / 내부 타입, 바인딩 함수의 동일성, 옵션을 읽는 순서를 확인한다. */
     public void testBrandAndOptions() {
         Check.equal("true|true|1|[object Intl.NumberFormat]|TypeError,TypeError,RangeError,RangeError|"

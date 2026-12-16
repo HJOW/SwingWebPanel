@@ -11,6 +11,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.PropertyDescriptor;
 import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
 
 /** Installs the ECMA-402 number formatter and locale-aware number operations. / ECMA-402 수 서식기와 로케일 수 연산을 설치한다. */
@@ -31,7 +32,13 @@ final class NumberFormatBuiltins {
         NativeFunction ctor = new NativeFunction(realm, "NumberFormat", 0, new NativeFunction.Call() {
             /** Constructs a formatter through a function call. / 함수 호출로 서식기를 생성한다. */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                return create(r, r.getIntrinsic(PROTOTYPE), Js.arg(args, 0), Js.arg(args, 1));
+                Formatter format = create(r, r.getIntrinsic(PROTOTYPE), Js.arg(args, 0), Js.arg(args, 1));
+                if (Ops.ordinaryHasInstance(r.getIntrinsic("%Intl.NumberFormat%"), self)) {
+                    JsObject receiver = (JsObject) self;
+                    receiver.definePropertyOrThrow(IntlInstaller.fallbackSymbol(r), PropertyDescriptor.data(format, false, false, false));
+                    return receiver;
+                }
+                return format;
             }
         }, new NativeFunction.Construct() {
             /** Constructs a formatter with the new target's prototype. / new 대상의 프로토타입으로 서식기를 생성한다. */
@@ -53,7 +60,7 @@ final class NumberFormatBuiltins {
         proto.defineAccessor("format", realm.newFunction("get format", 0, new NativeFunction.Call() {
             /** Returns the formatter's stable bound function. / 서식기에 바인딩된 동일 함수 객체를 반환한다. */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                return require(self).bound(r);
+                return unwrap(r, self).bound(r);
             }
         }), null, false, true);
         realm.method(proto, "formatToParts", 1, new NativeFunction.Call() {
@@ -65,7 +72,19 @@ final class NumberFormatBuiltins {
         realm.method(proto, "resolvedOptions", 0, new NativeFunction.Call() {
             /** Returns the actual locale and formatting options. / 실제 로케일과 서식 옵션을 반환한다. */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                return require(self).resolved(r);
+                return unwrap(r, self).resolved(r);
+            }
+        });
+        defineRange(realm, proto, "formatRange", false);
+        defineRange(realm, proto, "formatRangeToParts", true);
+    }
+
+    /** Defines a range method that requires actual formatter slots. / 실제 서식기 슬롯이 필요한 범위 메서드를 정의한다. */
+    private static void defineRange(JsRealm realm, JsObject proto, String name, final boolean parts) {
+        realm.method(proto, name, 2, new NativeFunction.Call() {
+            /** Formats two endpoints as a range. / 두 끝값을 범위로 표시한다. */
+            public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                return require(self).range(r, Js.arg(args, 0), Js.arg(args, 1), parts);
             }
         });
     }
@@ -123,6 +142,15 @@ final class NumberFormatBuiltins {
         return (Formatter) self;
     }
 
+    /** Finds the wrapped formatter accepted by legacy format and resolvedOptions. / 레거시 format과 resolvedOptions가 받는 내부 서식기를 찾는다. */
+    private static Formatter unwrap(JsRealm realm, JsValue self) {
+        JsValue formatter = self;
+        if (!(self instanceof Formatter) && Ops.ordinaryHasInstance(realm.getIntrinsic("%Intl.NumberFormat%"), self)) {
+            formatter = ((JsObject) self).get(IntlInstaller.fallbackSymbol(realm));
+        }
+        return require(formatter);
+    }
+
     /** Initialized number formatter with a lazily allocated bound function. / 필요 시 바인딩 함수를 만드는 초기화된 수 서식기. */
     private static final class Formatter extends JsObject {
         /** Localized digits, symbols and grouping patterns. / 지역화 숫자와 기호, 그룹 패턴. */
@@ -173,7 +201,41 @@ final class NumberFormatBuiltins {
 
         /** Formats a converted mathematical value with a localized affix and notation. / 변환한 수학적 값을 지역화 접사와 표기로 서식화한다. */
         JsValue format(JsRealm realm, JsValue input, boolean asParts) {
-            IntlNumberDigits.Value value = IntlNumberDigits.Value.from(input);
+            LocalizedDecimal.Parts result = new LocalizedDecimal.Parts(realm, asParts);
+            partition(IntlNumberDigits.Value.from(input), result);
+            return result.result();
+        }
+
+        /** Formats both endpoints and records whether each part is shared or exclusive. / 양쪽 끝값을 표시하고 부분별 공유·개별 여부를 기록한다. */
+        JsValue range(JsRealm realm, JsValue first, JsValue last, boolean asParts) {
+            if (first.isUndefined() || last.isUndefined()) {
+                throw JsException.typeError("A number range requires both endpoints");
+            }
+            IntlNumberDigits.Value start = IntlNumberDigits.Value.from(first);
+            IntlNumberDigits.Value end = IntlNumberDigits.Value.from(last);
+            if ("NaN".equals(start.special) || "NaN".equals(end.special)) {
+                throw JsException.rangeError("A number range cannot have a NaN endpoint");
+            }
+            LocalizedDecimal.Parts left = new LocalizedDecimal.Parts(realm, true);
+            LocalizedDecimal.Parts right = new LocalizedDecimal.Parts(realm, true);
+            LocalizedDecimal.Parts result = new LocalizedDecimal.Parts(realm, asParts);
+            partition(start, left);
+            partition(end, right);
+            if (left.asText().equals(right.asText())) {
+                // 같은 문자열로 반올림되면 한 번만 표시하고 근삿값과 수를 공유 부분으로 태그한다.
+                result.add("approximatelySign", decimal.symbol("approximatelySign", "~"), null, "shared");
+                result.addAll(left, "shared");
+            } else {
+                String separator = style.numbered("numberRangePattern", "");
+                result.addAll(left, "startRange");
+                result.add("literal", separator == null ? "–" : separator.replace("{0}", "").replace("{1}", ""), null, "shared");
+                result.addAll(right, "endRange");
+            }
+            return result.result();
+        }
+
+        /** Writes a mathematical value to an existing formatting result. / 수학적 값을 기존 서식 결과에 쓴다. */
+        private void partition(IntlNumberDigits.Value value, LocalizedDecimal.Parts result) {
             BigDecimal number = value.number;
             BigDecimal rounded = null;
             int exponent = 0;
@@ -199,7 +261,6 @@ final class NumberFormatBuiltins {
             boolean minus = value.negative && !nan && !"never".equals(sign)
                     && !(zero && ("negative".equals(sign) || "exceptZero".equals(sign)));
             boolean plus = !minus && (nan || !value.negative) && ("always".equals(sign) || "exceptZero".equals(sign) && !nan && !zero);
-            LocalizedDecimal.Parts result = new LocalizedDecimal.Parts(realm, asParts);
             String category = rounded == null || plurals == null ? "other" : plurals.select(rounded, "compact".equals(notation) ? exponent : 0);
             String currency = style.currency == null ? null : style.currencyLabel(category);
             boolean currencyName = currency != null && "name".equals(style.currencyDisplay);
@@ -231,7 +292,6 @@ final class NumberFormatBuiltins {
                 appendAffix(result, form.substring(placeholder.end()), currency);
             }
             appendOuter(result, unitPattern, namePattern, currency, false);
-            return result.result();
         }
 
         /** Appends a unit or currency name around the number placeholder. / 숫자 자리 앞뒤에 단위 또는 통화 이름을 추가한다. */
