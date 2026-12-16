@@ -25,7 +25,7 @@ JRE 6u45에서 컴포넌트 기본과 데스크톱 기본 모두 440/588이다. 
 
 ## JPEG XL 미지원 임시 표시 (P63-05-a4, 2026-12-15)
 
-`image/jxl`과 독립 코드스트림·컨테이너 서명을 식별한다. 디코더가 없어서 이미지 로딩이 실패하면 `JPEG XL 미지원`, 이미지 URL 및 지정한 `alt`를 표시한다. 직접 이미지 URL을 열어 생성된 이미지 문서에도 같은 동작이 적용된다. 등록부의 지원 목록과 요청의 Accept에는 JPEG XL을 넣지 않는다. JRE 6u45의 전용 및 인접 시험 28건으로 실제 HTTP의 `img`와 직접 탐색, 크기가 있는 자리의 대체 그리기, MIME 판정·첨부 다운로드 분류, 컨테이너·헤더를 검증했다. `canvas.jxl`의 No는 실제 화소 복호가 남아 있음을 반영한다.
+화소 복호를 구현하기 전에는 `image/jxl`과 독립 코드스트림·컨테이너 서명을 식별해 `JPEG XL 미지원`, 이미지 URL 및 지정한 `alt`를 표시했다. JRE 6u45의 전용 및 인접 시험 28건으로 실제 HTTP의 `img`와 직접 탐색, 크기가 있는 자리의 대체 그리기, MIME 판정·첨부 다운로드 분류, 컨테이너·헤더를 검증했다. 2026-12-16 디코더 등록 후의 동작과 점수는 아래 P63-05-a3-e에 기록했다.
 
 ## JPEG XL 판본 확인 (2026-12-15)
 
@@ -540,3 +540,7 @@ FileSystem 활성 구성에서 페이지가 가상 파일을 생성하고 `P63 F
 2026-12-16 중간 재실행에는 JPEG XL Modular 역색 변환·팔레트까지 포함한 패키지를 사용했다. Windows JRE 6u45의 기본·비디오·FileSystem·데스크톱 네 구성이 이전과 같은 518/588점이었다. No 행은 각각 59·52·57·52개였고 `canvas.jxl`은 No였다. 결과 원본은 `build/p63-14-{component,video,filesystem,desktop}-2/report.tsv`에 있다. Maven 회귀 재실행은 브라우저 시험 4,898개가 통과했고 물리 오디오를 열지 못한 HLS HTTP 시험 하나가 실패했다. 해당 시험에 기존 시험용 오디오 출력을 연결한 뒤 HTTP 범위 요청과 PCM 전달을 포함한 집중 시험 세 개가 통과했다. [HTML5test](https://html5test.co/)
 
 HLS 시험 출력을 수정한 리비전 `5ffb6841`에서 비디오·PDF 선택 프로필의 전체 Maven 회귀가 성공했다. JRE 6u45에서 6,583건 통과, 실패 0, 건너뜀 58건이었다. 외부 TLS 참조 서버만 JRE 25를 사용했다. 로그는 `build/p63-14-maven-regression-5.log`이며 이후의 JPEG XL 스퀴즈·다중 그룹·합성 코드는 각 작업의 집중 시험으로 검증했다.
+
+### JPEG XL 디코더 등록 (P63-05-a3-e, 2026-12-16)
+
+Windows JRE 6u45 기본 컴포넌트에서 `canvas.jxl`은 Yes였다. 총점은 518/588로 유지됐다. 브라우저 JAR의 클래스패스 앞에 이 작업에서 JDK 6u45로 컴파일한 이미지 디코더와 변경 클래스를 배치해 실행했다. 원본은 `build/p63-jxl-html5test/report.tsv`에 있다. HTML `picture`, CSS 배경, Canvas 2D `drawImage`, HTTP Blob의 `createImageBitmap`, 직접 이미지 탐색은 Java 통합 시험으로 확인했다. 다른 세 구성과 전체 Maven 회귀는 P63-14-b에 남아 있다. [HTML5test](https://html5test.co/)

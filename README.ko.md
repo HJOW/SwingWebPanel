@@ -270,6 +270,8 @@ panel.setPage("https://example.com/");
 
 오디오나 비디오 주소를 직접 열면 페이지, 프레임 또는 팝업에 표시됩니다. 지원 형식의 조작부에는 재생·일시정지, 탐색 막대와 다운로드 단추가 있습니다. 미지원 비디오 표시를 포함해 미디어 영역의 우클릭 메뉴에서도 내려받을 수 있습니다. 미지원 오디오 형식은 다운로드 대화 상자가 열립니다. 평문·CSV·JSON·XML·로그의 소스 보기에서는 수신한 텍스트를 확인할 수 있습니다.
 
+JPEG XL(`image/jxl`)은 HTML 이미지, CSS 배경, 직접 연 이미지 문서에 표시됩니다. Canvas 2D와 `createImageBitmap`도 같은 Java 디코더를 사용합니다. [이미지 형식별 지원 범위](docs/FEATURE_MATRIX.md#81-이미지)
+
 `<audio>` 는 PCM/WAV/AIFF/AU/MP3/FLAC/Ogg Vorbis/Opus(WebM 안의 Vorbis·Opus 포함)를 순수 Java 디코더로 재생하며 Java Sound 로 출력합니다(`protected AudioOutputFactory createAudioOutputFactory()` 를 재정의해
 출력을 바꿀 수 있고, 장치가 없으면 `error` 이벤트가 됩니다).
 기본 브라우저는 AAC를 지원하지 않습니다. 기존 AAC-LC 소스는 Maven 빌드와 분리된 [commercialCodecs](commercialCodecs/README.md)에 보관합니다.

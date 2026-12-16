@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-05-a3-e JPEG XL 브라우저 등록 및 목표 일시 중지 (2026-12-16) ===
+현재 작업 번호: P63-05-a3-e 및 P63-05-a3 완료. 사용자 요청으로 이 작업 단위의 커밋 후 P63 목표를 일시 중지한다.
+완료한 내용: JPEG XL 디코더를 공통 이미지 등록부에 연결했다. image/jxl을 이미지 선택과 Accept에 제공한다. JPEG XL의 임시 미지원 안내를 정상 이미지 표시로 전환한다.
+변경 파일: JpegXlDecoder, JpegXlFormat, JpegXlModularImage, ImageDecoders, PageResources, ImageLoadIntegrationTest, ContentClassifierTest, AGENTS.md, README 두 판, 기능 표·API 계약·HTML5test 기록.
+검증 결과: JDK·JRE 6u45의 JPEG XL 집중 시험 65건 통과. 인접 이미지 로드·응답 분류·등록부·대체 그리기 스위트도 통과했다(build/p63-jxl-registry-*.log). 실제 HTTP의 picture, CSS, drawImage와 Blob 기반 createImageBitmap에서 독립 무손실 자료의 화소를 비교했다. 직접 이미지 주소는 이미지 문서를 열었다. 기본 컴포넌트의 실제 HTML5test는 518/588이며 canvas.jxl은 Yes였다(build/p63-jxl-html5test/report.tsv).
+미해결 사항: P63-05-a2-b3의 ISO Part 1·3 본문, P63-05-c2-c2-d3-c2의 한 매크로블록 하드 타일 적합성, P63-10 SVG, P63-13-g3 Intl, P63-14-b의 나머지 구성 및 전체 Maven 회귀가 남았다. P63-12는 기존 목표 범위에서 제외한다.
+다음 작업 번호: 재개 시 현재 환경에서 확인이 가능한 P63-10과 P63-13-g3의 미완료 하위 항목을 확인한다.
+
 === P63-05-a3-d3-d3-c JPEG XL 스플라인 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-d3-d3-c 완료.
 완료한 내용: 스플라인 제어점의 차분과 색·폭 주파수 계수를 복원했다. 구심 Catmull–Rom 곡선을 따라 가우스 가중치를 적용하고, 패치 뒤와 확대·입자 효과 앞에서 원본 색에 합친다.

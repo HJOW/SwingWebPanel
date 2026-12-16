@@ -11,9 +11,9 @@ import org.duckdns.hjow.swingwebpanel.media.image.ExifOrientation;
 import org.duckdns.hjow.swingwebpanel.media.image.jpegxl.JpegXlFrameHeader.Blend;
 
 /**
- * Reconstructs displayed Modular frames and their timing from a JPEG XL codestream.
+ * Reconstructs displayed Modular and VarDCT frames and their timing from a JPEG XL codestream.
  * <p>
- * JPEG XL 코드스트림에서 Modular 표시 프레임과 시간을 복원한다.
+ * JPEG XL 코드스트림에서 Modular·VarDCT 표시 프레임과 시간을 복원한다.
  */
 final class JpegXlModularImage {
 

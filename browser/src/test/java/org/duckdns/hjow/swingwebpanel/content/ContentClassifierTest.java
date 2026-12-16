@@ -12,7 +12,7 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
  */
 public class ContentClassifierTest {
 
-    /** Identifies both JPEG XL signatures without advertising decoding. / 복호를 광고하지 않고 두 JPEG XL 서명을 식별한다. */
+    /** Identifies both JPEG XL signatures and preserves attachment handling. / 두 JPEG XL 서명을 식별하고 첨부 방식을 유지한다. */
     public void testJpegXlSignatures() {
         byte[] raw = { (byte) 0xff, 0x0a, 8 };
         byte[] wrapped = { 0, 0, 0, 12, 'J', 'X', 'L', ' ', 13, 10, (byte) 0x87, 10 };

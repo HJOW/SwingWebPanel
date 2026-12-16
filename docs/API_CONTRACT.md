@@ -845,9 +845,9 @@ PDF 인쇄 어댑터는 쪽마다 원본 매체 크기를 `Pageable`로 요청�
 
 `WritableStream`과 `TransformStream`, `ReadableStream.pipeTo()`·`pipeThrough()`, `TextEncoderStream`과 `TextDecoderStream`을 제공한다. Fetch의 `ReadableStream` 업로드에는 `duplex: "half"`가 필요하며 요청 모드는 `cors` 또는 `same-origin`이어야 한다. Java 요청 계층이 읽기 스트림의 바이트를 최대 16 MiB까지 모은 뒤 HTTP 전송을 시작한다. `keepalive`와 읽기 스트림을 함께 쓰면 `TypeError`가 발생한다. HTTP/1.1 청크 업로드, BYOB 리더 및 다른 렐름으로의 스트림 전송은 지원하지 않는다.
 
-### 5.51 JPEG XL 임시 표시 (P63-05-a4)
+### 5.51 JPEG XL 이미지 (P63-05-a3-e)
 
-JPEG XL 화소 복호를 보류한 동안 `img`나 인라인 이미지 문서의 이미지 자리에 `JPEG XL 미지원` 안내를 표시한다. URL과 작성자가 제공한 `alt`도 표시하며 DOM에는 로드 실패로 알린다. 명시적인 다운로드 첨부는 기존 계약을 따른다. `image/jxl`은 이미지 선택과 Accept에 지원 타입으로 광고하지 않는다. `picture`에 지원 형식의 대체 소스가 있으면 그 소스를 선택할 수 있다.
+독립 JPEG XL 코드스트림과 JPEG XL 컨테이너를 바이트 서명으로 인식한다. `img`, 인라인 이미지 문서, CSS 이미지, Canvas 2D `drawImage` 및 `createImageBitmap`이 같은 디코더를 사용한다. `picture`의 `type="image/jxl"`을 선택할 수 있고 이미지 요청의 Accept에 `image/jxl`을 포함한다. 손상된 입력은 일반 이미지 실패로 알리고 작성자가 지정한 대체 텍스트와 URL을 표시한다. 명시적인 다운로드 첨부는 기존 계약을 따른다.
 
 ### 5.52 AAC 재생 제외 (P63-09-a)
 

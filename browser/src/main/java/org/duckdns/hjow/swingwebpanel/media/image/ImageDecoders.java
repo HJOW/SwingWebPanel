@@ -10,19 +10,19 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.MediaTypes;
-import org.duckdns.hjow.swingwebpanel.media.image.jpegxl.JpegXlFormat;
+import org.duckdns.hjow.swingwebpanel.media.image.jpegxl.JpegXlDecoder;
 
 /**
  * The registry and entry point of all image decoders (plan items P18-01, P18-02, P18-03). {@link #decode} looks at the first bytes of the
  * data (file signature) to choose the decoder; a MIME type given by the caller is only a hint that breaks ties between decoders that accept the
- * same bytes, so a wrong extension or Content-Type does not decide the format. The built-in decoders are PNG/APNG, GIF, JPEG, BMP and ICO/CUR.
+ * same bytes, so a wrong extension or Content-Type does not decide the format. The built-in decoders are PNG/APNG, GIF, JPEG, BMP, ICO/CUR and JPEG XL.
  * Decoders written elsewhere are found by name through reflection when their class is present: <code>org.duckdns.hjow.swingwebpanel.media.image.webp.WebpDecoder</code>,
  * <code>org.duckdns.hjow.swingwebpanel.media.image.avif.AvifDecoder</code> and <code>org.duckdns.hjow.swingwebpanel.media.image.svg.SvgDecoder</code>; a missing or broken class
  * is skipped silently. More decoders can be added with {@link #register}. All methods are thread-safe.
  * <p>
  * 모든 이미지 디코더의 등록부이자 진입점(계획 P18-01, P18-02, P18-03). {@link #decode} 는 데이터의 첫 바이트(파일 시그니처)로 디코더를 고르며,
  * 호출자가 준 MIME 타입은 같은 바이트를 받아들이는 디코더가 여럿일 때 승부를 가르는 힌트로만 쓰므로 잘못된 확장자나 Content-Type 이 형식을 결정하지
- * 못한다. 내장 디코더는 PNG/APNG, GIF, JPEG, BMP, ICO/CUR 이다. 다른 곳에서 만든 디코더는 클래스가 있으면 이름으로 리플렉션해 찾는다:
+ * 못한다. 내장 디코더는 PNG/APNG, GIF, JPEG, BMP, ICO/CUR 및 JPEG XL이다. 다른 곳에서 만든 디코더는 클래스가 있으면 이름으로 리플렉션해 찾는다:
  * <code>org.duckdns.hjow.swingwebpanel.media.image.webp.WebpDecoder</code>, <code>org.duckdns.hjow.swingwebpanel.media.image.avif.AvifDecoder</code>,
  * <code>org.duckdns.hjow.swingwebpanel.media.image.svg.SvgDecoder</code>. 클래스가 없거나 깨져 있으면 조용히 건너뛴다. {@link #register} 로 디코더를 더 추가할 수 있다.
  * 모든 메서드는 스레드 안전하다.
@@ -58,6 +58,7 @@ public final class ImageDecoders {
         DECODERS.add(new JpegDecoder());
         DECODERS.add(new BmpDecoder());
         DECODERS.add(new IcoDecoder());
+        DECODERS.add(new JpegXlDecoder());
         // 선택적 디코더는 클래스가 있을 때만 이름으로 찾아 등록한다.
         for (int i = 0; i < OPTIONAL_DECODERS.length; i++) {
             try {
@@ -173,10 +174,6 @@ public final class ImageDecoders {
         String mime = MediaTypes.normalize(mimeHint);
         ImageDecoder decoder = pick(data, mime);
         if (decoder == null) {
-            // 형식은 식별하되 디코더 등록과 지원 광고는 화소 복호 구현이 끝날 때까지 보류한다.
-            if (JpegXlFormat.matches(data) || JpegXlFormat.MIME.equals(mime)) {
-                throw new JpegXlFormat.Unsupported();
-            }
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "unknown image format");
         }
         DecodedImage img;

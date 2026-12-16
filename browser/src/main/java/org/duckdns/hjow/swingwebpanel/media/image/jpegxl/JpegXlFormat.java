@@ -1,7 +1,5 @@
 package org.duckdns.hjow.swingwebpanel.media.image.jpegxl;
 
-import org.duckdns.hjow.swingwebpanel.media.MediaException;
-
 /**
  * Identifies JPEG XL resources without decoding their pixels.
  * <p>
@@ -51,14 +49,4 @@ public final class JpegXlFormat {
         return true;
     }
 
-    /** Reports a JPEG XL image for which the registry has no decoder. / 등록부에 JPEG XL 디코더가 없음을 나타낸다. */
-    public static final class Unsupported extends MediaException {
-        /** Serialization version identifier. / 직렬화 버전 식별자. */
-        private static final long serialVersionUID = 1L;
-
-        /** Identifies JPEG XL in the decoding failure. / 복호 실패에 JPEG XL 형식을 표시한다. */
-        public Unsupported() {
-            super(Kind.UNSUPPORTED_FORMAT, "JPEG XL decoding is unavailable");
-        }
-    }
 }
