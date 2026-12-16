@@ -7,6 +7,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.dom.Range;
 import org.duckdns.hjow.swingwebpanel.layout.LayoutBox;
+import org.duckdns.hjow.swingwebpanel.layout.LayoutTestSupport;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /**
@@ -71,7 +72,8 @@ public class RangeRectsTest {
         for (int i = 1; i < rects.size(); i++) {
             Check.isTrue(rects.get(i).getY() > rects.get(i - 1).getY() + 1, "rectangle " + i + " is on a lower line");
         }
-        Check.near(lines.get(0).getX() + 5, rects.get(0).getX(), 0.6, "the first line starts after one character");
+        // 고정폭 글꼴의 실제 폭은 운영체제와 JRE에 따라 달라진다.
+        Check.near(lines.get(0).getX() + LayoutTestSupport.charWidth(), rects.get(0).getX(), 0.6, "the first line starts after one character");
         Check.isTrue(rects.get(1).getWidth() > 10, "a middle line holds a whole word: " + rects.get(1).getWidth());
     }
 
