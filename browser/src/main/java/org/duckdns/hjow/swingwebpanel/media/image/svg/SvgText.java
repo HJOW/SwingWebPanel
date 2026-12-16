@@ -268,19 +268,8 @@ final class SvgText {
      */
     private static final class PathPlacement {
 
-        /**
-         * The points of the flattened path (x, y pairs).
-         * <p>
-         * 평탄화한 경로의 점(x, y 쌍).
-         */
-        double[] pts;
-
-        /**
-         * The cumulative length at each point.
-         * <p>
-         * 각 점에서의 누적 길이.
-         */
-        double[] len;
+        /** Drawn segments as start x/y, end x/y and cumulative end distance. / 시작·끝 좌표와 끝까지의 누적 거리로 저장한 그리기 선분. */
+        final List<double[]> segments = new ArrayList<double[]>();
 
         /**
          * The start offset along the path.
@@ -914,47 +903,45 @@ final class SvgText {
         if (t != null && !t.isIdentity()) {
             shape = t.createTransformedShape(shape);
         }
-        List<Double> pts = new ArrayList<Double>();
+        PathPlacement pp = new PathPlacement();
         PathIterator it = shape.getPathIterator(null, 0.1);
         double[] c = new double[6];
         double sx = 0;
         double sy = 0;
-        // 평탄화한 경로의 점을 모은다(닫는 구간은 시작점으로 되돌아가는 선분이 된다).
+        double x = 0;
+        double y = 0;
+        // 그리는 선분만 거리에 포함한다. 다음 하위 경로로 이동하는 구간은 길이가 없다.
         while (!it.isDone()) {
+            r.tick();
             int type = it.currentSegment(c);
-            if (type == PathIterator.SEG_CLOSE) {
-                pts.add(Double.valueOf(sx));
-                pts.add(Double.valueOf(sy));
+            double nextX = type == PathIterator.SEG_CLOSE ? sx : c[0];
+            double nextY = type == PathIterator.SEG_CLOSE ? sy : c[1];
+            if (type == PathIterator.SEG_MOVETO) {
+                sx = nextX;
+                sy = nextY;
             } else {
-                if (type == PathIterator.SEG_MOVETO) {
-                    sx = c[0];
-                    sy = c[1];
+                double length = Math.hypot(nextX - x, nextY - y);
+                if (length > 0) {
+                    pp.total += length;
+                    pp.segments.add(new double[] {x, y, nextX, nextY, pp.total});
                 }
-                pts.add(Double.valueOf(c[0]));
-                pts.add(Double.valueOf(c[1]));
             }
+            x = nextX;
+            y = nextY;
             it.next();
         }
-        if (pts.size() < 4) {
+        if (pp.segments.isEmpty()) {
             return null;
         }
-        PathPlacement pp = new PathPlacement();
-        pp.pts = new double[pts.size()];
-        pp.len = new double[pts.size() / 2];
-        // 점 사이의 거리를 누적해 길이 표를 만든다.
-        for (int i = 0; i < pp.pts.length; i++) {
-            pp.pts[i] = pts.get(i).doubleValue();
-        }
-        // 점 사이의 거리를 누적해 길이 표를 채운다.
-        for (int i = 1; i < pp.len.length; i++) {
-            double dx = pp.pts[i * 2] - pp.pts[i * 2 - 2];
-            double dy = pp.pts[i * 2 + 1] - pp.pts[i * 2 - 1];
-            pp.len[i] = pp.len[i - 1] + Math.sqrt(dx * dx + dy * dy);
-        }
-        pp.total = pp.len[pp.len.length - 1];
         SvgLength so = SvgLength.parse(tp.attrs.get("startOffset"));
         if (so != null) {
+            // 백분율은 실제 경로 길이의 비율이고, 길이 값은 경로의 작가 지정 척도로 환산한다.
+            double[] lengths = SvgScanner.numberList(pe.attr("pathLength"));
+            double authorLength = lengths != null && lengths.length == 1 ? lengths[0] : 0;
             pp.offset = so.isPercent() ? so.value * pp.total / 100 : st.px(so, 0);
+            if (!so.isPercent() && authorLength > 0 && !Double.isInfinite(authorLength)) {
+                pp.offset *= pp.total / authorLength;
+            }
         }
         return pp;
     }
@@ -972,19 +959,23 @@ final class SvgText {
         if (dist < 0 || dist > pp.total) {
             return null;
         }
-        int n = pp.len.length;
-        // 거리가 속한 선분을 찾는다.
-        int i = 1;
-        while (i < n - 1 && pp.len[i] < dist) {
-            i++;
+        int low = 0;
+        int high = pp.segments.size() - 1;
+        // 누적 거리에서 해당 선분을 이진 탐색한다.
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (pp.segments.get(mid)[4] < dist) {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
         }
-        double seg = pp.len[i] - pp.len[i - 1];
-        double t = seg == 0 ? 0 : (dist - pp.len[i - 1]) / seg;
-        double x0 = pp.pts[i * 2 - 2];
-        double y0 = pp.pts[i * 2 - 1];
-        double x1 = pp.pts[i * 2];
-        double y1 = pp.pts[i * 2 + 1];
-        return new double[] { x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, Math.atan2(y1 - y0, x1 - x0) };
+        double[] segment = pp.segments.get(low);
+        double start = low == 0 ? 0 : pp.segments.get(low - 1)[4];
+        double t = (dist - start) / (segment[4] - start);
+        double dx = segment[2] - segment[0];
+        double dy = segment[3] - segment[1];
+        return new double[] {segment[0] + dx * t, segment[1] + dy * t, Math.atan2(dy, dx)};
     }
 
     /**
@@ -1040,7 +1031,7 @@ final class SvgText {
             i = j;
         }
         adjustLengths(runs, chars, c.lengths);
-        place(r, runs, chars);
+        place(runs, chars);
         // 배치된 구간마다 윤곽, 장식, 상자를 만든다.
         for (int k = 0; k < runs.size(); k++) {
             build(runs.get(k), chars);
@@ -1185,11 +1176,10 @@ final class SvgText {
      * <p>
      * 구간의 위치를 정한다: 절대 위치, 상대 이동, 덩어리 정렬, 경로 위의 위치.
      *
-     * @param r     the renderer / 렌더러
      * @param runs  the runs / 구간
      * @param chars the characters / 문자
      */
-    private static void place(SvgRenderer r, List<Run> runs, List<Ch> chars) {
+    private static void place(List<Run> runs, List<Ch> chars) {
         double cx = 0;
         double cy = 0;
         int chunkFirst = 0;
@@ -1197,7 +1187,7 @@ final class SvgText {
         for (int i = 0; i < runs.size(); i++) {
             Run run = runs.get(i);
             Ch ch = chars.get(run.first);
-            boolean newChunk = i == 0 || !Double.isNaN(ch.x) || !Double.isNaN(ch.y);
+            boolean newChunk = i == 0 || startsChunk(run, runs.get(i - 1), chars);
             if (!Double.isNaN(ch.x)) {
                 cx = ch.x;
             }
@@ -1214,7 +1204,7 @@ final class SvgText {
                 chunkFirst = i;
             }
             // 구간이 덩어리의 끝이면(다음 구간이 새 덩어리이거나 마지막) 정렬을 적용한다.
-            boolean last = i == runs.size() - 1 || startsChunk(runs.get(i + 1), chars);
+            boolean last = i == runs.size() - 1 || startsChunk(runs.get(i + 1), run, chars);
             if (last) {
                 anchor(runs, chars, chunkFirst, i);
             }
@@ -1227,12 +1217,13 @@ final class SvgText {
      * 구간이 새 문자 덩어리를 시작하는지(첫 문자에 절대 위치가 있는지) 알려 준다.
      *
      * @param run   the run / 구간
+     * @param previous the previous run / 이전 구간
      * @param chars the characters / 문자
      * @return true if a new chunk starts / 새 덩어리가 시작하면 true
      */
-    private static boolean startsChunk(Run run, List<Ch> chars) {
+    private static boolean startsChunk(Run run, Run previous, List<Ch> chars) {
         Ch ch = chars.get(run.first);
-        return !Double.isNaN(ch.x) || !Double.isNaN(ch.y);
+        return run.path != previous.path || !Double.isNaN(ch.x) || !Double.isNaN(ch.y);
     }
 
     /**
@@ -1250,33 +1241,21 @@ final class SvgText {
         String a = first.style.keyword("text-anchor");
         boolean rtl = "rtl".equals(first.style.keyword("direction"));
         Run last = runs.get(to);
-        double width;
-        if (first.path != null) {
-            width = 0;
-            // 경로 위 문자는 모든 구간의 진행 너비를 더한다.
-            for (int i = from; i <= to; i++) {
-                width += runs.get(i).advance;
-            }
-        } else {
-            width = last.x + last.advance - first.x;
-        }
+        double width = last.x + last.advance - first.x;
         double shift = 0;
         if ("middle".equals(a)) {
             shift = -width / 2;
         } else if ("end".equals(a) ? !rtl : rtl) {
             shift = -width;
         }
+        // 경로의 시작 거리로 좌표를 옮기면서 첫 문자의 dx와 이후 구간의 상대 이동을 보존한다.
+        if (first.path != null) {
+            shift += first.path.offset - first.x + chars.get(first.first).dx;
+        }
         reorderAdjustedChunk(runs, chars, from, to, rtl);
         // 덩어리의 모든 구간을 같은 만큼 옮긴다(경로 위 문자는 경로 거리에 반영된다).
-        double dist = 0;
         for (int i = from; i <= to; i++) {
-            Run run = runs.get(i);
-            if (run.path != null) {
-                run.x = run.path.offset + shift + dist;
-                dist += run.advance;
-            } else {
-                run.x += shift;
-            }
+            runs.get(i).x += shift;
         }
     }
 
@@ -1284,7 +1263,7 @@ final class SvgText {
     private static void reorderAdjustedChunk(List<Run> runs, List<Ch> chars, int from, int to, boolean rtl) {
         Run first = runs.get(from);
         LengthAdjustment adjustment = first.adjusted;
-        if (from == to || adjustment == null || adjustment.scaleGlyphs || first.path != null) {
+        if (from == to || adjustment == null || adjustment.scaleGlyphs) {
             return;
         }
         Run[] visual = new Run[to - from + 1];
@@ -1294,7 +1273,7 @@ final class SvgText {
         for (int i = 0; i < visual.length; i++) { // 같은 수평 축과 길이 보정을 공유하는 군집에서만 시각 순서를 계산한다.
             Run run = runs.get(from + i);
             Ch ch = chars.get(run.first);
-            if (run.adjusted != adjustment || run.path != null || ch.lineBreak || (i != 0 && (ch.dx != 0 || ch.dy != 0))) {
+            if (run.adjusted != adjustment || run.path != first.path || ch.lineBreak || (i != 0 && (ch.dx != 0 || ch.dy != 0))) {
                 return;
             }
             visual[i] = run;
@@ -1419,6 +1398,9 @@ final class SvgText {
             t.translate(p[0], p[1]);
             t.rotate(p[2]);
             t.translate(-glyphWidth / 2, run.y);
+            if (run.rot != 0) {
+                t.rotate(Math.toRadians(run.rot));
+            }
         } else {
             t.translate(run.x, run.y);
             if (run.rot != 0) {

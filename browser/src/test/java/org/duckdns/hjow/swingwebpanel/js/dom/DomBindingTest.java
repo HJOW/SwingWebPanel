@@ -345,6 +345,24 @@ public class DomBindingTest {
                 "spacing moves the whole ZWJ cluster together without altering its internal spacing");
     }
 
+    /** Checks relative placement, calibration and visual order on SVG text paths. / SVG 텍스트 경로의 상대 배치, 길이 환산 및 시각 순서를 확인한다. */
+    public void testSvgTextPathPlacement() {
+        DomTestEnv e = new DomTestEnv("<!doctype html><svg viewBox='0 0 320 200'>"
+                + "<path id='line' d='M10 40h300' pathLength='150'/><path id='broken' d='M0 80h30 M180 100h100'/>"
+                + "<text font-family='monospace'><textPath id='plain' href='#line' startOffset='20%'>AB</textPath></text>"
+                + "<text font-family='monospace'><textPath id='moved' href='#line' startOffset='30'>"
+                + "<tspan dx='5 20' dy='2 4' rotate='0 15'>AB</tspan></textPath></text>"
+                + "<text><textPath id='jump' href='#broken' startOffset='40'>A</textPath></text>"
+                + "<text textLength='100'><textPath id='bidi' href='#line'>A&#x5d0;&#x5d1;B</textPath></text></svg>");
+        Check.equal("70,75,25,42,46,15,190,100,100,true", e.eval(
+                "function id(s){return document.getElementById(s)}function p(t,n){return t.getStartPositionOfChar(n)}"
+                + "var a=id('plain'),b=id('moved'),j=id('jump'),r=id('bidi');"
+                + "[Math.round(p(a,0).x),Math.round(p(b,0).x),Math.round(p(b,1).x-p(a,1).x),"
+                + "Math.round(p(b,0).y),Math.round(p(b,1).y),Math.round(b.getRotationOfChar(1)),"
+                + "Math.round(p(j,0).x),Math.round(p(j,0).y),Math.round(r.getComputedTextLength()),p(r,2).x<p(r,1).x].join()"),
+                "the path uses drawn distances, relative glyph offsets and logical DOM indexes");
+    }
+
     /** Checks DOM selection endpoints through collapsed white space and nested SVG text. / 축약 공백 및 중첩 SVG 텍스트를 지나는 DOM 선택 끝점을 확인한다. */
     public void testSvgSelectSubString() {
         DomTestEnv e = new DomTestEnv("<!doctype html><svg><text id='t'>  A  <tspan id='u'> B&#x1f600;C</tspan></text></svg>");
