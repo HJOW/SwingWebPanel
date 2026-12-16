@@ -109,6 +109,8 @@ Part 1 D.3의 표본 깊이·보조 채널을 JRE 6u45에서 읽었다. `alpha_t
 
 같은 날 1000 cd/m² PQ·HLG의 중성 및 유색 48×15 밝기 단계를 만들고 djxl의 255 cd/m² sRGB 출력과 대조했다. VarDCT와 동일 장면의 무손실 Modular 모두 8비트 RGB 최대 오차가 1·1·1이었다. [libjxl tone mapping stage](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/render_pipeline/stage_tone_mapping.cc) [libjxl tone mapper](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/cms/tone_mapping.h)
 
+2026-12-16에 독립 cjxl 0.11.1의 1·2단 DC 참조 파일 두 개를 JRE 6u45로 복원했다. 각 503×379 표시 프레임의 8비트 RGBA 최대 오차는 1·1·1·0이었다. [libjxl DC reference storage](https://raw.githubusercontent.com/libjxl/libjxl/v0.11.1/lib/jxl/passes_state.cc)
+
 ## 운영체제 정보가 포함된 User-Agent (2026-12-15)
 
 Windows는 PE의 리소스 디렉터리에서 `RT_VERSION`을 찾고 `VS_FIXEDFILEINFO`를 읽는다. macOS와 Linux는 런타임의 운영체제 속성을 정규화한다. 2026-12-15에 자료를 조회했다. [Microsoft PE 형식](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) [Microsoft VS_FIXEDFILEINFO](https://learn.microsoft.com/en-us/windows/win32/api/verrsrc/ns-verrsrc-vs_fixedfileinfo)

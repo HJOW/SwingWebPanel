@@ -33,7 +33,7 @@ final class JpegXlModularGroup {
     /** Reconstructs Modular frame planes from combined or separate DC and AC groups. / 결합 또는 분리된 DC 및 AC 그룹에서 Modular 프레임 평면을 복원한다. */
     static Result read(JpegXlBits stream, JpegXlImageMetadata image, JpegXlFrameHeader frame,
             JpegXlFrameGroups groups, DecodeLimits limits) throws MediaException {
-        if (!frame.modular || (frame.flags & (1 | 2 | 16 | 32)) != 0 || frame.dcLevel != 0) {
+        if (!frame.modular || (frame.flags & (1 | 2 | 16 | 32)) != 0) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL frame needs additional color or image processing");
         }
         int color = !image.xyb && !frame.ycbcr && image.color.space == 1 ? 1 : 3;
@@ -46,8 +46,8 @@ final class JpegXlModularGroup {
             int scale = channel < color ? frame.upsampling : frame.extraUpsampling[channel - color];
             int h = channel < color ? frame.chromaShift(channel, true) : Integer.numberOfTrailingZeros(scale / frame.upsampling);
             int v = channel < color ? frame.chromaShift(channel, false) : h;
-            int width = JpegXlUpsampling.divideUp(frame.width, channel < color ? scale << h : scale);
-            int height = JpegXlUpsampling.divideUp(frame.height, channel < color ? scale << v : scale);
+            int width = JpegXlUpsampling.divideUp(frame.outputWidth(), channel < color ? scale << h : scale);
+            int height = JpegXlUpsampling.divideUp(frame.outputHeight(), channel < color ? scale << v : scale);
             planes.items.add(new Plane(width, height, h, v));
         }
         planes.checkSize(limits.getMaxTotalPixels());

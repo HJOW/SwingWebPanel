@@ -31,6 +31,8 @@ final class JpegXlModularImage {
     private final JpegXlSourceColor sourceColor;
     /** Reference canvases saved by previous frames. / 이전 프레임이 저장한 참조 캔버스. */
     private final float[][][] references = new float[4][][];
+    /** DC reference planes before color conversion, one for each reduced level. / 색 변환 이전의 DC 참조 평면이며 축소 레벨마다 하나를 보관한다. */
+    private final float[][][] dcReferences = new float[4][][];
 
     /** Initializes the color plane count, alpha channel and output profile. / 색 평면 수, 알파 채널과 출력 프로파일을 준비한다. */
     private JpegXlModularImage(JpegXlImageMetadata image, JpegXlTransformData transform, byte[] embedded) throws MediaException {
@@ -81,6 +83,11 @@ final class JpegXlModularImage {
             }
             float[][] source = frame.modular ? normalize(JpegXlModularGroup.read(bits, image, frame, groups, limits), frame)
                     : varDct(bits, frame, groups, limits);
+            if (frame.type == JpegXlFrameHeader.DC) {
+                dcReferences[frame.dcLevel - 1] = source;
+                groups.skipPayload(bits);
+                continue;
+            }
             float[][] composed = compose(source, frame);
             if (!frame.last && (frame.duration == 0 || frame.reference != 0)) {
                 if (frame.type == JpegXlFrameHeader.REFERENCE && frame.saveBeforeColor) {
@@ -108,8 +115,8 @@ final class JpegXlModularImage {
         int main = decoded.colors;
         float[][] planes = new float[main][];
         float[][] extras = new float[samples.length - main][];
-        int baseWidth = JpegXlUpsampling.divideUp(frame.width, frame.upsampling);
-        int baseHeight = JpegXlUpsampling.divideUp(frame.height, frame.upsampling);
+        int baseWidth = JpegXlUpsampling.divideUp(frame.outputWidth(), frame.upsampling);
+        int baseHeight = JpegXlUpsampling.divideUp(frame.outputHeight(), frame.upsampling);
         for (int channel = 0; channel < samples.length; channel++) {
             JpegXlSampleFormat.Depth depth = channel < main ? image.samples.main : image.samples.channels.get(channel - main).depth;
             int[] input = samples[channel];
@@ -124,17 +131,20 @@ final class JpegXlModularImage {
                         frame.chromaShift(channel, false));
             } else {
                 int extra = channel - main;
-                extras[extra] = JpegXlUpsampling.expand(result, frame.width, frame.height, frame.extraUpsampling[extra], transform);
+                extras[extra] = JpegXlUpsampling.expand(result, frame.outputWidth(), frame.outputHeight(), frame.extraUpsampling[extra], transform);
             }
         }
         if (sourceColor != null) {
             JpegXlSourceColor.modularPlanes(samples, planes, decoded.dc);
         }
-        if (main == 1 && (frame.filter.gaborish || frame.filter.iterations != 0)) {
+        if (main == 1 && (frame.dcLevel != 0 || frame.filter.gaborish || frame.filter.iterations != 0)) {
             float[] gray = planes[0];
             planes = new float[][] {gray, gray.clone(), gray.clone()};
         }
         float[][] result = finishColor(planes, frame, baseWidth, baseHeight, null);
+        if (frame.dcLevel != 0) {
+            return result;
+        }
         if (extras.length == 0 && result.length == color) {
             return result;
         }
@@ -147,12 +157,13 @@ final class JpegXlModularImage {
     /** Reads VarDCT data and crops padded samples before the loop filters. / VarDCT를 읽고 루프 필터 전에 패딩한 표본을 자른다. */
     private float[][] varDct(JpegXlBits bits, JpegXlFrameHeader frame, JpegXlFrameGroups groups, DecodeLimits limits)
             throws MediaException {
-        JpegXlVarDctGroups blocks = JpegXlVarDctGroups.read(bits, image, frame, groups, limits);
+        float[][] reference = frame.dcLevel < dcReferences.length ? dcReferences[frame.dcLevel] : null;
+        JpegXlVarDctGroups blocks = JpegXlVarDctGroups.read(bits, image, frame, groups, limits, reference);
         JpegXlVarDctAc ac = new JpegXlVarDctAc(blocks, frame.passShifts.length, limits);
         JpegXlVarDctSpatial spatial = new JpegXlVarDctSpatial(blocks, ac, frame, transform, limits);
         ac.read(bits, groups, frame, spatial);
-        int width = JpegXlUpsampling.divideUp(frame.width, frame.upsampling);
-        int height = JpegXlUpsampling.divideUp(frame.height, frame.upsampling);
+        int width = JpegXlUpsampling.divideUp(frame.outputWidth(), frame.upsampling);
+        int height = JpegXlUpsampling.divideUp(frame.outputHeight(), frame.upsampling);
         float[][] input = new float[3][];
         for (int channel = 0; channel < 3; channel++) {
             int channelWidth = JpegXlUpsampling.divideUp(width, 1 << blocks.horizontal[channel]);
@@ -168,7 +179,7 @@ final class JpegXlModularImage {
             input[channel] = JpegXlPostfilter.chroma(samples, width, height, blocks.horizontal[channel], blocks.vertical[channel]);
         }
         float[][] result = finishColor(input, frame, width, height, blocks);
-        return color == 1 ? new float[][] {result[0]} : result;
+        return color == 1 && frame.dcLevel == 0 ? new float[][] {result[0]} : result;
     }
 
     /** Runs loop filtering and frame enlargement before color conversion. / 색 변환 전에 루프 필터와 프레임 확대를 실행한다. */
@@ -176,7 +187,10 @@ final class JpegXlModularImage {
             throws MediaException {
         float[][] result = JpegXlPostfilter.apply(planes, width, height, frame.filter, blocks);
         for (int channel = 0; channel < result.length; channel++) {
-            result[channel] = JpegXlUpsampling.expand(result[channel], frame.width, frame.height, frame.upsampling, transform);
+            result[channel] = JpegXlUpsampling.expand(result[channel], frame.outputWidth(), frame.outputHeight(), frame.upsampling, transform);
+        }
+        if (frame.dcLevel != 0) {
+            return result; // 후속 프레임의 DC는 색 변환 전의 표본을 사용한다.
         }
         if (sourceColor != null) {
             sourceColor.xyb(result);

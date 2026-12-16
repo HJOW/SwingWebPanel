@@ -178,6 +178,16 @@ final class JpegXlFrameHeader {
         return maximum - (chroma[channel] == 1 || chroma[channel] == directional ? 1 : 0);
     }
 
+    /** Returns display-domain width of the frame, including a DC-only frame's level. / DC 전용 프레임의 레벨을 반영한 출력 너비를 반환한다. */
+    int outputWidth() {
+        return JpegXlUpsampling.divideUp(width, 1 << (3 * dcLevel));
+    }
+
+    /** Returns display-domain height of the frame, including a DC-only frame's level. / DC 전용 프레임의 레벨을 반영한 출력 높이를 반환한다. */
+    int outputHeight() {
+        return JpegXlUpsampling.divideUp(height, 1 << (3 * dcLevel));
+    }
+
     /** Reads progressive pass layout and checks increasing pass and decreasing scale sequences. / 점진 패스 배치와 오름차순 패스·내림차순 배율을 검증한다. */
     private void readPasses(JpegXlBits bits) throws MediaException {
         int choice = (int) bits.read(2);

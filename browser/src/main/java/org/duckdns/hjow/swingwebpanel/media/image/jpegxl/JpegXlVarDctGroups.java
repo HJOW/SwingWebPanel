@@ -84,7 +84,13 @@ final class JpegXlVarDctGroups {
     /** Reads a frame's DC and block data and stops at the global AC fields. / 프레임의 DC와 블록 자료를 읽고 전역 AC 필드에서 멈춘다. */
     static JpegXlVarDctGroups read(JpegXlBits bits, JpegXlImageMetadata image, JpegXlFrameHeader frame, JpegXlFrameGroups groups,
             DecodeLimits limits) throws MediaException {
-        if (frame.modular || (frame.flags & (1 | 2 | 16 | 32)) != 0 || !image.samples.channels.isEmpty()) {
+        return read(bits, image, frame, groups, limits, null);
+    }
+
+    /** Restores DC from a previous level when requested, then reads the rest of the group metadata. / 필요하면 앞선 레벨에서 DC를 복원하고 나머지 그룹 메타데이터를 읽는다. */
+    static JpegXlVarDctGroups read(JpegXlBits bits, JpegXlImageMetadata image, JpegXlFrameHeader frame, JpegXlFrameGroups groups,
+            DecodeLimits limits, float[][] reference) throws MediaException {
+        if (frame.modular || (frame.flags & (1 | 2 | 16)) != 0 || !image.samples.channels.isEmpty()) {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL VarDCT DC extensions or auxiliary planes");
         }
         Layout layout = new Layout(frame);
@@ -100,6 +106,10 @@ final class JpegXlVarDctGroups {
         int dcCount = (int) layout.dcGroups;
         JpegXlBits ac = combined ? dcGlobal : JpegXlModularGroup.region(bits, groups, 1 + dcCount);
         JpegXlVarDctGroups result = new JpegXlVarDctGroups(header, globalTree, layout, frame, ac, limits);
+        boolean useReference = (frame.flags & JpegXlFrameHeader.USE_DC) != 0;
+        if (useReference) {
+            result.setReference(reference);
+        }
         int depth = image.samples.main.bits;
         for (int index = 0; index < dcCount; index++) {
             JpegXlBits group = combined ? dcGlobal : JpegXlModularGroup.region(bits, groups, 1 + index);
@@ -107,19 +117,34 @@ final class JpegXlVarDctGroups {
             int y = index / layout.dcWidth * layout.side;
             int width = Math.min(layout.side, layout.blocksX - x);
             int height = Math.min(layout.side, layout.blocksY - y);
-            result.readDc(group, depth, x, y, width, height, 1 + index, limits, globalTree);
+            if (!useReference) {
+                result.readDc(group, depth, x, y, width, height, 1 + index, limits, globalTree);
+            }
             result.readMetadata(group, depth, x, y, width, height, 1 + 2 * dcCount + index, limits, globalTree);
             if (!combined) {
                 JpegXlModularGroup.checkEnd(group);
             }
         }
-        if ((frame.flags & JpegXlFrameHeader.SKIP_DC_SMOOTHING) == 0) {
+        if (!useReference && (frame.flags & JpegXlFrameHeader.SKIP_DC_SMOOTHING) == 0) {
             if (!result.fullChroma()) {
                 throw JpegXlFrameHeader.invalid("adaptive VarDCT smoothing requires full chroma sampling");
             }
             result.smoothDc();
         }
         return result;
+    }
+
+    /** Associates the saved sample planes and leaves the DC contexts at zero. / 저장한 표본 평면을 연결하고 DC 문맥은 0으로 둔다. */
+    private void setReference(float[][] reference) throws MediaException {
+        if (reference == null || reference.length != dc.length || !fullChroma()) {
+            throw JpegXlFrameHeader.invalid("missing or incompatible VarDCT DC reference");
+        }
+        for (int channel = 0; channel < dc.length; channel++) {
+            if (reference[channel].length != dc[channel].length) {
+                throw JpegXlFrameHeader.invalid("incompatible VarDCT DC reference dimensions");
+            }
+            dc[channel] = reference[channel];
+        }
     }
 
     /** Smooths only DC values within the shared quantization gap, preserving the outermost blocks. / 공통 양자화 오차 안의 DC만 평활화하고 가장 바깥 블록은 보존한다. */
