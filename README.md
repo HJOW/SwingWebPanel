@@ -77,6 +77,8 @@ Run Maven 3.8.8 or later from the repository root with JDK 8 or later in `JAVA_H
 | Verify offline after caching the plugins | `mvn -o verify` |
 | Install the checkout in the local Maven repository | `mvn install` |
 
+If `run-regression` fails, check the module's `target/regression.log` for `FAIL` or `TIMEOUT` lines and their stack traces. The browser module writes to `browser/target/regression.log`.
+
 The root and engine `build` and `test` scripts invoke Maven. The test scripts also accept `--filter TEXT`. Run `examples/run.sh BlankPageExample` or `examples\run.bat BlankPageExample` for a minimal example. In Eclipse, import the repository root as **Existing Maven Projects**. [Example list](examples/README.md)
 
 ### Generate Javadoc

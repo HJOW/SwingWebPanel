@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== Maven install 회귀 실패 진단 (2026-12-16) ===
+현재 작업 번호: P63-14-b 중 Windows 다른 PC의 빌드 실패 조사.
+완료한 내용: 기존 콘솔 시험 출력을 유지하며 모듈별 target/regression.log를 생성한다. 자식 JVM이 비정상 종료하면 Maven 오류에 그 로그의 경로를 포함한다. 필터로 RunnerSelfTest를 지정해도 내부 의도적 실패 시험 두 건이 모두 실행되도록 했다.
+변경 파일: pom.xml, RunnerSelfTest.java, README.md, README.ko.md 및 작업 문서.
+검증 결과: 잘못된 JRE 옵션으로 종료 코드 1과 원인 보존을 확인했다(build/p63-maven-regression-diagnostic-failure.log). RunnerSelfTest만 지정했을 때 기존 실패를 재현한 뒤 Maven과 JRE 6u45에서 6건 통과 및 의도적 실패 종료 코드 1을 확인했다(build/p63-maven-runner-filter-maven.log, build/p63-maven-runner-filter.log).
+미해결 사항: 신고 PC 두 대의 실패 시험 이름과 스택 추적이 아직 없어 해당 실패의 원인을 특정할 수 없다. 로컬 저장소 루트에서 기본 mvn install을 실행 중이다.
+다음 작업 번호: P63-05-a3-d3-c2와 P63-14-b.
+
 === P63-05-a3-d3-c1-b JPEG XL VarDCT 사용자 양자화 표 (2026-12-16) ===
 현재 작업 번호: P63-05-a3-d3-c1 완료.
 완료한 내용: VarDCT의 17개 양자화 표를 읽는다. 기본표 참조, ID·DCT2·DCT4·DCT4×8·AFV·일반 DCT 대역과 승수, 공유 Modular 모델을 적용한 원시 표를 계수 복호에 연결했다.

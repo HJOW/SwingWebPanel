@@ -129,7 +129,8 @@
                 <skip>${skipTests}</skip>
                 <target>
                   <java classname="org.duckdns.hjow.swingwebpanel.testing.TestRunner"
-                        jvm="${swp.java}" fork="true" failonerror="true" dir="${project.basedir}">
+                        jvm="${swp.java}" fork="true" resultproperty="swp.regression.exit" dir="${project.basedir}">
+                    <redirector output="${project.build.directory}/regression.log" alwayslog="true"/>
                     <jvmarg line="${swp.test.jvmArgs}"/>
                     <sysproperty key="swp.jar" value="${swp.test.jar}"/>
                     <sysproperty key="swp.browser.jar" value="${swp.test.browserJar}"/>
@@ -142,6 +143,11 @@
                     <arg value="--scan"/>
                     <arg file="${project.build.testOutputDirectory}"/>
                   </java>
+                  <fail message="Regression tests exited with code ${swp.regression.exit}. See ${project.build.directory}/regression.log for the failure and stack trace.">
+                    <condition>
+                      <not><equals arg1="${swp.regression.exit}" arg2="0"/></not>
+                    </condition>
+                  </fail>
                   <java classname="org.duckdns.hjow.swingwebpanel.testing.TestRunner"
                         jvm="${swp.java}" fork="true" resultproperty="swp.runner.exit">
                     <classpath refid="maven.test.classpath"/>

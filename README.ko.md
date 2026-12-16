@@ -83,6 +83,8 @@ JavaScript는 이전 판본과 ES2026 기능을 함께 검증합니다. 프로�
 | 오프라인 검증 | 플러그인을 한 번 받은 뒤 `mvn -o verify` |
 | 로컬 Maven 저장소에 설치 | `mvn install` |
 
+`run-regression`에서 빌드가 실패하면 해당 모듈의 `target/regression.log`에서 `FAIL` 또는 `TIMEOUT` 줄과 이어지는 스택 추적을 확인합니다. 브라우저 모듈의 파일은 `browser/target/regression.log`입니다.
+
 `build.sh`/`build.bat`, `test.sh`/`test.bat`, `engine/build.*`와 `engine/test.*`도 Maven을 호출합니다. 시험 스크립트는 기존 `--filter 문자열`을 받습니다.
 예제 실행은 `examples/run.sh BlankPageExample` 또는 `examples\run.bat BlankPageExample`을 사용합니다. [예제 목록](examples/README.md)
 

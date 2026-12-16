@@ -98,7 +98,8 @@ public class RunnerSelfTest {
     public void testRunnerReportsFailureWithExitCodeOne() {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         PrintStream ps = new PrintStream(bos);
-        int code = TestRunner.run(new String[] { "org.duckdns.hjow.swingwebpanel.testing.selftest.failing.FailingSuite" }, ps);
+        int code = TestRunner.run(new String[] { "--filter", "FailingSuite",
+                "org.duckdns.hjow.swingwebpanel.testing.selftest.failing.FailingSuite" }, ps);
         ps.flush();
         String report = bos.toString();
         Check.equal(TestRunner.EXIT_FAILED, code, "exit code for a failing suite");
