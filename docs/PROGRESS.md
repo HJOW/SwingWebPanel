@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b7-d2-c1 인라인 SVG 뷰 탐색 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b7-d2-c1 완료.
+완료한 내용: 인라인 SVG의 view를 URL 프래그먼트로 선택하거나 해제하면 렌더러 사본 및 좌표 조회에 반영한다. SVG 1.1의 currentView·useCurrentView와 읽기 전용 뷰박스·정렬 값을 연결했다.
+변경 파일: SvgViewFragment, SvgCurrentView, SvgViewportBindings, SvgAnimatedRect, SvgAnimatedAspectRatio, SvgDomTree, SvgImage, InlineSvg, HtmlPageDocument, MixedDocumentsIntegrationTest, 작업 문서.
+검증 결과: JDK·JRE 6u45 Swing 집중 1건과 혼합 문서·DOM·SVG 이미지·기존 앵커 회귀 88건 통과(build/p63-svg-named-view.log, build/p63-svg-named-view-regression.log). 선택 후 확대된 픽셀과 주소 해제 후 기존 픽셀 복귀를 확인했다.
+미해결 사항: SVG 뷰 명세 프래그먼트, 외부 SVG 이미지의 뷰 탐색, 애니메이션 시간축과 P63의 그 밖의 잔여 작업.
+다음 작업 번호: P63-10-c3-b3-b7-d2-c2.
+
 === P63-10-c3-b3-b7-d2-b SVG 클립과 참조의 교차 조회 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b7-d2-b 완료.
 완료한 내용: 교차·포함에서 변환된 클립의 도형을 적용하고 use 인스턴스의 실제 참조 영역을 모은다. 클립 자식의 기하와 감기 규칙을 그리기 경로와 공유한다.

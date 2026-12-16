@@ -16,7 +16,12 @@ final class SvgAnimatedAspectRatio {
 
     /** Creates reflected aspect ratio views for one SVG element. / SVG 요소의 반영 가로세로비 뷰를 만든다. */
     SvgAnimatedAspectRatio(Element element) {
-        base = new Ratio(element, false);
+        this(element, false);
+    }
+
+    /** Creates a read-only base view for a current SVG view when requested. / 지정하면 현재 SVG 뷰용 읽기 전용 기본 뷰를 만든다. */
+    SvgAnimatedAspectRatio(Element element, boolean readOnly) {
+        base = new Ratio(element, readOnly);
         animated = new Ratio(element, true);
     }
 

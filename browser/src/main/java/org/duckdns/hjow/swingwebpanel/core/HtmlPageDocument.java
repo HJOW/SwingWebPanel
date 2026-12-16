@@ -6,6 +6,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue;
 import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
+import org.duckdns.hjow.swingwebpanel.media.image.svg.SvgViewFragment;
 import org.duckdns.hjow.swingwebpanel.render.MediaControls;
 import org.duckdns.hjow.swingwebpanel.render.MediaControlState;
 
@@ -490,6 +491,10 @@ public final class HtmlPageDocument implements PageDocument {
         }
         String oldFragment = UrlUtil.getFragment(oldUrl);
         boolean changed = oldFragment == null ? fragment != null && fragment.length() > 0 : !oldFragment.equals(fragment);
+        if (changed && presentation != null && (SvgViewFragment.selectsView(doc, oldUrl) || SvgViewFragment.selectsView(doc, newUrl))) {
+            // 숨겨진 view에는 스크롤할 상자가 없어도 현재 SVG 그림을 갱신한다.
+            presentation.canvasChanged();
+        }
         if (runtime != null) {
             // 문서가 옮겨 간 항목의 상태가 history.state 가 되고, popstate 와 (프래그먼트가 달라졌으면) hashchange 를 이 순서로 보낸다.
             runtime.scripts().historyTraversed(state, popState, oldUrl, newUrl, changed);

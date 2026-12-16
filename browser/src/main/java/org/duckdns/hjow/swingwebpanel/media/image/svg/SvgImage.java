@@ -326,8 +326,16 @@ public final class SvgImage {
      * @throws MediaException CORRUPT for malformed XML or a document that is not SVG or has zero size, TOO_LARGE over a limit / 형식이 틀린 XML 이나 SVG 가 아니거나 크기가 0 이면 CORRUPT, 제한 초과는 TOO_LARGE
      */
     public static SvgImage parse(byte[] data, DecodeLimits limits) throws MediaException {
+        return parse(data, limits, null);
+    }
+
+    /** Parses SVG markup with the named view selected on an inline element. / 인라인 요소에서 선택한 이름 있는 뷰가 적용된 SVG 원문을 해석한다. */
+    public static SvgImage parse(byte[] data, DecodeLimits limits, Element source) throws MediaException {
         DecodeLimits lim = limits == null ? DecodeLimits.DEFAULT : limits;
         SvgElement root = SvgXmlParser.parse(data);
+        if (source != null) {
+            SvgViewFragment.applySerialized(source, root);
+        }
         SvgImage img = new SvgImage(root, lim);
         lim.checkImageSize(img.getWidth(), img.getHeight());
         return img;

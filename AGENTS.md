@@ -3017,6 +3017,8 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
                   - [x] P63-10-c3-b3-b7-d2-a. 기본 도형·문자의 교차·포함 질의에서 채움·선, 변환, pointer-events와 정적 NodeList를 JRE 6에서 검증했다.
                   - [x] P63-10-c3-b3-b7-d2-b. 클립 경로와 use 참조 인스턴스의 기하를 교차·포함 조회에 연결하고 JRE 6에서 검증했다.
                   - [ ] P63-10-c3-b3-b7-d2-c. SVG 1.1 뷰 선택을 렌더링과 레거시 뷰 조회에 연결하고 검증한다.
+                    - [x] P63-10-c3-b3-b7-d2-c1. 인라인 SVG의 이름 있는 `view` 탐색과 해제를 `currentView`·`useCurrentView`, 좌표 조회 및 Swing 화소로 JRE 6에서 검증했다.
+                    - [ ] P63-10-c3-b3-b7-d2-c2. SVG 뷰 명세 프래그먼트 `svgView(...)`와 외부 SVG 이미지의 이름 있는 뷰 선택을 검증한다.
                 - [ ] P63-10-c3-b3-b7-d3. SVG 애니메이션 시간축과 관련 DOM 인터페이스를 렌더링에 연결하고 시간 제어·동적 그림을 검증한다.
             - [x] P63-10-c3-b3-b1. `selectSubString`과 DOM Selection 경계점을 연결했다. 중첩 tspan, 압축한 공백, 보충 문자 및 범위 오류를 JRE 6에서 검증했다.
             - [x] P63-10-c3-b3-b2. 같은 SVG text 배치의 선택 강조와 클립보드 복사를 연결했다. HTML 조상의 CSS 변환과 Swing Ctrl+C를 JRE 6에서 확인했다.

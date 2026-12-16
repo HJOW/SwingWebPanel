@@ -397,6 +397,39 @@ public class MixedDocumentsIntegrationTest {
         awaitPixel(37, 12, 0xffffff, "the new rectangle ends at its transformed edge");
     }
 
+    /** Confirms that selecting and clearing a named view updates geometry and Swing pixels. / 이름 있는 뷰를 선택하고 해제할 때 기하와 Swing 화소가 갱신되는지 확인한다. */
+    public void testSvgNamedViewRepaints() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='60' height='30' viewBox='0 0 60 30'>"
+                + "<view id='detail' viewBox='30 0 30 15' zoomAndPan='disable'/><rect id='r' x='34' y='2' width='5' height='5' fill='red'/></svg>"
+                + REPORT + "<script>window.onload=function(){var s=document.getElementById('s'),r=document.getElementById('r'),v=s.currentView;"
+                + "document.body.onclick=function(){location.hash=location.hash?'':'detail';};"
+                + "window.onhashchange=function(){var label=location.hash?'selected':'cleared',err='';"
+                + "try{v.viewBox.baseVal.x=18}catch(e){err=e.name}"
+                + "put(label,[s.useCurrentView,v===s.currentView,v.viewBox.baseVal.x,v.zoomAndPan,r.getCTM().a,r.getCTM().e,"
+                + "s.viewBox.baseVal.x,err].join());};put('ready','1');};</script>";
+        open("/svg-named-view", "text/html; charset=UTF-8", html);
+        await("ready");
+        awaitPixel(36, 4, 0xff0000, "original SVG view");
+        clickSvgViewPage();
+        Check.equal("true,true,30,1,2,-60,0,NoModificationAllowedError", await("selected"), "named view controls read-only values and geometry");
+        awaitPixel(36, 4, 0xffffff, "old SVG view clears");
+        awaitPixel(11, 7, 0xff0000, "named view brings the rectangle into the magnified area");
+        clickSvgViewPage();
+        Check.equal("false,true,0,2,1,0,0,NoModificationAllowedError", await("cleared"), "ending the fragment restores the standard view");
+        awaitPixel(36, 4, 0xff0000, "restored SVG view");
+    }
+
+    /** Dispatches the click used to switch URL views. / URL 뷰를 바꾸는 클릭을 전달한다. */
+    private void clickSvgViewPage() throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Clicks the SVG page while leaving the viewport unchanged. / 뷰포트 크기를 유지한 채 SVG 페이지를 누른다. */
+            public void run() {
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0,
+                        4, 4, 1, false, MouseEvent.BUTTON1));
+            }
+        });
+    }
+
     /** Confirms that assigning a native marker angle changes its painted orientation. / 네이티브 마커 각도를 지정하면 그리기 방향이 바뀌는지 확인한다. */
     public void testSvgMarkerAngleRepaints() throws Exception {
         String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='48' height='40'>"

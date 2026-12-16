@@ -90,6 +90,7 @@ final class SvgDomTree {
                 result.attrs.put(key, attribute.getValue());
             }
         }
+        SvgViewFragment.apply(from, result);
         // 문자 노드와 자식 요소의 순서를 유지해 text와 내부 style을 보존한다.
         for (Node child = from.getFirstChild(); child != null; child = child.getNextSibling()) {
             if (child instanceof Element) {

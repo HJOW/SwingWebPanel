@@ -62,6 +62,7 @@ final class SvgViewportBindings {
         reflect(root, "contentStyleType", "text/css");
         installMagnification(root);
         new SvgHitQueries(bridge).install(root);
+        SvgCurrentView.install(bridge, root);
         root.defineData("deselectAll", realm.newFunction("deselectAll", 0, new NativeFunction.Call() {
             /** Removes all ranges from the containing document selection. / 포함 문서의 선택에서 모든 범위를 없앤다. */
             public JsValue call(JsRealm realm, JsValue self, JsValue[] arguments) {

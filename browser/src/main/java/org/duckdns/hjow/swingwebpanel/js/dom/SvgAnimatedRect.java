@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.dom;
 
 import org.duckdns.hjow.swingwebpanel.dom.DomRect;
+import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.DomRectReadOnly;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.js.Js;
@@ -17,6 +18,8 @@ final class SvgAnimatedRect {
     private static final double[] EMPTY = new double[4];
     /** The owner of the reflected attribute. 반영하는 특성의 소유 요소. */
     private final Element owner;
+    /** Whether the base rectangle is part of a read-only view. / 기본 사각형이 읽기 전용 뷰에 속하는지 여부. */
+    private final boolean readOnly;
     /** The latest parsed attribute text. 최근 해석한 특성 텍스트. */
     private String attribute;
     /** The latest parsed coordinates and dimensions. 최근 해석한 좌표와 크기. */
@@ -31,7 +34,13 @@ final class SvgAnimatedRect {
      * @param owner SVG element with a viewBox / viewBox를 갖는 SVG 요소
      */
     SvgAnimatedRect(Element owner) {
+        this(owner, false);
+    }
+
+    /** Binds the rectangle pair with the chosen write policy. / 지정한 쓰기 정책으로 사각형 두 개를 연결한다. */
+    SvgAnimatedRect(Element owner, boolean readOnly) {
         this.owner = owner;
+        this.readOnly = readOnly;
     }
 
     /**
@@ -72,6 +81,9 @@ final class SvgAnimatedRect {
      * @param value the new component value / 새 성분 값
      */
     private void write(int index, double value) {
+        if (readOnly) {
+            throw new DomException("NoModificationAllowedError", DomException.NO_MODIFICATION_ALLOWED_ERR, "Read-only SVG viewBox");
+        }
         double[] current = components();
         StringBuilder text = new StringBuilder();
         // 입력한 성분 하나를 교체하고 나머지 성분은 그대로 직렬화한다.
