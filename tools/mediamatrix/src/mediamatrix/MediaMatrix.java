@@ -4,6 +4,9 @@ import java.awt.Graphics;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
 import java.util.zip.CRC32;
 import java.util.zip.DeflaterOutputStream;
 import javax.swing.SwingUtilities;
@@ -31,6 +34,8 @@ public final class MediaMatrix {
             throw new IllegalArgumentException("Usage: MediaMatrix <image 0|1> <audio 0|1> <video 0|1>");
         }
         images("1".equals(args[0]));
+        AudioChecks.run("1".equals(args[1]));
+        VideoChecks.run("1".equals(args[2]), "1".equals(args[1]));
         System.out.println("OK image=" + args[0] + " audio=" + args[1] + " video=" + args[2] + " " + System.getProperty("java.version"));
     }
 
@@ -77,11 +82,7 @@ public final class MediaMatrix {
                     + "document.title=[i.naturalWidth,pixel[0],pixel[1],bitmap,c.toDataURL('image/webp').split(';')[0],"
                     + "document.getElementById('r').getBBox().width,m.naturalWidth,m.alt].join(':');};</script>", "text/html");
             String expected = installed ? "3:255:16:3:data:image/webp:20:0:Missing source" : "1:0:255:0:data:image/png:20:0:Missing source";
-            long end = System.currentTimeMillis() + 15000;
-            while (!expected.equals(panel.getTitle()) && System.currentTimeMillis() < end) { // 문서·이미지 작업과 JS 콜백이 끝날 때까지 기다린다.
-                Thread.sleep(20);
-            }
-            check(expected.equals(panel.getTitle()), "browser image, canvas, inline SVG and alt: " + panel.getTitle());
+            title(panel, expected);
             final BufferedImage screen = new BufferedImage(64, 48, BufferedImage.TYPE_INT_RGB);
             SwingUtilities.invokeAndWait(new Runnable() {
                 public void run() {
@@ -97,10 +98,7 @@ public final class MediaMatrix {
             check(screen.getRGB(30, 10) == 0xff0000ff, "inline SVG paint");
             check((screen.getRGB(11, 30) == 0xff0edc3b) == installed, "CSS optional background paint");
             panel.setPage(jxlUrl);
-            end = System.currentTimeMillis() + 15000;
-            while (!jxlUrl.equals(panel.getPage()) && System.currentTimeMillis() < end) { // 직접 이미지 탐색이 확정될 때까지 기다린다.
-                Thread.sleep(20);
-            }
+            page(panel, jxlUrl);
             check(jxlUrl.equals(panel.getPage()) && panel.getContent().contains("<img"), "direct image document");
         } finally {
             panel.dispose();
@@ -128,8 +126,51 @@ public final class MediaMatrix {
      * @param mime media type / 미디어 형식
      * @param bytes encoded data / 인코딩 데이터
      * @return base64 data URL / base64 데이터 URL */
-    private static String dataUrl(String mime, byte[] bytes) {
+    static String dataUrl(String mime, byte[] bytes) {
         return "data:" + mime + ";base64," + DatatypeConverter.printBase64Binary(bytes);
+    }
+
+    /** Reads an existing repository fixture. / 저장소의 기존 시험 자료를 읽는다.
+     * @param path path relative to repository root / 저장소 루트 기준 상대 경로
+     * @return fixture bytes / 시험 자료 바이트
+     * @throws IOException if the fixture cannot be read / 시험 자료를 읽지 못하면 */
+    static byte[] fixture(String path) throws IOException {
+        FileInputStream in = new FileInputStream(new File(path));
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) != -1) { // 기존 시험 자료를 끝까지 읽는다.
+                out.write(buffer, 0, count);
+            }
+            return out.toByteArray();
+        } finally {
+            in.close();
+        }
+    }
+
+    /** Waits for a script-produced document title. / 스크립트가 지정한 문서 제목을 기다린다.
+     * @param panel live Swing panel / 실행 중인 Swing 패널
+     * @param expected expected title / 예상 제목
+     * @throws InterruptedException when the test is interrupted / 검사가 인터럽트되면 */
+    static void title(SwingWebPanel panel, String expected) throws InterruptedException {
+        long end = System.currentTimeMillis() + 15000;
+        while (!expected.equals(panel.getTitle()) && System.currentTimeMillis() < end) { // 문서 작업과 JS 콜백 처리를 기다린다.
+            Thread.sleep(20);
+        }
+        check(expected.equals(panel.getTitle()), "browser script expected " + expected + "; saw " + panel.getTitle());
+    }
+
+    /** Waits for a standalone resource document to commit. / 독립 리소스 문서가 확정되기를 기다린다.
+     * @param panel live Swing panel / 실행 중인 Swing 패널
+     * @param url expected address / 예상 주소
+     * @throws InterruptedException when the test is interrupted / 검사가 인터럽트되면 */
+    static void page(SwingWebPanel panel, String url) throws InterruptedException {
+        long end = System.currentTimeMillis() + 15000;
+        while (!url.equals(panel.getPage()) && System.currentTimeMillis() < end) { // 주 리소스 탐색이 확정되기를 기다린다.
+            Thread.sleep(20);
+        }
+        check(url.equals(panel.getPage()), "resource navigation: " + panel.getPage());
     }
 
     /** Builds a one-pixel two-frame animation with a green PNG default. / 녹색 기본 PNG 화소가 있는 두 프레임 APNG를 만든다.
@@ -185,7 +226,7 @@ public final class MediaMatrix {
     /** Fails the current product check if needed. / 제품 검사 결과가 예상과 다르면 실패 처리한다.
      * @param condition expected result / 예상 결과
      * @param label check description / 검사 설명 */
-    private static void check(boolean condition, String label) {
+    static void check(boolean condition, String label) {
         if (!condition) {
             throw new AssertionError(label);
         }

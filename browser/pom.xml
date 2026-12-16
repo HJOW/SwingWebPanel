@@ -72,9 +72,11 @@
               <target>
                 <!-- 제품 JAR를 읽는 통합 시험에 선택 코덱만 별도 시험 클래스 경로로 공급한다. -->
                 <mkdir dir="${project.build.testOutputDirectory}"/>
-                <javac srcdir="${project.basedir}/../image/src/main/java" destdir="${project.build.testOutputDirectory}"
+                <javac destdir="${project.build.testOutputDirectory}"
                        executable="${swp.javac}" fork="true" encoding="UTF-8" source="1.6" target="1.6"
                        includeantruntime="false" debug="true" debuglevel="lines,vars,source">
+                  <src path="${project.basedir}/../image/src/main/java"/>
+                  <src path="${project.basedir}/../audio/src/main/java"/>
                   <classpath refid="maven.test.classpath"/>
                 </javac>
               </target>

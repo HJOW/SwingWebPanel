@@ -5,14 +5,11 @@ import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
-import org.duckdns.hjow.swingwebpanel.media.audio.flac.FlacDecoder;
+import org.duckdns.hjow.swingwebpanel.media.OptionalMedia;
 import org.duckdns.hjow.swingwebpanel.media.audio.mp4.Mp4File;
 import org.duckdns.hjow.swingwebpanel.media.audio.mp4.Mp4Track;
 import org.duckdns.hjow.swingwebpanel.media.audio.ogg.OggReader;
 import org.duckdns.hjow.swingwebpanel.media.audio.ogg.OggStream;
-import org.duckdns.hjow.swingwebpanel.media.audio.opus.OpusDecoder;
-import org.duckdns.hjow.swingwebpanel.media.audio.vorbis.VorbisDecoder;
-import org.duckdns.hjow.swingwebpanel.media.audio.webm.WebmDecoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.webm.WebmFile;
 import org.duckdns.hjow.swingwebpanel.media.encryption.MediaProtection;
 import org.duckdns.hjow.swingwebpanel.media.playback.TrackPlayback;
@@ -20,6 +17,10 @@ import org.duckdns.hjow.swingwebpanel.media.playback.TrackPlayback;
 /** Opens selectable audio tracks using the established container indexes and decoders.
  * 기존 컨테이너 색인과 복호기로 선택 가능한 오디오 트랙을 연다. */
 public final class ContainerAudio {
+    /** Audio track decoder supplied by the optional JAR. / 선택 JAR가 제공하는 오디오 트랙 복호기. */
+    private static final TrackAudioDecoder TRACK_DECODER = OptionalMedia.load(
+            "org.duckdns.hjow.swingwebpanel.media.audio.OptionalTrackAudioDecoder", TrackAudioDecoder.class);
+
     /** Upper bound on parallel audio decoders for one media element. / 미디어 요소 하나의 동시 오디오 복호기 한도. */
     private static final int MAX_TRACKS = 32;
 
@@ -87,7 +88,7 @@ public final class ContainerAudio {
         PcmSource source = null;
         ByteSource probe = openReader(data);
         try {
-            if (WebmFile.looksLikeEbmlSource(probe)) {
+            if (TRACK_DECODER != null && WebmFile.looksLikeEbmlSource(probe)) {
                 source = openWebm(data, WebmFile.parseSource(probe), limits, selection, catalog, false);
             } else if (Mp4File.looksLikeMp4Source(probe)) {
                 Mp4File file = Mp4File.parseSource(probe);
@@ -95,7 +96,7 @@ public final class ContainerAudio {
                     protection.protectedTrack(file.protectionHeaders());
                 }
                 source = openMp4(data, file, selection, catalog, protection);
-            } else if (Bytes.matches(probe, 0, "OggS")) {
+            } else if (TRACK_DECODER != null && Bytes.matches(probe, 0, "OggS")) {
                 source = openOgg(data, probe, mime, limits, selection, catalog);
             }
         } catch (ByteSourceException e) {
@@ -118,12 +119,15 @@ public final class ContainerAudio {
      * @param limits decode limits / 복호 한도
      * @param selection player selection / 재생기 선택
      * @param catalog destination track list / 메타데이터를 넣을 목록
-     * @param protection optional key source / 선택적인 키 공급원
      * @param offsets apply absolute WebM start timestamps / WebM 시작 시각을 반영할지 여부
      * @return PCM source or null if there is no supported audio / PCM 소스 또는 지원 오디오가 없으면 null
      * @throws MediaException if opening a supported track fails / 지원 트랙을 열 수 없으면 */
     public static PcmSource openWebm(MediaData data, WebmFile file, DecodeLimits limits, TrackPlayback selection,
             List<TrackPlayback.Track> catalog, boolean offsets) throws MediaException {
+        // 영상만 재생하는 구성에서는 선택 오디오 트랙을 열지 않는다.
+        if (TRACK_DECODER == null) {
+            return null;
+        }
         List<Input> inputs = new ArrayList<Input>();
         try {
             for (WebmFile.Track track : file.getTracks()) { // 재생할 수 있는 오디오 트랙의 복호기만 연다.
@@ -136,7 +140,7 @@ public final class ContainerAudio {
                 ByteSource reader = openReader(data);
                 boolean opened = false;
                 try {
-                    PcmSource source = WebmDecoder.openTrack(reader, track, limits);
+                    PcmSource source = TRACK_DECODER.openWebm(reader, track, limits);
                     inputs.add(new Input(Integer.toString(track.getNumber()), track.getName(), track.getLanguage(),
                             track.isDefaultTrack(), offsets ? track.getTime(0) : 0L, source));
                     opened = true;
@@ -161,6 +165,9 @@ public final class ContainerAudio {
      * @throws MediaException if a supported track is invalid / 지원 트랙이 올바르지 않으면 */
     private static PcmSource openMp4(MediaData data, Mp4File file, TrackPlayback selection,
             List<TrackPlayback.Track> catalog, MediaProtection protection) throws MediaException {
+        if (TRACK_DECODER == null) {
+            return null;
+        }
         List<Input> inputs = new ArrayList<Input>();
         try {
             for (Mp4Track track : file.getTracks()) { // AAC 등 기본 배포가 지원하지 않는 형식에는 복호기를 열지 않는다.
@@ -171,7 +178,7 @@ public final class ContainerAudio {
                 ByteSource reader = openReader(data);
                 boolean opened = false;
                 try {
-                    PcmSource source = FlacDecoder.openMp4Track(reader, track, protection);
+                    PcmSource source = TRACK_DECODER.openMp4(reader, track, protection);
                     inputs.add(new Input(unsignedId(track.getId()), track.getLabel(), track.getLanguage(), false, 0, source));
                     opened = true;
                 } finally {
@@ -220,9 +227,7 @@ public final class ContainerAudio {
                 boolean opened = false;
                 try {
                     OggStream stream = OggReader.scanSource(reader).getStreams().get(index.intValue());
-                    String codec = stream.getCodec();
-                    PcmSource pcm = "opus".equals(codec) ? OpusDecoder.openTrack(reader, stream)
-                            : ("vorbis".equals(codec) ? VorbisDecoder.openTrack(reader, stream) : FlacDecoder.openOggTrack(reader, stream));
+                    PcmSource pcm = TRACK_DECODER.openOgg(reader, stream);
                     inputs.add(new Input(unsignedId(stream.getSerial()), "", "", false, 0, pcm));
                     opened = true;
                 } finally {

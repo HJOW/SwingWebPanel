@@ -58,7 +58,8 @@ public final class WebmVideoProvider implements LiveVideoEncoder, TrackPlayback.
                     return "";
                 }
                 result = capability;
-            } else if (!"opus".equals(codec) && !"vorbis".equals(codec)) {
+            } else if ((!"opus".equals(codec) && !"vorbis".equals(codec))
+                    || AudioDecoders.canPlayType("audio/webm;codecs=" + codec).length() == 0) {
                 return "";
             }
         }
@@ -108,7 +109,8 @@ public final class WebmVideoProvider implements LiveVideoEncoder, TrackPlayback.
         try {
             WebmVideoIndex index = new WebmVideoIndex(input, null);
             WebmPictures video = createPictures(index);
-            if (video.audioStartNanos() != Long.MIN_VALUE) {
+            // 오디오 모듈이 없어도 공동 컨테이너에서 영상은 계속 복호한다.
+            if (video.audioStartNanos() != Long.MIN_VALUE && AudioDecoders.isSupportedMime("audio/webm")) {
                 audio = AudioDecoders.openMedia(encoded, "audio/webm", DecodeLimits.DEFAULT);
             }
             VideoSource result = new WebmVideoSource(input, video, audio);

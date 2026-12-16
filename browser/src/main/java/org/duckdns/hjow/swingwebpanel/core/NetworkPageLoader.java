@@ -19,6 +19,7 @@ import org.duckdns.hjow.swingwebpanel.html.EncodingSniffer;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
+import org.duckdns.hjow.swingwebpanel.media.audio.OptionalAudioUnavailableException;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaSpool;
 import org.duckdns.hjow.swingwebpanel.media.streaming.AdaptiveFormat;
@@ -584,8 +585,8 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         MediaData encoded = receiver.finish(response);
         String audioMime = "application/ogg".equals(mime) ? "audio/ogg" : mime;
         try {
-            // 손상되었거나 지원하지 않는 응답은 재생 문서로 확정하기 전에 다운로드로 보낸다.
-            if (!isPlayableAudio(encoded, audioMime, ContentType.parse(header).getParameter("codecs"))) {
+            // 선택 오디오 공급자가 빠진 응답은 문서 안의 미지원 표시를 통해 주소를 알려 준다.
+            if (!hasAudioDocument(encoded, audioMime, ContentType.parse(header).getParameter("codecs"))) {
                 throw new DownloadRequiredException(requested, address, mime, response.getHeader("Content-Disposition"),
                         response.getDeclaredLength(), DownloadRequiredException.Reason.NOT_DISPLAYABLE);
             }
@@ -600,22 +601,21 @@ public final class NetworkPageLoader implements PageLoader, CacheOwner {
         }
     }
 
-    /** Validates the declared codecs and opens audio metadata without starting playback.
-     * 선언된 코덱을 확인하고 재생을 시작하지 않고 오디오 메타데이터를 연다.
+    /** Checks whether to show playback controls or an unavailable optional audio document.
+     * 재생 조작부와 선택 오디오 미지원 표시 중 하나를 문서에서 보여 줄 수 있는지 확인한다.
      * @param body received audio data / 수신 오디오 바이트
      * @param mime selected media type / 판정한 미디어 타입
      * @param codecs declared codecs or null / 선언된 코덱 또는 null
-     * @return true if the audio decoder can open the data / 오디오 디코더가 열 수 있으면 true */
-    private static boolean isPlayableAudio(MediaData body, String mime, String codecs) {
-        if (codecs != null && AudioDecoders.canPlayType(mime + "; codecs=" + codecs).length() == 0) {
-            return false;
-        }
+     * @return true for a playable or unavailable optional audio document / 재생 가능하거나 선택 모듈이 필요한 오디오 문서이면 true */
+    private static boolean hasAudioDocument(MediaData body, String mime, String codecs) {
         try {
             PcmSource opened = AudioDecoders.openMedia(body, mime, AUDIO_LIMITS);
             opened.close();
+            return codecs == null || AudioDecoders.canPlayType(mime + "; codecs=" + codecs).length() != 0;
+        } catch (OptionalAudioUnavailableException e) {
             return true;
         } catch (MediaException e) {
-            return false;
+            return e.getKind() == MediaException.Kind.UNSUPPORTED_FORMAT && AudioDecoders.needsOptionalModule(body, mime, codecs);
         }
     }
 

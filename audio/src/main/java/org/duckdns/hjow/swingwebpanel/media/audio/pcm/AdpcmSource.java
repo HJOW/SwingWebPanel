@@ -29,14 +29,14 @@ public final class AdpcmSource extends BlockPcmSource implements BufferedPcmSour
      * <p>
      * 코덱 종류: IMA ADPCM.
      */
-    public static final int IMA = 0;
+    public static final int IMA = PcmExtension.IMA;
 
     /**
      * Kind of codec: Microsoft ADPCM.
      * <p>
      * 코덱 종류: Microsoft ADPCM.
      */
-    public static final int MS = 1;
+    public static final int MS = PcmExtension.MS;
 
     /**
      * Codec kind: QuickTime IMA ADPCM (AIFF-C <code>ima4</code>): per channel a packet of 34 bytes (9-bit predictor, 7-bit step index, 64 samples of 4 bits)
@@ -47,7 +47,7 @@ public final class AdpcmSource extends BlockPcmSource implements BufferedPcmSour
      * 있다. Apple 과 ffmpeg 의 디코더처럼 패킷 머리의 예측값은 스텝 인덱스가 다르거나 예측값이 127보다 많이 다를 때만 진행 중인 예측값을 대체하므로 상태가
      * 패킷에서 패킷으로 이어진다(탐색할 때는 처음부터 디코딩한다).
      */
-    public static final int IMA_QT = 2;
+    public static final int IMA_QT = PcmExtension.IMA_QT;
 
     /**
      * The default coefficient pairs of Microsoft ADPCM.

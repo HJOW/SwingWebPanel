@@ -5,4 +5,4 @@ DIR=$(cd "$(dirname "$0")" && pwd)
 . "$DIR/../../scripts/jdk6.sh"
 mkdir -p "$DIR/build"
 cd "$DIR"
-"$JAVAC" -encoding UTF-8 -source 1.6 -target 1.6 -cp ../../browser/target/swingwebpanel.jar -d build src/mediamatrix/MediaMatrix.java
+"$JAVAC" -encoding UTF-8 -source 1.6 -target 1.6 -cp ../../browser/target/swingwebpanel.jar -d build src/mediamatrix/*.java

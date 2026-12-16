@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.Charset;
 import java.util.List;
-import org.duckdns.hjow.swingwebpanel.media.audio.vorbis.VorbisPcmEncoder;
 
 /** Writes a streaming WebM segment from VP8 key frames and Vorbis audio packets. / VP8 키 프레임 및 Vorbis 오디오 패킷으로 스트리밍 WebM 세그먼트를 작성한다. */
 public final class WebmRecordingWriter {
@@ -76,7 +75,11 @@ public final class WebmRecordingWriter {
             for (byte[] header : headers) { // 길이를 앞에 기록한 순서대로 세 헤더를 이어 붙인다.
                 privateData.write(header, 0, header.length);
             }
-            return new Track(false, 0, 0, rate, channels, privateData.toByteArray(), VorbisPcmEncoder.HOP * 1000000000L / rate);
+            // 식별 패킷의 블록 크기가 고정된 스트림에만 기본 프레임 길이를 기록한다.
+            int sizes = headers[0].length > 28 ? headers[0][28] & 255 : 0;
+            int exponent = sizes & 15;
+            long duration = exponent >= 6 && exponent <= 13 && exponent == sizes >>> 4 ? (1L << (exponent - 1)) * 1000000000L / rate : 0;
+            return new Track(false, 0, 0, rate, channels, privateData.toByteArray(), duration);
         }
 
         /** Writes one Xiph-laced header length. / Xiph 레이싱으로 헤더 길이 하나를 기록한다. */

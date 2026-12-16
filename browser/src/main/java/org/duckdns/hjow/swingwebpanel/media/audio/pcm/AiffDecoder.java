@@ -119,6 +119,7 @@ public final class AiffDecoder extends ByteAudioDecoder {
             compression = Bytes.ascii(data, comm + 18, 4);
         }
         if ("ima4".equals(compression)) {
+            PcmSources.requireExtension("AIFF-C ima4");
             return openIma4(wide, data, sound, soundSize, channels, rate);
         }
         SampleFormat format = chooseFormat(compression, bits);
@@ -162,7 +163,7 @@ public final class AiffDecoder extends ByteAudioDecoder {
         if (start > end) {
             throw new MediaException(MediaException.Kind.CORRUPT, "invalid AIFF sound data offset");
         }
-        return PcmSources.adpcm(wide, data, (int) start, (int) end, AdpcmSource.IMA_QT, channels, (int) Math.round(rate), 34 * channels, 64, null, null);
+        return PcmSources.adpcm(wide, data, (int) start, (int) end, PcmExtension.IMA_QT, channels, (int) Math.round(rate), 34 * channels, 64, null, null);
     }
 
     /**
@@ -176,56 +177,37 @@ public final class AiffDecoder extends ByteAudioDecoder {
      * @throws MediaException for compressions that are not supported / 지원하지 않는 압축이면
      */
     private static SampleFormat chooseFormat(String compression, int bits) throws MediaException {
-        int bytes = (bits + 7) / 8;
-        if ("NONE".equals(compression) || "twos".equals(compression) || "in24".equals(compression) || "in32".equals(compression)) {
-            if ("in24".equals(compression)) {
-                bytes = 3;
-            } else if ("in32".equals(compression)) {
-                bytes = 4;
-            }
-            switch (bytes) {
-            case 1:
-                return SampleFormat.S8;
-            case 2:
-                return SampleFormat.S16BE;
-            case 3:
-                return SampleFormat.S24BE;
-            case 4:
-                return SampleFormat.S32BE;
-            default:
-                throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "unsupported AIFF sample size of " + bits + " bits");
-            }
-        }
-        if ("sowt".equals(compression)) {
-            switch (bytes) {
-            case 1:
-                return SampleFormat.S8;
-            case 2:
-                return SampleFormat.S16LE;
-            case 3:
-                return SampleFormat.S24LE;
-            case 4:
-                return SampleFormat.S32LE;
-            default:
-                throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "unsupported AIFF-C sample size of " + bits + " bits");
-            }
-        }
-        if ("raw ".equals(compression)) {
-            return SampleFormat.U8;
-        }
-        if ("fl32".equals(compression) || "FL32".equals(compression)) {
-            return SampleFormat.F32BE;
-        }
-        if ("fl64".equals(compression) || "FL64".equals(compression)) {
-            return SampleFormat.F64BE;
+        if ("NONE".equals(compression)) {
+            return signedFormat(bits);
         }
         if ("ulaw".equals(compression) || "ULAW".equals(compression)) {
             return SampleFormat.ULAW;
         }
-        if ("alaw".equals(compression) || "ALAW".equals(compression)) {
-            return SampleFormat.ALAW;
+        PcmSources.requireExtension("AIFF-C " + compression);
+        SampleFormat format = PcmSources.EXTENDED.aifcFormat(compression, bits);
+        if (format != null) {
+            return format;
         }
         throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "unsupported AIFF-C compression '" + compression + "'");
+    }
+
+    /** Selects the signed big-endian AIFF sample format. / AIFF의 부호 있는 빅 엔디언 표본 형식을 고른다.
+     * @param bits bits per sample / 표본당 비트 수
+     * @return sample encoding / 표본 인코딩
+     * @throws MediaException if the sample width is unsupported / 미지원 표본 너비이면 */
+    static SampleFormat signedFormat(int bits) throws MediaException {
+        switch ((bits + 7) / 8) {
+        case 1:
+            return SampleFormat.S8;
+        case 2:
+            return SampleFormat.S16BE;
+        case 3:
+            return SampleFormat.S24BE;
+        case 4:
+            return SampleFormat.S32BE;
+        default:
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "unsupported AIFF sample size of " + bits + " bits");
+        }
     }
 
     /**

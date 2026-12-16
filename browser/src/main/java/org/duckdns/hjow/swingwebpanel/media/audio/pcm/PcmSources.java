@@ -1,23 +1,28 @@
 package org.duckdns.hjow.swingwebpanel.media.audio.pcm;
 
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.OptionalMedia;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSourceException;
 import org.duckdns.hjow.swingwebpanel.media.audio.Bytes;
 import org.duckdns.hjow.swingwebpanel.media.audio.ChannelMixer;
+import org.duckdns.hjow.swingwebpanel.media.audio.OptionalAudioUnavailableException;
 
 /**
  * Creates the source of a WAV, AIFF or AU file in the form that was asked for (plan item P25-05): the decoders of the family parse the headers
- * once and call these functions at the places where they create a source, so the 16 bit path ({@link RawPcmSource}, {@link AdpcmSource}) and
- * the wide path ({@link RawFloatSource}, {@link AdpcmFloatSource}) accept and reject exactly the same files. The result is a
+ * once and call these functions at the places where they create a source, so the 16 bit and wide paths accept the same files.
+ * The result is a
  * {@link org.duckdns.hjow.swingwebpanel.media.audio.PcmSource} for the 16 bit path and a
  * {@link org.duckdns.hjow.swingwebpanel.media.audio.FloatPcmSource} for the wide one; the caller casts it to the type it asked for.
  * <p>
  * WAV, AIFF, AU 파일의 소스를 요청한 형태로 만든다(계획 P25-05). 이 계열의 디코더는 헤더를 한 번만 해석하고 소스를 만드는 자리에서 이 함수를 부르므로 16비트 경로
- * ({@link RawPcmSource}, {@link AdpcmSource})와 넓은 경로({@link RawFloatSource}, {@link AdpcmFloatSource})가 정확히 같은 파일을 받아들이고 거부한다. 결과는 16비트 경로에서는
+ * 와 넓은 경로가 같은 파일을 받아들인다. 결과는 16비트 경로에서는
  * {@link org.duckdns.hjow.swingwebpanel.media.audio.PcmSource}, 넓은 경로에서는 {@link org.duckdns.hjow.swingwebpanel.media.audio.FloatPcmSource} 이며 호출한 쪽이 요청한 형으로 바꾼다.
  */
 final class PcmSources {
+    /** Shared extension provider, when the audio JAR is installed. / 오디오 JAR가 설치되었을 때의 공용 확장 공급자. */
+    static final PcmExtension EXTENDED = OptionalMedia.load(
+            "org.duckdns.hjow.swingwebpanel.media.audio.pcm.OptionalPcmExtension", PcmExtension.class);
 
     /**
      * Private constructor: static functions only.
@@ -60,11 +65,21 @@ final class PcmSources {
      * @param coefs Microsoft ADPCM coefficients or null / Microsoft ADPCM 계수 또는 null
      * @param mixer optional stereo mixer / 선택적 스테레오 믹서
      * @return the PCM source of the requested precision / 요청 정밀도의 PCM 소스
+     * @throws MediaException when the optional decoder is unavailable / 선택 복호기를 사용할 수 없으면
      */
     static Object adpcm(boolean wide, ByteSource data, int start, int end, int kind, int channels, int sampleRate, int blockAlign, int samplesPerBlock,
-            int[] coefs, ChannelMixer mixer) {
-        AdpcmSource s = new AdpcmSource(data, start, end, kind, channels, sampleRate, blockAlign, samplesPerBlock, coefs, mixer);
-        return wide ? new AdpcmFloatSource(s) : s;
+            int[] coefs, ChannelMixer mixer) throws MediaException {
+        requireExtension("ADPCM");
+        return EXTENDED.adpcm(wide, data, start, end, kind, channels, sampleRate, blockAlign, samplesPerBlock, coefs, mixer);
+    }
+
+    /** Requires the installed provider for a container variant. / 컨테이너 변형에 설치된 공급자를 요구한다.
+     * @param format format name for the error / 오류에 표시할 형식 이름
+     * @throws MediaException when the provider is unavailable / 공급자를 사용할 수 없으면 */
+    static void requireExtension(String format) throws MediaException {
+        if (EXTENDED == null) {
+            throw new OptionalAudioUnavailableException(format);
+        }
     }
 
     /**

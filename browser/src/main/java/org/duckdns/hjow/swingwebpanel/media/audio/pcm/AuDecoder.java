@@ -114,9 +114,9 @@ public final class AuDecoder extends ByteAudioDecoder {
         case 5:
             return SampleFormat.S32BE;
         case 6:
-            return SampleFormat.F32BE;
         case 7:
-            return SampleFormat.F64BE;
+            PcmSources.requireExtension("floating-point AU");
+            return PcmSources.EXTENDED.auFormat(encoding);
         case 27:
             return SampleFormat.ALAW;
         default:

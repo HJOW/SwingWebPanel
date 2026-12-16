@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P64-03 선택형 오디오 JAR (2026-12-16) ===
+현재 작업 번호: P64-03 완료, 다음 P64-04.
+완료한 내용: MP3, FLAC, Vorbis, Opus, ADPCM 및 추가 PCM 컨테이너 변형을 swingwebpanel-audio.jar로 분리했다. Web Audio와 Swing 플레이어는 같은 디코더를 사용한다. HTML 소스 광고와 선택은 실제 모듈을 따르며 필요한 JAR가 빠진 독립 오디오 문서는 미지원 URL을 표시한다. 공용 컨테이너 색인과 기본 PCM은 브라우저에서 사용하고, 선택 오디오가 없는 영상은 무음 시계로 재생한다. MediaRecorder의 FLAC·Vorbis 인코더는 오디오 JAR가 제공한다.
+변경 파일: audio POM과 코덱, browser의 오디오·독립 문서·녹음 경로, video 공급자 및 테스트 의존성, tools/mediamatrix, 이 문서와 계획.
+검증 결과: JDK·JRE 6u45 오디오 집중 회귀 브라우저 281건(건너뜀 6건)과 비디오 4건 통과, 실패 0건(build/p64-audio-maven.log). 제품 JAR에서 오디오·비디오 4개 조합을 실행해 기본/선택 PCM, 점진 ADPCM과 스풀 삭제, Web Audio, HTML 소스 선택, AudioPlayer, AV1·VP9·VP8의 영상과 선택 Opus 트랙, AAC·H.265 미지원 응답을 확인했다(build/p64-audio-jars.log). 변경 경계 소스 검사 위반 0건.
+미해결 사항: 배포 런처와 전체 조합은 P64-04에서 검증한다.
+다음 작업 번호: P64-04.
+
 === P64-02 선택형 이미지 JAR (2026-12-16) ===
 현재 작업 번호: P64-02 완료, 다음 P64-03-a.
 완료한 내용: 선택 디코더와 Canvas WebP/JPEG XR 출력기를 swingwebpanel-image.jar로 옮겼다. 기본 PNG의 IDAT 디코딩과 인라인 SVG DOM은 브라우저가 제공한다. APNG 합성과 이미지 등록·광고, 외부 SVG 등은 JAR 유무를 따르고 AV1 영상은 공용 색 변환을 사용한다.
@@ -10247,6 +10255,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-16 | P64-03 | 오디오 JAR 분리, JRE 6u45 오디오 회귀 285건 및 오디오·비디오 네 조합 확인
 
 - 2026-12-16 | P64-02 | 이미지 JAR 분리, JRE 6u45 회귀 211건 및 선택 JAR 유무 대조
 

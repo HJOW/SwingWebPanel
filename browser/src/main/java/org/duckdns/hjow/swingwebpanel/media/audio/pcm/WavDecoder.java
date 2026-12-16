@@ -154,6 +154,10 @@ public final class WavDecoder extends ByteAudioDecoder {
      * @throws MediaException on a damaged or unsupported file / 손상되었거나 지원하지 않는 파일이면
      */
     protected Object create(ByteSource data, DecodeLimits limits, boolean wide) throws MediaException {
+        // 64비트 컨테이너는 일반 RIFF 청크로 잘못 처리하기 전에 지원 모듈을 확인한다.
+        if (!Bytes.matches(data, 0, "RIFF")) {
+            PcmSources.requireExtension("RF64/BW64");
+        }
         int pos = 12;
         Fmt fmt = null;
         int dataStart = -1;
@@ -172,7 +176,9 @@ public final class WavDecoder extends ByteAudioDecoder {
                 fmt = parseFmt(data, body, (int) Math.min(size, remaining));
             } else if ("ds64".equals(id) && ds64Data < 0 && size >= 28 && remaining >= 28) {
                 // RF64/BW64 의 ds64 청크: RIFF 크기(8바이트), data 크기(8바이트), 샘플 수(8바이트). 4GB 를 넘는 크기는 여기에만 있다.
-                ds64Data = Bytes.le64(data, body + 8);
+                if (isExtendedAvailable()) {
+                    ds64Data = Bytes.le64(data, body + 8);
+                }
             } else if ("data".equals(id) && dataStart < 0) {
                 dataStart = body;
                 // RF64 의 data 청크 크기 0xFFFFFFFF 는 ds64 청크의 data 크기를 뜻한다.
@@ -214,12 +220,20 @@ public final class WavDecoder extends ByteAudioDecoder {
         case 7:
             return PcmSources.raw(wide, data, dataStart, end, SampleFormat.ULAW, fmt.channels, fmt.rate, mixer);
         case 0x11:
+            PcmSources.requireExtension("WAV IMA ADPCM");
             return openIma(wide, data, dataStart, end, fmt, mixer);
         case 2:
+            PcmSources.requireExtension("WAV Microsoft ADPCM");
             return openMs(wide, data, dataStart, end, fmt, mixer);
         default:
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "unsupported WAV format tag 0x" + Integer.toHexString(fmt.tag));
         }
+    }
+
+    /** Returns whether extended WAV codecs can be opened. / 확장 WAV 코덱을 열 수 있는지 반환한다.
+     * @return true when the optional provider is installed / 선택 공급자가 설치되어 있으면 true */
+    public static boolean isExtendedAvailable() {
+        return PcmSources.EXTENDED != null;
     }
 
     /**
@@ -231,8 +245,9 @@ public final class WavDecoder extends ByteAudioDecoder {
      * @param p    offset of the chunk body / 청크 본문의 위치
      * @param size usable bytes of the chunk, at least 16 / 쓸 수 있는 청크 바이트 수(16 이상)
      * @return the fields / 필드
+     * @throws MediaException for an unavailable WAV variant / WAV 변형을 사용할 수 없으면
      */
-    private static Fmt parseFmt(ByteSource d, int p, int size) {
+    private static Fmt parseFmt(ByteSource d, int p, int size) throws MediaException {
         Fmt f = new Fmt();
         f.tag = Bytes.le16(d, p);
         f.channels = Bytes.le16(d, p + 2);
@@ -242,9 +257,12 @@ public final class WavDecoder extends ByteAudioDecoder {
         int cb = size >= 18 ? Bytes.le16(d, p + 16) : 0;
         f.extra = p + 18;
         f.extraLen = Math.max(0, Math.min(cb, size - 18));
-        if (f.tag == 0xFFFE && f.extraLen >= 22) {
-            f.mask = Bytes.le32(d, p + 20);
-            f.tag = Bytes.le16(d, p + 24);
+        if (f.tag == 0xFFFE) {
+            PcmSources.requireExtension("WAVE_FORMAT_EXTENSIBLE");
+            if (f.extraLen >= 22) {
+                f.mask = Bytes.le32(d, p + 20);
+                f.tag = Bytes.le16(d, p + 24);
+            }
         }
         return f;
     }
@@ -297,7 +315,7 @@ public final class WavDecoder extends ByteAudioDecoder {
         int capacity = 1 + (f.blockAlign - 4 * f.channels) / (4 * f.channels) * 8;
         int spb = f.extraLen >= 2 ? Bytes.le16(d, f.extra) : capacity;
         spb = Math.min(spb <= 0 ? capacity : spb, capacity);
-        return PcmSources.adpcm(wide, d, start, end, AdpcmSource.IMA, f.channels, f.rate, f.blockAlign, spb, null, mixer);
+        return PcmSources.adpcm(wide, d, start, end, PcmExtension.IMA, f.channels, f.rate, f.blockAlign, spb, null, mixer);
     }
 
     /**
@@ -319,7 +337,7 @@ public final class WavDecoder extends ByteAudioDecoder {
         }
         int capacity = 2 + (f.blockAlign - 7 * f.channels) * 2 / f.channels;
         int spb = capacity;
-        int[] coefs = AdpcmSource.MS_DEFAULT_COEFS;
+        int[] coefs = null;
         if (f.extraLen >= 4) {
             int declared = Bytes.le16(d, f.extra);
             int n = Bytes.le16(d, f.extra + 2);
@@ -333,6 +351,6 @@ public final class WavDecoder extends ByteAudioDecoder {
             }
             spb = declared <= 1 ? capacity : Math.min(declared, capacity);
         }
-        return PcmSources.adpcm(wide, d, start, end, AdpcmSource.MS, f.channels, f.rate, f.blockAlign, spb, coefs, mixer);
+        return PcmSources.adpcm(wide, d, start, end, PcmExtension.MS, f.channels, f.rate, f.blockAlign, spb, coefs, mixer);
     }
 }

@@ -16,9 +16,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.WebRequestSource;
 import org.duckdns.hjow.swingwebpanel.js.host.web.MediaStreamApi.Stream;
 import org.duckdns.hjow.swingwebpanel.js.host.web.MediaStreamApi.Track;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
-import org.duckdns.hjow.swingwebpanel.media.audio.flac.FlacPcmEncoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.ogg.OggRecordingWriter;
-import org.duckdns.hjow.swingwebpanel.media.audio.vorbis.VorbisPcmEncoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.webm.WebmRecordingWriter;
 import org.duckdns.hjow.swingwebpanel.media.playback.LiveVideoEncoder;
 import org.duckdns.hjow.swingwebpanel.net.rtc.RtcAudioPacketizer;
@@ -456,10 +454,10 @@ final class RecordingSession implements Runnable, WebRequestSource.Call {
         final int rate;
         /** Number of encoded audio channels. / 인코딩할 오디오 채널 수. */
         final int channels;
-        /** Vorbis encoder when this audio format is selected. / Vorbis 음성 형식 선택 시 사용하는 인코더. */
-        final VorbisPcmEncoder vorbis;
-        /** FLAC encoder when this audio format is selected. / FLAC 음성 형식 선택 시 사용하는 인코더. */
-        final FlacPcmEncoder flac;
+        /** Encoder when the track carries audio. / 트랙이 오디오를 전달할 때의 인코더. */
+        final RecordingAudioFactory.Encoder encoder;
+        /** Full PCM block size in frames. / 완전한 PCM 블록의 프레임 수. */
+        final int blockFrames;
         /** Held PCM block for the codec. / 코덱을 위해 보관한 PCM 블록. */
         final short[] accumulated;
         /** Number of samples already stored in the input block. / 입력 블록에 이미 저장한 표본 수. */
@@ -490,14 +488,14 @@ final class RecordingSession implements Runnable, WebRequestSource.Call {
                     && device.getSampleRate() == (int) device.getSampleRate();
             rate = raw ? (int) device.getSampleRate() : 8000;
             channels = raw ? device.getChannels() : 1;
-            vorbis = !video && !format.flac ? new VorbisPcmEncoder(rate, channels) : null;
-            flac = !video && format.flac ? new FlacPcmEncoder(rate, channels) : null;
-            accumulated = video ? null : new short[VorbisPcmEncoder.HOP * channels];
+            encoder = video ? null : RecorderFormat.AUDIO_ENCODERS.open(format.flac, rate, channels);
+            blockFrames = video ? 0 : encoder.blockFrames();
+            accumulated = video ? null : new short[blockFrames * channels];
         }
 
         /** Gets the headers of the selected audio codec. / 선택한 오디오 코덱의 헤더를 반환한다. */
         byte[][] headers() {
-            return flac == null ? vorbis.headers() : flac.oggHeaders();
+            return encoder.headers();
         }
 
         /** Subscribes a raw, converted or received audio input. / 원본, 변환 또는 원격 오디오 입력을 구독한다. */
@@ -597,16 +595,14 @@ final class RecordingSession implements Runnable, WebRequestSource.Call {
 
         /** Advances the exact audio sample clock by one complete or final partial block. / 일반 또는 마지막 부분 블록으로 정확한 오디오 표본 시계를 진행한다. */
         private void encodeBlock(int frames) {
-            byte[] result;
+            byte[] result = encoder.encode(accumulated, frames);
             long firstSamples;
             long granule;
-            if (flac != null) {
-                result = flac.encode(accumulated, frames);
+            if (format.flac) {
                 firstSamples = encoded;
                 granule = encoded + frames;
             } else {
-                result = vorbis.encode(accumulated, frames);
-                firstSamples = Math.max(0, encoded - VorbisPcmEncoder.HOP);
+                firstSamples = Math.max(0, encoded - blockFrames);
                 granule = encoded;
             }
             pending.add(new Packet(this, audioStart + firstSamples * 1000L / rate, granule, 0, result));
@@ -622,11 +618,11 @@ final class RecordingSession implements Runnable, WebRequestSource.Call {
             if (remainder > 0) {
                 encodeBlock(remainder);
             }
-            if (vorbis != null) {
-                int padding = remainder == 0 ? 0 : VorbisPcmEncoder.HOP - remainder;
-                long start = Math.max(0, encoded + padding - VorbisPcmEncoder.HOP) * 1000L / rate;
+            if (!format.flac) {
+                int padding = remainder == 0 ? 0 : blockFrames - remainder;
+                long start = Math.max(0, encoded + padding - blockFrames) * 1000L / rate;
                 pending.add(new Packet(this, audioStart + start, encoded, padding * 1000000000L / rate,
-                        vorbis.encode(new short[0], 0)));
+                        encoder.encode(new short[0], 0)));
             }
         }
 

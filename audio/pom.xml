@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.duckdns.hjow</groupId>
+    <artifactId>swingwebpanel-parent</artifactId>
+    <version>0.5.0</version>
+  </parent>
+  <artifactId>swingwebpanel-audio</artifactId>
+  <name>SwingWebPanel Audio</name>
+  <description>Optional pure Java audio codecs</description>
+  <properties>
+    <swp.jdk6.checkPhase>none</swp.jdk6.checkPhase>
+    <swp.createdBy>audio (JDK 6)</swp.createdBy>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>swingwebpanel</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+  </dependencies>
+  <build>
+    <finalName>swingwebpanel-audio</finalName>
+    <plugins>
+      <plugin>
+        <artifactId>maven-jar-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>default-jar</id>
+            <phase>process-classes</phase>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

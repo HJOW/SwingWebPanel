@@ -13,23 +13,24 @@ import java.util.TreeSet;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
-import org.duckdns.hjow.swingwebpanel.media.audio.flac.FlacDecoder;
+import org.duckdns.hjow.swingwebpanel.media.OptionalMedia;
+import org.duckdns.hjow.swingwebpanel.media.audio.mp4.Mp4File;
+import org.duckdns.hjow.swingwebpanel.media.audio.mp4.Mp4Track;
 import org.duckdns.hjow.swingwebpanel.media.audio.pcm.AiffDecoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.pcm.AuDecoder;
 import org.duckdns.hjow.swingwebpanel.media.audio.pcm.WavDecoder;
-import org.duckdns.hjow.swingwebpanel.media.audio.vorbis.VorbisDecoder;
 
 /**
  * The registry of audio decoders and the single entry point of the audio pipeline (plan items P18-01, P18-02, P18-07): it chooses the
  * decoder from the <em>signature of the data</em> and uses the MIME type of the response only as a hint (a decoder that names the hinted
  * MIME type is asked first), so the same extension or MIME type with a different real codec is decoded correctly and a wrong MIME type
- * does not make a valid file fail. Decoders of the other audio families (MP3, Opus, WebM) are found by name when their classes
- * exist; a missing class is skipped silently. The registry is thread-safe.
+ * does not make a valid file fail. The optional audio module supplies FLAC, Vorbis, MP3, Opus and WebM audio.
+ * The registry is thread-safe.
  * <p>
  * 오디오 디코더 등록부이자 오디오 파이프라인의 유일한 진입점(계획 P18-01, P18-02, P18-07): 디코더를 <em>데이터의 시그니처</em>로 고르고 응답의 MIME 타입은
  * 힌트로만 쓴다(힌트의 MIME 타입을 선언한 디코더에게 먼저 묻는다). 그래서 확장자나 MIME 타입이 같아도 실제 코덱이 다른 경우를 올바르게 디코딩하고
- * 잘못된 MIME 타입 때문에 올바른 파일이 실패하지 않는다. 다른 계열(MP3, Opus, WebM)의 디코더는 클래스가 있으면 이름으로 찾으며 없으면 조용히
- * 건너뛴다. 등록부는 스레드 안전하다.
+ * 잘못된 MIME 타입 때문에 올바른 파일이 실패하지 않는다. 선택 오디오 모듈은 FLAC, Vorbis, MP3, Opus와 WebM 오디오를 제공한다.
+ * 등록부는 스레드 안전하다.
  */
 public final class AudioDecoders {
 
@@ -41,8 +42,14 @@ public final class AudioDecoders {
      * <p>
      * 다른 오디오 계열의 선택적 디코더 클래스 이름. 있으면 리플렉션으로 불러온다.
      */
-    private static final String[] OPTIONAL_DECODERS = { "org.duckdns.hjow.swingwebpanel.media.audio.mp3.Mp3Decoder",
+    private static final String[] OPTIONAL_DECODERS = { "org.duckdns.hjow.swingwebpanel.media.audio.flac.FlacDecoder",
+            "org.duckdns.hjow.swingwebpanel.media.audio.vorbis.VorbisDecoder", "org.duckdns.hjow.swingwebpanel.media.audio.mp3.Mp3Decoder",
             "org.duckdns.hjow.swingwebpanel.media.audio.opus.OpusDecoder", "org.duckdns.hjow.swingwebpanel.media.audio.webm.WebmDecoder" };
+
+    /** MIME types supplied exclusively by the optional audio decoders. / 선택 오디오 복호기에서만 제공하는 MIME 형식. */
+    private static final List<String> OPTIONAL_TYPES = Collections.unmodifiableList(Arrays.asList(
+            "audio/mpeg", "audio/mp3", "audio/x-mpeg", "audio/mpeg3", "audio/x-mp3", "audio/flac", "audio/x-flac",
+            "audio/ogg", "audio/opus", "audio/vorbis", "audio/webm", "audio/x-matroska", "audio/matroska"));
 
     /**
      * The registered decoders in the order in which they are asked.
@@ -64,26 +71,19 @@ public final class AudioDecoders {
         DECODERS.add(new WavDecoder());
         DECODERS.add(new AiffDecoder());
         DECODERS.add(new AuDecoder());
-        DECODERS.add(new FlacDecoder());
-        DECODERS.add(new VorbisDecoder());
         // 선택적 디코더는 클래스가 있을 때만 이름으로 만들어 등록한다.
         for (String name : OPTIONAL_DECODERS) {
-            try {
-                Object o = Class.forName(name).newInstance();
-                if (o instanceof AudioDecoder) {
-                    DECODERS.add((AudioDecoder) o);
-                }
-            } catch (ClassNotFoundException e) {
-                continue;
-            } catch (LinkageError e) {
-                continue;
-            } catch (Exception e) {
-                continue;
+            AudioDecoder decoder = OptionalMedia.load(name, AudioDecoder.class);
+            if (decoder != null) {
+                DECODERS.add(decoder);
             }
         }
-        codec("wav", "audio/wav", "1", "3", "6", "7", "2", "17");
-        codec("wav", "audio/x-wav", "1", "3", "6", "7", "2", "17");
-        codec("wav", "audio/wave", "1", "3", "6", "7", "2", "17");
+        for (String mime : new String[] { "audio/wav", "audio/x-wav", "audio/wave" }) { // WAV 별칭에도 같은 코덱 지원 상태를 반영한다.
+            codec("wav", mime, "1", "3", "6", "7");
+            if (WavDecoder.isExtendedAvailable()) {
+                codec("wav", mime, "2", "17", "65534");
+            }
+        }
         codec("aiff", "audio/aiff", "pcm");
         codec("aiff", "audio/x-aiff", "pcm");
         codec("au", "audio/basic", "ulaw", "pcm");
@@ -479,6 +479,54 @@ public final class AudioDecoders {
             if (format.equals(d.getFormatName())) {
                 return true;
             }
+        }
+        return false;
+    }
+
+    /** Recognizes an audio document meant for the optional provider, for the unavailable document display.
+     * 미지원 문서 표시를 위해 선택 공급자가 처리하는 오디오 문서인지 확인한다.
+     * @param data received document / 받은 문서
+     * @param mime normalized audio MIME / 정규화한 오디오 MIME
+     * @param codecs declared codec list or null / 선언한 코덱 목록 또는 null
+     * @return true if a provider is absent for this document / 이 문서의 공급자가 없으면 true */
+    public static boolean needsOptionalModule(MediaData data, String mime, String codecs) {
+        if (WavDecoder.isExtendedAvailable()) {
+            return false;
+        }
+        if (codecs != null) {
+            Map<String, String> known = CODECS.get(mime);
+            for (String value : codecs.split(",", -1)) { // 알 수 없는 코덱이 명시되면 기존 다운로드 경로를 사용한다.
+                if (known == null || !known.containsKey(value.trim().toLowerCase(Locale.ENGLISH))) {
+                    return false;
+                }
+            }
+        }
+        if (OPTIONAL_TYPES.contains(mime)) {
+            return true;
+        }
+        if (!"audio/mp4".equals(mime) && !"audio/m4a".equals(mime) && !"audio/x-m4a".equals(mime)) {
+            return false;
+        }
+        // MP4에는 AAC 같은 미지원 형식도 들어갈 수 있으므로 실제 FLAC 트랙을 확인한다.
+        try {
+            ByteSource reader = data.open();
+            try {
+                if (Mp4File.looksLikeMp4Source(reader)) {
+                    for (Mp4Track track : Mp4File.parseSource(reader).getTracks()) { // MP4 트랙의 핸들러와 샘플 타입을 함께 확인한다.
+                        if ("soun".equals(track.getHandler()) && "fLaC".equals(track.getFormat())) {
+                            return true;
+                        }
+                    }
+                }
+            } finally {
+                reader.close();
+            }
+        } catch (IOException e) {
+            return false;
+        } catch (MediaException e) {
+            return false;
+        } catch (ByteSourceException e) {
+            return false;
         }
         return false;
     }
