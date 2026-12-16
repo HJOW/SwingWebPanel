@@ -430,6 +430,33 @@ public class MixedDocumentsIntegrationTest {
         });
     }
 
+    /** Samples several SVG animation elements with controlled seeks and compares Swing pixels. / 탐색으로 여러 SVG 애니메이션 요소를 표본화하고 Swing 화소를 대조한다. */
+    public void testSvgSmilSamplesRepaint() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='75' height='30'>"
+                + "<rect id='r' x='0' y='0' width='10' height='10' fill='red'>"
+                + "<animate attributeName='x' from='0' to='40' dur='1s' repeatCount='2' fill='freeze'/>"
+                + "<set attributeName='fill' to='blue' begin='0.5s' dur='1s'/></rect>"
+                + "<rect id='g' y='16' width='10' height='10' fill='green'>"
+                + "<animateTransform attributeName='transform' type='translate' from='0 0' to='40 0' dur='2s' fill='freeze'/>"
+                + "</rect></svg>" + REPORT + "<script>var s=document.getElementById('s');s.pauseAnimations();s.setCurrentTime(0);"
+                + "window.onload=function(){var i=0,r=document.getElementById('r'),g=document.getElementById('g');"
+                + "document.body.onclick=function(){i++;s.setCurrentTime(i===1?.75:i===2?1.25:2);"
+                + "put('step'+i,[r.getBBox().x,r.x.baseVal.value,r.getAttribute('fill'),g.getCTM().e].join());};put('ready','1');};</script>";
+        open("/svg-smil-samples", "text/html; charset=UTF-8", html);
+        await("ready");
+        awaitPixel(5, 5, 0xff0000, "initial SVG geometry and fill");
+        clickSvgViewPage();
+        Check.equal("30,0,red,15", await("step1"), "geometry queries and transforms read the animation sample while DOM stores the base attributes");
+        awaitPixel(35, 5, 0x0000ff, "the set element temporarily supplies the paint");
+        awaitPixel(19, 20, 0x008000, "the transform animation has moved the green rectangle");
+        clickSvgViewPage();
+        Check.equal("10,0,red,25", await("step2"), "the second repeat uses its own elapsed time");
+        awaitPixel(15, 5, 0x0000ff, "the discrete value is still active");
+        clickSvgViewPage();
+        Check.equal("40,0,red,40", await("step3"), "freeze keeps the sample at the last interval boundary");
+        awaitPixel(45, 5, 0xff0000, "the discrete fill was removed after its duration");
+    }
+
     /** Confirms that assigning a native marker angle changes its painted orientation. / 네이티브 마커 각도를 지정하면 그리기 방향이 바뀌는지 확인한다. */
     public void testSvgMarkerAngleRepaints() throws Exception {
         String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='48' height='40'>"

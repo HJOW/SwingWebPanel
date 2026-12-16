@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b7-d3-b1 SVG 애니메이션 표본 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b7-d3-b1 완료.
+완료한 내용: SVG 1.1 §19의 수치 시작·지속·끝·반복 시간에서 animate·set·animateTransform의 표본을 구했다. SVG 그림과 기하 조회에 같은 표본화를 사용하고 원본 DOM 속성은 유지한다.
+변경 파일: SvgSmil, SvgImage, InlineSvg, MixedDocumentsIntegrationTest 및 작업 문서.
+검증 결과: JDK·JRE 6u45 Swing 집중 1건과 혼합 문서·DOM·SVG 참조 그림 회귀 75건 통과(build/p63-svg-smil-sample.log, build/p63-svg-smil-sample-regression.log). 정지 상태에서 0.75·1.25·2초 탐색의 반복·고정·복귀와 실제 픽셀을 확인했다.
+미해결 사항: 지속 프레임 예약·animVal, 정적 값 보간의 나머지 변형, 동적 시간 목록 및 시간 이벤트.
+다음 작업 번호: P63-10-c3-b3-b7-d3-b2.
+
 === P63-10-c3-b3-b7-d3-a SVG 애니메이션 시계 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b7-d3-a 완료.
 완료한 내용: SVG 1.1 §5.11.1과 §19의 단조 시간축을 중첩 SVG와 애니메이션 요소가 공유한다. 시작 전 탐색·정지, 정적 시간 목록과 대상·단순 지속 시간 조회를 연결했다. 애니메이션 규격은 tools/webfetch·JRE 25로 조회했다(build/p63-10-svg11-animate.log).

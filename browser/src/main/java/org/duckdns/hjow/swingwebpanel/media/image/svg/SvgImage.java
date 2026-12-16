@@ -5,10 +5,13 @@ import java.awt.geom.AffineTransform;
 import java.awt.Graphics2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.dom.SvgTimeline;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
@@ -73,6 +76,9 @@ public final class SvgImage {
      * id 별 요소(id 가 중복이면 첫 요소가 쓰인다).
      */
     final Map<String, SvgElement> ids = new HashMap<String, SvgElement>();
+
+    /** Animations indexed in document order for sampling. / 표본화를 위해 문서 순서로 색인한 애니메이션. */
+    private final List<SvgElement> animations = new ArrayList<SvgElement>();
 
     /**
      * The limits that apply to drawing.
@@ -237,7 +243,7 @@ public final class SvgImage {
      */
     public static Rectangle2D boundsOf(Element target) throws MediaException {
         SvgDomTree snapshot = new SvgDomTree(target);
-        SvgImage document = new SvgImage(snapshot.build(), DecodeLimits.DEFAULT);
+        SvgImage document = fromSnapshot(snapshot);
         BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB_PRE);
         return new SvgRenderer(document, probe).objectBounds(snapshot.selected);
     }
@@ -245,7 +251,7 @@ public final class SvgImage {
     /** Reads the renderer's local shape or stroked outline for an SVG geometry element. / SVG 기하 요소의 렌더러 로컬 도형 또는 선 윤곽을 읽는다. */
     public static java.awt.Shape geometryOf(Element target, boolean stroke) throws MediaException {
         SvgDomTree snapshot = new SvgDomTree(target);
-        SvgImage document = new SvgImage(snapshot.build(), DecodeLimits.DEFAULT);
+        SvgImage document = fromSnapshot(snapshot);
         BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB_PRE);
         return new SvgRenderer(document, probe).localGeometry(snapshot.selected, stroke);
     }
@@ -258,7 +264,7 @@ public final class SvgImage {
     /** Resolves coordinates while leaving the root transform to the host box when requested. / 필요하면 루트 변환을 호스트 상자에 맡기고 좌표를 구한다. */
     public static AffineTransform matrixOf(Element target, double width, double height, boolean outer, boolean hostRootTransform) throws MediaException {
         SvgDomTree snapshot = new SvgDomTree(target);
-        SvgImage document = new SvgImage(snapshot.build(), DecodeLimits.DEFAULT);
+        SvgImage document = fromSnapshot(snapshot);
         BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB_PRE);
         AffineTransform viewport = snapshot.root.getSvgViewportTransform();
         return new SvgRenderer(document, probe, hostRootTransform, viewport).viewportTransform(snapshot.selected, width, height, outer);
@@ -268,7 +274,7 @@ public final class SvgImage {
     public static java.util.List<Element> hitRegions(Element root, Rectangle2D rectangle, boolean enclosure) throws MediaException {
         Map<SvgElement, Element> sources = new HashMap<SvgElement, Element>();
         SvgDomTree snapshot = new SvgDomTree(root, sources);
-        SvgImage document = new SvgImage(snapshot.build(), DecodeLimits.DEFAULT);
+        SvgImage document = fromSnapshot(snapshot);
         BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB_PRE);
         SvgHitRegions query = new SvgHitRegions(new SvgRenderer(document, probe), rectangle, enclosure);
         java.util.List<Element> results = new java.util.ArrayList<Element>();
@@ -281,9 +287,30 @@ public final class SvgImage {
     /** Returns local SVG character metrics using the renderer's glyph placement. / 렌더러의 글리프 위치를 써서 로컬 SVG 문자 메트릭을 반환한다. */
     public static java.util.List<SvgTextMetric> textMetricsOf(Element target) throws MediaException {
         SvgDomTree snapshot = new SvgDomTree(target);
-        SvgImage document = new SvgImage(snapshot.build(), DecodeLimits.DEFAULT);
+        SvgImage document = fromSnapshot(snapshot);
         BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB_PRE);
         return new SvgRenderer(document, probe).textMetrics(snapshot.selected);
+    }
+
+    /** Builds a snapshot sampled at the same presentation time as inline drawing. / 인라인 그림과 같은 표현 시간에 표본화한 스냅샷을 만든다. */
+    private static SvgImage fromSnapshot(SvgDomTree snapshot) throws MediaException {
+        SvgImage document = new SvgImage(snapshot.build(), DecodeLimits.DEFAULT);
+        document.sample(snapshot.root, false);
+        return document;
+    }
+
+    /** Starts a visible timeline and applies the current sample to this private document. / 보이는 시간축을 시작하고 현재 표본을 전용 문서에 적용한다. */
+    private void sample(Element live, boolean start) {
+        if (!start && animations.isEmpty()) {
+            return;
+        }
+        SvgTimeline timeline = SvgAnimationTime.timeline(live);
+        if (timeline != null && start) {
+            timeline.start();
+        }
+        if (timeline != null) {
+            SvgSmil.sample(animations, ids, timeline.currentTime());
+        }
     }
 
     /** Parses the transform attribute as individual functions for a DOM list. / DOM 목록으로 쓰도록 변환 속성을 개별 함수로 해석한다. */
@@ -305,6 +332,9 @@ public final class SvgImage {
      * @param e the element / 요소
      */
     private void index(SvgElement e) {
+        if (SvgSmil.isAnimation(e)) {
+            animations.add(e);
+        }
         String id = e.attrs.get("id");
         if (id != null && !ids.containsKey(id) && e.isSvg()) {
             ids.put(id, e);
@@ -349,6 +379,9 @@ public final class SvgImage {
             SvgViewFragment.applyResource(root, resourceFragment);
         }
         SvgImage img = new SvgImage(root, lim);
+        if (source != null) {
+            img.sample(source, true);
+        }
         lim.checkImageSize(img.getWidth(), img.getHeight());
         return img;
     }
