@@ -127,6 +127,11 @@ public final class UnicodeProperties {
         return contains(CASE_IGNORABLE, cp);
     }
 
+    /** Tests the Soft_Dotted property for conditional locale casing. / 조건부 지역 대소문자 변환의 Soft_Dotted 속성을 검사한다. */
+    static boolean isSoftDotted(int cp) {
+        return contains(PROPERTIES.get("Soft_Dotted"), cp);
+    }
+
     /**
      * Finds membership in a sorted inclusive range table.
      * <p>

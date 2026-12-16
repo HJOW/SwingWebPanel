@@ -26,7 +26,7 @@ import org.duckdns.hjow.swingwebpanel.js.text.TextTransform;
  * protocol; for a plain string argument they work on the string itself.
  * <p>
  * <code>localeCompare</code> uses the Intl.Collator locale and option resolution.
- * <code>toLocaleLowerCase/UpperCase</code> use the default Unicode case conversions. Extensions
+ * <code>toLocaleLowerCase/UpperCase</code> apply the first requested locale's Unicode case mappings. Extensions
  * beyond ES2015 that real pages use are installed by {@link #installExtensions(JsRealm, JsObject)}: <code>trimStart</code>, <code>trimEnd</code>,
  * <code>trimLeft</code>, <code>trimRight</code>, <code>padStart</code>, <code>padEnd</code>.
  * <p>
@@ -36,7 +36,7 @@ import org.duckdns.hjow.swingwebpanel.js.text.TextTransform;
  * 같은 프로토콜을 구현한 다른 객체와 함께 동작하고, 단순 문자열 인수이면 문자열 자체를 대상으로 동작한다.
  * <p>
  * <code>localeCompare</code>는 Intl.Collator가 처리하는 로케일과 옵션을 사용한다.
- * <code>toLocaleLowerCase/UpperCase</code> 는 Unicode 기본 대소문자 변환을 쓴다. 실제 페이지가 쓰는 ES2015 이후 확장은
+ * <code>toLocaleLowerCase/UpperCase</code> 는 첫 요청 로케일의 Unicode 대소문자 변환을 적용한다. 실제 페이지가 쓰는 ES2015 이후 확장은
  * {@link #installExtensions(JsRealm, JsObject)} 가 설치한다: <code>trimStart</code>, <code>trimEnd</code>, <code>trimLeft</code>,
  * <code>trimRight</code>, <code>padStart</code>, <code>padEnd</code>.
  */
@@ -726,7 +726,7 @@ final class StringBuiltins {
         });
         Support.def(realm, proto, "toLocaleLowerCase", 0, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                return Js.str(TextTransform.toLowerCase(thisString(thisValue, "toLocaleLowerCase")));
+                return Js.str(IntlInstaller.localeCase(r, thisString(thisValue, "toLocaleLowerCase"), Js.arg(args, 0), false));
             }
         });
         Support.def(realm, proto, "toUpperCase", 0, new NativeFunction.Call() {
@@ -736,7 +736,7 @@ final class StringBuiltins {
         });
         Support.def(realm, proto, "toLocaleUpperCase", 0, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                return Js.str(TextTransform.toUpperCase(thisString(thisValue, "toLocaleUpperCase")));
+                return Js.str(IntlInstaller.localeCase(r, thisString(thisValue, "toLocaleUpperCase"), Js.arg(args, 0), true));
             }
         });
     }

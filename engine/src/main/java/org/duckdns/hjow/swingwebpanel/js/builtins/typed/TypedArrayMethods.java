@@ -456,9 +456,11 @@ final class TypedArrayMethods {
             }
         });
         realm.method(proto, "toLocaleString", 0, new NativeFunction.Call() {
+            /** Passes the locale arguments to the numbers or BigInts in the typed array. / 타입 배열의 Number 또는 BigInt에 로케일 인수를 전달한다. */
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
                 TypedArrayObject o = TypedSupport.validate(thisValue);
                 int len = o.getLength();
+                JsValue[] localeArguments = {Js.arg(args, 0), Js.arg(args, 1)};
                 StringBuilder sb = new StringBuilder();
                 // 요소마다 toLocaleString 을 호출해 ',' 로 이어 붙인다.
                 for (int k = 0; k < len; k++) {
@@ -467,7 +469,7 @@ final class TypedArrayMethods {
                     }
                     JsValue e = elem(o, k);
                     if (!e.isNullOrUndefined()) {
-                        sb.append(Ops.toString(Ops.invoke(r, e, "toLocaleString", Js.NO_ARGS)));
+                        sb.append(Ops.toString(Ops.invoke(r, e, "toLocaleString", localeArguments)));
                     }
                 }
                 return Js.str(sb.toString());

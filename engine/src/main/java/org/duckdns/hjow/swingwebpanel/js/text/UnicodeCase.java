@@ -82,12 +82,22 @@ public final class UnicodeCase {
      * @return converted UTF-16 string / 변환한 UTF-16 문자열
      */
     static String convert(String s, boolean upper) {
+        return convert(s, upper, "");
+    }
+
+    /** Applies Unicode full casing with the SpecialCasing language conditions. / SpecialCasing의 언어별 조건을 적용한 전체 유니코드 대소문자 변환을 수행한다. */
+    static String convert(String s, boolean upper, String language) {
+        boolean turkic = "tr".equals(language) || "az".equals(language);
+        boolean lithuanian = "lt".equals(language);
         StringBuilder out = new StringBuilder(s.length());
         // 유효한 쌍은 코드 포인트 하나로 읽고 고립 서로게이트는 그대로 보존한다.
         for (int start = 0; start < s.length();) {
             int cp = s.codePointAt(start);
             int next = start + Character.charCount(cp);
-            if (cp < 0x80) {
+            String tailored = turkic ? turkic(s, start, next, cp, upper) : lithuanian ? lithuanian(s, start, next, cp, upper) : null;
+            if (tailored != null) {
+                out.append(tailored);
+            } else if (cp < 0x80) {
                 if (upper && cp >= 'a' && cp <= 'z') {
                     cp -= 'a' - 'A';
                 } else if (!upper && cp >= 'A' && cp <= 'Z') {
@@ -108,6 +118,60 @@ public final class UnicodeCase {
             start = next;
         }
         return out.toString();
+    }
+
+    /** Returns the Turkish and Azerbaijani conditional mapping for the current character. / 현재 문자의 터키어·아제르바이잔어 조건 매핑을 반환한다. */
+    private static String turkic(String source, int index, int next, int cp, boolean upper) {
+        if (upper) {
+            return cp == 'i' ? "\u0130" : null;
+        }
+        if (cp == 0x0130) {
+            return "i";
+        }
+        if (cp == 'I' && !followingMark(source, next, 0x0307)) {
+            return "\u0131";
+        }
+        return cp == 0x0307 && followingBase(source, index, false) ? "" : null;
+    }
+
+    /** Returns the Lithuanian conditional mapping for the current character. / 현재 문자의 리투아니아어 조건 매핑을 반환한다. */
+    private static String lithuanian(String source, int index, int next, int cp, boolean upper) {
+        if (upper) {
+            return cp == 0x0307 && followingBase(source, index, true) ? "" : null;
+        }
+        if (cp == 0x00cc || cp == 0x00cd || cp == 0x0128) {
+            return cp == 0x00cc ? "i\u0307\u0300" : cp == 0x00cd ? "i\u0307\u0301" : "i\u0307\u0303";
+        }
+        if ((cp == 'I' || cp == 'J' || cp == 0x012e) && followingMark(source, next, 0)) {
+            return cp == 'I' ? "i\u0307" : cp == 'J' ? "j\u0307" : "\u012f\u0307";
+        }
+        return null;
+    }
+
+    /** Tests Before_Dot with an explicit mark, or More_Above when mark is zero. / 명시 점은 Before_Dot, 0이면 More_Above 조건을 검사한다. */
+    private static boolean followingMark(String source, int index, int mark) {
+        while (index < source.length()) { // 같은 결합 문자 구간에 위쪽 기호 또는 점이 있는지 확인한다.
+            int cp = source.codePointAt(index);
+            int group = UnicodeNormalization.combiningClass(cp);
+            if (group == 0 || group == 230) {
+                return mark == 0 ? group == 230 : cp == mark;
+            }
+            index += Character.charCount(cp);
+        }
+        return false;
+    }
+
+    /** Tests After_Soft_Dotted or After_I across intervening combining marks. / 사이의 결합 문자를 건너뛰어 After_Soft_Dotted 또는 After_I를 검사한다. */
+    private static boolean followingBase(String source, int index, boolean softDotted) {
+        while (index > 0) { // 결합 등급 0이나 230인 최초 선행 문자를 확인한다.
+            int cp = source.codePointBefore(index);
+            int group = UnicodeNormalization.combiningClass(cp);
+            if (group == 0 || group == 230) {
+                return softDotted ? UnicodeProperties.isSoftDotted(cp) : cp == 'I';
+            }
+            index -= Character.charCount(cp);
+        }
+        return false;
     }
 
     /**

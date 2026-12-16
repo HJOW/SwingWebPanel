@@ -694,7 +694,7 @@ final class ArrayMethods {
                 JsObject o = toObject(r, thisValue);
                 JsValue sepArg = Js.arg(args, 0);
                 String sep = sepArg.isUndefined() ? "," : Ops.toString(sepArg);
-                return Js.str(join(r, o, sep, false));
+                return Js.str(join(r, o, sep, null));
             }
         });
         Support.def(realm, proto, "toString", 0, new NativeFunction.Call() {
@@ -712,8 +712,9 @@ final class ArrayMethods {
             }
         });
         Support.def(realm, proto, "toLocaleString", 0, new NativeFunction.Call() {
+            /** Passes locales and options to each defined array element. / 값이 있는 배열 요소마다 로케일과 옵션을 전달한다. */
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                return Js.str(join(r, toObject(r, thisValue), ",", true));
+                return Js.str(join(r, toObject(r, thisValue), ",", new JsValue[] {Js.arg(args, 0), Js.arg(args, 1)}));
             }
         });
     }
@@ -786,10 +787,10 @@ final class ArrayMethods {
      * @param realm  the realm / realm
      * @param o      the object / 객체
      * @param sep    the separator / 구분자
-     * @param locale true for toLocaleString (elements are converted with their toLocaleString) / toLocaleString 이면 true
+     * @param localeArgs locale and options to pass to element methods, or null for ordinary join / 요소 메서드의 로케일과 옵션. 일반 join은 null
      * @return the joined string / 이은 문자열
      */
-    private static String join(JsRealm realm, JsObject o, String sep, boolean locale) {
+    private static String join(JsRealm realm, JsObject o, String sep, JsValue[] localeArgs) {
         Set<JsObject> active = JOINING.get();
         if (!active.add(o)) {
             return "";
@@ -804,8 +805,8 @@ final class ArrayMethods {
                 }
                 JsValue e = Support.getAt(o, k);
                 if (!e.isNullOrUndefined()) {
-                    if (locale) {
-                        sb.append(Ops.toString(Ops.invoke(realm, e, "toLocaleString", Js.NO_ARGS)));
+                    if (localeArgs != null) {
+                        sb.append(Ops.toString(Ops.invoke(realm, e, "toLocaleString", localeArgs)));
                     } else {
                         sb.append(Ops.toString(e));
                     }

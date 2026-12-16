@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-13-g3-i1·i2 Intl 프로토타입과 Test262 기준 실행 (2026-12-16) ===
+현재 작업 번호: P63-13-g3-i1·i2 완료.
+완료한 내용: Array·TypedArray의 요소에게 로케일 인수를 전달하고 String의 터키어·아제르바이잔어·리투아니아어 대소문자 조건을 Unicode 18 자료에 연결했다. Java 6용 tools/intlcheck를 추가해 공식 Test262의 지정 리비전을 두 스크립트 모드로 실행했다.
+변경 파일: IntlInstaller, ArrayMethods, TypedArrayMethods, StringBuiltins, TextTransform, UnicodeCase, UnicodeProperties, LocaleFallbackTest, tools/intlcheck 및 작업 문서.
+검증 결과: JRE 6u45 프로토타입·문자 집중 10건 통과(build/p63-intl-locale-prototypes.log). Test262 원본 3,341개 중 2,111개를 Temporal·호스트·모듈·비동기 제약에 따라 분리했다. 실행한 이형 2,460개 중 2,324개 통과·136개 실패(build/p63-intl-test262.log). 시험 리비전과 실패 분포는 docs/progress/es2026.md에 기록했다.
+미해결 사항: Test262 실패 사례의 명세 대조와 수정, 최신 시간대 규칙, SVG 애니메이션 핸들러·시간 경계 및 P63 전체 재검사.
+다음 작업 번호: P63-13-g3-i3·g2-b, P63-10-c3-b3-b7-d3-c4.
+
 === P63-10-c3-b3-b7-d3-c3-b3 SVG 길이 문맥과 최초 표본 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b7-d3-c3 완료.
 완료한 내용: 뷰포트·글꼴·경로 척도에 의존하는 길이 간 보간, 하위 경로의 순간 이동, 읽기 전용 길이·점 목록의 기존 항목 갱신을 연결했다. 화면 이전에는 현재 시간 0을 표본화하고 지연한 탐색은 시계 시작 때 적용한다. SVG DOM이 변하면 애니메이션 부족 여부를 다시 확인한다.

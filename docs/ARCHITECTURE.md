@@ -177,6 +177,7 @@ bat 는 MS949(현재는 ASCII 만 사용), sh/java/md 는 UTF-8 이다.
 | `tools/tlsvectors` | 새 JRE의 표준 공급자로 TLS 모듈의 암호 대조 벡터를 만든다(P32-03). `ChainCapture`는 실제 인증서 사슬을 기록한다(P32-04). `LiveProbe`는 Java 6·7과 선택 모듈로 HTTPS의 TLS 버전·HTTP 상태·인증서 실패를 확인한다(P32-06). | `tools/tlsvectors/AGENTS.md`, `README.md` |
 | `tools/unicodegen` | Unicode 18.0.0 UCD에서 ECMAScript 속성·별칭·대소문자 매핑 `UnicodePropertyData`와 TURN의 결합 문자·자모 범위 `TurnUnicodeData`를 생성한다. RFC 3454로 PDF의 Unicode 3.2 암호 전처리 표 `PdfStringprepData`, CLDR 48의 보충·BCP 47 XML로 ECMA-402 로케일 자료 `locale.tsv`를 생성한다. 이모지 전용 속성에는 EXC-15가 적용된다. | `tools/unicodegen/AGENTS.md`, `README.md` |
 | `tools/speechmodel` | Speech Commands 발췌 WAV로 로컬 명령어 음향 모델을 학습하고 화자 분리 검증 결과를 출력한다. | `tools/speechmodel/AGENTS.md`, `README.md` |
+| `tools/intlcheck` | 로컬 Test262 ZIP의 ECMA-402 스크립트 시험을 독립 엔진과 JRE 6에서 별도 렐름으로 실행하고 결과를 기록한다. | `tools/intlcheck/AGENTS.md`, `README.md` |
 
 (도구가 추가되면 이 표에 갱신한다.)
 

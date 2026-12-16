@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.builtins.intl;
 
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.js.BuiltinInstaller;
 import org.duckdns.hjow.swingwebpanel.js.Js;
@@ -13,6 +14,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
+import org.duckdns.hjow.swingwebpanel.js.text.TextTransform;
 
 /** Installs the realm's internationalization namespace and language tag operations. / 렐름의 국제화 이름 공간과 언어 태그 연산을 설치한다. */
 public final class IntlInstaller implements BuiltinInstaller {
@@ -70,6 +72,14 @@ public final class IntlInstaller implements BuiltinInstaller {
     /** Compares strings using the locale and collation options of String.prototype.localeCompare. / String.prototype.localeCompare의 옵션으로 문자열을 비교한다. */
     public static int compareStrings(JsRealm realm, String left, String right, JsValue locales, JsValue options) {
         return CollatorBuiltins.compare(realm, left, right, locales, options);
+    }
+
+    /** Applies Unicode case mappings for the first canonical request or the default locale. / 첫 정준 요청이나 기본 로케일에 맞는 유니코드 대소문자 변환을 적용한다. */
+    public static String localeCase(JsRealm realm, String text, JsValue locales, boolean upper) {
+        Set<String> requested = canonicalList(realm, locales);
+        String locale = requested.isEmpty() ? Locale.getDefault().getLanguage() : requested.iterator().next();
+        int separator = locale.indexOf('-');
+        return TextTransform.localeCase(text, separator < 0 ? locale : locale.substring(0, separator), upper);
     }
 
     /** Formats an unboxed Number or BigInt with the prototype method's locale arguments. / 원시 Number 또는 BigInt에 프로토타입 메서드의 로케일 인수를 적용한다. */

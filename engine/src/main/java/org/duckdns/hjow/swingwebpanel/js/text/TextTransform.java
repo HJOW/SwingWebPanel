@@ -5,10 +5,10 @@ import java.util.Locale;
 /**
  * String transformations used by <code>String.prototype</code>: normalize, toUpperCase/toLowerCase (and the locale
  * variants), trim, repeat. Default case conversion uses the generated full Unicode mappings.
- * Normalization uses the generated Unicode 18 data. Explicit Java locales use the running JRE.
+ * Normalization and locale-sensitive casing use the Unicode 18 data.
  * <p>
  * <code>String.prototype</code> 이 쓰는 문자열 변환: normalize, toUpperCase/toLowerCase(와 로캘 변형), trim, repeat.
- * 기본 대소문자 변환과 정규화는 생성한 Unicode 18 자료를 쓴다. 명시적 Java 로케일은 실행 중인 JRE에 따른다.
+ * 기본·지역 대소문자 변환과 정규화에 생성한 Unicode 18 자료를 사용한다.
  * 모든 메서드는 정적이며 스레드 안전하다.
  */
 public final class TextTransform {
@@ -95,7 +95,7 @@ public final class TextTransform {
      * @return upper case string / 대문자 문자열
      */
     public static String toLocaleUpperCase(String s, Locale locale) {
-        return s.toUpperCase(locale);
+        return UnicodeCase.convert(s, true, locale.getLanguage());
     }
 
     /**
@@ -108,7 +108,12 @@ public final class TextTransform {
      * @return lower case string / 소문자 문자열
      */
     public static String toLocaleLowerCase(String s, Locale locale) {
-        return s.toLowerCase(locale);
+        return UnicodeCase.convert(s, false, locale.getLanguage());
+    }
+
+    /** Applies case conversion with a normalized primary language subtag. / 정규화된 주 언어 부분 태그에 따라 대소문자 변환을 적용한다. */
+    public static String localeCase(String s, String language, boolean upper) {
+        return UnicodeCase.convert(s, upper, language);
     }
 
     /**
