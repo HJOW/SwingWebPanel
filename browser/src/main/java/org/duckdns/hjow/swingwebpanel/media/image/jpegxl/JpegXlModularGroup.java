@@ -37,11 +37,27 @@ final class JpegXlModularGroup {
             throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL frame needs additional color or image processing");
         }
         int color = !image.xyb && !frame.ycbcr && image.color.space == 1 ? 1 : 3;
-        int channels = color + frame.extraUpsampling.length;
         int depth = image.samples.main.bits;
-        Planes planes = new Planes();
         limits.checkImageSize(frame.width, frame.height);
-        for (int channel = 0; channel < channels; channel++) {
+        Planes planes = planes(frame, color);
+        planes.checkSize(limits.getMaxTotalPixels());
+        Layout layout = new Layout(frame);
+        JpegXlBits bits = region(stream, groups, 0);
+        float[] quantization = readDcQuantization(bits);
+        Model global = bits.read(1) == 0 ? null : Model.read(bits, (int) Math.min(1 << 22, 1024 + samples(planes) / 16));
+        Section header = section(bits, planes, depth, 0, layout.side, limits, global);
+        Tiles tiles = new Tiles(frame, layout, planes, depth, header, limits, global);
+        tiles.globalEnd(bits);
+        if (groups.sizes.length != 1) {
+            readTiles(stream, groups, tiles);
+        }
+        return new Result(tiles.finish(), quantization, color);
+    }
+
+    /** Creates the untransformed Modular color and extra planes for this frame. / 프레임의 변환 전 Modular 색 및 보조 평면을 만든다. */
+    private static Planes planes(JpegXlFrameHeader frame, int color) {
+        Planes planes = new Planes();
+        for (int channel = 0; channel < color + frame.extraUpsampling.length; channel++) {
             // 타일 좌표의 기준은 주 프레임의 확대 전 해상도다.
             int scale = channel < color ? frame.upsampling : frame.extraUpsampling[channel - color];
             int h = channel < color ? frame.chromaShift(channel, true) : Integer.numberOfTrailingZeros(scale / frame.upsampling);
@@ -50,22 +66,19 @@ final class JpegXlModularGroup {
             int height = JpegXlUpsampling.divideUp(frame.outputHeight(), channel < color ? scale << v : scale);
             planes.items.add(new Plane(width, height, h, v));
         }
+        return planes;
+    }
+
+    /** Opens the optional extra-only Modular global section following a VarDCT header. / VarDCT 헤더의 선택 보조 채널 전용 Modular 전역 절을 연다. */
+    static Tiles auxiliary(JpegXlBits bits, JpegXlFrameHeader frame, Layout layout, int depth, DecodeLimits limits, Model global)
+            throws MediaException {
+        if (frame.extraUpsampling.length == 0) {
+            return null;
+        }
+        Planes planes = planes(frame, 0);
         planes.checkSize(limits.getMaxTotalPixels());
-        Layout layout = new Layout(frame);
-        JpegXlBits bits = region(stream, groups, 0);
-        float[] quantization = readDcQuantization(bits);
-        Model global = bits.read(1) == 0 ? null : Model.read(bits, (int) Math.min(1 << 22, 1024 + samples(planes) / 16));
         Section header = section(bits, planes, depth, 0, layout.side, limits, global);
-        checkEnd(bits);
-        if (groups.sizes.length != 1) {
-            readTiles(stream, groups, frame, layout, depth, planes, header.firstTilePlane, limits, global);
-        }
-        header.reverse(planes);
-        int[][] result = new int[channels][];
-        for (int index = 0; index < channels; index++) {
-            result[index] = planes.items.get(index).samples;
-        }
-        return new Result(result, quantization, color);
+        return new Tiles(frame, layout, planes, depth, header, limits, global);
     }
 
     /** Reads a shared or local tree plus the header and samples for one coded section. / 공유 또는 지역 트리와 한 부호화 절의 헤더 및 표본을 읽는다. */
@@ -113,35 +126,97 @@ final class JpegXlModularGroup {
     }
 
     /** Decodes DC and progressive AC tiles in logical group order. / 논리 그룹 순서로 DC와 점진 AC 타일을 복호한다. */
-    private static void readTiles(JpegXlBits stream, JpegXlFrameGroups groups, JpegXlFrameHeader frame, Layout layout,
-            int depth, Planes planes, int first, DecodeLimits limits, Model global) throws MediaException {
-        int dcCount = (int) layout.dcGroups;
-        int acCount = (int) layout.acGroups;
-        int dcSide = layout.side * 8;
+    private static void readTiles(JpegXlBits stream, JpegXlFrameGroups groups, Tiles tiles) throws MediaException {
+        int dcCount = (int) tiles.layout.dcGroups;
+        int acCount = (int) tiles.layout.acGroups;
         for (int index = 0; index < dcCount; index++) {
-            int x = index % layout.dcWidth * dcSide;
-            int y = index / layout.dcWidth * dcSide;
-            readTile(region(stream, groups, 1 + index), planes, depth, first, x, y, dcSide, 3, 31,
-                    1 + dcCount + index, limits, global);
+            JpegXlBits bits = region(stream, groups, 1 + index);
+            tiles.dc(bits, index);
+            checkEnd(bits);
         }
         checkEnd(region(stream, groups, 1 + dcCount)); // Modular은 전역 VarDCT 계수 표를 사용하지 않는다.
-        int minShift = 3;
-        int level = 0;
-        for (int pass = 0; pass < frame.passShifts.length; pass++) {
-            int maxShift = minShift - 1;
-            if (level < frame.passEnds.length && frame.passEnds[level] == pass) {
-                minShift = Integer.numberOfTrailingZeros(frame.passUpsampling[level++]);
-            }
-            if (pass + 1 == frame.passShifts.length) {
-                minShift = 0;
-            }
+        for (int pass = 0; pass < tiles.minShift.length; pass++) {
             for (int group = 0; group < acCount; group++) {
                 int index = pass * acCount + group;
-                int x = group % layout.width * layout.side;
-                int y = group / layout.width * layout.side;
-                readTile(region(stream, groups, 2 + dcCount + index), planes, depth, first, x, y, layout.side,
-                        minShift, maxShift, 1 + 3 * dcCount + QUANTIZATION_STREAMS + index, limits, global);
+                JpegXlBits bits = region(stream, groups, 2 + dcCount + index);
+                tiles.ac(bits, group, pass);
+                checkEnd(bits);
             }
+        }
+    }
+
+    /** Decodes the tiled Modular planes of a frame or its VarDCT auxiliary channels. / 프레임 또는 VarDCT 보조 채널의 타일형 Modular 평면을 복호한다. */
+    static final class Tiles {
+        /** Main frame tile geometry. / 주 프레임의 타일 배치. */
+        private final Layout layout;
+        /** Transformed planes into which the tiles are assembled. / 타일을 합쳐 넣는 변환 평면. */
+        private final Planes planes;
+        /** Main sample depth used by Modular transform syntax. / Modular 변환 구문에 사용하는 주 표본 깊이. */
+        private final int depth;
+        /** Global transform sequence and the first tiled plane. / 전역 변환 순서와 첫 타일 평면. */
+        private final Section header;
+        /** Frame decode limits. / 프레임 복호 한도. */
+        private final DecodeLimits limits;
+        /** Shared Modular predictor and entropy model. / 공유 Modular 예측 및 엔트로피 모델. */
+        private final Model global;
+        /** Included side shift interval for each progressive pass. / 점진 패스별로 포함하는 변 길이 시프트 구간. */
+        private final int[] minShift, maxShift;
+
+        /** Records the progressive pass bounds and global transform. / 점진 패스 범위와 전역 변환을 기록한다. */
+        private Tiles(JpegXlFrameHeader frame, Layout layout, Planes planes, int depth, Section header, DecodeLimits limits, Model global) {
+            this.layout = layout;
+            this.planes = planes;
+            this.depth = depth;
+            this.header = header;
+            this.limits = limits;
+            this.global = global;
+            minShift = new int[frame.passShifts.length];
+            maxShift = new int[minShift.length];
+            int minimum = 3, level = 0;
+            for (int pass = 0; pass < minShift.length; pass++) {
+                maxShift[pass] = minimum - 1;
+                if (level < frame.passEnds.length && frame.passEnds[level] == pass) {
+                    minimum = Integer.numberOfTrailingZeros(frame.passUpsampling[level++]);
+                }
+                minShift[pass] = pass + 1 == minShift.length ? 0 : minimum;
+            }
+        }
+
+        /** Reads the Modular portion of a DC group. / DC 그룹의 Modular 부분을 읽는다. */
+        void dc(JpegXlBits bits, int group) throws MediaException {
+            int side = layout.side * 8;
+            int x = group % layout.dcWidth * side, y = group / layout.dcWidth * side;
+            readTile(bits, planes, depth, header.firstTilePlane, x, y, side, 3, 31,
+                    1 + (int) layout.dcGroups + group, limits, global);
+        }
+
+        /** Checks the global group end, allowing an empty ANS stream before padding. / 빈 ANS 스트림과 패딩을 고려해 전역 그룹의 끝을 검사한다. */
+        void globalEnd(JpegXlBits bits) throws MediaException {
+            if (header.firstTilePlane == 0 && bits.remaining() >= 32 && bits.remaining() < 40) {
+                // 일부 인코더는 표본을 모두 타일에 넣어도 전역 ANS 종료 상태를 기록한다.
+                if (bits.read(32) != JpegXlAns.SIGNATURE) {
+                    throw JpegXlFrameHeader.invalid("invalid empty JPEG XL Modular state");
+                }
+            }
+            checkEnd(bits);
+        }
+
+        /** Reads the Modular portion of one AC group pass. / AC 그룹 한 패스의 Modular 부분을 읽는다. */
+        void ac(JpegXlBits bits, int group, int pass) throws MediaException {
+            int side = layout.side;
+            int x = group % layout.width * side, y = group / layout.width * side;
+            int id = (int) (1 + 3 * layout.dcGroups + QUANTIZATION_STREAMS + pass * layout.acGroups + group);
+            readTile(bits, planes, depth, header.firstTilePlane, x, y, side, minShift[pass], maxShift[pass], id, limits, global);
+        }
+
+        /** Reverses the frame transform after all tiles and returns the samples. / 모든 타일을 읽고 프레임 변환을 역으로 적용한 표본을 반환한다. */
+        int[][] finish() throws MediaException {
+            header.reverse(planes);
+            int[][] result = new int[planes.items.size()][];
+            for (int i = 0; i < result.length; i++) {
+                result[i] = planes.items.get(i).samples;
+            }
+            return result;
         }
     }
 
@@ -175,7 +250,6 @@ final class JpegXlModularGroup {
                 }
             }
         }
-        checkEnd(bits);
     }
 
     /** Opens only the bytes of one logical frame group. / 논리 프레임 그룹 하나의 바이트만 연다. */

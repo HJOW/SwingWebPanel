@@ -73,6 +73,23 @@ public final class JpegXlModularImageTest {
         }
     }
 
+    /** Checks lossless alpha inside an independently encoded VarDCT frame. / 독립 인코딩한 VarDCT 프레임의 무손실 알파를 확인한다. */
+    public void testVarDctWithIndependentAlpha() throws MediaException {
+        byte[] data = bytes("ff0a1050b013004c8000005c02f77ea9010050a132cab8c1cbb99e2f3f74584cdbb8ced056db16963036db73a16090"
+                + "90708ab83bd50e9ae0388e17c7711c2f8ee338de3c32742833b91e0e17155260814bc78ad1658c8c75644b95919154"
+                + "14bf9bfefe6dd3dec3cbfed051875beadc4fa2b9ab9d07b46a89f960e67f4f58f0189e32606ac911363765757190e0"
+                + "d0fc48b9f85930aaf88e700778edb5a51a4919e011d012");
+        DecodedImage image = JpegXlModularImage.decode(data, DecodeLimits.DEFAULT);
+        Check.equal(5, image.getWidth(), "VarDCT alpha width");
+        Check.equal(3, image.getHeight(), "VarDCT alpha height");
+        int[] pixels = image.getFrames().get(0).getArgb();
+        for (int y = 0; y < 3; y++) {
+            for (int x = 0; x < 5; x++) {
+                Check.equal(30 * (x + 2 * y), pixels[y * 5 + x] >>> 24, "lossless Modular alpha");
+            }
+        }
+    }
+
     /** Checks integer headroom and a tiny binary16 subnormal. / 정수 여유 범위 및 작은 binary16 비정규 값을 검증한다. */
     public void testNominalSampleFormats() {
         Check.equal(Float.valueOf(2f), Float.valueOf(JpegXlSampleValue.value(510, new JpegXlSampleFormat.Depth(8, 0))),

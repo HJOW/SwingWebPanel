@@ -138,6 +138,9 @@ final class JpegXlVarDctAc {
             }
             for (Pass pass : passes) {
                 pass.entropy.finish();
+                if (data.auxiliary != null) {
+                    data.auxiliary.ac(pass.bits, group, pass.index);
+                }
                 JpegXlModularGroup.checkEnd(pass.bits);
             }
         }

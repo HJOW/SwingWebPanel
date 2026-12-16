@@ -30,6 +30,8 @@ final class JpegXlVarDctGroups {
     final JpegXlVarDctHeader global;
     /** Shared Modular model for DC and custom quantizers. / DC 및 사용자 양자화표에서 공유하는 Modular 모델. */
     final Model modularModel;
+    /** Optional independently coded auxiliary planes. / 독립적으로 부호화한 선택 보조 평면. */
+    final JpegXlModularGroup.Tiles auxiliary;
     /** Full block dimensions and tile geometry. / 전체 블록 치수와 타일 배치. */
     final Layout layout;
     /** Chroma downsampling shifts for each component. / 각 성분의 색차 축소 시프트. */
@@ -54,10 +56,11 @@ final class JpegXlVarDctGroups {
     final JpegXlBits acGlobal;
 
     /** Initializes frame-wide buffers, determines shifts and records the AC-global stream. / 프레임 버퍼를 초기화하고 시프트를 구하며 전역 AC 스트림을 준비한다. */
-    private JpegXlVarDctGroups(JpegXlVarDctHeader global, Model modularModel, Layout layout, JpegXlFrameHeader frame, JpegXlBits acGlobal,
-            DecodeLimits limits) throws MediaException {
+    private JpegXlVarDctGroups(JpegXlVarDctHeader global, Model modularModel, Layout layout, JpegXlFrameHeader frame,
+            JpegXlBits acGlobal, JpegXlModularGroup.Tiles auxiliary, DecodeLimits limits) throws MediaException {
         this.global = global;
         this.modularModel = modularModel;
+        this.auxiliary = auxiliary;
         this.layout = layout;
         this.acGlobal = acGlobal;
         limits.checkImageSize(layout.blocksX, layout.blocksY);
@@ -90,27 +93,33 @@ final class JpegXlVarDctGroups {
     /** Restores DC from a previous level when requested, then reads the rest of the group metadata. / 필요하면 앞선 레벨에서 DC를 복원하고 나머지 그룹 메타데이터를 읽는다. */
     static JpegXlVarDctGroups read(JpegXlBits bits, JpegXlImageMetadata image, JpegXlFrameHeader frame, JpegXlFrameGroups groups,
             DecodeLimits limits, float[][] reference) throws MediaException {
-        if (frame.modular || (frame.flags & (1 | 2 | 16)) != 0 || !image.samples.channels.isEmpty()) {
-            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL VarDCT DC extensions or auxiliary planes");
+        if (frame.modular || (frame.flags & (1 | 2 | 16)) != 0) {
+            throw new MediaException(MediaException.Kind.UNSUPPORTED_FORMAT, "JPEG XL VarDCT DC extensions");
         }
         Layout layout = new Layout(frame);
         boolean combined = groups.sizes.length == 1;
         JpegXlBits dcGlobal = JpegXlModularGroup.region(bits, groups, 0);
         JpegXlVarDctHeader header = JpegXlVarDctHeader.read(dcGlobal, image.xyb);
-        long sourceBlocks = (long) layout.blocksX * layout.blocksY;
+        long sourceSamples = (long) JpegXlUpsampling.divideUp(frame.outputWidth(), frame.upsampling)
+                * JpegXlUpsampling.divideUp(frame.outputHeight(), frame.upsampling);
         Model globalTree = dcGlobal.read(1) == 0 ? null : Model.read(dcGlobal,
-                (int) Math.min(1 << 22, 1024 + 12 * sourceBlocks));
+                (int) Math.min(1 << 22, 1024 + sourceSamples * (3L + frame.extraUpsampling.length) / 16));
+        int depth = image.samples.main.bits;
+        JpegXlModularGroup.Tiles auxiliary = JpegXlModularGroup.auxiliary(dcGlobal, frame, layout, depth, limits, globalTree);
         if (!combined) {
-            JpegXlModularGroup.checkEnd(dcGlobal);
+            if (auxiliary == null) {
+                JpegXlModularGroup.checkEnd(dcGlobal);
+            } else {
+                auxiliary.globalEnd(dcGlobal);
+            }
         }
         int dcCount = (int) layout.dcGroups;
         JpegXlBits ac = combined ? dcGlobal : JpegXlModularGroup.region(bits, groups, 1 + dcCount);
-        JpegXlVarDctGroups result = new JpegXlVarDctGroups(header, globalTree, layout, frame, ac, limits);
+        JpegXlVarDctGroups result = new JpegXlVarDctGroups(header, globalTree, layout, frame, ac, auxiliary, limits);
         boolean useReference = (frame.flags & JpegXlFrameHeader.USE_DC) != 0;
         if (useReference) {
             result.setReference(reference);
         }
-        int depth = image.samples.main.bits;
         for (int index = 0; index < dcCount; index++) {
             JpegXlBits group = combined ? dcGlobal : JpegXlModularGroup.region(bits, groups, 1 + index);
             int x = index % layout.dcWidth * layout.side;
@@ -119,6 +128,9 @@ final class JpegXlVarDctGroups {
             int height = Math.min(layout.side, layout.blocksY - y);
             if (!useReference) {
                 result.readDc(group, depth, x, y, width, height, 1 + index, limits, globalTree);
+            }
+            if (auxiliary != null) {
+                auxiliary.dc(group, index);
             }
             result.readMetadata(group, depth, x, y, width, height, 1 + 2 * dcCount + index, limits, globalTree);
             if (!combined) {

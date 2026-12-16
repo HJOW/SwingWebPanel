@@ -179,7 +179,25 @@ final class JpegXlModularImage {
             input[channel] = JpegXlPostfilter.chroma(samples, width, height, blocks.horizontal[channel], blocks.vertical[channel]);
         }
         float[][] result = finishColor(input, frame, width, height, blocks);
-        return color == 1 && frame.dcLevel == 0 ? new float[][] {result[0]} : result;
+        if (frame.dcLevel != 0) {
+            return result;
+        }
+        int[][] extras = blocks.auxiliary == null ? new int[0][] : blocks.auxiliary.finish();
+        if (extras.length == 0 && result.length == color) {
+            return result;
+        }
+        float[][] combined = new float[color + extras.length][];
+        System.arraycopy(result, 0, combined, 0, color);
+        for (int extra = 0; extra < extras.length; extra++) {
+            JpegXlSampleFormat.Depth depth = image.samples.channels.get(extra).depth;
+            int[] encoded = extras[extra];
+            float[] decoded = new float[encoded.length];
+            for (int index = 0; index < encoded.length; index++) {
+                decoded[index] = JpegXlSampleValue.value(encoded[index], depth);
+            }
+            combined[color + extra] = JpegXlUpsampling.expand(decoded, frame.width, frame.height, frame.extraUpsampling[extra], transform);
+        }
+        return combined;
     }
 
     /** Runs loop filtering and frame enlargement before color conversion. / 색 변환 전에 루프 필터와 프레임 확대를 실행한다. */
