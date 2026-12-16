@@ -817,8 +817,13 @@ public final class RubyLayoutTest {
 
     /** Checks that a hidden spanning annotation does not prevent column wrapping. 숨긴 걸친 주석이 열 사이의 줄바꿈을 막지 않는지 확인한다. */
     public void testHiddenSpanningAnnotationReleasesColumns() {
-        LayoutResult result = LayoutTestSupport.layout("<div style='font-size:20px;width:25px'>"
-                + "<ruby><rbc><rb id='first'>屋</rb><rb id='second'>内</rb></rbc><rtc id='same'>屋内</rtc></ruby></div>", 250);
+        String ruby = "<ruby><rbc><rb id='first'>屋</rb><rb id='second'>内</rb></rbc><rtc id='same'>屋内</rtc></ruby>";
+        LayoutResult wide = LayoutTestSupport.layout("<div style='font-size:20px;width:200px'>" + ruby + "</div>", 250);
+        double firstWidth = LayoutTestSupport.box(wide, "first").getWidth();
+        double secondWidth = LayoutTestSupport.box(wide, "second").getWidth();
+        Check.isTrue(firstWidth > 0 && secondWidth > 0, "both bases have measurable advances");
+        double narrowWidth = firstWidth + secondWidth / 2;
+        LayoutResult result = LayoutTestSupport.layout("<div style='font-size:20px;width:" + narrowWidth + "px'>" + ruby + "</div>", 250);
         LayoutBox first = LayoutTestSupport.box(result, "first");
         LayoutBox second = LayoutTestSupport.box(result, "second");
         Node source = result.getRoot().getNode().getOwnerDocument().getElementById("same").getFirstChild();
