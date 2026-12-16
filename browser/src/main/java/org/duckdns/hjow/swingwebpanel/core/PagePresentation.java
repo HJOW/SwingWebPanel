@@ -722,11 +722,17 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         }
     }
 
-    /** Makes controls and styles use the scripting-off state. / 컨트롤과 스타일에 스크립트 비활성 상태를 적용한다. */
-    void scriptsDisabled() {
-        document.setScriptingEnabled(false);
+    /** Makes controls and styles use the scripting-off state. / 컨트롤과 스타일에 스크립트 비활성 상태를 적용한다.
+     * @return whether this presentation is still active / 이 표현 상태가 여전히 활성 상태인지 여부 */
+    boolean scriptsDisabled() {
+        Document active = document;
+        if (active == null || closed.get()) {
+            return false; // 탐색 취소가 늦게 실행된 문서 작업보다 먼저 표현 상태를 해제할 수 있다.
+        }
+        active.setScriptingEnabled(false);
         marqueeEvents.setScripts(null, null);
         invalidate();
+        return !closed.get();
     }
 
     /**

@@ -270,10 +270,10 @@ public final class HtmlPageDocument implements PageDocument {
         PageAudio prepared;
         synchronized (this) {
             // 페이지 폐기와 겹치면 리소스 요청과 출력의 소유자를 새로 만들지 않는다.
-            if (document == null || audio != null || presentation == null || session.getSnapshot() != snapshot) {
+            if (document == null || audio != null || presentation == null || session.getSnapshot() != snapshot
+                    || !presentation.scriptsDisabled()) {
                 return;
             }
-            presentation.scriptsDisabled();
             prepared = PageAudio.prepare(session, view, presentation, frame, document, requests);
             audio = prepared;
         }

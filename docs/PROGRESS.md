@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== Maven install 오디오 회귀와 페이지 폐기 경쟁 수정 (2026-12-16) ===
+현재 작업 번호: P63-14-b 중 다른 PC 설치 회귀 수정.
+완료한 내용: 사용자가 제공한 1aa8d5af 로그에서 AudioPlayerIntegrationTest.testProgressivePlaybackAndReplacement만 브라우저 시험을 실패시켰다. 서버 전송이나 PCM 재생만으로 수신 스풀이 생겼다고 가정하지 않고, 재생을 확인한 뒤 디스크 한도까지 응답을 보내고 수신 측 임시 파일을 기다린다. 이전 페이지가 폐기됐으면 뒤늦은 비스크립트 오디오 연결을 시작하지 않는다.
+변경 파일: AudioPlayerIntegrationTest, AudioControlsIntegrationTest, PagePresentation, HtmlPageDocument 및 작업 문서.
+검증 결과: JDK·JRE 6u45 독립 플레이어 6건과 오디오 컨트롤 9건 통과(build/p63-install-audio-focus.log, build/p63-install-audio-controls-focus.log). 사용자 로그의 HyperlinkDispatcherTest 예외는 다음 리스너의 통지를 확인하기 위해 넣은 것이며 해당 시험은 통과한다. 로컬의 패치 전 격리 설치에서는 페이지 폐기 예외를 재현했다(build/p63-maven-clean-copy-install.log).
+미해결 사항: 수정 후 독립 Maven 설치 전체 실행, 신고 PC 재검증.
+다음 작업 번호: P63-05-a3-d2-c 및 P63-14-b.
+
 === P63-05-a3-d3-c2-b JPEG XL 특수 VarDCT와 점진 AC (2026-12-16) ===
 현재 작업 번호: P63-05-a3-d3-c 완료.
 완료한 내용: 항등, 계층 DCT2, 두 종류의 분할 DCT, 네 방향의 AFV를 블록 복원에 연결했다.

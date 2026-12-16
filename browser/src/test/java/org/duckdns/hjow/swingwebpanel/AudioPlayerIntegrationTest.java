@@ -196,9 +196,10 @@ public final class AudioPlayerIntegrationTest {
     /** Starts playing a partially received WAV and cancels it on replacement. / 일부만 수신한 WAV를 재생하고 원본 교체 때 취소한다.
      * @throws Exception if streaming or playback fails / 스트림 또는 재생이 실패하면 */
     public void testProgressivePlaybackAndReplacement() throws Exception {
+        final int preview = 65536;
         final int first = MediaSpool.MEMORY_LIMIT + 65536;
         final byte[] audio = AudioKit.wav(1, 1, 8000, 16, new byte[first + 65536], -1);
-        final CountDownLatch sentFirst = new CountDownLatch(1);
+        final CountDownLatch sendUntilSpooling = new CountDownLatch(1);
         final CountDownLatch sendRest = new CountDownLatch(1);
         Set<String> initialSpools = spools();
         TestHttpServer server = new TestHttpServer();
@@ -210,8 +211,12 @@ public final class AudioPlayerIntegrationTest {
                          * @param sink outgoing body / 보낼 본문
                          * @throws Exception if the socket is closed or the test is interrupted / 소켓이 닫히거나 시험이 인터럽트되면 */
                         public void produce(TestHttpServer.Sink sink) throws Exception {
-                            sink.write(audio, 0, first);
-                            sentFirst.countDown();
+                            sink.write(audio, 0, preview);
+                            // 재생을 확인한 뒤에만 디스크 스풀로 넘어갈 수 있게 본문을 더 보낸다.
+                            if (!sendUntilSpooling.await(20, TimeUnit.SECONDS)) {
+                                return;
+                            }
+                            sink.write(audio, preview, first - preview);
                             if (sendRest.await(20, TimeUnit.SECONDS)) {
                                 sink.write(audio, first, audio.length - first);
                             }
@@ -221,13 +226,11 @@ public final class AudioPlayerIntegrationTest {
             server.start();
             player.setSource(server.url("/progressive.wav"));
             player.play();
-            Check.isTrue(sentFirst.await(10, TimeUnit.SECONDS), "the server flushed the first fragment");
             awaitState(player, State.PLAYING);
             FakeOutputs.Out original = player.outputs.await(0);
             original.awaitQueued(1);
-            Set<String> sourceSpools = spools();
-            sourceSpools.removeAll(initialSpools);
-            Check.isTrue(!sourceSpools.isEmpty(), "the unread final fragment still has an active spool");
+            sendUntilSpooling.countDown();
+            Set<String> sourceSpools = awaitSpools(initialSpools);
             Check.equal(1L, sendRest.getCount(), "playback began before the transfer completed");
             player.setSource(server.url("/replacement.wav"));
             awaitState(player, State.READY);
@@ -242,6 +245,7 @@ public final class AudioPlayerIntegrationTest {
             Check.equal(server.url("/replacement.wav"), player.getSource(), "only the replacement is current");
             Check.equal(3.0, player.getDuration(), "the replacement duration is independent");
         } finally {
+            sendUntilSpooling.countDown();
             sendRest.countDown();
             player.dispose();
             server.stop();
@@ -327,6 +331,24 @@ public final class AudioPlayerIntegrationTest {
             }
         }
         return files;
+    }
+
+    /** Waits for the receiver to create a new file after reading past the memory limit. / 수신 측이 메모리 한도를 넘어 새 파일을 만들 때까지 기다린다.
+     * @param baseline files present before the request / 요청 전부터 있던 파일
+     * @return newly created spool names / 새로 생성된 스풀 파일명
+     * @throws InterruptedException if the test is interrupted / 시험이 인터럽트되면 */
+    private static Set<String> awaitSpools(Set<String> baseline) throws InterruptedException {
+        long end = System.currentTimeMillis() + 10000;
+        // 서버의 쓰기 완료와 수신 측의 임시 파일 생성은 별개다.
+        do {
+            Set<String> created = spools();
+            created.removeAll(baseline);
+            if (!created.isEmpty()) {
+                return created;
+            }
+            Thread.sleep(10);
+        } while (System.currentTimeMillis() < end);
+        throw new AssertionError("the receiver did not create an active spool for the partial transfer");
     }
 
     /** Returns a three-second PCM WAV fixture. / 3초 분량 PCM WAV 시험 자료를 반환한다.

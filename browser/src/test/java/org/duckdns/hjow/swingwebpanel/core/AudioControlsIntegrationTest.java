@@ -8,12 +8,17 @@ import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.Arrays;
+import java.util.concurrent.Executor;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
+import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.media.audio.testkit.AudioKit;
 import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.playback.FakeOutputs;
 import org.duckdns.hjow.swingwebpanel.media.playback.ScriptedDecoder;
+import org.duckdns.hjow.swingwebpanel.net.CookieStore;
+import org.duckdns.hjow.swingwebpanel.net.FetchLimits;
+import org.duckdns.hjow.swingwebpanel.net.ResourceFetcher;
 import org.duckdns.hjow.swingwebpanel.storage.StorageEntry;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
@@ -677,6 +682,31 @@ public class AudioControlsIntegrationTest {
         } finally {
             panel.dispose();
             server.stop();
+        }
+    }
+
+    /** Rejects a delayed audio setup once navigation has retired the presentation. / 탐색에서 표현 상태를 폐기한 뒤 늦게 실행된 오디오 연결을 거부한다. */
+    public void testRetiredPresentationRejectsUnscriptedMediaSetup() {
+        Document document = Document.createHtmlDocument();
+        document.setUrl("about:blank");
+        PagePresentation presentation = new PagePresentation(document, new PageRequestContext(null),
+                new ResourceFetcher(null, FetchLimits.DEFAULT, null), new CookieStore(), new Executor() {
+                    /** Runs a resource task immediately for this test. / 이 시험에서 리소스 작업을 즉시 실행한다. */
+                    public void execute(Runnable command) {
+                        command.run();
+                    }
+                });
+        presentation.parsingFinished();
+        try {
+            document.setScriptingEnabled(true);
+            Check.isTrue(presentation.scriptsDisabled(), "the current presentation accepts scripting-off controls");
+            Check.isFalse(document.isScriptingEnabled(), "the live document switches to scripting-off styles");
+            document.setScriptingEnabled(true);
+            presentation.retire();
+            Check.isFalse(presentation.scriptsDisabled(), "the retired presentation declines delayed setup");
+            Check.isTrue(document.isScriptingEnabled(), "delayed setup does not change the retired document");
+        } finally {
+            presentation.retire();
         }
     }
 }
