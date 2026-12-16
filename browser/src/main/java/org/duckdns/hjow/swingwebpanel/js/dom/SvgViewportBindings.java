@@ -1,5 +1,11 @@
 package org.duckdns.hjow.swingwebpanel.js.dom;
 
+import java.awt.geom.AffineTransform;
+import java.lang.ref.WeakReference;
+import java.util.Map;
+import java.util.WeakHashMap;
+import org.duckdns.hjow.swingwebpanel.dom.DomException;
+import org.duckdns.hjow.swingwebpanel.dom.DomPoint;
 import org.duckdns.hjow.swingwebpanel.dom.DomRectReadOnly;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Namespaces;
@@ -21,6 +27,8 @@ final class SvgViewportBindings {
     private final DomBridge bridge;
     /** The host SVG viewport measurements, when available. / 사용 가능한 경우 호스트의 SVG 뷰포트 치수. */
     private final HostEnvironment environment;
+    /** Retains live point identity while a script references the point. / 스크립트가 점을 참조하는 동안 실시간 점의 동일성을 유지한다. */
+    private final Map<Element, WeakReference<ViewportPoint>> points = new WeakHashMap<Element, WeakReference<ViewportPoint>>();
 
     /** Creates the bindings for one SVG realm. / 한 SVG 렐름의 바인딩을 만든다. */
     SvgViewportBindings(DomBridge bridge, HostEnvironment environment) {
@@ -52,6 +60,7 @@ final class SvgViewportBindings {
         }
         reflect(root, "contentScriptType", "application/ecmascript");
         reflect(root, "contentStyleType", "text/css");
+        installMagnification(root);
         root.defineData("deselectAll", realm.newFunction("deselectAll", 0, new NativeFunction.Call() {
             /** Removes all ranges from the containing document selection. / 포함 문서의 선택에서 모든 범위를 없앤다. */
             public JsValue call(JsRealm realm, JsValue self, JsValue[] arguments) {
@@ -63,6 +72,127 @@ final class SvgViewportBindings {
         redraw(root, "unsuspendRedraw", true, false);
         redraw(root, "unsuspendRedrawAll", false, false);
         redraw(root, "forceRedraw", false, false);
+    }
+
+    /** Installs the viewport scale and live translation point. / 뷰포트 배율과 실시간 이동 점을 설치한다. */
+    private void installMagnification(JsObject root) {
+        JsRealm realm = bridge.getRealm();
+        root.defineAccessor("currentScale", realm.newFunction("get currentScale", 0, new NativeFunction.Call() {
+            /** Returns the scale of an outer fragment. / 바깥 프래그먼트의 배율을 반환한다. */
+            public JsValue call(JsRealm realm, JsValue self, JsValue[] arguments) {
+                Element svg = SvgDomBindings.requireElement(self, true);
+                return Js.num(isOutermost(svg) ? svg.getSvgViewportTransform().getScaleX() : 1);
+            }
+        }), realm.newFunction("set currentScale", 1, new NativeFunction.Call() {
+            /** Applies a finite Web IDL float to the viewport matrix. / 유한한 Web IDL float 값을 뷰포트 행렬에 적용한다. */
+            public JsValue call(JsRealm realm, JsValue self, JsValue[] arguments) {
+                Element svg = SvgDomBindings.requireElement(self, true);
+                float scale = (float) Ops.toNumber(Js.arg(arguments, 0));
+                if (Float.isNaN(scale) || Float.isInfinite(scale)) {
+                    throw JsException.typeError("currentScale must be a finite float");
+                }
+                if (isOutermost(svg)) {
+                    AffineTransform old = svg.getSvgViewportTransform();
+                    update(svg, scale, old.getTranslateX(), old.getTranslateY());
+                }
+                return Js.UNDEFINED;
+            }
+        }), true, true);
+        root.defineAccessor("currentTranslate", realm.newFunction("get currentTranslate", 0, new NativeFunction.Call() {
+            /** Returns the persistent viewport point for the receiver. / 수신자의 실시간 뷰포트 점을 반환한다. */
+            public JsValue call(JsRealm realm, JsValue self, JsValue[] arguments) {
+                Element svg = SvgDomBindings.requireElement(self, true);
+                WeakReference<ViewportPoint> ref = points.get(svg);
+                ViewportPoint point = ref == null ? null : ref.get();
+                if (point == null) {
+                    point = new ViewportPoint(svg);
+                    points.put(svg, new WeakReference<ViewportPoint>(point));
+                }
+                return bridge.toJs(point);
+            }
+        }), null, true, true);
+    }
+
+    /** Tests for an SVG root of a continuous SVG fragment. / 연속된 SVG 프래그먼트의 루트인지 확인한다. */
+    private static boolean isOutermost(Element svg) {
+        for (Element parent = svg.getParentElement(); parent != null && Namespaces.SVG.equals(parent.getNamespaceURI());
+                parent = parent.getParentElement()) { // HTML을 경계로 중첩 SVG 루트를 구별한다.
+            if ("svg".equals(parent.getLocalName())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Updates the viewport snapshot and requests fresh painting. / 뷰포트 스냅샷을 갱신하고 다시 그리기를 요청한다. */
+    private void update(Element svg, double scale, double x, double y) {
+        svg.setSvgViewportTransform(scale, x, y);
+        if (environment != null && svg.isConnected()) {
+            environment.canvasChanged(svg);
+        }
+    }
+
+    /** A live DOM point representing the outer viewport's translation. / 바깥 뷰포트 이동을 나타내는 실시간 DOM 점. */
+    private final class ViewportPoint extends DomPoint {
+        /** SVG root retaining the viewport state. / 뷰포트 상태를 보관하는 SVG 루트. */
+        private final Element svg;
+
+        /** Creates the point with the standard 2D defaults. / 표준 2D 기본값으로 점을 만든다. */
+        ViewportPoint(Element svg) {
+            super(0, 0, 0, 1);
+            this.svg = svg;
+        }
+
+        /** Returns the viewport's horizontal translation. / 뷰포트의 가로 이동을 반환한다. */
+        public double getX() {
+            return isOutermost(svg) ? svg.getSvgViewportTransform().getTranslateX() : 0;
+        }
+
+        /** Returns the viewport's vertical translation. / 뷰포트의 세로 이동을 반환한다. */
+        public double getY() {
+            return isOutermost(svg) ? svg.getSvgViewportTransform().getTranslateY() : 0;
+        }
+
+        /** Sets the horizontal translation. / 가로 이동을 설정한다. */
+        public void setX(double value) {
+            requireWritable();
+            AffineTransform old = svg.getSvgViewportTransform();
+            update(svg, old.getScaleX(), finiteCoordinate(value), old.getTranslateY());
+        }
+
+        /** Sets the vertical translation. / 세로 이동을 설정한다. */
+        public void setY(double value) {
+            requireWritable();
+            AffineTransform old = svg.getSvgViewportTransform();
+            update(svg, old.getScaleX(), old.getTranslateX(), finiteCoordinate(value));
+        }
+
+        /** Sets the point's non-translating z component. / 이동에 영향을 주지 않는 점의 z 성분을 설정한다. */
+        public void setZ(double value) {
+            requireWritable();
+            super.setZ(value);
+        }
+
+        /** Sets the point's non-translating w component. / 이동에 영향을 주지 않는 점의 w 성분을 설정한다. */
+        public void setW(double value) {
+            requireWritable();
+            super.setW(value);
+        }
+
+        /** Checks that this point belongs to an outer fragment. / 점이 바깥 프래그먼트에 속하는지 확인한다. */
+        private void requireWritable() {
+            if (!isOutermost(svg)) {
+                throw new DomException("NoModificationAllowedError", DomException.NO_MODIFICATION_ALLOWED_ERR, "Read-only SVG translation");
+            }
+        }
+    }
+
+    /** Requires a finite value before handing the translation to Java2D. / Java2D에 이동량을 전달하기 전에 유한한 값인지 검사한다. */
+    private static double finiteCoordinate(double value) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) {
+            throw JsException.typeError("SVG translation must be finite");
+        }
+        return value;
     }
 
     /** Publishes one viewport ancestor lookup. / 뷰포트 조상 조회 속성 하나를 공개한다. */

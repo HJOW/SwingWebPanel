@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P63-10-c3-b3-b7-d1 SVG 뷰포트 확대와 이동 (2026-12-16) ===
+현재 작업 번호: P63-10-c3-b3-b7-d1 완료.
+완료한 내용: SVG 1.1의 currentScale·currentTranslate를 SVG 2가 정의한 중첩 규칙과 함께 적용했다. 동일한 뷰포트 행렬을 인라인 SVG 그림과 좌표 조회에 사용한다.
+변경 파일: Element, SvgViewportBindings, SvgDomTree, SvgImage, SvgRenderer, InlineSvg, MixedDocumentsIntegrationTest, 작업 문서.
+검증 결과: JDK·JRE 6u45 Swing 집중 시험 1건과 DOM·혼합 문서·SVG 디코더 회귀 79건 통과(build/p63-svg-viewport-magnify.log, build/p63-svg-viewport-magnify-regression.log). viewBox와 함께 바뀐 행렬, 실시간 이동점의 동일성과 중첩 읽기 전용 처리, 확대·이동한 화면 화소를 확인했다.
+미해결 사항: SVG 1.1 뷰 선택·교차 조회와 애니메이션 시간축.
+다음 작업 번호: P63-10-c3-b3-b7-d2.
+
 === P63-10-c3-b3-b7-c 중첩 양방향 SVG 좌표 (2026-12-16) ===
 현재 작업 번호: P63-10-c3-b3-b7-c 완료.
 완료한 내용: SVG 2 §11의 중첩 위치 해석 순서대로 자손의 x·y·dx·dy·rotate를 먼저 적용했다. 가로 spacing의 시각 재배열 뒤에도 누적 상대 이동을 원래 문자에 적용한다.

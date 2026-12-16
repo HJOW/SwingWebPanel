@@ -231,6 +231,9 @@ final class SvgRenderer {
     /** Whether the host box already applies the root transform property. / 호스트 상자가 루트의 transform 속성을 이미 적용하는지 여부. */
     private final boolean hostRootTransform;
 
+    /** Magnification and panning applied in the outer SVG viewport. / 바깥 SVG 뷰포트에 적용하는 확대와 이동. */
+    private final AffineTransform viewportTransform;
+
     /**
      * The fill that <code>context-fill</code> refers to (inside markers), or null.
      * <p>
@@ -259,11 +262,17 @@ final class SvgRenderer {
 
     /** Creates the SVG renderer with optional host-side root transform. / 호스트 쪽 루트 변환 옵션으로 SVG 렌더러를 만든다. */
     SvgRenderer(SvgImage doc, BufferedImage canvas, boolean hostRootTransform) {
+        this(doc, canvas, hostRootTransform, new AffineTransform());
+    }
+
+    /** Creates the renderer with the host viewport's extra transform. / 호스트 뷰포트의 추가 변환을 사용해 렌더러를 만든다. */
+    SvgRenderer(SvgImage doc, BufferedImage canvas, boolean hostRootTransform, AffineTransform viewportTransform) {
         this.doc = doc;
         this.canvas = canvas;
         this.canvasW = canvas.getWidth();
         this.canvasH = canvas.getHeight();
         this.hostRootTransform = hostRootTransform;
+        this.viewportTransform = viewportTransform;
     }
 
     /**
@@ -366,6 +375,7 @@ final class SvgRenderer {
         vpH = view == null ? doc.getNaturalHeight() : view[3];
         AffineTransform matrix = viewBoxTransform(view == null ? 0 : view[0], view == null ? 0 : view[1],
                 vpW, vpH, root.attr("preserveAspectRatio"), w, h);
+        matrix.preConcatenate(viewportTransform);
         SvgStyle style = new SvgStyle(vpW, vpH);
         try {
             for (int i = path.size() - 1; i >= 0; i--) { // 그리기와 같은 순서로 뷰박스·좌표 변환 및 스타일을 적용한다.
@@ -474,6 +484,7 @@ final class SvgRenderer {
             SvgStyle base = new SvgStyle(bw, bh);
             SvgStyle rootStyle = new SvgStyle(base, root, bw, bh);
             paintRootBackground(rootStyle);
+            g.transform(viewportTransform);
             g.transform(view);
             if (rootStyle.displayed() && conditionsPass(root)) {
                 renderStyled(root, rootStyle, true);

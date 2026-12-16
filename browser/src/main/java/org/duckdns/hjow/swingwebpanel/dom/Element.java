@@ -1,5 +1,6 @@
 package org.duckdns.hjow.swingwebpanel.dom;
 
+import java.awt.geom.AffineTransform;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -23,6 +24,20 @@ public class Element extends Node {
     private static final String RESERVED_CUSTOM_NAMES = " annotation-xml color-profile font-face font-face-src font-face-uri font-face-format font-face-name missing-glyph ";
     /** True while the parser copies the fresh start tag's initial attributes. / 파서가 새 시작 태그의 초기 속성을 복사하는 동안 true. */
     private boolean partialInitialAttributes;
+
+    /** Published SVG viewport magnification and panning, or null for the default. / 공개한 SVG 뷰포트 확대·이동 상태. 기본값이면 null. */
+    private volatile AffineTransform svgViewportTransform;
+
+    /** Returns a copy of the outer SVG's viewport transform. / 바깥 SVG 뷰포트 변환의 사본을 반환한다. */
+    public AffineTransform getSvgViewportTransform() {
+        AffineTransform value = svgViewportTransform;
+        return value == null ? new AffineTransform() : new AffineTransform(value);
+    }
+
+    /** Publishes the SVG viewport transform as one snapshot for the renderer. / SVG 뷰포트 변환을 렌더러에 단일 스냅샷으로 공개한다. */
+    public void setSvgViewportTransform(double scale, double x, double y) {
+        svgViewportTransform = new AffineTransform(scale, 0, 0, scale, x, y);
+    }
 
     /** Marks the initial parser attribute batch before the element is inserted. / 요소를 삽입하기 전 파서의 초기 속성 묶음을 표시한다.
      * @param partial whether its attributes are still being copied / 속성을 아직 복사 중인지 여부 */

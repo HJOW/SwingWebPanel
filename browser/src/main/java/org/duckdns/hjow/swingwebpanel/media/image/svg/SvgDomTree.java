@@ -19,6 +19,8 @@ final class SvgDomTree {
     private int count;
     /** The renderer's counterpart of the target. 대상에 대응하는 렌더러 요소. */
     SvgElement selected;
+    /** The live DOM element at the top of the copied SVG fragment. / 복사한 SVG 프래그먼트 최상위의 원본 DOM 요소. */
+    Element root;
 
     /**
      * Selects the DOM element to track in the copy. 복사에서 추적할 DOM 요소를 지정한다.
@@ -35,7 +37,7 @@ final class SvgDomTree {
      * @throws MediaException if the nesting or element budget is exceeded / 중첩 또는 요소 한도를 넘으면
      */
     SvgElement build() throws MediaException {
-        Element root = target;
+        root = target;
         // 같은 SVG 트리의 상위 요소까지 보존하되 HTML 부모로는 올라가지 않는다.
         for (Element parent = root.getParentElement(); parent != null && Namespaces.SVG.equals(parent.getNamespaceURI());
                 parent = root.getParentElement()) {

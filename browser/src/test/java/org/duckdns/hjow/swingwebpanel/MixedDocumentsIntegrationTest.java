@@ -371,6 +371,32 @@ public class MixedDocumentsIntegrationTest {
         awaitPixel(24, 4, 0xff0000, "transformed rectangle moves in Swing");
     }
 
+    /** Checks that changing the SVG viewport's scale and point repaints the actual Swing component. / SVG 뷰포트 배율과 점의 변경이 Swing 컴포넌트에 그려지는지 확인한다. */
+    public void testSvgCurrentScaleAndTranslateRepaint() throws Exception {
+        String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='60' height='30' viewBox='0 0 30 15'>"
+                + "<rect id='r' width='5' height='5' fill='red'/><svg id='n' x='10' y='5'/></svg>" + REPORT
+                + "<script>window.onload=function(){document.body.onclick=function(){"
+                + "var s=document.getElementById('s'),n=document.getElementById('n'),r=document.getElementById('r');"
+                + "var p=s.currentTranslate,kind='';n.currentScale=9;try{n.currentTranslate.x=10}catch(e){kind=e.name}"
+                + "s.currentScale=1.5;p.x=20;p.y=6;var m=r.getCTM();"
+                + "put('zoom',[m.a,m.e,m.f,p===s.currentTranslate,s.currentScale,n.currentScale,n.currentTranslate.x,kind,"
+                + "s.hasAttribute('transform')].join());};put('ready','1');};</script>";
+        open("/svg-current-scale", "text/html; charset=UTF-8", html);
+        await("ready");
+        awaitPixel(4, 4, 0xff0000, "initial rectangle");
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Triggers the scripted viewport change. / 스크립트의 뷰포트 변경을 실행한다. */
+            public void run() {
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0,
+                        4, 4, 1, false, MouseEvent.BUTTON1));
+            }
+        });
+        Check.equal("3,20,6,true,1.5,1,0,NoModificationAllowedError,false", await("zoom"), "viewport change affects the matrix and live point");
+        awaitPixel(4, 4, 0xffffff, "the old location is cleared");
+        awaitPixel(32, 12, 0xff0000, "the rectangle is larger and panned in both axes");
+        awaitPixel(37, 12, 0xffffff, "the new rectangle ends at its transformed edge");
+    }
+
     /** Confirms that assigning a native marker angle changes its painted orientation. / 네이티브 마커 각도를 지정하면 그리기 방향이 바뀌는지 확인한다. */
     public void testSvgMarkerAngleRepaints() throws Exception {
         String html = "<!doctype html><body style='margin:0;background:white'><svg id='s' width='48' height='40'>"
