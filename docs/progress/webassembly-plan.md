@@ -211,7 +211,7 @@ JS 바인딩은 `wasm/…/js`에, realm·바이트 버퍼의 공용 확장점은
 
 | 작업 | 선행 | 위치와 기준 | 구현 범위와 완료 시험 |
 | --- | --- | --- | --- |
-| [ ] P65-03-c01 Memory 생성·고정 버퍼 공유 | P65-03-a02·P65-02-g02 | `wasm/js/WasmMemoryObject`, `engine/…/js/builtins/typed/ArrayBufferObject`. JS §5.3 | initial·maximum과 `buffer`의 현재 자원 뷰를 연결한다. JS TypedArray 쓰기를 Core가 읽고 Core 쓰기를 JS가 읽으며 같은 버퍼를 반복 조회한다. 잘못된 크기와 JS의 임의 분리 시도를 확인한다. |
+| [x] P65-03-c01 Memory 생성·고정 버퍼 공유 | P65-03-a02·P65-02-g02 | `wasm/js/WasmMemoryObject`, `engine/…/js/builtins/typed/ArrayBufferObject`. JS §5.3 | initial·maximum과 `buffer`의 현재 자원 뷰를 연결한다. JS TypedArray 쓰기를 Core가 읽고 Core 쓰기를 JS가 읽으며 같은 버퍼를 반복 조회한다. 잘못된 크기와 JS의 임의 분리 시도를 확인한다. |
 | [ ] P65-03-c02 Memory.grow·고정 버퍼 교체 | P65-03-c01·P65-02-g01 | `wasm/js/WasmMemoryObject`. JS §5.3 | 성공한 JS `grow`와 Wasm의 `memory.grow`가 같은 래퍼의 buffer를 갱신한다. 0페이지 증가와 양수 증가 후 고정 뷰 분리, 이전 페이지 수, 한도 초과 시 JS RangeError·Core −1 및 이전 버퍼 유지 결과를 확인한다. |
 | [ ] P65-03-c03 고정↔가변 버퍼 전환 | P65-03-c02 | `wasm/js/WasmMemoryObject`, `ArrayBufferObject`. JS §5.3 | `toFixedLengthBuffer`·`toResizableBuffer` 변환과 버퍼 캐시를 구현한다. 같은 모드 반복 호출은 동일성을 유지하고 모드를 바꾸면 이전 버퍼를 분리하며 저장 데이터가 보존되는지 확인한다. |
 | [ ] P65-03-c04 가변 버퍼 resize | P65-03-c03 | `ArrayBufferLib`, `WasmMemoryObject`. JS §5.3 | Wasm용 detach key가 달린 가변 버퍼의 resize를 실제 페이지 증가에 연결한다. 64KiB 배수의 증가, 축소·배수 위반·최대 바이트 초과, 길이 추적 뷰와 고정 길이 뷰의 동작을 확인한다. |

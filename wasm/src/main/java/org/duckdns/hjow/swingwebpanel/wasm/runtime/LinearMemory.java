@@ -1,20 +1,20 @@
 package org.duckdns.hjow.swingwebpanel.wasm.runtime;
 
-import java.util.ArrayList;
-import java.util.List;
-
+import org.duckdns.hjow.swingwebpanel.js.builtins.typed.ArrayBufferObject;
 import org.duckdns.hjow.swingwebpanel.wasm.model.MemoryType;
 
 /**
- * Runtime linear memory (Core §4.2.8): a growable sequence of 64 KiB pages
- * addressed by an unsigned 32-bit index. Pages are separate arrays so the
- * theoretical 4 GiB space is not limited by the maximum size of one Java
- * array. Failed growth leaves the memory unchanged and returns -1.
+ * Runtime linear memory (Core §4.2.8): a growable byte array addressed by an
+ * unsigned 32-bit index. The storage is one contiguous Java array that the JS
+ * binding shares as its {@code ArrayBuffer}, so script and Core see the same
+ * bytes. Java arrays cap the practical size below the 4 GiB address space;
+ * growth past that cap returns -1 like any other failed growth.
  * <p>
  * 실행 중 선형 메모리(Core §4.2.8)이다. 부호 없는 32비트 인덱스로 주소를 매기는
- * 64 KiB 페이지의 증가 가능한 연속이다. 페이지를 따로 둔 배열로 저장해 이론상
- * 4 GiB 공간이 Java 배열 하나의 최대 크기에 제한되지 않는다. 증가 실패는 메모리를
- * 바꾸지 않고 -1 을 반환한다.
+ * 증가 가능한 바이트 배열이다. 저장소는 연속한 Java 배열 하나이며 JS 바인딩이
+ * {@code ArrayBuffer} 로 공유하므로 스크립트와 Core 가 같은 바이트를 본다. Java 배열
+ * 때문에 실제 크기는 4 GiB 주소 공간보다 작을 수 있고, 그 한계를 넘는 증가는 다른
+ * 실패와 같이 -1 을 반환한다.
  */
 public final class LinearMemory {
     /** Page size in bytes. / 바이트 단위 페이지 크기. */
@@ -23,8 +23,8 @@ public final class LinearMemory {
     /** Maximum pages of a 32-bit memory. / 32비트 메모리의 최대 페이지 수. */
     public static final int MAX_PAGES = 65536;
 
-    /** Allocated pages. / 할당된 페이지. */
-    private final List<byte[]> pages = new ArrayList<byte[]>();
+    /** Current storage; its length is the current byte size. / 현재 저장소. 길이가 현재 바이트 크기다. */
+    private byte[] data;
 
     /** Current size in pages. / 현재 페이지 수. */
     private int size;
@@ -51,13 +51,15 @@ public final class LinearMemory {
         if (min > maximum) {
             throw new WasmTrapException("Memory minimum exceeds maximum");
         }
-        for (int page = 0; page < min; page++) {
-            try {
-                pages.add(new byte[PAGE_SIZE]);
-            } catch (OutOfMemoryError exhausted) {
-                // 호스트가 요청한 최소 크기를 할당할 수 없으면 인스턴스화가 실패한다.
-                throw new WasmTrapException("Memory allocation failed");
-            }
+        long bytes = min * PAGE_SIZE;
+        if (bytes > ArrayBufferObject.MAX_BYTE_LENGTH) {
+            throw new WasmTrapException("Memory minimum exceeds the Java array limit");
+        }
+        try {
+            data = new byte[(int) bytes];
+        } catch (OutOfMemoryError exhausted) {
+            // 호스트가 요청한 최소 크기를 할당할 수 없으면 인스턴스화가 실패한다.
+            throw new WasmTrapException("Memory allocation failed");
         }
         this.size = (int) min;
     }
@@ -79,7 +81,7 @@ public final class LinearMemory {
      * @return byte length / 바이트 길이
      */
     public long byteSize() {
-        return ((long) size) * PAGE_SIZE;
+        return data.length;
     }
 
     /**
@@ -93,12 +95,22 @@ public final class LinearMemory {
     }
 
     /**
+     * Returns the live storage array shared with the JS buffer.
+     * JS 버퍼와 공유하는 실제 저장소 배열을 반환한다.
+     *
+     * @return live bytes / 실제 바이트
+     */
+    public byte[] getBufferData() {
+        return data;
+    }
+
+    /**
      * Grows the memory by a page count (Core §4.4.7 memory.grow).
-     * If the count is zero or the growth would exceed the maximum or memory,
-     * the previous size is returned for success and -1 for failure.
+     * If the count is zero or the growth would exceed the maximum or the Java
+     * array limit, the previous size is returned for success and -1 for failure.
      * <p>
      * 페이지 수만큼 메모리를 증가시킨다(Core §4.4.7 memory.grow).
-     * 개수가 0 이거나 최대·메모리를 넘으면 각각 이전 크기 또는 -1 을 반환한다.
+     * 개수가 0 이거나 최대·Java 배열 한계를 넘으면 각각 이전 크기 또는 -1 을 반환한다.
      *
      * @param delta zigzag-free unsigned delta held in a Java int / Java int 에 담긴 부호 없는 증가량
      * @return previous page count or -1 / 이전 페이지 수 또는 -1
@@ -109,18 +121,18 @@ public final class LinearMemory {
         if (target > maximum) {
             return -1;
         }
-        int added = 0;
-        try {
-            for (; added < (int) count; added++) {
-                pages.add(new byte[PAGE_SIZE]);
-            }
-        } catch (OutOfMemoryError exhausted) {
-            // 일부만 할당된 페이지를 되돌리고 실패를 알린다.
-            for (int index = 0; index < added; index++) {
-                pages.remove(pages.size() - 1);
-            }
+        long targetBytes = target * PAGE_SIZE;
+        if (targetBytes > ArrayBufferObject.MAX_BYTE_LENGTH) {
             return -1;
         }
+        byte[] grown;
+        try {
+            grown = new byte[(int) targetBytes];
+        } catch (OutOfMemoryError exhausted) {
+            return -1;
+        }
+        System.arraycopy(data, 0, grown, 0, data.length);
+        data = grown;
         int previous = size;
         size = (int) target;
         return previous;
@@ -135,9 +147,9 @@ public final class LinearMemory {
      */
     private void checkRange(long address, int width) {
         // 유효 주소는 64비트 수학 정수이다. 2^32 경계에서 되감지 않는다.
-        if (address < 0 || address + width > byteSize()) {
+        if (address < 0 || address + width > data.length) {
             throw new WasmTrapException("out of bounds memory access: address " + address
-                    + " width " + width + " size " + byteSize());
+                    + " width " + width + " size " + data.length);
         }
     }
 
@@ -150,7 +162,7 @@ public final class LinearMemory {
      */
     public int load8(long address) {
         checkRange(address, 1);
-        return pages.get((int) ((address & 0xffffffffL) >>> 16))[(int) (address & 0xffff)] & 0xff;
+        return data[(int) address] & 0xff;
     }
 
     /**
@@ -162,7 +174,7 @@ public final class LinearMemory {
      */
     public void store8(long address, int value) {
         checkRange(address, 1);
-        pages.get((int) ((address & 0xffffffffL) >>> 16))[(int) (address & 0xffff)] = (byte) value;
+        data[(int) address] = (byte) value;
     }
 
     /**
@@ -177,7 +189,7 @@ public final class LinearMemory {
         checkRange(address, width);
         int result = 0;
         for (int index = 0; index < width; index++) {
-            result |= load8((address & 0xffffffffL) + index) << (index * 8);
+            result |= (data[(int) address + index] & 0xff) << (index * 8);
         }
         return result;
     }
@@ -193,7 +205,7 @@ public final class LinearMemory {
     public void storeInt(long address, int width, int value) {
         checkRange(address, width);
         for (int index = 0; index < width; index++) {
-            store8((address & 0xffffffffL) + index, value >>> (index * 8));
+            data[(int) address + index] = (byte) (value >>> (index * 8));
         }
     }
 
@@ -208,7 +220,7 @@ public final class LinearMemory {
         checkRange(address, 8);
         long result = 0;
         for (int index = 0; index < 8; index++) {
-            result |= ((long) load8((address & 0xffffffffL) + index)) << (index * 8);
+            result |= ((long) (data[(int) address + index] & 0xff)) << (index * 8);
         }
         return result;
     }
@@ -223,7 +235,7 @@ public final class LinearMemory {
     public void storeLong(long address, long value) {
         checkRange(address, 8);
         for (int index = 0; index < 8; index++) {
-            store8((address & 0xffffffffL) + index, (int) (value >>> (index * 8)));
+            data[(int) address + index] = (byte) (value >>> (index * 8));
         }
     }
 }

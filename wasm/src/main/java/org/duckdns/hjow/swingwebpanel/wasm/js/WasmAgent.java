@@ -44,6 +44,15 @@ public final class WasmAgent {
     /** Function wrapper back to its runtime function. / 함수 래퍼에서 실행 함수로. */
     private final Map<JsObject, FunctionInstance> wrappedFunctions = new IdentityHashMap<JsObject, FunctionInstance>();
 
+    /** Memory.prototype of the realm, set by the namespace. / 네임스페이스가 지정하는 realm 의 Memory.prototype. */
+    private JsObject memoryPrototype;
+
+    /** Table.prototype of the realm. / realm 의 Table.prototype. */
+    private JsObject tablePrototype;
+
+    /** Global.prototype of the realm. / realm 의 Global.prototype. */
+    private JsObject globalPrototype;
+
     /** Memory wrapper back to its runtime memory. / 메모리 래퍼에서 실행 메모리로. */
     private final Map<JsObject, LinearMemory> wrappedMemories = new IdentityHashMap<JsObject, LinearMemory>();
 
@@ -156,9 +165,27 @@ public final class WasmAgent {
      * @return cached wrapper / 캐시한 래퍼
      */
     public JsObject wrapMemory(LinearMemory memory) {
-        JsObject wrapper = wrap(memory, "Memory");
-        wrappedMemories.put(wrapper, memory);
+        int address = addressOf(memory);
+        String key = "Memory:" + address;
+        JsObject wrapper = wrappers.get(key);
+        if (wrapper == null) {
+            wrapper = memoryPrototype != null
+                    ? new WasmMemoryObject(memoryPrototype, this, memory)
+                    : plainWrapper("Memory");
+            wrappers.put(key, wrapper);
+            wrappedMemories.put(wrapper, memory);
+        }
         return wrapper;
+    }
+
+    /**
+     * Sets the Memory.prototype used by new memory wrappers.
+     * 새 메모리 래퍼가 쓰는 Memory.prototype 을 지정한다.
+     *
+     * @param prototype prototype object / 프로토타입 객체
+     */
+    public void setMemoryPrototype(JsObject prototype) {
+        this.memoryPrototype = prototype;
     }
 
     /**
@@ -242,6 +269,21 @@ public final class WasmAgent {
      * kind; the interface rows replace them with real JS interface objects.
      * 종류에 대한 인스턴스의 캐시 래퍼를 반환하며 처음 쓸 때 만든다. 자리 래퍼는
      * 종류를 표시한 보통 객체이며 인터페이스 행에서 실제 JS 인터페이스 객체로 바꾼다.
+     *
+     * @param instance runtime instance / 실행 인스턴스
+     * @param kind     wrapper kind name / 래퍼 종류 이름
+     * @return cached wrapper / 캐시한 래퍼
+     */
+    private JsObject plainWrapper(String kind) {
+        JsObject wrapper = new JsObject(realm.getObjectPrototype());
+        wrapper.defineOwnProperty(WellKnownSymbols.TO_STRING_TAG,
+                PropertyDescriptor.data(JsString.of(kind), false, false, true));
+        return wrapper;
+    }
+
+    /**
+     * Returns the cached plain wrapper of an instance for one kind.
+     * 종류에 대한 인스턴스의 캐시한 일반 래퍼를 반환한다.
      *
      * @param instance runtime instance / 실행 인스턴스
      * @param kind     wrapper kind name / 래퍼 종류 이름

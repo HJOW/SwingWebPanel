@@ -1,0 +1,80 @@
+package org.duckdns.hjow.swingwebpanel.wasm;
+
+import org.duckdns.hjow.swingwebpanel.js.JsException;
+import org.duckdns.hjow.swingwebpanel.js.JsObject;
+import org.duckdns.hjow.swingwebpanel.js.JsRealm;
+import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.wasm.js.WasmMemoryObject;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.LinearMemory;
+
+/** Checks WebAssembly.Memory construction and buffer sharing. / WebAssembly.Memory 생성과 버퍼 공유를 확인한다. */
+public final class WasmMemoryTest {
+    /** Prevents construction of the test entry point. / 시험 진입점의 인스턴스 생성을 막는다. */
+    private WasmMemoryTest() {
+    }
+
+    /** Runs the memory checks. / 메모리 검사를 실행한다.
+     * @param args unused command arguments / 사용하지 않는 명령행 인수 */
+    public static void main(String[] args) {
+        JsRealm realm = JsRealm.create();
+        realm.evaluateScript("var mem = new WebAssembly.Memory({ initial: 1, maximum: 2 })", "memory.js");
+        expect(realm, "mem.buffer.byteLength", "65536");
+        expect(realm, "mem.buffer === mem.buffer", "true");
+        expect(realm, "mem instanceof WebAssembly.Memory", "true");
+        // JS 쓰기를 Core 가 읽고 Core 쓰기를 JS 가 읽는다.
+        realm.evaluateScript("new Uint8Array(mem.buffer)[0] = 42", "memory.js");
+        JsObject wrapper = (JsObject) realm.evaluateScript("mem", "memory.js");
+        LinearMemory memory = ((WasmMemoryObject) wrapper).getMemory();
+        if (memory.load8(0) != 42) {
+            throw new AssertionError("JS write is not visible to Core");
+        }
+        memory.store8(1, 7);
+        expect(realm, "new Uint8Array(mem.buffer)[1]", "7");
+        // 증가하면 이전 버퍼는 분리되고 새 버퍼가 만들어진다.
+        expect(realm, "var oldBuffer = mem.buffer; mem.grow(1)", "1");
+        expect(realm, "oldBuffer.byteLength", "0");
+        expect(realm, "mem.buffer.byteLength", "131072");
+        expect(realm, "mem.buffer === oldBuffer", "false");
+        // 최대를 넘는 증가는 RangeError
+        expectThrown(realm, "mem.grow(1)", "RangeError");
+        // 설명자 오류
+        expectThrown(realm, "new WebAssembly.Memory({})", "TypeError");
+        expectThrown(realm, "new WebAssembly.Memory({ initial: 65537 })", "RangeError");
+        expectThrown(realm, "new WebAssembly.Memory({ initial: 1, maximum: 65537 })", "RangeError");
+        expectThrown(realm, "new WebAssembly.Memory({ initial: 2, maximum: 1 })", "RangeError");
+        expectThrown(realm, "new WebAssembly.Memory({ initial: 1, shared: true, maximum: 2 })", "TypeError");
+        expectThrown(realm, "WebAssembly.Memory({ initial: 1 })", "TypeError");
+        expectThrown(realm, "Object.getOwnPropertyDescriptor(WebAssembly.Memory.prototype, 'buffer').get.call({})",
+                "TypeError");
+        System.out.println("WebAssembly memory OK");
+    }
+
+    /** Evaluates an expression and compares its string result. / 식을 실행해 문자열 결과를 비교한다.
+     * @param realm realm / realm
+     * @param source expression / 식
+     * @param expected expected text / 기대 텍스트 */
+    private static void expect(JsRealm realm, String source, String expected) {
+        String actual = Ops.toString(realm.evaluateScript(source, "memory.js"));
+        if (!expected.equals(actual)) {
+            throw new AssertionError(source + " was " + actual);
+        }
+    }
+
+    /** Runs a source and checks the name of the thrown error. / 원본을 실행해 던진 오류의 이름을 확인한다.
+     * @param realm realm / realm
+     * @param source script / 스크립트
+     * @param expected expected error name / 기대 오류 이름 */
+    private static void expectThrown(JsRealm realm, String source, String expected) {
+        try {
+            realm.evaluateScript(source, "memory.js");
+            throw new AssertionError("Expected " + expected);
+        } catch (JsException failure) {
+            JsObject value = failure.getValue(realm) instanceof JsObject
+                    ? (JsObject) failure.getValue(realm) : null;
+            String actual = value != null ? Ops.toString(value.get("name", value)) : Ops.toString(failure.getValue(realm));
+            if (!expected.equals(actual)) {
+                throw new AssertionError("Expected " + expected + " but was " + actual);
+            }
+        }
+    }
+}

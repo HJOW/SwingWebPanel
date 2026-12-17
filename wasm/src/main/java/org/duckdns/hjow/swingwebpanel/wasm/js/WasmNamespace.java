@@ -9,6 +9,9 @@ import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.PropertyDescriptor;
+import org.duckdns.hjow.swingwebpanel.wasm.model.Limits;
+import org.duckdns.hjow.swingwebpanel.wasm.model.MemoryType;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.LinearMemory;
 import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
 
 /**
@@ -277,19 +280,46 @@ public final class WasmNamespace {
             }
         });
         JsObject instance = instancePrototype;
-        JsObject memory = constructor("Memory", 0);
+        final JsObject memoryPrototype = new JsObject(realm.getObjectPrototype());
+        NativeFunction memoryConstructor = new NativeFunction(realm, "Memory", 0, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                throw JsException.typeError("WebAssembly.Memory is a constructor and must be called with new");
+            }
+        }, new NativeFunction.Construct() {
+            public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
+                return createMemory(r, args);
+            }
+        });
+        memoryConstructor.defineOwnProperty("prototype", PropertyDescriptor.data(memoryPrototype, false, false, false));
+        memoryPrototype.defineOwnProperty("constructor", PropertyDescriptor.data(memoryConstructor, true, false, true));
+        namespace.defineOwnProperty("Memory", PropertyDescriptor.data(memoryConstructor, true, false, true));
+        constructors.put("Memory", memoryConstructor);
+        agent.setMemoryPrototype(memoryPrototype);
+        JsObject memory = memoryPrototype;
         JsObject table = constructor("Table", 1);
         JsObject global = constructor("Global", 1);
 
         // Memory.prototype.buffer, grow (JS §5.3)
         realm.getter(memory, "buffer", new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                throw JsException.typeError("WebAssembly.Memory.buffer is not available yet");
+                if (!(thisValue instanceof WasmMemoryObject)) {
+                    throw JsException.typeError("Receiver is not a WebAssembly.Memory");
+                }
+                return ((WasmMemoryObject) thisValue).getBuffer();
             }
         });
         realm.method(memory, "grow", 1, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                throw JsException.typeError("WebAssembly.Memory.grow is not available yet");
+                if (!(thisValue instanceof WasmMemoryObject)) {
+                    throw JsException.typeError("Receiver is not a WebAssembly.Memory");
+                }
+                int previous = ((WasmMemoryObject) thisValue).grow(
+                        org.duckdns.hjow.swingwebpanel.js.Ops.toInt32(
+                            org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0)));
+                if (previous < 0) {
+                    throw JsException.rangeError("Memory grow failed");
+                }
+                return org.duckdns.hjow.swingwebpanel.js.JsNumber.of(previous);
             }
         });
         // Table.prototype.length (JS §5.4)
@@ -324,6 +354,66 @@ public final class WasmNamespace {
         prototypes.put("Memory", memory);
         prototypes.put("Table", table);
         prototypes.put("Global", global);
+    }
+
+    /**
+     * Creates a Memory from a descriptor dictionary (JS §5.3): initial is required, maximum is optional and both are bounded by 65536 pages. Shared memory is not supported.
+     * Memory 를 설명자 사전(JS §5.3)에서 만든다: initial 은 필수, maximum 은 선택이며 둘 다 65536페이지 이하다. 공유 메모리는 지원하지 않는다.
+     *
+     * @param realm realm / realm
+     * @param args  constructor arguments / 생성자 인수
+     * @return memory wrapper / 메모리 래퍼
+     */
+    private WasmMemoryObject createMemory(JsRealm realm, JsValue[] args) {
+        JsValue descriptorValue = org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0);
+        if (!(descriptorValue instanceof JsObject)) {
+            throw JsException.typeError("Memory descriptor is not an object");
+        }
+        JsObject descriptor = (JsObject) descriptorValue;
+        // WebIDL 사전 멤버는 이름 순서(initial, maximum, shared)로 읽는다.
+        JsValue initialValue = descriptor.get("initial", descriptor);
+        if (initialValue.isUndefined()) {
+            throw JsException.typeError("Memory descriptor initial is required");
+        }
+        long initial = toIndex(initialValue);
+        if (initial > 65536) {
+            throw JsException.rangeError("Memory initial size exceeds 65536 pages");
+        }
+        JsValue maximumValue = descriptor.get("maximum", descriptor);
+        long maximum = -1;
+        if (!maximumValue.isUndefined()) {
+            maximum = toIndex(maximumValue);
+            if (maximum > 65536) {
+                throw JsException.rangeError("Memory maximum size exceeds 65536 pages");
+            }
+            if (maximum < initial) {
+                throw JsException.rangeError("Memory maximum is smaller than initial");
+            }
+        }
+        JsValue sharedValue = descriptor.get("shared", descriptor);
+        if (org.duckdns.hjow.swingwebpanel.js.Ops.toBoolean(sharedValue)) {
+            throw JsException.typeError("Shared memory is not supported");
+        }
+        LinearMemory memory = new LinearMemory(new MemoryType(new Limits((int) initial, (int) maximum)));
+        return (WasmMemoryObject) agent.wrapMemory(memory);
+    }
+
+    /**
+     * ToIndex (ECMA-262 7.1.17) for descriptor members.
+     * 설명자 멤버에 대한 ToIndex(ECMA-262 7.1.17)다.
+     *
+     * @param value JS value / JS 값
+     * @return non-negative index / 음이 아닌 인덱스
+     */
+    private static long toIndex(JsValue value) {
+        double number = org.duckdns.hjow.swingwebpanel.js.Ops.toNumber(value);
+        if (Double.isNaN(number) || number == 0) {
+            return 0;
+        }
+        if (number < 0 || number > 9007199254740991.0) {
+            throw JsException.rangeError("Index is out of range");
+        }
+        return (long) Math.floor(number);
     }
 
     /**
