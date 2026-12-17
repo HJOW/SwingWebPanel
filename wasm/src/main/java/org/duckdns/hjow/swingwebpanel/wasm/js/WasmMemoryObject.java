@@ -31,6 +31,9 @@ public final class WasmMemoryObject extends JsObject {
     /** Cached resizable buffer or null. / 캐시한 가변 길이 버퍼 또는 null. */
     private ArrayBufferObject resizableBuffer;
 
+    /** True while this object grows the memory through the buffer resize hook. / 이 객체가 버퍼 크기 변경 훅으로 메모리를 늘리는 동안 true. */
+    private boolean internalResize;
+
     /**
      * Creates a memory wrapper.
      * 메모리 래퍼를 만든다.
@@ -43,10 +46,18 @@ public final class WasmMemoryObject extends JsObject {
         super(prototype);
         this.agent = agent;
         this.memory = memory;
-        // Core 쪽 증가도 캐시한 버퍼를 무효화한다.
+        // Core 쪽 증가도 캐시한 버퍼를 무효화한다. 가변 버퍼의 resize 가 일으킨
+        // 증가는 그 버퍼가 스스로 크기를 갱신하므로 고정 버퍼만 분리한다.
         memory.addGrowListener(new Runnable() {
             public void run() {
-                detachAll();
+                if (internalResize) {
+                    if (fixedBuffer != null) {
+                        fixedBuffer.detach();
+                        fixedBuffer = null;
+                    }
+                } else {
+                    detachAll();
+                }
             }
         });
     }
@@ -107,6 +118,30 @@ public final class WasmMemoryObject extends JsObject {
         if (resizableBuffer == null || resizableBuffer.getByteLength() != memory.byteSize()
                 || resizableBuffer.getMaxByteLength() != maximumBytes) {
             resizableBuffer = new ArrayBufferObject(arrayBufferPrototype(), memory.getBufferData(), maximumBytes);
+            resizableBuffer.setResizeHandler(new ArrayBufferObject.ResizeHandler() {
+                public byte[] resize(int newLength) {
+                    // 크기는 64KiB 배수여야 하고 줄일 수는 없다.
+                    if (newLength % LinearMemory.PAGE_SIZE != 0) {
+                        throw org.duckdns.hjow.swingwebpanel.js.JsException.rangeError(
+                                "WebAssembly.Memory buffer length must be a multiple of 64 KiB");
+                    }
+                    int pages = newLength / LinearMemory.PAGE_SIZE;
+                    if (pages < memory.size()) {
+                        throw org.duckdns.hjow.swingwebpanel.js.JsException.rangeError(
+                                "WebAssembly.Memory buffer cannot shrink");
+                    }
+                    internalResize = true;
+                    try {
+                        if (pages > memory.size() && memory.grow(pages - memory.size()) < 0) {
+                            throw org.duckdns.hjow.swingwebpanel.js.JsException.rangeError(
+                                    "WebAssembly.Memory grow failed");
+                        }
+                    } finally {
+                        internalResize = false;
+                    }
+                    return memory.getBufferData();
+                }
+            });
         }
         return resizableBuffer;
     }

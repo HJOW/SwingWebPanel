@@ -66,6 +66,22 @@ public final class WasmMemoryTest {
         expect(realm, "modeResizable.byteLength", "0");
         expect(realm, "new Uint8Array(modeFixed)[3]", "9");
         expectThrown(realm, "WebAssembly.Memory.prototype.toResizableBuffer.call({})", "TypeError");
+        // 가변 버퍼의 resize 가 실제 메모리 증가로 이어진다.
+        realm.evaluateScript("var resizeMem = new WebAssembly.Memory({ initial: 1, maximum: 3 });"
+                + "var resizeBuffer = resizeMem.toResizableBuffer();"
+                + "var tracking = new Uint8Array(resizeBuffer);"
+                + "var fixedView = new Uint8Array(resizeBuffer, 0, 8);"
+                + "tracking[0] = 5;", "memory.js");
+        realm.evaluateScript("resizeBuffer.resize(131072)", "memory.js");
+        expect(realm, "resizeBuffer.byteLength", "131072");
+        expect(realm, "tracking.length", "131072");
+        expect(realm, "fixedView.length", "8");
+        expect(realm, "tracking[0]", "5");
+        // 64KiB 배수가 아니거나, 줄이거나, 최대를 넘으면 RangeError
+        expectThrown(realm, "resizeBuffer.resize(65537)", "RangeError");
+        expectThrown(realm, "resizeBuffer.resize(65536)", "RangeError");
+        expectThrown(realm, "resizeBuffer.resize(262144)", "RangeError");
+        expect(realm, "resizeMem.toFixedLengthBuffer().byteLength", "131072");
         // 설명자 오류
         expectThrown(realm, "new WebAssembly.Memory({})", "TypeError");
         expectThrown(realm, "new WebAssembly.Memory({ initial: 65537 })", "RangeError");

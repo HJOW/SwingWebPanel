@@ -30,6 +30,9 @@ public class ArrayBufferObject extends JsObject {
     /** The resizable limit, or -1 for a fixed-length buffer. / 가변 길이의 상한. 고정 버퍼면 -1. */
     private final int maximum;
 
+    /** Optional host hook that owns resizing, or null. / 크기 변경을 소유하는 선택적 호스트 훅 또는 null. */
+    private ResizeHandler resizeHandler;
+
     /**
      * Creates a buffer that uses the given array as its storage (no copy).
      * <p>
@@ -55,6 +58,31 @@ public class ArrayBufferObject extends JsObject {
         super(prototype);
         this.data = data;
         this.maximum = maximum;
+    }
+
+    /**
+     * A host hook that resizes the storage instead of the default array replacement, e.g. to grow a WebAssembly memory.
+     * 기본 배열 교체 대신 저장소 크기를 바꾸는 호스트 훅이다. 예: WebAssembly 메모리 증가.
+     */
+    public interface ResizeHandler {
+        /**
+         * Resizes the storage and returns the new backing bytes.
+         * 저장소 크기를 바꾸고 새 저장 바이트를 반환한다.
+         *
+         * @param newLength requested byte length / 요청 바이트 길이
+         * @return the new backing array / 새 저장 배열
+         */
+        byte[] resize(int newLength);
+    }
+
+    /**
+     * Sets the host resize hook; null restores the default behaviour.
+     * 호스트 크기 변경 훅을 지정한다. null 이면 기본 동작으로 돌아간다.
+     *
+     * @param handler hook or null / 훅 또는 null
+     */
+    public void setResizeHandler(ResizeHandler handler) {
+        this.resizeHandler = handler;
     }
 
     /**
@@ -268,6 +296,11 @@ public class ArrayBufferObject extends JsObject {
         }
         if (length < 0 || length > maximum || length != Math.floor(length)) {
             throw JsException.rangeError("New ArrayBuffer length exceeds its maximum");
+        }
+        if (resizeHandler != null) {
+            // 호스트가 저장소를 소유하면 그 훅이 새 배열을 준다.
+            data = resizeHandler.resize((int) length);
+            return;
         }
         if (length != data.length) {
             byte[] resized = TypedSupport.allocate(length);
