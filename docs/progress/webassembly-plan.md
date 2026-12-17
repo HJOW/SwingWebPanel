@@ -229,7 +229,7 @@ JS 바인딩은 `wasm/…/js`에, realm·바이트 버퍼의 공용 확장점은
 | [x] P65-03-d02 스트리밍 응답 선검사 | P65-03-b06·P65-01-b04 | `browser/…/js/host/web/FetchApi`, Wasm 스트리밍 어댑터. Web §2 | Response 또는 Promise<Response>를 받고 MIME·응답 가시성과 HTTP 상태를 검사한다. 대소문자 차이와 주위 공백은 허용하고, 누락·다른 MIME·세미콜론만 붙인 MIME·파라미터·opaque·404는 TypeError로 거부한다. |
 | [x] P65-03-d03 본문 소비와 compileStreaming | P65-03-d01·P65-03-d02 | `FetchApi`, `wasm/js/WasmNamespace`. Web §2 | 본문을 한 번 소비해 사본을 컴파일 경로로 넘긴다. 정상 응답, 읽은 본문의 재사용, 중단 및 잘린 바이너리를 대조한다. 본문 오류가 컴파일 오류로 바뀌지 않고, 정상적으로 받은 잘못된 Wasm 바이트는 CompileError가 된다. |
 | [x] P65-03-d04 instantiateStreaming 및 폐기 | P65-03-b07·P65-03-d03 | Window·Worker 스트리밍 어댑터, `PageRuntime`, `WorkerScope`. Web §2 | 스트림에서 Module과 Instance를 반환한다. Window·Worker의 실제 HTTP 입력과 import 속성 접근 시점을 확인한다. 본문 지연 중 페이지 이동 또는 Worker 종료 뒤 폐기된 realm에 완료 작업이 실행되지 않는지 확인한다. |
-| [ ] P65-03-d05 Module 직렬화 | P65-03-b02·P65-03-a02 | `browser/…/js/host/structured/StructuredClone`, Wasm 모듈 어댑터. Web §3 | Module의 보관 바이트와 agent cluster를 직렬화하고 대상 realm에서 모듈을 구성한다. 같은 cluster의 Window↔Worker 메시지와 `structuredClone`에서 모듈의 내보내기가 실행되는지 확인한다. |
+| [x] P65-03-d05 Module 직렬화 | P65-03-b02·P65-03-a02 | `browser/…/js/host/structured/StructuredClone`, Wasm 모듈 어댑터. Web §3 | Module의 보관 바이트와 agent cluster를 직렬화하고 대상 realm에서 모듈을 구성한다. 같은 cluster의 Window↔Worker 메시지와 `structuredClone`에서 모듈의 내보내기가 실행되는지 확인한다. |
 | [ ] P65-03-d06 직렬화 금지 경계 | P65-03-d05 | `StructuredClone`, IndexedDB의 `CloneStorageFormat`. Web §3 | 저장소용 Module 복제, 서로 다른 agent cluster의 수신, Module을 transfer 목록에 넣는 경우를 검사한다. 각각 DataCloneError이며 Instance·함수가 Module처럼 복제되지 않는지 확인한다. |
 
 ### JS·웹 적합성과 제품 노출

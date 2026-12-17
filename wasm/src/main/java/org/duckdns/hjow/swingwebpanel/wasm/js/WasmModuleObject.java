@@ -1,7 +1,13 @@
 package org.duckdns.hjow.swingwebpanel.wasm.js;
 
+import org.duckdns.hjow.swingwebpanel.js.CloneSnapshot;
+import org.duckdns.hjow.swingwebpanel.js.CloneableHostObject;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
+import org.duckdns.hjow.swingwebpanel.js.JsRealm;
+import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.wasm.binary.ModuleReader;
 import org.duckdns.hjow.swingwebpanel.wasm.model.ValidatedModule;
+import org.duckdns.hjow.swingwebpanel.wasm.validate.ModuleValidator;
 
 /**
  * JS wrapper of a compiled {@code WebAssembly.Module} (WebAssembly JS Interface
@@ -12,7 +18,7 @@ import org.duckdns.hjow.swingwebpanel.wasm.model.ValidatedModule;
  * 바이너리의 내부 사본과 검증한 모듈을 보관하므로 원본 버퍼가 나중에 바뀌어도 영향을
  * 받지 않는다.
  */
-public final class WasmModuleObject extends JsObject {
+public final class WasmModuleObject extends JsObject implements CloneableHostObject {
 
     /** Internal copy of the module bytes. / 모듈 바이트의 내부 사본. */
     private final byte[] bytes;
@@ -52,5 +58,52 @@ public final class WasmModuleObject extends JsObject {
      */
     public ValidatedModule getValidatedModule() {
         return validated;
+    }
+
+    /**
+     * Creates a snapshot that re-decodes the stored bytes in the target realm
+     * (WebAssembly Web API §3).
+     * 대상 realm 에서 보관한 바이트를 다시 해석하는 스냅샷을 만든다
+     * (WebAssembly Web API §3).
+     *
+     * @return the snapshot / 스냅샷
+     */
+    public CloneSnapshot createCloneSnapshot() {
+        return new ModuleSnapshot(bytes.clone());
+    }
+
+    /**
+     * Snapshot of one compiled module: the internal byte copy.
+     * 컴파일한 모듈 하나의 스냅샷: 내부 바이트 사본.
+     */
+    private static final class ModuleSnapshot implements CloneSnapshot {
+        /** Internal module bytes. / 내부 모듈 바이트. */
+        private final byte[] bytes;
+
+        /**
+         * Creates the snapshot.
+         * 스냅샷을 만든다.
+         *
+         * @param bytes module bytes / 모듈 바이트
+         */
+        ModuleSnapshot(byte[] bytes) {
+            this.bytes = bytes;
+        }
+
+        /**
+         * Rebuilds a Module object in the target realm.
+         * 대상 realm 에서 Module 객체를 다시 만든다.
+         *
+         * @param realm target realm / 대상 realm
+         * @return the new Module object / 새 Module 객체
+         */
+        public JsValue restore(JsRealm realm) {
+            JsObject global = realm.getGlobalObject();
+            JsObject namespace = (JsObject) global.get(WasmNamespace.NAME, global);
+            JsObject constructor = (JsObject) namespace.get("Module", namespace);
+            JsObject prototype = (JsObject) constructor.get("prototype", constructor);
+            ValidatedModule restored = ModuleValidator.validate(new ModuleReader(bytes).readModule());
+            return new WasmModuleObject(prototype, bytes, restored);
+        }
     }
 }

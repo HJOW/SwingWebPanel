@@ -211,6 +211,9 @@ public final class StructuredClone {
     /** Immutable Blob bytes with optional File metadata. / 선택 File 메타데이터를 포함한 불변 Blob 바이트. */
     static final int BLOB = 20;
 
+    /** A host object serialized through a {@link org.duckdns.hjow.swingwebpanel.js.CloneSnapshot}. / 스냅샷으로 직렬화한 호스트 객체. */
+    static final int HOST_CLONE = 21;
+
     /**
      * The hook through which objects other than ArrayBuffers (for example a <code>MessagePort</code>) are put in a transfer list. The
      * serializer calls {@link #prepare(JsObject)} for every such entry without changing anything, then {@link #commit(JsObject, Object)} once
@@ -972,6 +975,12 @@ public final class StructuredClone {
                 c.length = d.isLengthTracking() ? -1 : d.getByteLength();
                 return c;
             }
+            if (o instanceof org.duckdns.hjow.swingwebpanel.js.CloneableHostObject) {
+                // 선택 모듈의 호스트 객체는 스냅샷으로 직렬화한다.
+                Cell c = new Cell(HOST_CLONE);
+                c.payload = ((org.duckdns.hjow.swingwebpanel.js.CloneableHostObject) o).createCloneSnapshot();
+                return c;
+            }
             if (o instanceof DomExceptionObjects.Value) {
                 DomExceptionObjects.Value exception = (DomExceptionObjects.Value) o;
                 Cell c = new Cell(DOM_EXCEPTION);
@@ -1568,6 +1577,9 @@ public final class StructuredClone {
                 return ((SharedBufferReference) c.payload).wrap(realm);
             case DOM_EXCEPTION:
                 return DomExceptionObjects.create(realm, c.text, c.text2);
+            case HOST_CLONE:
+                // 호스트 스냅샷은 항상 객체를 복원한다.
+                return (JsObject) ((org.duckdns.hjow.swingwebpanel.js.CloneSnapshot) c.payload).restore(realm);
             case CRYPTO_KEY:
                 return ((CryptoKeyObject.Snapshot) c.payload).restore(realm);
             case RTC_CERTIFICATE:

@@ -95,6 +95,19 @@ public final class WasmModuleTest {
         org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(realm);
         expect(realm, "order.join(',')", "sync,then");
         expect(realm, "compiled.join(',')", "ok:true,bad:CompileError,num:TypeError");
+        // Module 은 구조적 복제로 다른 realm 에 전달되고 그 realm 에서 다시 인스턴스화된다.
+        JsRealm sourceRealm = JsRealm.create();
+        JsRealm targetRealm = JsRealm.create();
+        defineBytes(sourceRealm, "cloneBytes", WasmSampleModules.CONST42_EXPORT_MODULE);
+        JsValue original = sourceRealm.evaluateScript("new WebAssembly.Module(cloneBytes)", "module.js");
+        org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue cloned =
+                org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredClone.serialize(sourceRealm, original);
+        JsValue restored = org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredClone.deserialize(targetRealm, cloned);
+        targetRealm.getGlobalObject().defineOwnProperty("restoredModule",
+                PropertyDescriptor.data(restored, true, false, true));
+        expect(targetRealm, "restoredModule instanceof WebAssembly.Module", "true");
+        expect(targetRealm, "Object.getPrototypeOf(restoredModule) === WebAssembly.Module.prototype", "true");
+        expect(targetRealm, "new WebAssembly.Instance(restoredModule, {}).exports.answer()", "42");
         System.out.println("WebAssembly module OK");
     }
 
