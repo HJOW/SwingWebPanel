@@ -410,10 +410,25 @@ public final class FunctionValidator {
     private void validateBranchTable(Instruction instruction) {
         popExpect(ValueType.I32);
         ValueType[] defaultTypes = labelTypes((int) instruction.getA());
+        int arity = defaultTypes.length;
         int[] labels = instruction.getLabels();
         for (int index = 0; index < labels.length; index++) {
-            if (!Arrays.equals(labelTypes(labels[index]), defaultTypes)) {
-                throw new WasmValidationException("br_table label type mismatch");
+            ValueType[] types = labelTypes(labels[index]);
+            if (types.length != arity) {
+                throw new WasmValidationException("br_table label arity mismatch");
+            }
+            // 규격 알고리즘처럼 실제로 있던 값을 꺼냈다 다시 넣는다. 도달 불가능
+            // 상태의 미지 값은 미지로 남으므로 다형적 스택이 유지된다.
+            ValueType[] saved = new ValueType[types.length];
+            for (int item = types.length - 1; item >= 0; item--) {
+                ValueType actual = pop();
+                if (actual != null && actual != types[item]) {
+                    throw new WasmValidationException("br_table label type mismatch");
+                }
+                saved[item] = actual;
+            }
+            for (int item = 0; item < saved.length; item++) {
+                push(saved[item]);
             }
         }
         popTypes(defaultTypes);

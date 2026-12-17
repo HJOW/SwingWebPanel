@@ -564,6 +564,10 @@ public final class ModuleParser {
             cursor.expectRparen();
         } else {
             field.tableType = parseTableType(cursor);
+            if (!cursor.atRparen()) {
+                // 2.0 판본에는 테이블 초기화 식이 없다.
+                throw new WastOutOfVersionException("table initializer");
+            }
         }
         return field;
     }
@@ -592,7 +596,7 @@ public final class ModuleParser {
             cursor.expectRparen();
             field.inlineData = bytes.toByteArray();
             int pages = (field.inlineData.length + 65535) / 65536;
-            field.limits = new int[] { pages, pages };
+            field.limits = new long[] { pages, pages };
         } else {
             field.limits = parseLimits(cursor);
         }
@@ -724,6 +728,9 @@ public final class ModuleParser {
      * @return expression instructions / 식 명령
      */
     private static List<Instr> parseFoldedItem(TokenCursor cursor) {
+        if (cursor.atLparenAtom("ref")) {
+            throw new WastOutOfVersionException("typed reference element");
+        }
         if (cursor.atLparenAtom("item")) {
             // (item instr*) 안에는 평면·접힌 명령이 모두 올 수 있다.
             cursor.expectLparen();
@@ -863,6 +870,10 @@ public final class ModuleParser {
             rejectReferenceType(cursor);
             String atom = cursor.expectAtomOrQuotedId();
             if (atom.startsWith("$")) {
+                if (pendingName != null) {
+                    // 이름 하나에 타입 하나다.
+                    throw new WastParseException("unexpected token: two names for one type");
+                }
                 pendingName = atom;
             } else {
                 into.add(new Param(pendingName, valueTypeCode(atom)));
@@ -901,13 +912,29 @@ public final class ModuleParser {
      * @param cursor token cursor / 토큰 커서
      * @return { minimum, maximum or -1 } / { 최솟값, 최댓값 또는 -1 }
      */
-    private static int[] parseLimits(TokenCursor cursor) {
-        int minimum = Numbers.parseI32(cursor.expectAtomValue());
-        int maximum = -1;
+    private static long[] parseLimits(TokenCursor cursor) {
+        long minimum = parseLimit(cursor.expectAtomValue());
+        long maximum = -1;
         if (cursor.atOtherAtom() && isNumber(cursor.peek().getText())) {
-            maximum = Numbers.parseI32(cursor.next().getText());
+            maximum = parseLimit(cursor.next().getText());
         }
-        return new int[] { minimum, maximum };
+        return new long[] { minimum, maximum };
+    }
+
+    /**
+     * Parses one limit atom. Values above u32 are classified as memory64 text
+     * instead of a plain parse error.
+     * 한도 원자 하나를 해석한다. u32를 넘는 값은 일반 오류 대신 memory64 텍스트로
+     * 분류한다.
+     *
+     * @return u32 limit / u32 한도
+     */
+    private static long parseLimit(String text) {
+        try {
+            return Numbers.parseIndex(text) & 0xffffffffL;
+        } catch (WastParseException tooLarge) {
+            throw new WastOutOfVersionException("64-bit memory limit");
+        }
     }
 
     /**
@@ -960,8 +987,14 @@ public final class ModuleParser {
         if ("if".equals(op)) {
             List<Instr> thenBody = new ArrayList<Instr>();
             List<Instr> elseBody = new ArrayList<Instr>();
+            boolean seenThen = false;
+            boolean seenElse = false;
             while (cursor.atLparen()) {
                 if (cursor.atLparenAtom("then")) {
+                    if (seenThen || seenElse) {
+                        throw new WastParseException("unexpected then");
+                    }
+                    seenThen = true;
                     cursor.expectLparen();
                     cursor.expectAtom("then");
                     while (!cursor.atRparen()) {
@@ -973,6 +1006,10 @@ public final class ModuleParser {
                     }
                     cursor.expectRparen();
                 } else if (cursor.atLparenAtom("else")) {
+                    if (!seenThen || seenElse) {
+                        throw new WastParseException("unexpected else");
+                    }
+                    seenElse = true;
                     cursor.expectLparen();
                     cursor.expectAtom("else");
                     while (!cursor.atRparen()) {
@@ -1459,14 +1496,14 @@ public final class ModuleParser {
      * @param section destination writer / 대상 기록기
      * @param limits minimum and maximum or -1 / 최솟값과 최댓값 또는 -1
      */
-    private static void writeLimits(BinaryWriter section, int[] limits) {
+    private static void writeLimits(BinaryWriter section, long[] limits) {
         if (limits[1] == -1) {
             section.u8(0);
-            section.u32(limits[0]);
+            section.u32((int) limits[0]);
         } else {
             section.u8(1);
-            section.u32(limits[0]);
-            section.u32(limits[1]);
+            section.u32((int) limits[0]);
+            section.u32((int) limits[1]);
         }
     }
 
@@ -1593,9 +1630,11 @@ public final class ModuleParser {
         BinaryWriter out = new BinaryWriter();
         boolean expressions = !segment.expressions.isEmpty();
         int table = segment.tableRef == null ? 0 : names.tables.resolve(segment.tableRef);
+        // flags 4 는 funcref 의 표 0 전용이므로 다른 타입은 표 인덱스와 reftype 을 쓴다.
+        boolean shortExpression = table == 0 && segment.type == 0x70;
         if (segment.mode == 0) {
             if (expressions) {
-                if (table == 0) {
+                if (shortExpression) {
                     out.u32(4);
                     encodeExpression(out, segment.offset, names);
                 } else {
@@ -2937,7 +2976,7 @@ public final class ModuleParser {
         private TableTypeText tableType;
 
         /** Imported memory limits. / 가져온 메모리 한도. */
-        private int[] memoryLimits;
+        private long[] memoryLimits;
 
         /** Imported global type. / 가져온 전역 타입. */
         private GlobalTypeText globalType;
@@ -3055,7 +3094,7 @@ public final class ModuleParser {
         private String importName;
 
         /** Minimum and maximum pages. / 최소·최대 페이지. */
-        private int[] limits;
+        private long[] limits;
 
         /** Inline data bytes or null. / 인라인 데이터 바이트 또는 null. */
         private byte[] inlineData;
@@ -3221,10 +3260,10 @@ public final class ModuleParser {
         private final int elementType;
 
         /** Minimum size. / 최솟값. */
-        private final int minimum;
+        private final long minimum;
 
         /** Maximum size or -1. / 최댓값 또는 -1. */
-        private final int maximum;
+        private final long maximum;
 
         /**
          * Creates a table type.
@@ -3465,16 +3504,16 @@ public final class ModuleParser {
          *
          * @return { minimum, maximum or -1 } / { 최솟값, 최댓값 또는 -1 }
          */
-        int[] tableType() {
+        long[] tableType() {
             if (importEntry != null) {
-                return new int[] { importEntry.tableType.minimum, importEntry.tableType.maximum };
+                return new long[] { importEntry.tableType.minimum, importEntry.tableType.maximum };
             }
             TableField table = (TableField) definitionField;
             if (table.tableType != null) {
-                return new int[] { table.tableType.minimum, table.tableType.maximum };
+                return new long[] { table.tableType.minimum, table.tableType.maximum };
             }
             int inlineCount = table.inlineElem.size() + table.inlineElemExpressions.size();
-            return new int[] { inlineCount, inlineCount };
+            return new long[] { inlineCount, inlineCount };
         }
 
         /**
@@ -3497,7 +3536,7 @@ public final class ModuleParser {
          *
          * @return { minimum, maximum or -1 } / { 최솟값, 최댓값 또는 -1 }
          */
-        int[] memoryLimits() {
+        long[] memoryLimits() {
             return importEntry != null ? importEntry.memoryLimits : ((MemoryField) definitionField).limits;
         }
 

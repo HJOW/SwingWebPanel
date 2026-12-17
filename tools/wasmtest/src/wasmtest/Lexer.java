@@ -70,9 +70,30 @@ public final class Lexer {
             return new Token(Token.Kind.RPAREN, null, null, startLine, startColumn);
         }
         if (current == '"') {
-            return new Token(Token.Kind.STRING, null, readString(), startLine, startColumn);
+            Token token = new Token(Token.Kind.STRING, null, readString(), startLine, startColumn);
+            checkBoundary();
+            return token;
         }
-        return new Token(Token.Kind.ATOM, readAtom(), null, startLine, startColumn);
+        Token token = new Token(Token.Kind.ATOM, readAtom(), null, startLine, startColumn);
+        checkBoundary();
+        return token;
+    }
+
+    /**
+     * Rejects a token that runs directly into another token without a
+     * delimiter. Tokens must be separated by space, parentheses or comments.
+     * 구분자 없이 다음 토큰에 바로 이어지는 토큰을 거부한다. 토큰은 공백, 괄호,
+     * 주석으로 분리되어야 한다.
+     */
+    private void checkBoundary() {
+        if (position >= input.length) {
+            return;
+        }
+        int next = input[position] & 0xff;
+        if (next != ' ' && next != '\t' && next != '\r' && next != '\n'
+                && next != '(' && next != ')' && next != ';') {
+            throw new WastParseException("Missing space between tokens", line, column);
+        }
     }
 
     /**

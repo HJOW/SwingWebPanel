@@ -106,10 +106,18 @@ public final class Main {
                 }
             }
             System.out.println("Verified " + entries.size() + " pinned files");
+            java.util.Map<String, String> outOfVersion = readOutOfVersion();
             int failedFiles = 0;
+            int skippedFiles = 0;
             int totalPassed = 0;
             for (int index = 0; index < entries.size(); index++) {
                 File file = new File(directory, entries.get(index).getPath());
+                if (outOfVersion.containsKey(entries.get(index).getPath())) {
+                    skippedFiles++;
+                    System.out.println("SKIP " + entries.get(index).getPath() + " ("
+                            + outOfVersion.get(entries.get(index).getPath()) + ")");
+                    continue;
+                }
                 ScriptRunner.Result result = runScriptResult(file);
                 totalPassed += result.getPassed();
                 if (result.getFailures().isEmpty() && result.getPassed() == 0 && result.getSkipped() > 0) {
@@ -127,13 +135,49 @@ public final class Main {
                     }
                 }
             }
-            System.out.println("Summary: " + (entries.size() - failedFiles) + " files passed, "
-                    + failedFiles + " failed, " + totalPassed + " assertions passed");
+            System.out.println("Summary: " + (entries.size() - failedFiles - skippedFiles) + " files passed, "
+                    + failedFiles + " failed, " + skippedFiles + " skipped, " + totalPassed + " assertions passed");
             System.exit(failedFiles == 0 ? EXIT_OK : EXIT_FAILURE);
         } catch (IOException failure) {
             System.err.println("[ERROR] " + failure.getMessage());
             System.exit(EXIT_FAILURE);
         }
+    }
+
+    /**
+     * Reads the out-of-version file list, empty when the file is absent.
+     * 판본 밖 파일 목록을 읽는다. 파일이 없으면 빈 목록이다.
+     *
+     * @return path to reason map / 경로에서 이유로 가는 표
+     */
+    private static java.util.Map<String, String> readOutOfVersion() {
+        java.util.Map<String, String> entries = new java.util.HashMap<String, String>();
+        File file = new File("tools/wasmtest/data/out-of-version.txt");
+        if (!file.isFile()) {
+            return entries;
+        }
+        try {
+            java.io.BufferedReader reader = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(new FileInputStream(file), "UTF-8"));
+            try {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    String trimmed = line.trim();
+                    if (trimmed.length() == 0 || trimmed.startsWith("#")) {
+                        continue;
+                    }
+                    int space = trimmed.indexOf(' ');
+                    if (space > 0) {
+                        entries.put(trimmed.substring(0, space), trimmed.substring(space).trim());
+                    }
+                }
+            } finally {
+                reader.close();
+            }
+        } catch (IOException failure) {
+            System.err.println("[ERROR] Cannot read out-of-version list: " + failure.getMessage());
+        }
+        return entries;
     }
 
     /**

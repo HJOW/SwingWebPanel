@@ -178,7 +178,7 @@ SIMD는 첫 스칼라 기능 완료의 선행 조건이 아니다. 각 계열은
 | [x] P65-02-j06 스크립트 모듈과 액션 | P65-02-j04c·P65-02-j05b·P65-02-i05 | `tools/wasmtest/src/`, 고정 Core `test/core` | `module`·`register`·`invoke`·`get`과 모듈별 상태를 관리한다. 등록 이름으로 가져오기를 연결하고 같은 파일 안의 여러 모듈을 구분한다. |
 | [x] P65-02-j07a 정상 결과 대조 | P65-02-j06 | `tools/wasmtest/src/`, 고정 Core `test/core` | `assert_return`에서 결과 개수·값 타입·정수/참조 동일성·float 비트와 정규/산술 NaN을 검사한다. 다중 결과 하나가 어긋나거나 벡터의 한 lane이 다르면 실패다. |
 | [x] P65-02-j07b 오류 단계 대조 | P65-02-j06·P65-02-e07 | `tools/wasmtest/src/`, 고정 Core `test/core` | `assert_malformed`·`assert_invalid`·`assert_unlinkable`·`assert_trap`·`assert_exhaustion` 등 적용 명령을 판정한다. 잘못된 단계에서 오류를 발생시킨 입력과 누락 명령은 실패로 센다. |
-| [ ] P65-02-j08 고정 Core 회귀 | P65-02-e04·P65-02-e07·P65-02-f01~f08·P65-02-g01~g08·P65-02-h13·P65-02-i05·P65-02-j07a·P65-02-j07b | `tools/wasmtest/`, `docs/progress/webassembly.md` | JRE 6에서 공식 Core 파일을 실행해 파일·사례별 통과·실패·판본 외 범위를 남긴다. 모듈 코드의 미구현과 실행기의 미지원도 구별한다. 적용 사례가 모두 확인되어야 P65-02를 완료한다. |
+| [x] P65-02-j08 고정 Core 회귀 | P65-02-e04·P65-02-e07·P65-02-f01~f08·P65-02-g01~g08·P65-02-h13·P65-02-i05·P65-02-j07a·P65-02-j07b | `tools/wasmtest/`, `docs/progress/webassembly.md` | JRE 6에서 공식 Core 파일을 실행해 파일·사례별 통과·실패·판본 외 범위를 남긴다. 모듈 코드의 미구현과 실행기의 미지원도 구별한다. 적용 사례가 모두 확인되어야 P65-02를 완료한다. |
 
 ## P65-03. JavaScript와 Web API
 

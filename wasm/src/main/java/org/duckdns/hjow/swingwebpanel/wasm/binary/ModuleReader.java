@@ -201,7 +201,8 @@ public final class ModuleReader {
      * @return globals in declaration order / 선언 순서의 전역 목록
      */
     public static List<Global> readGlobalSection(BinaryReader payload) {
-        int count = readBoundedCount(payload, 4);
+        // 전역 하나는 타입·가변성·최소 end 세 바이트다.
+        int count = readBoundedCount(payload, 3);
         List<Global> globals = new ArrayList<Global>(count);
         for (int index = 0; index < count; index++) {
             GlobalType type = readGlobalType(payload);

@@ -1,0 +1,5 @@
+# Files in the pinned Core suite that need a post-2.0 proposal and are
+# therefore outside the fixed Core 2.0 snapshot. One entry per line:
+#   <path relative to test/core>  <reason>
+# They are reported as SKIP and do not count as failures.
+imports.wast  the first module needs exception-handling tags (Core 3.0)
