@@ -186,6 +186,9 @@ public final class InstructionReader {
         case Instruction.PREFIX_FC:
             readMiscInstruction(reader, instruction);
             return instruction;
+        case Instruction.PREFIX_FD:
+            readSimdInstruction(reader, instruction);
+            return instruction;
         default:
             throw new WasmMalformedException("Unknown opcode 0x" + Integer.toHexString(opcode), position);
         }
@@ -238,6 +241,73 @@ public final class InstructionReader {
         default:
             throw new WasmMalformedException("Unknown 0xFC opcode " + sub, position);
         }
+    }
+
+    /**
+     * Reads the sub-opcode and immediates of a 0xFD SIMD instruction
+     * (Core §5.4.8). Memory instructions read a memarg, lane instructions a
+     * lane byte, and the constant and shuffle instructions 16 bytes.
+     * 0xFD SIMD 명령의 하위 번호와 즉시값을 읽는다(Core §5.4.8). 메모리 명령은
+     * memarg, lane 명령은 lane 바이트, 상수·셔플 명령은 16바이트를 읽는다.
+     *
+     * @param reader body reader / 몸체 판독기
+     * @param instruction instruction being filled / 채우는 명령
+     */
+    private static void readSimdInstruction(BinaryReader reader, Instruction instruction) {
+        int position = reader.position();
+        int sub = reader.readU32();
+        instruction.setSubOpcode(sub);
+        if (!isDefinedSimdOpcode(sub)) {
+            throw new WasmMalformedException("Unknown 0xFD opcode " + sub, position);
+        }
+        if (sub <= 11) {
+            readMemoryArgument(reader, instruction);
+        } else if (sub == 12 || sub == 13) {
+            // v128.const 와 shuffle 의 16바이트 즉시값
+            instruction.setBytes(reader.readBytes(16));
+        } else if (sub >= 21 && sub <= 34) {
+            instruction.setLane(reader.readU8());
+        } else if (sub >= 84 && sub <= 91) {
+            readMemoryArgument(reader, instruction);
+            instruction.setLane(reader.readU8());
+        } else if (sub == 92 || sub == 93) {
+            readMemoryArgument(reader, instruction);
+        }
+    }
+
+    /**
+     * Tells whether a SIMD sub-opcode exists in this specification version.
+     * The gaps are reserved and the relaxed-SIMD codes above 254 belong to a
+     * later proposal.
+     * SIMD 하위 번호가 이 판본에 존재하는지 알려 준다. 빈 번호는 예약이며 254 초과의
+     * Relaxed SIMD 번호는 뒤의 제안에 속한다.
+     *
+     * @param sub SIMD sub-opcode / SIMD 하위 번호
+     * @return true for a defined opcode / 정의된 번호이면 true
+     */
+    private static boolean isDefinedSimdOpcode(int sub) {
+        if (sub < 0 || sub > 254) {
+            return false;
+        }
+        int[] gaps = { 154, 162, 165, 166, 175, 176, 178, 179, 180, 187, 194, 197, 198, 207, 208, 210, 211, 225, 237 };
+        for (int index = 0; index < gaps.length; index++) {
+            if (gaps[index] == sub) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Reads a memarg: alignment hint and offset.
+     * memarg 를 읽는다: 정렬 힌트와 오프셋.
+     *
+     * @param reader body reader / 몸체 판독기
+     * @param instruction instruction being filled / 채우는 명령
+     */
+    private static void readMemoryArgument(BinaryReader reader, Instruction instruction) {
+        instruction.setA(reader.readU32());
+        instruction.setB(reader.readU32());
     }
 
     /**

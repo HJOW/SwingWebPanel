@@ -215,6 +215,9 @@ public final class Instruction {
     /** Value types of a typed select. / 타입 지정 select 의 값 타입. */
     private ValueType[] valueTypes;
 
+    /** Lane index of a SIMD lane instruction, or -1. / SIMD lane 명령의 lane 위치, 없으면 -1. */
+    private int lane = -1;
+
     /** Matching else or end instruction index, or -1. / 짝이 맞는 else 또는 end 명령 위치, 없으면 -1. */
     private int match = -1;
 
@@ -256,6 +259,26 @@ public final class Instruction {
      */
     public void setSubOpcode(int subOpcode) {
         this.subOpcode = subOpcode;
+    }
+
+    /**
+     * Returns the lane index of a SIMD lane instruction.
+     * SIMD lane 명령의 lane 위치를 반환한다.
+     *
+     * @return lane index or -1 / lane 위치 또는 -1
+     */
+    public int getLane() {
+        return lane;
+    }
+
+    /**
+     * Sets the lane index of a SIMD lane instruction.
+     * SIMD lane 명령의 lane 위치를 지정한다.
+     *
+     * @param lane lane index / lane 위치
+     */
+    public void setLane(int lane) {
+        this.lane = lane;
     }
 
     /**

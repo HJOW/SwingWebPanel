@@ -52,6 +52,7 @@ public final class WasmSelfTest {
         checkExportAndStartSections();
         checkInstructionBlocks();
         checkInstructionImmediates();
+        checkSimdImmediates();
         System.out.println("Wasm self tests OK");
     }
 
@@ -313,6 +314,42 @@ public final class WasmSelfTest {
         } catch (WasmMalformedException expected) {
             return;
         }
+    }
+
+    /** Checks SIMD sub-opcodes, constants, masks, memargs and lanes. / SIMD 하위 번호, 상수, 마스크, memarg, lane 을 확인한다. */
+    static void checkSimdImmediates() {
+        byte[] constant = { (byte) 0xfd, 12, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0x0b };
+        List<Instruction> constVector = readExpression(constant);
+        byte[] bytes = constVector.get(0).getBytes();
+        if (bytes.length != 16 || bytes[0] != 0 || bytes[15] != 15 || constVector.get(0).getSubOpcode() != 12) {
+            throw new AssertionError("v128.const bytes");
+        }
+        List<Instruction> shuffle = readExpression(new byte[] { (byte) 0xfd, 13, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0x0b });
+        if (shuffle.get(0).getBytes().length != 16 || shuffle.get(0).getBytes()[7] != 7) {
+            throw new AssertionError("shuffle mask");
+        }
+        expectImmediate(new byte[] { (byte) 0xfd, 0, 2, 8, 0x0b }, 2, 8);
+        List<Instruction> loadLane = readExpression(new byte[] { (byte) 0xfd, 84, 3, 4, 5, 0x0b });
+        if (loadLane.get(0).getA() != 3 || loadLane.get(0).getB() != 4 || loadLane.get(0).getLane() != 5) {
+            throw new AssertionError("SIMD load lane");
+        }
+        List<Instruction> extract = readExpression(new byte[] { (byte) 0xfd, 21, 3, 0x0b });
+        if (extract.get(0).getLane() != 3) {
+            throw new AssertionError("SIMD extract lane");
+        }
+        List<Instruction> plain = readExpression(new byte[] { (byte) 0xfd, 110, 0x0b });
+        if (plain.get(0).getSubOpcode() != 110) {
+            throw new AssertionError("SIMD plain opcode");
+        }
+        // 두 바이트로 인코딩된 상위 하위 번호
+        List<Instruction> high = readExpression(new byte[] { (byte) 0xfd, (byte) 0xfe, 0x01, 0x0b });
+        if (high.get(0).getSubOpcode() != 254) {
+            throw new AssertionError("SIMD high opcode");
+        }
+        expectBadExpression(new byte[] { (byte) 0xfd, (byte) 0x9a, 0x01, 0x0b });
+        expectBadExpression(new byte[] { (byte) 0xfd, 12, 0, 1 });
+        expectBadExpression(new byte[] { (byte) 0xfd, 0, 2 });
+        expectBadExpression(new byte[] { (byte) 0xfd, 21 });
     }
 
     /** Checks scalar, reference, branch, call, memory and table immediates. / 스칼라·참조·분기·호출·메모리·테이블 즉시값을 확인한다. */

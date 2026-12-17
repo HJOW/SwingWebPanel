@@ -10,6 +10,13 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P65-02-c05 SIMD 즉시값 (2026-12-17) ===
+현재 작업 번호: P65-02-c05 완료.
+완료한 내용: 0xFD 접두 SIMD 명령의 하위 번호를 LEB128로 읽고, 메모리 명령의 memarg, lane 명령의 lane, v128.const·shuffle의 16바이트를 해석한다. 2.0에 없는 예약 번호와 254 초과 Relaxed SIMD 번호를 거부한다.
+변경 파일: wasm/.../model/Instruction.java, wasm/.../binary/InstructionReader.java, wasm/.../wasm/WasmSelfTest.java, docs/progress/webassembly-plan.md와 이 문서.
+검증 결과: JDK 6u45에서 v128.const·shuffle 16바이트, memarg, load lane의 정렬·오프셋·lane, extract lane, 일반 opcode, 두 바이트 하위 번호 254를 확인했다. 예약 번호 154, 잘린 상수·memarg·lane이 WasmMalformedException으로 실패했다. mvn -B -pl wasm -am "-Dtest.filter=Module" verify BUILD SUCCESS.
+미해결 사항: 전체 SIMD opcode 대조는 P65-02-h13 에서 한다.
+다음 작업 번호: P65-02-c06.
 ```text
 === P65-02-c02~c04 스칼라·참조·분기·호출·메모리·테이블 opcode (2026-12-17) ===
 현재 작업 번호: P65-02-c02, P65-02-c03, P65-02-c04 완료.
