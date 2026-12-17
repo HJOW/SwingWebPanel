@@ -254,6 +254,17 @@ public final class WasmRuntimeTest {
         if (unbounded.grow(1) != 0 || memory.size() != 2) {
             throw new AssertionError("Independent memories");
         }
+        // store 명령의 피연산자 순서: 주소가 먼저, 값이 나중이다.
+        Store store = new Store();
+        ModuleInstance module = new ModuleInstance(store, new ArrayList<FunctionType>());
+        LinearMemory target = new LinearMemory(new MemoryType(new Limits(1, -1)));
+        module.addMemory(store.allocate(target));
+        DefinedFunction storeFunction = define(module, functionType(NONE, NONE),
+                new byte[] { 0x41, 20, 0x41, 42, 0x36, 2, 0, 0x0b }, NONE);
+        new Interpreter(store, ExecutionLimits.DEFAULT).invoke(storeFunction, new WasmValue[0]);
+        if (target.load8(20) != 42 || target.load8(42) != 0) {
+            throw new AssertionError("Store operand order");
+        }
     }
 
     /** Asserts that reading exactly past the end traps. / 정확히 끝 다음 위치의 읽기가 트랩하는지 확인한다. */
@@ -393,6 +404,11 @@ public final class WasmRuntimeTest {
         final DefinedFunction infinite = define(module, functionType(NONE, NONE),
                 new byte[] { 0x03, 0x40, 0x0c, 0, 0x0b, 0x0b }, NONE);
         expectTrap(limited, infinite, new WasmValue[0]);
+        // 트랩 뒤에도 같은 해석기를 다시 쓸 수 있다.
+        if (limited.invoke(define(module, functionType(NONE, new ValueType[] { ValueType.I32 }),
+                new byte[] { 0x41, 5, 0x0b }, NONE), new WasmValue[0])[0].asI32() != 5) {
+            throw new AssertionError("Interpreter reuse after trap");
+        }
         DefinedFunction recursive = define(module, functionType(NONE, NONE),
                 new byte[] { 0x10, 0, 0x0b }, NONE);
         expectTrap(limited, recursive, new WasmValue[0]);

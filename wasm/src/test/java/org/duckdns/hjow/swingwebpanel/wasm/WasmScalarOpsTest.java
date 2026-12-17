@@ -60,6 +60,12 @@ public final class WasmScalarOpsTest {
         if (i32b(0x48, -1, 1) != 1 || i32b(0x49, -1, 1) != 0) {
             throw new AssertionError("i32 signed/unsigned compare");
         }
+        // eqz 는 값 자체를 검사한다.
+        if (i32u(0x45, 0) != 1 || i32u(0x45, 0x80000000) != 0
+                || apply(0x50, new ValueType[] { ValueType.I64 }, ValueType.I32,
+                    new WasmValue[] { WasmValue.i64(0) }).asI32() != 1) {
+            throw new AssertionError("eqz");
+        }
     }
 
     /** f03: shifts, rotations, counts. / f03: 시프트, 회전, 비트 수. */

@@ -38,6 +38,18 @@ public final class ModuleParser {
     public static byte[] parse(TokenCursor cursor) {
         cursor.expectLparen();
         cursor.expectAtom("module");
+        return parseContent(cursor);
+    }
+
+    /**
+     * Parses the content of a module field after {@code (module} and consumes
+     * its closing parenthesis.
+     * {@code (module} 뒤의 모듈 내용을 해석하고 닫는 괄호를 소비한다.
+     *
+     * @param cursor token cursor / 토큰 커서
+     * @return encoded binary module / 인코딩한 바이너리 모듈
+     */
+    public static byte[] parseContent(TokenCursor cursor) {
         if (cursor.atOtherAtom() && cursor.peek().getText().startsWith("$")) {
             cursor.next(); // 모듈 이름은 바이너리에 들어가지 않는다.
         }
@@ -784,8 +796,22 @@ public final class ModuleParser {
         cursor.expectLparen();
         String op = cursor.expectAtomValue();
         Instr instruction = new Instr(op);
-        while (cursor.atOtherAtom()) {
-            instruction.getImmediates().add(cursor.next().getText());
+        if ("block".equals(op) || "loop".equals(op) || "if".equals(op)) {
+            if (cursor.atOtherAtom() && cursor.peek().getText().startsWith("$")) {
+                instruction.getImmediates().add("label=" + cursor.next().getText());
+            }
+            parseBlockType(cursor, instruction);
+        } else if ("call_indirect".equals(op)) {
+            if (cursor.atOtherAtom()) {
+                instruction.getImmediates().add("table=" + cursor.next().getText());
+            }
+            parseBlockType(cursor, instruction);
+        } else if ("select".equals(op)) {
+            parseBlockType(cursor, instruction);
+        } else {
+            while (cursor.atOtherAtom()) {
+                instruction.getImmediates().add(cursor.next().getText());
+            }
         }
         if ("if".equals(op)) {
             List<Instr> thenBody = new ArrayList<Instr>();
@@ -1569,9 +1595,9 @@ public final class ModuleParser {
      * @param context encoding context / 인코딩 문맥
      */
     private static void writeBlockType(BinaryWriter out, List<String> immediates, EncodingContext context) {
-        String typeRef = null;
         List<Integer> params = new ArrayList<Integer>();
         List<Integer> results = new ArrayList<Integer>();
+        String typeRef = null;
         for (int index = 0; index < immediates.size(); index++) {
             String immediate = immediates.get(index);
             if (immediate.startsWith("type=")) {
@@ -1582,36 +1608,44 @@ public final class ModuleParser {
                 results.add(Integer.valueOf(Integer.parseInt(immediate.substring(7))));
             }
         }
-        if (typeRef != null) {
-            out.s64(context.names.typeNames.resolve(typeRef));
-            return;
-        }
-        if (params.isEmpty() && results.isEmpty()) {
+        if (typeRef == null && params.isEmpty() && results.isEmpty()) {
             out.u8(0x40);
             return;
         }
-        if (params.isEmpty() && results.size() == 1) {
+        if (typeRef == null && params.isEmpty() && results.size() == 1) {
             out.u8(results.get(0).intValue());
             return;
         }
-        // 여러 값 타입은 타입 인덱스로 표현한다.
+        out.s64(resolveTypeIndex(typeRef, params, results, context));
+    }
+
+    /**
+     * Resolves a type use to a type index, appending an implicit type when needed.
+     * 타입 사용을 타입 인덱스로 확정하고 필요하면 암시 타입을 뒤에 붙인다.
+     *
+     * @param typeRef referenced type or null / 참조 타입 또는 null
+     * @param params parameter type codes / 매개변수 타입 코드
+     * @param results result type codes / 결과 타입 코드
+     * @param context encoding context / 인코딩 문맥
+     * @return type index / 타입 인덱스
+     */
+    private static int resolveTypeIndex(String typeRef, List<Integer> params, List<Integer> results,
+            EncodingContext context) {
+        if (typeRef != null) {
+            return context.names.typeNames.resolve(typeRef);
+        }
         List<Param> paramList = new ArrayList<Param>();
         for (int index = 0; index < params.size(); index++) {
             paramList.add(new Param(null, params.get(index).intValue()));
         }
         FunctionSignature signature = new FunctionSignature(paramList, results);
-        int found = -1;
-        for (int item = 0; item < context.names.types.size(); item++) {
-            if (context.names.types.get(item).equals(signature)) {
-                found = item;
-                break;
+        for (int index = 0; index < context.names.types.size(); index++) {
+            if (context.names.types.get(index).equals(signature)) {
+                return index;
             }
         }
-        if (found < 0) {
-            context.names.types.add(signature);
-            found = context.names.types.size() - 1;
-        }
-        out.s64(found);
+        context.names.types.add(signature);
+        return context.names.types.size() - 1;
     }
 
     /**
@@ -1690,7 +1724,20 @@ public final class ModuleParser {
                 }
             }
             BinaryWriter typeWriter = new BinaryWriter();
-            writeBlockType(typeWriter, typeImmediates, context);
+            List<Integer> params = new ArrayList<Integer>();
+            List<Integer> results = new ArrayList<Integer>();
+            String typeRef = null;
+            for (int index = 0; index < typeImmediates.size(); index++) {
+                String immediate = typeImmediates.get(index);
+                if (immediate.startsWith("type=")) {
+                    typeRef = immediate.substring(5);
+                } else if (immediate.startsWith("param=")) {
+                    params.add(Integer.valueOf(Integer.parseInt(immediate.substring(6))));
+                } else if (immediate.startsWith("result=")) {
+                    results.add(Integer.valueOf(Integer.parseInt(immediate.substring(7))));
+                }
+            }
+            typeWriter.u32(resolveTypeIndex(typeRef, params, results, context));
             out.raw(typeWriter.toByteArray());
             out.u32(table);
             return;
@@ -1727,6 +1774,8 @@ public final class ModuleParser {
             }
             out.u8(opcode);
             if (op.startsWith("memory.")) {
+                // memory.size/grow 는 예약된 메모리 인덱스 0 을 뒤에 쓴다.
+                out.u32(0);
                 return;
             }
             int offset = 0;
@@ -1762,9 +1811,18 @@ public final class ModuleParser {
         } else if ("i64.const".equals(op)) {
             out.u8(0x42).s64(Numbers.parseI64(literal));
         } else if ("f32.const".equals(op)) {
-            out.u8(0x43).u32(Numbers.parseF32Bits(literal));
+            // 부동소수 즉시값은 LEB 이 아니라 4바이트 리틀 엔디언 원시 비트다.
+            int bits = Numbers.parseF32Bits(literal);
+            out.u8(0x43);
+            for (int index = 0; index < 4; index++) {
+                out.u8((bits >>> (index * 8)) & 0xff);
+            }
         } else {
-            out.u8(0x44).u64(Numbers.parseF64Bits(literal));
+            long bits = Numbers.parseF64Bits(literal);
+            out.u8(0x44);
+            for (int index = 0; index < 8; index++) {
+                out.u8((int) ((bits >>> (index * 8)) & 0xff));
+            }
         }
     }
 
@@ -1984,7 +2042,7 @@ public final class ModuleParser {
      * @param immediates shape followed by lanes / 형태 뒤에 lane
      * @return 16 bytes / 16바이트
      */
-    private static byte[] packVector(List<String> immediates) {
+    static byte[] packVector(List<String> immediates) {
         String shape = immediates.get(0);
         boolean floatLanes = shape.startsWith("f");
         int width;

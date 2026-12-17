@@ -74,11 +74,14 @@ final class ScalarOps {
      * @param opcode opcode
      */
     private static void i32Compare(Interpreter interpreter, int opcode) {
+        if (opcode == 0x45) { // eqz
+            interpreter.push(WasmValue.i32(interpreter.pop().asI32() == 0 ? 1 : 0));
+            return;
+        }
         int b = interpreter.pop().asI32();
-        int a = opcode == 0x45 ? 0 : interpreter.pop().asI32();
+        int a = interpreter.pop().asI32();
         boolean result;
         switch (opcode) {
-        case 0x45: result = a == 0; break; // eqz
         case 0x46: result = a == b; break;
         case 0x47: result = a != b; break;
         case 0x48: result = a < b; break;
@@ -102,11 +105,14 @@ final class ScalarOps {
      * @param opcode opcode
      */
     private static void i64Compare(Interpreter interpreter, int opcode) {
+        if (opcode == 0x50) { // eqz
+            interpreter.push(WasmValue.i32(interpreter.pop().asI64() == 0 ? 1 : 0));
+            return;
+        }
         long b = interpreter.pop().asI64();
-        long a = opcode == 0x50 ? 0 : interpreter.pop().asI64();
+        long a = interpreter.pop().asI64();
         boolean result;
         switch (opcode) {
-        case 0x50: result = a == 0; break; // eqz
         case 0x51: result = a == b; break;
         case 0x52: result = a != b; break;
         case 0x53: result = a < b; break;
@@ -300,17 +306,17 @@ final class ScalarOps {
         switch (opcode) {
         case 0x8b: result = aBits & 0x7fffffff; break; // abs
         case 0x8c: result = aBits ^ 0x80000000; break; // neg
-        case 0x8d: result = Float.floatToRawIntBits((float) Math.ceil(a)); break; // ceil
-        case 0x8e: result = Float.floatToRawIntBits((float) Math.floor(a)); break; // floor
-        case 0x8f: result = Float.floatToRawIntBits((float) (a < 0 ? Math.ceil(a) : Math.floor(a))); break; // trunc
-        case 0x90: result = Float.floatToRawIntBits((float) Math.rint(a)); break; // nearest
-        case 0x91: result = Float.floatToRawIntBits((float) Math.sqrt(a)); break; // sqrt
+        case 0x8d: result = round32(a, 0); break; // ceil
+        case 0x8e: result = round32(a, 1); break; // floor
+        case 0x8f: result = round32(a, 2); break; // trunc
+        case 0x90: result = round32(a, 3); break; // nearest
+        case 0x91: result = Float.floatToRawIntBits(Float.isNaN(a) ? Float.NaN : (float) Math.sqrt(a)); break; // sqrt
         case 0x92: result = Float.floatToRawIntBits(a + b); break;
         case 0x93: result = Float.floatToRawIntBits(a - b); break;
         case 0x94: result = Float.floatToRawIntBits(a * b); break;
         case 0x95: result = Float.floatToRawIntBits(a / b); break;
-        case 0x96: result = Float.floatToRawIntBits(Math.min(a, b)); break;
-        case 0x97: result = Float.floatToRawIntBits(Math.max(a, b)); break;
+        case 0x96: result = Float.floatToRawIntBits(min32(a, b)); break;
+        case 0x97: result = Float.floatToRawIntBits(max32(a, b)); break;
         case 0x98: result = Float.floatToRawIntBits(Math.copySign(a, b)); break;
         default: throw new WasmTrapException("Unknown f32 opcode " + opcode);
         }
@@ -335,17 +341,17 @@ final class ScalarOps {
         switch (opcode) {
         case 0x99: result = aBits & 0x7fffffffffffffffL; break; // abs
         case 0x9a: result = aBits ^ 0x8000000000000000L; break; // neg
-        case 0x9b: result = Double.doubleToRawLongBits(Math.ceil(a)); break;
-        case 0x9c: result = Double.doubleToRawLongBits(Math.floor(a)); break;
-        case 0x9d: result = Double.doubleToRawLongBits(a < 0 ? Math.ceil(a) : Math.floor(a)); break;
-        case 0x9e: result = Double.doubleToRawLongBits(Math.rint(a)); break;
-        case 0x9f: result = Double.doubleToRawLongBits(Math.sqrt(a)); break;
+        case 0x9b: result = round64(a, 0); break;
+        case 0x9c: result = round64(a, 1); break;
+        case 0x9d: result = round64(a, 2); break;
+        case 0x9e: result = round64(a, 3); break;
+        case 0x9f: result = Double.doubleToRawLongBits(Double.isNaN(a) ? Double.NaN : Math.sqrt(a)); break;
         case 0xa0: result = Double.doubleToRawLongBits(a + b); break;
         case 0xa1: result = Double.doubleToRawLongBits(a - b); break;
         case 0xa2: result = Double.doubleToRawLongBits(a * b); break;
         case 0xa3: result = Double.doubleToRawLongBits(a / b); break;
-        case 0xa4: result = Double.doubleToRawLongBits(Math.min(a, b)); break;
-        case 0xa5: result = Double.doubleToRawLongBits(Math.max(a, b)); break;
+        case 0xa4: result = Double.doubleToRawLongBits(min64(a, b)); break;
+        case 0xa5: result = Double.doubleToRawLongBits(max64(a, b)); break;
         case 0xa6: result = Double.doubleToRawLongBits(Math.copySign(a, b)); break;
         default: throw new WasmTrapException("Unknown f64 opcode " + opcode);
         }
@@ -509,6 +515,118 @@ final class ScalarOps {
             }
             interpreter.push(WasmValue.i32(result));
         }
+    }
+
+    /**
+     * Rounds an f32 to an integral value, returning bits. NaN becomes the
+     * canonical quiet NaN.
+     * f32 를 정수 값으로 반올림해 비트를 반환한다. NaN 은 정규 조용한 NaN 이 된다.
+     *
+     * @param value input / 입력
+     * @param mode 0 ceil, 1 floor, 2 trunc, 3 nearest
+     * @return binary32 bits / binary32 비트
+     */
+    private static int round32(float value, int mode) {
+        if (Float.isNaN(value)) {
+            return 0x7fc00000;
+        }
+        float result;
+        if (mode == 0) {
+            result = (float) Math.ceil(value);
+        } else if (mode == 1) {
+            result = (float) Math.floor(value);
+        } else if (mode == 2) {
+            result = (float) (value < 0 ? Math.ceil(value) : Math.floor(value));
+        } else {
+            result = (float) Math.rint(value);
+        }
+        return Float.floatToRawIntBits(result);
+    }
+
+    /**
+     * Rounds an f64 to an integral value, returning bits. NaN becomes the
+     * canonical quiet NaN.
+     * f64 를 정수 값으로 반올림해 비트를 반환한다. NaN 은 정규 조용한 NaN 이 된다.
+     *
+     * @param value input / 입력
+     * @param mode 0 ceil, 1 floor, 2 trunc, 3 nearest
+     * @return binary64 bits / binary64 비트
+     */
+    private static long round64(double value, int mode) {
+        if (Double.isNaN(value)) {
+            return 0x7ff8000000000000L;
+        }
+        double result;
+        if (mode == 0) {
+            result = Math.ceil(value);
+        } else if (mode == 1) {
+            result = Math.floor(value);
+        } else if (mode == 2) {
+            result = value < 0 ? Math.ceil(value) : Math.floor(value);
+        } else {
+            result = Math.rint(value);
+        }
+        return Double.doubleToRawLongBits(result);
+    }
+
+    /**
+     * Wasm f32 minimum: NaN if either input is NaN, -0 below +0.
+     * Wasm f32 최솟값: 하나라도 NaN 이면 NaN, +0 보다 -0 이 작다.
+     *
+     * @param a first / 첫째
+     * @param b second / 둘째
+     * @return minimum / 최솟값
+     */
+    private static float min32(float a, float b) {
+        if (Float.isNaN(a) || Float.isNaN(b)) {
+            return Float.NaN;
+        }
+        return Math.min(a, b);
+    }
+
+    /**
+     * Wasm f32 maximum.
+     * Wasm f32 최댓값.
+     *
+     * @param a first / 첫째
+     * @param b second / 둘째
+     * @return maximum / 최댓값
+     */
+    private static float max32(float a, float b) {
+        if (Float.isNaN(a) || Float.isNaN(b)) {
+            return Float.NaN;
+        }
+        return Math.max(a, b);
+    }
+
+    /**
+     * Wasm f64 minimum.
+     * Wasm f64 최솟값.
+     *
+     * @param a first / 첫째
+     * @param b second / 둘째
+     * @return minimum / 최솟값
+     */
+    private static double min64(double a, double b) {
+        if (Double.isNaN(a) || Double.isNaN(b)) {
+            return Double.NaN;
+        }
+        return Math.min(a, b);
+    }
+
+    /**
+     * Wasm f64 maximum.
+     * Wasm f64 최댓값.
+     *
+     * @param a first / 첫째
+     * @param b second / 둘째
+     * @return maximum / 최댓값
+     */
+    private static double max64(double a, double b) {
+        if (Double.isNaN(a) || Double.isNaN(b)) {
+            return Double.NaN;
+        }
+        return Math.max(a, b);
     }
 
     /**

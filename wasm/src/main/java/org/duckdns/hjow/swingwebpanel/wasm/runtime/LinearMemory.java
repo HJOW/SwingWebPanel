@@ -131,7 +131,8 @@ public final class LinearMemory {
     private void checkRange(long address, int width) {
         long offset = address & 0xffffffffL;
         if (offset + width > byteSize()) {
-            throw new WasmTrapException("out of bounds memory access");
+            throw new WasmTrapException("out of bounds memory access: address " + offset
+                    + " width " + width + " size " + byteSize());
         }
     }
 

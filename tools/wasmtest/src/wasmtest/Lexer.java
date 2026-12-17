@@ -47,6 +47,11 @@ public final class Lexer {
      * @return next token, or EOF at the end / 다음 토큰, 끝이면 EOF
      */
     public Token next() {
+        // UTF-8 BOM 이 있으면 건너뛴다.
+        if (position == 0 && input.length >= 3 && (input[0] & 0xff) == 0xef
+                && (input[1] & 0xff) == 0xbb && (input[2] & 0xff) == 0xbf) {
+            position = 3;
+        }
         skipSpaceAndComments();
         if (position >= input.length) {
             return new Token(Token.Kind.EOF, null, null, line, column);

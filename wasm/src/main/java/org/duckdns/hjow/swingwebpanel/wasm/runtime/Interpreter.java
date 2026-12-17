@@ -103,8 +103,24 @@ public final class Interpreter {
     public WasmValue[] invokeDefined(DefinedFunction function, WasmValue[] arguments) {
         checkArguments(function, arguments);
         int targetDepth = frames.size();
+        if (targetDepth == 0) {
+            // 최상위 호출마다 명령 예산을 새로 시작한다.
+            steps = 0;
+        }
+        int stackDepth = stack.size();
         pushFrame(function, arguments);
-        return run(targetDepth);
+        try {
+            return run(targetDepth);
+        } catch (RuntimeException failure) {
+            // 트랩이나 오류 뒤에는 해석기 상태를 호출 전으로 되돌린다.
+            while (frames.size() > targetDepth) {
+                frames.remove(frames.size() - 1);
+            }
+            while (stack.size() > stackDepth) {
+                stack.remove(stack.size() - 1);
+            }
+            throw failure;
+        }
     }
 
     /**
@@ -553,9 +569,11 @@ public final class Interpreter {
     private void executeMemory(int opcode, Instruction instruction) {
         ModuleInstance module = frames.get(frames.size() - 1).getFunction().getModule();
         LinearMemory memory = module.memory(0);
-        long address = (pop().asI32() & 0xffffffffL) + (instruction.getB() & 0xffffffffL);
+        long offset = instruction.getB() & 0xffffffffL;
         if (opcode >= Instruction.I32_STORE) {
+            // store 는 값이 스택 위에 있고 주소가 그 아래에 있다.
             WasmValue value = pop();
+            long address = (pop().asI32() & 0xffffffffL) + offset;
             int width = storeWidth(opcode);
             if (width == 8) {
                 memory.storeLong(address, value.asI64());
@@ -568,6 +586,7 @@ public final class Interpreter {
             }
             return;
         }
+        long address = (pop().asI32() & 0xffffffffL) + offset;
         int width = loadWidth(opcode);
         if (width == 8) {
             push(WasmValue.i64(memory.loadLong(address)));

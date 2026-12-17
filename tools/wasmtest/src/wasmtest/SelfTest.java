@@ -30,7 +30,34 @@ public final class SelfTest {
         checkNames();
         checkModuleParser();
         checkInstructionText();
+        checkScriptRunner();
         System.out.println("wasmtest self tests OK");
+    }
+
+    /** Checks script commands, actions, assertions and cross-module imports. / 스크립트 명령, 액션, 단언, 모듈 간 가져오기를 확인한다. */
+    private static void checkScriptRunner() {
+        String script =
+            "(module (func (export \"add\") (param i32 i32) (result i32) local.get 0 local.get 1 i32.add))\n"
+            + "(assert_return (invoke \"add\" (i32.const 1) (i32.const 2)) (i32.const 3))\n"
+            + "(assert_return (invoke \"add\" (i32.const -1) (i32.const 1)) (i32.const 0))\n"
+            + "(assert_trap (invoke \"add\") \"missing arguments\")\n"
+            + "(module $m (func (export \"f\") (result i32) i32.const 7))\n"
+            + "(register \"test\" $m)\n"
+            + "(assert_return (invoke $m \"f\") (i32.const 7))\n"
+            + "(module $a (func (export \"g\") (result i32) i32.const 5))\n"
+            + "(register \"A\" $a)\n"
+            + "(module (import \"A\" \"g\" (func $g (result i32))) (func (export \"h\") (result i32) call $g))\n"
+            + "(assert_return (invoke \"h\") (i32.const 5))\n"
+            + "(module (import \"spectest\" \"print_i32\" (func (param i32))))\n"
+            + "(assert_invalid (module (func (result i32))) \"type mismatch\")\n"
+            + "(assert_malformed (module binary \"\\00asm\") \"unexpected end\")\n";
+        ScriptRunner.Result result = new ScriptRunner("inline.wast", script.getBytes()).run();
+        if (!result.getFailures().isEmpty()) {
+            throw new AssertionError("Script failures: " + result.getFailures());
+        }
+        if (result.getPassed() < 7) {
+            throw new AssertionError("Script passed " + result.getPassed());
+        }
     }
 
     /** Checks flat and folded instruction text, immediates and labels. / 평면·접힌 명령 텍스트, 즉시값, 레이블을 확인한다. */

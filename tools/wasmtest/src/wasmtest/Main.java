@@ -48,12 +48,43 @@ public final class Main {
             SelfTest.run();
             System.exit(EXIT_OK);
         }
+        if (args.length == 2 && "--encode".equals(args[0])) {
+            // (module ...) 텍스트를 바이너리 16진수로 출력하는 진단 모드
+            try {
+                File file = new File(args[1]);
+                Lexer lexer = new Lexer(readFile(file));
+                List<Token> tokens = new java.util.ArrayList<Token>();
+                while (true) {
+                    Token token = lexer.next();
+                    tokens.add(token);
+                    if (token.isEof()) {
+                        break;
+                    }
+                }
+                TokenCursor cursor = new TokenCursor(tokens);
+                cursor.expectLparen();
+                cursor.expectAtom("module");
+                byte[] binary = ModuleParser.parseContent(cursor);
+                StringBuilder hex = new StringBuilder();
+                for (int index = 0; index < binary.length; index++) {
+                    hex.append(Integer.toHexString(binary[index] & 0xff)).append(' ');
+                }
+                System.out.println(hex.toString());
+                System.exit(EXIT_OK);
+            } catch (IOException failure) {
+                System.err.println("[ERROR] " + failure.getMessage());
+                System.exit(EXIT_USAGE);
+            }
+        }
         if (args.length < 1 || args.length > 2) {
             System.err.println("usage: wasmtest <core-test-dir> [manifest]");
             System.exit(EXIT_USAGE);
         }
         File directory = new File(args[0]);
         File manifestFile = new File(args.length == 2 ? args[1] : "tools/wasmtest/data/core-manifest.txt");
+        if (directory.isFile()) {
+            System.exit(runScript(directory) ? EXIT_OK : EXIT_FAILURE);
+        }
         if (!directory.isDirectory() || !manifestFile.isFile()) {
             System.err.println("[ERROR] Missing test directory or manifest");
             System.exit(EXIT_USAGE);
@@ -75,10 +106,90 @@ public final class Main {
                 }
             }
             System.out.println("Verified " + entries.size() + " pinned files");
-            System.exit(EXIT_OK);
+            int failedFiles = 0;
+            int totalPassed = 0;
+            for (int index = 0; index < entries.size(); index++) {
+                File file = new File(directory, entries.get(index).getPath());
+                ScriptRunner.Result result = runScriptResult(file);
+                totalPassed += result.getPassed();
+                if (result.getFailures().isEmpty()) {
+                    System.out.println("PASS " + entries.get(index).getPath() + " (" + result.getPassed() + " assertions)");
+                } else {
+                    failedFiles++;
+                    System.out.println("FAIL " + entries.get(index).getPath() + " (" + result.getPassed()
+                            + " passed, " + result.getFailures().size() + " failures)");
+                    for (int item = 0; item < result.getFailures().size() && item < 5; item++) {
+                        System.out.println("  " + result.getFailures().get(item));
+                    }
+                }
+            }
+            System.out.println("Summary: " + (entries.size() - failedFiles) + " files passed, "
+                    + failedFiles + " failed, " + totalPassed + " assertions passed");
+            System.exit(failedFiles == 0 ? EXIT_OK : EXIT_FAILURE);
         } catch (IOException failure) {
             System.err.println("[ERROR] " + failure.getMessage());
             System.exit(EXIT_FAILURE);
+        }
+    }
+
+    /**
+     * Runs one .wast file and prints its failures.
+     * .wast 파일 하나를 실행하고 실패를 출력한다.
+     *
+     * @param file script file / 스크립트 파일
+     * @return true when every assertion passed / 모든 단언이 통과하면 true
+     */
+    private static boolean runScript(File file) {
+        ScriptRunner.Result result = runScriptResult(file);
+        System.out.println(result.getFileName() + ": " + result.getPassed() + " assertions passed, "
+                + result.getFailures().size() + " failures");
+        for (int index = 0; index < result.getFailures().size(); index++) {
+            System.out.println("  " + result.getFailures().get(index));
+        }
+        return result.getFailures().isEmpty();
+    }
+
+    /**
+     * Runs one .wast file.
+     * .wast 파일 하나를 실행한다.
+     *
+     * @param file script file / 스크립트 파일
+     * @return result / 결과
+     */
+    private static ScriptRunner.Result runScriptResult(File file) {
+        try {
+            byte[] source = readFile(file);
+            return new ScriptRunner(file.getPath(), source).run();
+        } catch (IOException failure) {
+            throw new IllegalStateException(failure);
+        } catch (RuntimeException failure) {
+            // 한 파일의 실패가 나머지 파일 실행을 막지 않게 한다.
+            List<String> failures = new java.util.ArrayList<String>();
+            failures.add(String.valueOf(failure));
+            return new ScriptRunner.Result(file.getPath(), 0, 0, failures);
+        }
+    }
+
+    /**
+     * Reads a whole file.
+     * 파일 전체를 읽는다.
+     *
+     * @param file input / 입력
+     * @return bytes / 바이트
+     * @throws IOException when reading fails / 읽기 실패 시
+     */
+    private static byte[] readFile(File file) throws IOException {
+        InputStream input = new FileInputStream(file);
+        try {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[16384];
+            int read;
+            while ((read = input.read(buffer)) >= 0) {
+                out.write(buffer, 0, read);
+            }
+            return out.toByteArray();
+        } finally {
+            input.close();
         }
     }
 

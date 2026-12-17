@@ -636,19 +636,19 @@ final class SimdOps {
         switch (op) {
         case 0: return Float.intBitsToFloat(Float.floatToRawIntBits(x) & 0x7fffffff);
         case 1: return Float.intBitsToFloat(Float.floatToRawIntBits(x) ^ 0x80000000);
-        case 2: return (float) Math.sqrt(x);
+        case 2: return Float.isNaN(x) ? Float.NaN : (float) Math.sqrt(x);
         case 3: return x + y;
         case 4: return x - y;
         case 5: return x * y;
         case 6: return x / y;
-        case 7: return Math.min(x, y);
-        case 8: return Math.max(x, y);
+        case 7: return Float.isNaN(x) || Float.isNaN(y) ? Float.NaN : Math.min(x, y);
+        case 8: return Float.isNaN(x) || Float.isNaN(y) ? Float.NaN : Math.max(x, y);
         case 9: return y < x ? y : x;
         case 10: return x < y ? y : x;
-        case 11: return (float) Math.ceil(x);
-        case 12: return (float) Math.floor(x);
-        case 13: return (float) (x < 0 ? Math.ceil(x) : Math.floor(x));
-        default: return (float) Math.rint(x);
+        case 11: return Float.isNaN(x) ? Float.NaN : (float) Math.ceil(x);
+        case 12: return Float.isNaN(x) ? Float.NaN : (float) Math.floor(x);
+        case 13: return Float.isNaN(x) ? Float.NaN : (float) (x < 0 ? Math.ceil(x) : Math.floor(x));
+        default: return Float.isNaN(x) ? Float.NaN : (float) Math.rint(x);
         }
     }
 
@@ -665,19 +665,19 @@ final class SimdOps {
         switch (op) {
         case 0: return Double.longBitsToDouble(Double.doubleToRawLongBits(x) & 0x7fffffffffffffffL);
         case 1: return Double.longBitsToDouble(Double.doubleToRawLongBits(x) ^ 0x8000000000000000L);
-        case 2: return Math.sqrt(x);
+        case 2: return Double.isNaN(x) ? Double.NaN : Math.sqrt(x);
         case 3: return x + y;
         case 4: return x - y;
         case 5: return x * y;
         case 6: return x / y;
-        case 7: return Math.min(x, y);
-        case 8: return Math.max(x, y);
+        case 7: return Double.isNaN(x) || Double.isNaN(y) ? Double.NaN : Math.min(x, y);
+        case 8: return Double.isNaN(x) || Double.isNaN(y) ? Double.NaN : Math.max(x, y);
         case 9: return y < x ? y : x;
         case 10: return x < y ? y : x;
-        case 11: return Math.ceil(x);
-        case 12: return Math.floor(x);
-        case 13: return x < 0 ? Math.ceil(x) : Math.floor(x);
-        default: return Math.rint(x);
+        case 11: return Double.isNaN(x) ? Double.NaN : Math.ceil(x);
+        case 12: return Double.isNaN(x) ? Double.NaN : Math.floor(x);
+        case 13: return Double.isNaN(x) ? Double.NaN : (x < 0 ? Math.ceil(x) : Math.floor(x));
+        default: return Double.isNaN(x) ? Double.NaN : Math.rint(x);
         }
     }
 
