@@ -1,0 +1,219 @@
+package org.duckdns.hjow.swingwebpanel.wasm;
+
+import java.util.Arrays;
+
+import org.duckdns.hjow.swingwebpanel.wasm.binary.BinaryReader;
+import org.duckdns.hjow.swingwebpanel.wasm.binary.InstructionReader;
+import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.DefinedFunction;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.ExecutionLimits;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.Interpreter;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.ModuleInstance;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.Store;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.Vector128;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmValue;
+
+/**
+ * SIMD lane, splat, shuffle and bitwise checks.
+ * SIMD lane, splat, 셔플, 비트 연산 시험이다.
+ */
+public final class WasmSimdTest {
+    /** Prevents construction of the test entry point. / 시험 진입점의 인스턴스 생성을 막는다. */
+    private WasmSimdTest() {
+    }
+
+    /**
+     * Runs every SIMD check implemented so far.
+     * 지금까지 구현한 SIMD 검사를 실행한다.
+     */
+    public static void run() {
+        checkLaneLayout();
+        checkSplatExtractReplace();
+        checkShuffleSwizzle();
+        checkBitwise();
+    }
+
+    /** h01: byte order across lane widths. / h01: lane 폭별 바이트 순서. */
+    private static void checkLaneLayout() {
+        byte[] bytes = new byte[16];
+        for (int index = 0; index < 16; index++) {
+            bytes[index] = (byte) index;
+        }
+        WasmValue value = Vector128.fromBytes(bytes);
+        long[] lanes = Vector128.fromValue(value);
+        if (Vector128.getI8(lanes, 0) != 0 || Vector128.getI8(lanes, 15) != 15
+                || Vector128.getI16(lanes, 0) != 0x0100 || Vector128.getI16(lanes, 7) != 0x0f0e
+                || Vector128.getI32(lanes, 0) != 0x03020100 || Vector128.getI32(lanes, 3) != 0x0f0e0d0c
+                || Vector128.getI64(lanes, 0) != 0x0706050403020100L
+                || Vector128.getI64(lanes, 1) != 0x0f0e0d0c0b0a0908L) {
+            throw new AssertionError("Lane layout");
+        }
+        if (!Arrays.equals(Vector128.toBytes(value), bytes)) {
+            throw new AssertionError("Vector byte round trip");
+        }
+    }
+
+    /** h02: splat and extract/replace. / h02: splat 과 extract/replace. */
+    private static void checkSplatExtractReplace() {
+        WasmValue splat = run(15, new ValueType[] { ValueType.I32 }, ValueType.V128, WasmValue.i32(0x81));
+        long[] lanes = Vector128.fromValue(splat);
+        for (int lane = 0; lane < 16; lane++) {
+            if (Vector128.getI8(lanes, lane) != 0x81) {
+                throw new AssertionError("i8x16.splat");
+            }
+        }
+        WasmValue source = Vector128.fromBytes(new byte[] { -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 });
+        int signed = runWithImmediate(21, new byte[] { 0 }, new ValueType[] { ValueType.V128 }, ValueType.I32, source).asI32();
+        int unsigned = runWithImmediate(22, new byte[] { 0 }, new ValueType[] { ValueType.V128 }, ValueType.I32, source).asI32();
+        if (signed != -1 || unsigned != 255) {
+            throw new AssertionError("i8x16.extract_lane_s/u");
+        }
+        WasmValue replaced = runWithImmediate(28, new byte[] { 0 }, new ValueType[] { ValueType.V128, ValueType.I32 }, ValueType.V128,
+                Vector128.fromBytes(new byte[16]), WasmValue.i32(0x11223344));
+        long[] replacedLanes = Vector128.fromValue(replaced);
+        if (Vector128.getI32(replacedLanes, 0) != 0x11223344 || Vector128.getI32(replacedLanes, 1) != 0) {
+            throw new AssertionError("i32x4.replace_lane");
+        }
+    }
+
+    /** h03: shuffle and swizzle. / h03: 셔플과 swizzle. */
+    private static void checkShuffleSwizzle() {
+        WasmValue first = Vector128.fromBytes(new byte[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 });
+        WasmValue second = Vector128.fromBytes(new byte[] { 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 });
+        byte[] mask = new byte[16];
+        for (int index = 0; index < 16; index++) {
+            mask[index] = (byte) (15 - index);
+        }
+        mask[0] = 31;
+        WasmValue shuffled = runWithBytes(13, mask, first, second);
+        long[] lanes = Vector128.fromValue(shuffled);
+        if (Vector128.getI8(lanes, 0) != 31 || Vector128.getI8(lanes, 1) != 14 || Vector128.getI8(lanes, 15) != 0) {
+            throw new AssertionError("i8x16.shuffle");
+        }
+        WasmValue indices = Vector128.fromBytes(new byte[] { 15, 16, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 });
+        WasmValue swizzled = run(14, new ValueType[] { ValueType.V128, ValueType.V128 }, ValueType.V128, first, indices);
+        long[] swizzledLanes = Vector128.fromValue(swizzled);
+        if (Vector128.getI8(swizzledLanes, 0) != 15 || Vector128.getI8(swizzledLanes, 1) != 0
+                || Vector128.getI8(swizzledLanes, 2) != 0) {
+            throw new AssertionError("i8x16.swizzle");
+        }
+    }
+
+    /** h04: logic, bitselect, any_true, all_true and bitmask. / h04: 논리, bitselect, any_true, all_true, bitmask. */
+    private static void checkBitwise() {
+        WasmValue a = WasmValue.v128(0x0f0f0f0f0f0f0f0fL, 0xff00ff00ff00ff00L);
+        WasmValue b = WasmValue.v128(0x3333333333333333L, 0x00ff00ff00ff00ffL);
+        if (!run(78, new ValueType[] { ValueType.V128, ValueType.V128 }, ValueType.V128, a, b)
+                .equals(WasmValue.v128(a.getLow() & b.getLow(), a.getHigh() & b.getHigh()))) {
+            throw new AssertionError("v128.and");
+        }
+        if (!run(79, new ValueType[] { ValueType.V128, ValueType.V128 }, ValueType.V128, a, b)
+                .equals(WasmValue.v128(a.getLow() & ~b.getLow(), a.getHigh() & ~b.getHigh()))) {
+            throw new AssertionError("v128.andnot");
+        }
+        WasmValue mask = WasmValue.v128(-1L, 0L);
+        if (!run(82, new ValueType[] { ValueType.V128, ValueType.V128, ValueType.V128 }, ValueType.V128, a, b, mask)
+                .equals(WasmValue.v128(b.getLow(), a.getHigh()))) {
+            throw new AssertionError("v128.bitselect");
+        }
+        if (run(83, new ValueType[] { ValueType.V128 }, ValueType.I32, WasmValue.v128(0, 0)).asI32() != 0
+                || run(83, new ValueType[] { ValueType.V128 }, ValueType.I32, WasmValue.v128(0, 1)).asI32() != 1) {
+            throw new AssertionError("v128.any_true");
+        }
+        if (run(99, new ValueType[] { ValueType.V128 }, ValueType.I32, WasmValue.v128(-1L, -1L)).asI32() != 1
+                || run(99, new ValueType[] { ValueType.V128 }, ValueType.I32, WasmValue.v128(-1L, 0L)).asI32() != 0) {
+            throw new AssertionError("i8x16.all_true");
+        }
+        WasmValue signs = WasmValue.v128(0x8000000080000000L, 0x0000000180000000L);
+        if (run(164, new ValueType[] { ValueType.V128 }, ValueType.I32, signs).asI32() != 0x7) {
+            throw new AssertionError("i32x4.bitmask");
+        }
+    }
+
+    /**
+     * Runs one SIMD opcode with arguments.
+     * 인수와 함께 SIMD opcode 하나를 실행한다.
+     *
+     * @param sub sub-opcode / 하위 번호
+     * @param params parameter types / 매개변수 타입
+     * @param result result type / 결과 타입
+     * @param arguments arguments / 인수
+     * @return result value / 결과 값
+     */
+    private static WasmValue run(int sub, ValueType[] params, ValueType result, WasmValue... arguments) {
+        return invoke(sub, null, params, result, arguments);
+    }
+
+    /**
+     * Runs one SIMD opcode with a byte immediate.
+     * 바이트 즉시값과 함께 SIMD opcode 하나를 실행한다.
+     *
+     * @param sub sub-opcode / 하위 번호
+     * @param immediate immediate bytes / 즉시값 바이트
+     * @param params parameter types / 매개변수 타입
+     * @param result result type / 결과 타입
+     * @param arguments arguments / 인수
+     * @return result value / 결과 값
+     */
+    private static WasmValue runWithImmediate(int sub, byte[] immediate, ValueType[] params, ValueType result,
+            WasmValue... arguments) {
+        return invoke(sub, immediate, params, result, arguments);
+    }
+
+    /**
+     * Runs a shuffle with a 16-byte immediate.
+     * 16바이트 즉시값으로 셔플을 실행한다.
+     *
+     * @param sub sub-opcode / 하위 번호
+     * @param immediate 16-byte immediate / 16바이트 즉시값
+     * @param arguments arguments / 인수
+     * @return result value / 결과 값
+     */
+    private static WasmValue runWithBytes(int sub, byte[] immediate, WasmValue... arguments) {
+        return invoke(sub, immediate, new ValueType[] { ValueType.V128, ValueType.V128 }, ValueType.V128, arguments);
+    }
+
+    /**
+     * Builds and invokes a SIMD function.
+     * SIMD 함수를 만들어 호출한다.
+     *
+     * @param sub sub-opcode / 하위 번호
+     * @param immediate optional 16-byte immediate / 선택적 16바이트 즉시값
+     * @param params parameter types / 매개변수 타입
+     * @param result result type / 결과 타입
+     * @param arguments arguments / 인수
+     * @return result value / 결과 값
+     */
+    private static WasmValue invoke(int sub, byte[] immediate, ValueType[] params, ValueType result,
+            WasmValue[] arguments) {
+        Store store = new Store();
+        FunctionType type = new FunctionType(params, new ValueType[] { result });
+        ModuleInstance module = new ModuleInstance(store, Arrays.asList(new FunctionType[] { type }));
+        byte[] code = new byte[params.length * 2 + 5 + (immediate == null ? 0 : immediate.length)];
+        int position = 0;
+        for (int index = 0; index < params.length; index++) {
+            code[position++] = 0x20;
+            code[position++] = (byte) index;
+        }
+        code[position++] = (byte) 0xfd;
+        // 하위 번호는 LEB128 이다.
+        int remaining = sub;
+        do {
+            int next = remaining & 0x7f;
+            remaining = remaining >>> 7;
+            code[position++] = (byte) (remaining == 0 ? next : (next | 0x80));
+        } while (remaining != 0);
+        if (immediate != null) {
+            System.arraycopy(immediate, 0, code, position, immediate.length);
+            position += immediate.length;
+        }
+        code[position++] = 0x0b;
+        byte[] exact = new byte[position];
+        System.arraycopy(code, 0, exact, 0, position);
+        DefinedFunction function = new DefinedFunction(type, module,
+                InstructionReader.readExpression(new BinaryReader(exact)), new ValueType[0]);
+        module.addFunction(store.allocate(function));
+        return new Interpreter(store, ExecutionLimits.DEFAULT).invoke(function, arguments)[0];
+    }
+}

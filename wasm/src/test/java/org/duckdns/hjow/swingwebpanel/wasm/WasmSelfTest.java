@@ -62,6 +62,7 @@ public final class WasmSelfTest {
         WasmValidationTest.run();
         WasmRuntimeTest.run();
         WasmScalarOpsTest.run();
+        WasmSimdTest.run();
         System.out.println("Wasm self tests OK");
     }
 

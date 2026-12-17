@@ -332,6 +332,9 @@ public final class Interpreter {
             }
             executeMisc(frame, instruction);
             return null;
+        case Instruction.PREFIX_FD:
+            SimdOps.execute(this, instruction);
+            return null;
         default:
             throw new WasmTrapException("Instruction not implemented: 0x" + Integer.toHexString(opcode));
         }

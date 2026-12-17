@@ -137,10 +137,10 @@ SIMD는 첫 스칼라 기능 완료의 선행 조건이 아니다. 각 계열은
 
 | 작업 | 선행 | 위치와 기준 | 구현 범위와 완료 시험 |
 | --- | --- | --- | --- |
-| [ ] P65-02-h01 벡터 값과 lane 배치 | P65-02-e01·P65-02-d11 | `runtime/Vector128`. Core §2.2.4·4.3.1·4.4.3 | 상수와 lane별 읽기·쓰기 공용 표현을 만든다. 고유 바이트 0~15를 모든 lane 폭에서 읽고 첫·마지막 lane의 순서와 범위를 확인한다. |
-| [ ] P65-02-h02 splat·extract·replace | P65-02-h01 | `runtime/SimdLaneOps`. Core §4.4.3 | 정수·float splat/extract/replace를 구현한다. `i8x16.extract_lane_s/u`의 −1/255 차이, float −0와 하나의 lane만 바뀌는지를 확인한다. |
-| [ ] P65-02-h03 shuffle·swizzle | P65-02-h01 | `runtime/SimdLaneOps`. Core §3.3.3·4.4.3 | shuffle의 두 벡터 인덱스와 swizzle의 범위 밖 0을 처리한다. 양쪽 벡터의 첫·마지막 lane, swizzle의 15·16·255, 잘못된 shuffle 마스크를 확인한다. |
-| [ ] P65-02-h04 비트와 논리 판정 | P65-02-h01 | `runtime/SimdBitOps`. Core §4.4.3 | v128 논리 연산, bitselect·any_true와 정수 lane의 all_true·bitmask를 구현한다. 한 비트와 한 lane만 설정한 입력에서 마스크 방향·스칼라 결과를 확인한다. |
+| [x] P65-02-h01 벡터 값과 lane 배치 | P65-02-e01·P65-02-d11 | `runtime/Vector128`. Core §2.2.4·4.3.1·4.4.3 | 상수와 lane별 읽기·쓰기 공용 표현을 만든다. 고유 바이트 0~15를 모든 lane 폭에서 읽고 첫·마지막 lane의 순서와 범위를 확인한다. |
+| [x] P65-02-h02 splat·extract·replace | P65-02-h01 | `runtime/SimdLaneOps`. Core §4.4.3 | 정수·float splat/extract/replace를 구현한다. `i8x16.extract_lane_s/u`의 −1/255 차이, float −0와 하나의 lane만 바뀌는지를 확인한다. |
+| [x] P65-02-h03 shuffle·swizzle | P65-02-h01 | `runtime/SimdLaneOps`. Core §3.3.3·4.4.3 | shuffle의 두 벡터 인덱스와 swizzle의 범위 밖 0을 처리한다. 양쪽 벡터의 첫·마지막 lane, swizzle의 15·16·255, 잘못된 shuffle 마스크를 확인한다. |
+| [x] P65-02-h04 비트와 논리 판정 | P65-02-h01 | `runtime/SimdBitOps`. Core §4.4.3 | v128 논리 연산, bitselect·any_true와 정수 lane의 all_true·bitmask를 구현한다. 한 비트와 한 lane만 설정한 입력에서 마스크 방향·스칼라 결과를 확인한다. |
 | [ ] P65-02-h05 벡터 메모리 전체·부분 | P65-02-h01·P65-02-g02 | `runtime/SimdMemoryOps`. Core §4.4.3 | 전체 load/store, lane load/store, splat·zero·확장 load를 구현한다. 16바이트 끝 경계, lane 메모리 접근 폭, 확장된 부호와 나머지 lane 보존을 확인한다. |
 | [ ] P65-02-h06 정수 덧셈·곱셈·이동 | P65-02-h01·P65-02-f03 | `runtime/SimdIntegerOps`. Core §4.4.3 | 명령 색인에 있는 기본 add/sub/mul·abs/neg·shift를 구현한다. 작은 lane에서 순환하는 연산, 각 폭의 이동량 나머지와 최솟값 abs를 확인한다. |
 | [ ] P65-02-h07 정수 비교·min/max·popcount | P65-02-h01·P65-02-f04 | `runtime/SimdIntegerOps`. Core §4.4.3 | signed/unsigned 비교와 min/max 및 바이트 popcount를 구현한다. 부호가 다른 lane의 결과와 비교 참이 해당 lane의 모든 비트 1인지 확인한다. |
