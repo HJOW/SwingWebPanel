@@ -44,6 +44,15 @@ public final class WasmAgent {
     /** Function wrapper back to its runtime function. / 함수 래퍼에서 실행 함수로. */
     private final Map<JsObject, FunctionInstance> wrappedFunctions = new IdentityHashMap<JsObject, FunctionInstance>();
 
+    /** Memory wrapper back to its runtime memory. / 메모리 래퍼에서 실행 메모리로. */
+    private final Map<JsObject, LinearMemory> wrappedMemories = new IdentityHashMap<JsObject, LinearMemory>();
+
+    /** Table wrapper back to its runtime table. / 테이블 래퍼에서 실행 테이블로. */
+    private final Map<JsObject, TableInstance> wrappedTables = new IdentityHashMap<JsObject, TableInstance>();
+
+    /** Global wrapper back to its runtime global. / 전역 래퍼에서 실행 전역으로. */
+    private final Map<JsObject, GlobalInstance> wrappedGlobals = new IdentityHashMap<JsObject, GlobalInstance>();
+
     /**
      * Creates an agent for one realm.
      * realm 하나의 에이전트를 만든다.
@@ -109,7 +118,20 @@ public final class WasmAgent {
      * @return cached wrapper / 캐시한 래퍼
      */
     public JsObject wrapMemory(LinearMemory memory) {
-        return wrap(memory, "Memory");
+        JsObject wrapper = wrap(memory, "Memory");
+        wrappedMemories.put(wrapper, memory);
+        return wrapper;
+    }
+
+    /**
+     * Returns the runtime memory behind a wrapper.
+     * 래퍼 뒤의 실행 메모리를 반환한다.
+     *
+     * @param wrapper JS wrapper object / JS 래퍼 객체
+     * @return memory instance or null / 메모리 인스턴스 또는 null
+     */
+    public LinearMemory memoryOf(JsObject wrapper) {
+        return wrappedMemories.get(wrapper);
     }
 
     /**
@@ -120,7 +142,20 @@ public final class WasmAgent {
      * @return cached wrapper / 캐시한 래퍼
      */
     public JsObject wrapTable(TableInstance table) {
-        return wrap(table, "Table");
+        JsObject wrapper = wrap(table, "Table");
+        wrappedTables.put(wrapper, table);
+        return wrapper;
+    }
+
+    /**
+     * Returns the runtime table behind a wrapper.
+     * 래퍼 뒤의 실행 테이블을 반환한다.
+     *
+     * @param wrapper JS wrapper object / JS 래퍼 객체
+     * @return table instance or null / 테이블 인스턴스 또는 null
+     */
+    public TableInstance tableOf(JsObject wrapper) {
+        return wrappedTables.get(wrapper);
     }
 
     /**
@@ -131,7 +166,20 @@ public final class WasmAgent {
      * @return cached wrapper / 캐시한 래퍼
      */
     public JsObject wrapGlobal(GlobalInstance global) {
-        return wrap(global, "Global");
+        JsObject wrapper = wrap(global, "Global");
+        wrappedGlobals.put(wrapper, global);
+        return wrapper;
+    }
+
+    /**
+     * Returns the runtime global behind a wrapper.
+     * 래퍼 뒤의 실행 전역을 반환한다.
+     *
+     * @param wrapper JS wrapper object / JS 래퍼 객체
+     * @return global instance or null / 전역 인스턴스 또는 null
+     */
+    public GlobalInstance globalOf(JsObject wrapper) {
+        return wrappedGlobals.get(wrapper);
     }
 
     /**
