@@ -757,7 +757,8 @@ public final class WasmNamespace {
      */
     private JsObject buildExports(JsRealm realm, org.duckdns.hjow.swingwebpanel.wasm.runtime.ModuleInstance instance,
             org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule module) {
-        JsObject exports = realm.newObject();
+        // 규격: exports 객체는 프로토타입이 null 인 보통 객체다.
+        JsObject exports = new JsObject(null);
         for (int index = 0; index < module.getExports().size(); index++) {
             org.duckdns.hjow.swingwebpanel.wasm.model.Export entry = module.getExports().get(index);
             JsObject wrapper;

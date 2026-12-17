@@ -51,10 +51,9 @@ public final class WasmImports {
             imports = realm.newObject();
         } else if (importObject instanceof JsObject) {
             imports = (JsObject) importObject;
-        } else if (importObject.isNull()) {
-            throw WasmErrors.typeError("Import object is null");
         } else {
-            imports = Ops.toObject(realm, importObject);
+            // WebIDL object 인수는 객체 또는 undefined 여야 한다.
+            throw WasmErrors.typeError("Import object is not an object");
         }
         ModuleLinker linker = new ModuleLinker();
         for (int index = 0; index < module.getImports().size(); index++) {

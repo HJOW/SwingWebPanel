@@ -39,6 +39,12 @@ public final class WptJsapiRunner {
             File file = files.get(index);
             executed++;
             String relative = file.getPath().substring(root.getPath().length() + 1).replace('\\', '/');
+            if (isOutOfVersion(relative)) {
+                // 2.0 판본 밖 제안의 시험은 실행하지 않고 따로 센다.
+                unsupportedFiles++;
+                System.out.println("SKIP " + relative + " (out of pinned version)");
+                continue;
+            }
             try {
                 Result result = runFile(root, file);
                 totalPassed += result.passed;
@@ -66,6 +72,23 @@ public final class WptJsapiRunner {
         System.out.println("Summary: " + executed + " files, " + passedFiles + " passed, " + failedFiles
                 + " failed, " + unsupportedFiles + " unsupported, " + totalPassed + " cases passed, "
                 + totalFailed + " cases failed");
+    }
+
+    /**
+     * Tells whether a WPT path belongs to a post-2.0 proposal.
+     * WPT 경로가 2.0 이후 제안에 속하는지 알려 준다.
+     *
+     * @param relative path relative to the WPT root / WPT 루트 기준 경로
+     * @return true for a proposal directory / 제안 디렉터리이면 true
+     */
+    private static boolean isOutOfVersion(String relative) {
+        return relative.indexOf("/esm-integration/") >= 0
+                || relative.indexOf("/custom-descriptors/") >= 0
+                || relative.indexOf("/js-string/") >= 0
+                || relative.indexOf("/jspi/") >= 0
+                || relative.indexOf("/exception/") >= 0
+                || relative.indexOf("/gc/") >= 0
+                || relative.indexOf("/tag/") >= 0;
     }
 
     /** Collects .any.js files.
