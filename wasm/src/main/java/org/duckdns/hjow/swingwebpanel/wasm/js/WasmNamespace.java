@@ -92,7 +92,34 @@ public final class WasmNamespace {
      * 다섯 인터페이스 생성자와 프로토타입 멤버를 설치한다.
      */
     private void installConstructors() {
-        JsObject module = constructor("Module", 1);
+        final JsObject modulePrototype = new JsObject(realm.getObjectPrototype());
+        NativeFunction moduleConstructor = new NativeFunction(realm, "Module", 1, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                throw JsException.typeError("WebAssembly.Module is a constructor and must be called with new");
+            }
+        }, new NativeFunction.Construct() {
+            public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
+                // 인수를 사본으로 만들고 해석·검증한다.
+                byte[] bytes = WasmBufferSource.copy(org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
+                org.duckdns.hjow.swingwebpanel.wasm.model.ValidatedModule validated;
+                try {
+                    validated = org.duckdns.hjow.swingwebpanel.wasm.validate.ModuleValidator.validate(
+                            new org.duckdns.hjow.swingwebpanel.wasm.binary.ModuleReader(bytes).readModule());
+                } catch (org.duckdns.hjow.swingwebpanel.wasm.binary.WasmMalformedException malformed) {
+                    throw WasmErrors.compileError(r, malformed.getMessage());
+                } catch (org.duckdns.hjow.swingwebpanel.wasm.validate.WasmValidationException invalid) {
+                    throw WasmErrors.compileError(r, invalid.getMessage());
+                }
+                JsObject prototype = org.duckdns.hjow.swingwebpanel.js.Ops.getPrototypeFromConstructor(
+                        r, newTarget, modulePrototype);
+                return new WasmModuleObject(prototype, bytes, validated);
+            }
+        });
+        moduleConstructor.defineOwnProperty("prototype", PropertyDescriptor.data(modulePrototype, false, false, false));
+        modulePrototype.defineOwnProperty("constructor", PropertyDescriptor.data(moduleConstructor, true, false, true));
+        namespace.defineOwnProperty("Module", PropertyDescriptor.data(moduleConstructor, true, false, true));
+        constructors.put("Module", moduleConstructor);
+        JsObject module = modulePrototype;
         JsObject instance = constructor("Instance", 1);
         JsObject memory = constructor("Memory", 0);
         JsObject table = constructor("Table", 1);
