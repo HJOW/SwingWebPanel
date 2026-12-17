@@ -66,6 +66,15 @@ Core 2.0과 함께 발표된 2024-12-17 W3C Candidate Recommendation Snapshot �
 | 예약 {154,162,165,166,175,176,178,179,180,187,194,197,198,207,208,210,211,225,237} | 없음 | 해석 단계 거부 | `WasmSelfTest.checkSimdImmediates` |
 | 255 이상 | Relaxed SIMD(판본 밖) | 해석 단계 거부 | 같은 시험 |
 
+
+## WPT wasm/jsapi 실행 기록 (P65-03-f02, 2026-12-17)
+
+WPT 리비전 `2a998d5b8492f33e7e01e0a0f673f48b888c2e3a` 의 `wasm/jsapi` 를 `build/wpt` 에 체크아웃하고 wasm 모듈의 시험 `WptJsapiRunner` 로 실행했다. 하네스는 `wasm/src/test/resources/wpt/testharness-subset.js` 의 최소 testharness 부분집합(test, promise_test, setup, 주요 assert_*)이며 META script 를 인라인한다.
+
+- 실행: `mvn -B -pl wasm -am "-Dtest.filter=Module" verify` 의 WasmJsapiRunner 실행(로그 `build/wpt-run.log`)
+- 최초 결과: **84개 .any.js 파일, 통과 0, 실패 84, 미지원 0, 사례 6 통과, 1,190 실패**
+- 하네스가 지원하지 않는 사례는 통과로 세지 않고 실패 또는 미지원으로 기록한다. 예: `format_value` 누락은 하네스 보완 전까지 ERROR 로 남았다.
+- 실패는 대부분 아직 구현하지 않은 인터페이스 세부(브랜드 검사, getter, 오류 형식, Module 메타데이터, Memory/Table/Global 메서드)에서 나온다. 이는 P65-03-c/d/f05 행의 남은 작업이다.
 ## P65-01-b01 공식 시험 고정 (2026-12-17)
 
 공식 시험과 대조 기준 문서의 리비전을 다음으로 고정한다. 조회는 2026-12-17에 GitHub API와 `webfetch` 도구로 수행했다.
