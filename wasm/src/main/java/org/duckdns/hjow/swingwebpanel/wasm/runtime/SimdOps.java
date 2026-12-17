@@ -45,6 +45,75 @@ final class SimdOps {
             splat(interpreter, sub);
             return;
         }
+        if (sub == 35 || sub == 36 || (sub >= 37 && sub <= 44)) {
+            intCompare(interpreter, 8, sub - 35);
+            return;
+        }
+        if (sub >= 45 && sub <= 54) {
+            intCompare(interpreter, 16, sub - 45);
+            return;
+        }
+        if (sub >= 55 && sub <= 64) {
+            intCompare(interpreter, 32, sub - 55);
+            return;
+        }
+        if (sub >= 65 && sub <= 70) {
+            floatCompare(interpreter, 32, sub - 65);
+            return;
+        }
+        if (sub >= 71 && sub <= 76) {
+            floatCompare(interpreter, 64, sub - 71);
+            return;
+        }
+        if (sub >= 213 && sub <= 218) {
+            int[] modes = { 0, 1, 2, 4, 6, 8 };
+            intCompare(interpreter, 64, modes[sub - 213]);
+            return;
+        }
+        if (sub == 98) { // i8x16.popcnt
+            long[] lanes = Vector128.fromValue(interpreter.pop());
+            long[] result = Vector128.zero();
+            for (int lane = 0; lane < 16; lane++) {
+                Vector128.setI8(result, lane, Integer.bitCount(Vector128.getI8(lanes, lane)));
+            }
+            interpreter.push(Vector128.toValue(result));
+            return;
+        }
+        if (sub == 118 || sub == 119 || sub == 120 || sub == 121
+                || sub == 150 || sub == 151 || sub == 152 || sub == 153
+                || sub == 182 || sub == 183 || sub == 184 || sub == 185) {
+            int width = sub >= 182 ? 32 : (sub >= 150 ? 16 : 8);
+            int local = sub - (width == 32 ? 182 : (width == 16 ? 150 : 118));
+            minMax(interpreter, width, local);
+            return;
+        }
+        if (sub == 96 || sub == 97 || sub == 128 || sub == 129 || sub == 160 || sub == 161
+                || sub == 192 || sub == 193) { // abs/neg
+            int width = sub >= 192 ? 64 : (sub >= 160 ? 32 : (sub >= 128 ? 16 : 8));
+            intLanes(interpreter, width, sub == 97 || sub == 129 || sub == 161 || sub == 193 ? 1 : 0);
+            return;
+        }
+        if (sub == 107 || sub == 108 || sub == 109 || sub == 139 || sub == 140 || sub == 141
+                || sub == 171 || sub == 172 || sub == 173 || sub == 203 || sub == 204 || sub == 205) {
+            int width = sub >= 203 ? 64 : (sub >= 171 ? 32 : (sub >= 139 ? 16 : 8));
+            int within = sub - (width == 64 ? 203 : (width == 32 ? 171 : (width == 16 ? 139 : 107)));
+            intShifts(interpreter, width, within);
+            return;
+        }
+        if (sub == 110 || sub == 113 || sub == 142 || sub == 145 || sub == 149
+                || sub == 174 || sub == 177 || sub == 181 || sub == 206 || sub == 209 || sub == 212) {
+            int width = sub >= 206 ? 64 : (sub >= 174 ? 32 : 16);
+            int op;
+            if (sub == 110 || sub == 142 || sub == 174 || sub == 206) {
+                op = 0; // add
+            } else if (sub == 113 || sub == 145 || sub == 177 || sub == 209) {
+                op = 1; // sub
+            } else {
+                op = 2; // mul
+            }
+            intLanes(interpreter, width, 2 + op);
+            return;
+        }
         if (sub >= 21 && sub <= 34) { // extract/replace lane
             extractReplace(interpreter, instruction);
             return;
@@ -212,6 +281,242 @@ final class SimdOps {
             result |= ((long) memory.load8(address + index)) << (index * 8);
         }
         return result;
+    }
+
+    /**
+     * Lane-wise integer comparisons producing all-ones or zero lanes.
+     * lane 단위 정수 비교로 모든 비트 1 또는 0 인 lane 을 만든다.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     * @param width lane width / lane 폭
+     * @param mode 0 eq, 1 ne, 2 lt_s, 3 lt_u, 4 gt_s, 5 gt_u, 6 le_s, 7 le_u, 8 ge_s, 9 ge_u
+     */
+    private static void intCompare(Interpreter interpreter, int width, int mode) {
+        long[] second = Vector128.fromValue(interpreter.pop());
+        long[] first = Vector128.fromValue(interpreter.pop());
+        long[] result = Vector128.zero();
+        int count = 128 / width;
+        for (int lane = 0; lane < count; lane++) {
+            boolean signed = mode == 0 || mode == 1 || (mode & 1) == 0;
+            boolean outcome;
+            if (mode == 0) {
+                outcome = signedLane(first, width, lane) == signedLane(second, width, lane);
+            } else if (mode == 1) {
+                outcome = signedLane(first, width, lane) != signedLane(second, width, lane);
+            } else if (signed) {
+                long x = signedLane(first, width, lane);
+                long y = signedLane(second, width, lane);
+                outcome = mode == 2 ? x < y : (mode == 4 ? x > y : (mode == 6 ? x <= y : x >= y));
+            } else {
+                int comparison = ScalarOps.compareUnsigned(rawLane(first, width, lane), rawLane(second, width, lane));
+                outcome = mode == 3 ? comparison < 0 : (mode == 5 ? comparison > 0 : (mode == 7 ? comparison <= 0 : comparison >= 0));
+            }
+            setLane(result, width, lane, outcome ? -1L : 0L);
+        }
+        interpreter.push(Vector128.toValue(result));
+    }
+
+    /**
+     * Lane-wise float comparisons producing all-ones or zero lanes.
+     * lane 단위 부동소수 비교로 모든 비트 1 또는 0 인 lane 을 만든다.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     * @param width 32 for f32x4, 64 for f64x2 / f32x4 는 32, f64x2 는 64
+     * @param mode 0 eq, 1 ne, 2 lt, 3 gt, 4 le, 5 ge
+     */
+    private static void floatCompare(Interpreter interpreter, int width, int mode) {
+        long[] second = Vector128.fromValue(interpreter.pop());
+        long[] first = Vector128.fromValue(interpreter.pop());
+        long[] result = Vector128.zero();
+        int count = width == 32 ? 4 : 2;
+        for (int lane = 0; lane < count; lane++) {
+            double x = width == 32 ? Vector128.getF32(first, lane) : Vector128.getF64(first, lane);
+            double y = width == 32 ? Vector128.getF32(second, lane) : Vector128.getF64(second, lane);
+            boolean outcome;
+            if (mode == 0) {
+                outcome = x == y;
+            } else if (mode == 1) {
+                outcome = x != y;
+            } else if (mode == 2) {
+                outcome = x < y;
+            } else if (mode == 3) {
+                outcome = x > y;
+            } else if (mode == 4) {
+                outcome = x <= y;
+            } else {
+                outcome = x >= y;
+            }
+            if (width == 32) {
+                Vector128.setI32(result, lane, outcome ? -1 : 0);
+            } else {
+                Vector128.setI64(result, lane, outcome ? -1L : 0L);
+            }
+        }
+        interpreter.push(Vector128.toValue(result));
+    }
+
+    /**
+     * Lane-wise signed or unsigned minimum and maximum.
+     * lane 단위 부호 있는·없는 최솟값·최댓값.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     * @param width lane width / lane 폭
+     * @param local 0 min_s, 1 min_u, 2 max_s, 3 max_u
+     */
+    private static void minMax(Interpreter interpreter, int width, int local) {
+        long[] second = Vector128.fromValue(interpreter.pop());
+        long[] first = Vector128.fromValue(interpreter.pop());
+        long[] result = Vector128.zero();
+        int count = 128 / width;
+        boolean minimum = local <= 1;
+        boolean signed = local == 0 || local == 2;
+        for (int lane = 0; lane < count; lane++) {
+            long chosen;
+            if (signed) {
+                long x = signedLane(first, width, lane);
+                long y = signedLane(second, width, lane);
+                chosen = minimum ? Math.min(x, y) : Math.max(x, y);
+            } else {
+                long x = rawLane(first, width, lane);
+                long y = rawLane(second, width, lane);
+                boolean takeFirst = minimum ? ScalarOps.compareUnsigned(x, y) <= 0 : ScalarOps.compareUnsigned(x, y) >= 0;
+                chosen = takeFirst ? x : y;
+            }
+            setLane(result, width, lane, chosen);
+        }
+        interpreter.push(Vector128.toValue(result));
+    }
+
+    /**
+     * Returns one lane as zero-extended bits.
+     * lane 하나를 0 확장 비트로 반환한다.
+     *
+     * @param vector lane pair / lane 쌍
+     * @param width lane width / lane 폭
+     * @param lane lane index / lane 위치
+     * @return zero-extended value / 0 확장 값
+     */
+    private static long rawLane(long[] vector, int width, int lane) {
+        if (width == 8) {
+            return Vector128.getI8(vector, lane);
+        }
+        if (width == 16) {
+            return Vector128.getI16(vector, lane);
+        }
+        if (width == 32) {
+            return Vector128.getI32(vector, lane) & 0xffffffffL;
+        }
+        return Vector128.getI64(vector, lane);
+    }
+
+    /**
+     * Lane-wise integer abs, neg, add, sub or mul.
+     * lane 단위 정수 abs, neg, add, sub, mul.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     * @param width lane width 8, 16, 32 or 64 / lane 폭
+     * @param op 0 abs, 1 neg, 2 add, 3 sub, 4 mul
+     */
+    private static void intLanes(Interpreter interpreter, int width, int op) {
+        long[] second = op >= 2 ? Vector128.fromValue(interpreter.pop()) : null;
+        long[] first = Vector128.fromValue(interpreter.pop());
+        long[] result = Vector128.zero();
+        int count = 128 / width;
+        for (int lane = 0; lane < count; lane++) {
+            long x = signedLane(first, width, lane);
+            long r;
+            if (op == 0) {
+                r = x < 0 ? -x : x;
+            } else if (op == 1) {
+                r = -x;
+            } else {
+                long y = signedLane(second, width, lane);
+                if (op == 2) {
+                    r = x + y;
+                } else if (op == 3) {
+                    r = x - y;
+                } else {
+                    r = x * y;
+                }
+            }
+            setLane(result, width, lane, r);
+        }
+        interpreter.push(Vector128.toValue(result));
+    }
+
+    /**
+     * Lane-wise shifts; the amount is taken modulo the lane width.
+     * lane 단위 시프트. 이동량은 lane 폭으로 나눈 나머지다.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     * @param width lane width / lane 폭
+     * @param mode 0 shl, 1 shr_s, 2 shr_u
+     */
+    private static void intShifts(Interpreter interpreter, int width, int mode) {
+        int amount = interpreter.pop().asI32();
+        long[] value = Vector128.fromValue(interpreter.pop());
+        long[] result = Vector128.zero();
+        int count = 128 / width;
+        int shift = amount & (width - 1);
+        for (int lane = 0; lane < count; lane++) {
+            long r;
+            if (mode == 0) {
+                r = signedLane(value, width, lane) << shift;
+            } else if (mode == 1) {
+                r = signedLane(value, width, lane) >> shift;
+            } else if (width == 32) {
+                r = Vector128.getI32(value, lane) >>> shift;
+            } else if (width == 64) {
+                r = Vector128.getI64(value, lane) >>> shift;
+            } else {
+                r = (width == 8 ? Vector128.getI8(value, lane) : Vector128.getI16(value, lane)) >>> shift;
+            }
+            setLane(result, width, lane, r);
+        }
+        interpreter.push(Vector128.toValue(result));
+    }
+
+    /**
+     * Returns one lane sign-extended to long.
+     * lane 하나를 부호 확장해 long 으로 반환한다.
+     *
+     * @param vector lane pair / lane 쌍
+     * @param width lane width / lane 폭
+     * @param lane lane index / lane 위치
+     * @return sign-extended value / 부호 확장 값
+     */
+    private static long signedLane(long[] vector, int width, int lane) {
+        if (width == 8) {
+            return (byte) Vector128.getI8(vector, lane);
+        }
+        if (width == 16) {
+            return (short) Vector128.getI16(vector, lane);
+        }
+        if (width == 32) {
+            return Vector128.getI32(vector, lane);
+        }
+        return Vector128.getI64(vector, lane);
+    }
+
+    /**
+     * Writes the low bits of a value into one lane.
+     * 값의 하위 비트를 lane 하나에 쓴다.
+     *
+     * @param vector lane pair / lane 쌍
+     * @param width lane width / lane 폭
+     * @param lane lane index / lane 위치
+     * @param value value / 값
+     */
+    private static void setLane(long[] vector, int width, int lane, long value) {
+        if (width == 8) {
+            Vector128.setI8(vector, lane, (int) value);
+        } else if (width == 16) {
+            Vector128.setI16(vector, lane, (int) value);
+        } else if (width == 32) {
+            Vector128.setI32(vector, lane, (int) value);
+        } else {
+            Vector128.setI64(vector, lane, value);
+        }
     }
 
     /**

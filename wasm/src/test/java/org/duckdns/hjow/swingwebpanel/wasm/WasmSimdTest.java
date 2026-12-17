@@ -36,6 +36,8 @@ public final class WasmSimdTest {
         checkSplatExtractReplace();
         checkShuffleSwizzle();
         checkBitwise();
+        checkIntegerArithmetic();
+        checkIntegerCompareAndMinMax();
         checkSimdMemory();
     }
 
@@ -190,6 +192,106 @@ public final class WasmSimdTest {
         } catch (WasmTrapException expected) {
             // 마지막 바이트에서 16바이트를 읽을 수 없다.
         }
+    }
+
+    /** h07: comparisons, min/max and popcount. / h07: 비교, min/max, popcount. */
+    private static void checkIntegerCompareAndMinMax() {
+        WasmValue one = WasmValue.v128(0x0101010101010101L, 0x0101010101010101L);
+        WasmValue two = WasmValue.v128(0x0202020202020202L, 0x0202020202020202L);
+        long[] equal = Vector128.fromValue(run(35, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, one, one));
+        long[] notEqual = Vector128.fromValue(run(36, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, one, one));
+        if (Vector128.getI8(equal, 0) != 0xff || Vector128.getI8(notEqual, 0) != 0) {
+            throw new AssertionError("i8x16.eq/ne");
+        }
+        WasmValue negativeByte = Vector128.fromBytes(filled((byte) 0x80));
+        long[] signedLess = Vector128.fromValue(run(37, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, negativeByte, one));
+        long[] unsignedLess = Vector128.fromValue(run(38, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, negativeByte, one));
+        if (Vector128.getI8(signedLess, 0) != 0xff || Vector128.getI8(unsignedLess, 0) != 0) {
+            throw new AssertionError("i8x16.lt_s/lt_u");
+        }
+        WasmValue minusOne = WasmValue.v128(-1L, 0);
+        WasmValue oneI32 = WasmValue.v128(1L, 0);
+        if (Vector128.getI32(Vector128.fromValue(run(183, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, minusOne, oneI32)), 0) != 1) {
+            throw new AssertionError("i32x4.min_u");
+        }
+        if (Vector128.getI32(Vector128.fromValue(run(182, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, minusOne, oneI32)), 0) != -1) {
+            throw new AssertionError("i32x4.min_s");
+        }
+        WasmValue nan = WasmValue.v128(0x7fc00000L, 0);
+        long[] nanEqual = Vector128.fromValue(run(65, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, nan, nan));
+        long[] nanNotEqual = Vector128.fromValue(run(66, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, nan, nan));
+        if (Vector128.getI32(nanEqual, 0) != 0 || Vector128.getI32(nanNotEqual, 0) != -1) {
+            throw new AssertionError("f32x4 NaN comparisons");
+        }
+        long[] greaterEqual = Vector128.fromValue(run(218, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, WasmValue.v128(-1, 0), WasmValue.v128(-2, 0)));
+        if (Vector128.getI64(greaterEqual, 0) != -1L) {
+            throw new AssertionError("i64x2.ge_s");
+        }
+        long[] popcount = Vector128.fromValue(run(98, new ValueType[] { ValueType.V128 }, ValueType.V128,
+                Vector128.fromBytes(filled((byte) 0xff))));
+        if (Vector128.getI8(popcount, 0) != 8) {
+            throw new AssertionError("i8x16.popcnt");
+        }
+    }
+
+    /** h06: integer add/sub/mul/abs/neg and shifts. / h06: 정수 add/sub/mul/abs/neg 와 시프트. */
+    private static void checkIntegerArithmetic() {
+        WasmValue bytes127 = Vector128.fromBytes(filled((byte) 0x7f));
+        WasmValue bytes1 = Vector128.fromBytes(filled((byte) 1));
+        long[] added = Vector128.fromValue(run(110, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, bytes127, bytes1));
+        if (Vector128.getI8(added, 0) != 0x80) {
+            throw new AssertionError("i8x16.add wraps");
+        }
+        long[] subtracted = Vector128.fromValue(run(113, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, bytes1, bytes1));
+        if (Vector128.getI8(subtracted, 0) != 0) {
+            throw new AssertionError("i8x16.sub");
+        }
+        long[] negated = Vector128.fromValue(run(97, new ValueType[] { ValueType.V128 }, ValueType.V128, bytes1));
+        if (Vector128.getI8(negated, 0) != 0xff) {
+            throw new AssertionError("i8x16.neg");
+        }
+        long[] absolute = Vector128.fromValue(run(96, new ValueType[] { ValueType.V128 }, ValueType.V128,
+                Vector128.fromBytes(filled((byte) 0x80))));
+        if (Vector128.getI8(absolute, 0) != 0x80) {
+            throw new AssertionError("i8x16.abs of minimum wraps");
+        }
+        WasmValue high = WasmValue.v128(0x80000000L, 0);
+        if (Vector128.getI32(Vector128.fromValue(run(172, new ValueType[] { ValueType.V128, ValueType.I32 },
+                ValueType.V128, high, WasmValue.i32(31))), 0) != -1) {
+            throw new AssertionError("i32x4.shr_s");
+        }
+        if (Vector128.getI32(Vector128.fromValue(run(173, new ValueType[] { ValueType.V128, ValueType.I32 },
+                ValueType.V128, high, WasmValue.i32(31))), 0) != 1) {
+            throw new AssertionError("i32x4.shr_u");
+        }
+        // 이동량은 lane 폭으로 나눈 나머지다.
+        if (Vector128.getI32(Vector128.fromValue(run(171, new ValueType[] { ValueType.V128, ValueType.I32 },
+                ValueType.V128, WasmValue.v128(1, 0), WasmValue.i32(32))), 0) != 1) {
+            throw new AssertionError("i32x4.shl masks the amount");
+        }
+        long[] i64 = Vector128.fromValue(run(206, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, WasmValue.v128(Long.MAX_VALUE, 0), WasmValue.v128(1, 0)));
+        if (Vector128.getI64(i64, 0) != Long.MIN_VALUE) {
+            throw new AssertionError("i64x2.add wraps");
+        }
+    }
+
+    /** Returns 16 copies of one byte. / 한 바이트를 16개 복사한다. */
+    private static byte[] filled(byte value) {
+        byte[] bytes = new byte[16];
+        Arrays.fill(bytes, value);
+        return bytes;
     }
 
     /**

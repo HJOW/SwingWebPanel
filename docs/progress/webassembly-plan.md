@@ -142,8 +142,8 @@ SIMD는 첫 스칼라 기능 완료의 선행 조건이 아니다. 각 계열은
 | [x] P65-02-h03 shuffle·swizzle | P65-02-h01 | `runtime/SimdLaneOps`. Core §3.3.3·4.4.3 | shuffle의 두 벡터 인덱스와 swizzle의 범위 밖 0을 처리한다. 양쪽 벡터의 첫·마지막 lane, swizzle의 15·16·255, 잘못된 shuffle 마스크를 확인한다. |
 | [x] P65-02-h04 비트와 논리 판정 | P65-02-h01 | `runtime/SimdBitOps`. Core §4.4.3 | v128 논리 연산, bitselect·any_true와 정수 lane의 all_true·bitmask를 구현한다. 한 비트와 한 lane만 설정한 입력에서 마스크 방향·스칼라 결과를 확인한다. |
 | [x] P65-02-h05 벡터 메모리 전체·부분 | P65-02-h01·P65-02-g02 | `runtime/SimdMemoryOps`. Core §4.4.3 | 전체 load/store, lane load/store, splat·zero·확장 load를 구현한다. 16바이트 끝 경계, lane 메모리 접근 폭, 확장된 부호와 나머지 lane 보존을 확인한다. |
-| [ ] P65-02-h06 정수 덧셈·곱셈·이동 | P65-02-h01·P65-02-f03 | `runtime/SimdIntegerOps`. Core §4.4.3 | 명령 색인에 있는 기본 add/sub/mul·abs/neg·shift를 구현한다. 작은 lane에서 순환하는 연산, 각 폭의 이동량 나머지와 최솟값 abs를 확인한다. |
-| [ ] P65-02-h07 정수 비교·min/max·popcount | P65-02-h01·P65-02-f04 | `runtime/SimdIntegerOps`. Core §4.4.3 | signed/unsigned 비교와 min/max 및 바이트 popcount를 구현한다. 부호가 다른 lane의 결과와 비교 참이 해당 lane의 모든 비트 1인지 확인한다. |
+| [x] P65-02-h06 정수 덧셈·곱셈·이동 | P65-02-h01·P65-02-f03 | `runtime/SimdIntegerOps`. Core §4.4.3 | 명령 색인에 있는 기본 add/sub/mul·abs/neg·shift를 구현한다. 작은 lane에서 순환하는 연산, 각 폭의 이동량 나머지와 최솟값 abs를 확인한다. |
+| [x] P65-02-h07 정수 비교·min/max·popcount | P65-02-h01·P65-02-f04 | `runtime/SimdIntegerOps`. Core §4.4.3 | signed/unsigned 비교와 min/max 및 바이트 popcount를 구현한다. 부호가 다른 lane의 결과와 비교 참이 해당 lane의 모든 비트 1인지 확인한다. |
 | [ ] P65-02-h08 포화·평균·Q15 | P65-02-h06 | `runtime/SimdIntegerOps`. Core §4.4.3 | 포화 add/sub, unsigned 반올림 평균, Q15 반올림 곱 명령을 구현한다. signed/unsigned 한도, 홀수 합 평균, 두 Q15 최솟값의 곱을 확인한다. |
 | [ ] P65-02-h09 확장·축소·확장 곱 | P65-02-h06 | `runtime/SimdIntegerOps`. Core §4.4.3 | saturating narrow, low/high extend·extmul을 구현한다. 벡터의 절반 선택, 두 입력의 연결 순서, 부호 확장과 포화 결과를 확인한다. |
 | [ ] P65-02-h10 쌍 합계와 dot | P65-02-h06 | `runtime/SimdIntegerOps`. Core §4.4.3 | extadd_pairwise 및 dot을 구현한다. lane 쌍의 경계와 서로 다른 값의 signed 곱·합 순서를 확인한다. |
