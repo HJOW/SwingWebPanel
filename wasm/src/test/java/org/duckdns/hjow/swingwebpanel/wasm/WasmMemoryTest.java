@@ -37,6 +37,23 @@ public final class WasmMemoryTest {
         expect(realm, "mem.buffer === oldBuffer", "false");
         // 최대를 넘는 증가는 RangeError
         expectThrown(realm, "mem.grow(1)", "RangeError");
+        // 0 페이지 증가는 버퍼를 바꾸지 않는다.
+        realm.evaluateScript("var zeroMem = new WebAssembly.Memory({ initial: 1, maximum: 2 });"
+                + "var zeroBuffer = zeroMem.buffer;", "memory.js");
+        expect(realm, "zeroMem.grow(0)", "1");
+        expect(realm, "zeroMem.buffer === zeroBuffer", "true");
+        expect(realm, "zeroBuffer.byteLength", "65536");
+        // 실패한 증가는 버퍼를 유지한다.
+        expectThrown(realm, "zeroMem.grow(2)", "RangeError");
+        expect(realm, "zeroMem.buffer === zeroBuffer", "true");
+        expect(realm, "new Uint8Array(zeroBuffer).length", "65536");
+        // Wasm 쪽 memory.grow 도 같은 래퍼의 버퍼를 갱신한다.
+        defineBytes(realm, "growBytes", growModule());
+        realm.evaluateScript("var growInstance = new WebAssembly.Instance(new WebAssembly.Module(growBytes), {});"
+                + "var growMem = growInstance.exports.mem; var growBuffer = growMem.buffer;", "memory.js");
+        expect(realm, "growInstance.exports.grow()", "1");
+        expect(realm, "growBuffer.byteLength", "0");
+        expect(realm, "growMem.buffer.byteLength", "131072");
         // 설명자 오류
         expectThrown(realm, "new WebAssembly.Memory({})", "TypeError");
         expectThrown(realm, "new WebAssembly.Memory({ initial: 65537 })", "RangeError");
@@ -76,5 +93,51 @@ public final class WasmMemoryTest {
                 throw new AssertionError("Expected " + expected + " but was " + actual);
             }
         }
+    }
+
+    /** Defines a global Uint8Array with bytes. / 바이트로 전역 Uint8Array 를 정의한다.
+     * @param realm realm / realm
+     * @param name global name / 전역 이름
+     * @param bytes bytes / 바이트 */
+    private static void defineBytes(JsRealm realm, String name, byte[] bytes) {
+        StringBuilder source = new StringBuilder("new Uint8Array([");
+        for (int index = 0; index < bytes.length; index++) {
+            if (index > 0) {
+                source.append(',');
+            }
+            source.append(bytes[index] & 0xff);
+        }
+        source.append("])");
+        realm.getGlobalObject().defineOwnProperty(name,
+                org.duckdns.hjow.swingwebpanel.js.PropertyDescriptor.data(
+                    realm.evaluateScript(source.toString(), "memory.js"), true, false, true));
+    }
+
+    /** Module exporting a memory and a function that grows it. / 메모리와 그 메모리를 늘리는 함수를 내보내는 모듈.
+     * @return module bytes / 모듈 바이트 */
+    private static byte[] growModule() {
+        return concat(WasmSampleModules.EMPTY_MODULE,
+                new byte[] { 1, 5, 1, 0x60, 0, 1, 0x7f },
+                new byte[] { 3, 2, 1, 0 },
+                new byte[] { 5, 3, 1, 0, 1 },
+                new byte[] { 7, 14, 2, 3, 'm', 'e', 'm', 2, 0, 4, 'g', 'r', 'o', 'w', 0, 0 },
+                new byte[] { 10, 8, 1, 6, 0, 0x41, 1, 0x40, 0, 0x0b });
+    }
+
+    /** Concatenates byte arrays. / 바이트 배열을 잇는다.
+     * @param parts parts / 부분
+     * @return joined bytes / 이은 바이트 */
+    private static byte[] concat(byte[]... parts) {
+        int length = 0;
+        for (int index = 0; index < parts.length; index++) {
+            length += parts[index].length;
+        }
+        byte[] result = new byte[length];
+        int position = 0;
+        for (int index = 0; index < parts.length; index++) {
+            System.arraycopy(parts[index], 0, result, position, parts[index].length);
+            position += parts[index].length;
+        }
+        return result;
     }
 }

@@ -32,6 +32,9 @@ public final class LinearMemory {
     /** Maximum size in pages. / 최대 페이지 수. */
     private final int maximum;
 
+    /** Callbacks run after a successful non-zero growth. / 성공한 0이 아닌 증가 뒤 실행하는 콜백. */
+    private final java.util.List<Runnable> growListeners = new java.util.ArrayList<Runnable>();
+
     /**
      * Creates a memory with its declared minimum already allocated.
      * 선언된 최소 크기를 미리 할당해 메모리를 만든다.
@@ -117,6 +120,10 @@ public final class LinearMemory {
      */
     public int grow(int delta) {
         long count = delta & 0xffffffffL;
+        if (count == 0) {
+            // 0 페이지 증가는 저장소를 바꾸지 않는다.
+            return size;
+        }
         long target = ((long) size) + count;
         if (target > maximum) {
             return -1;
@@ -135,7 +142,21 @@ public final class LinearMemory {
         data = grown;
         int previous = size;
         size = (int) target;
+        // 저장소가 바뀌었으니 이전 버퍼를 공유하던 쪽에 알린다.
+        for (int index = 0; index < growListeners.size(); index++) {
+            growListeners.get(index).run();
+        }
         return previous;
+    }
+
+    /**
+     * Registers a callback for successful growth.
+     * 성공한 증가를 위한 콜백을 등록한다.
+     *
+     * @param listener callback / 콜백
+     */
+    public void addGrowListener(Runnable listener) {
+        growListeners.add(listener);
     }
 
     /**

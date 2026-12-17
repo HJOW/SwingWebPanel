@@ -39,6 +39,15 @@ public final class WasmMemoryObject extends JsObject {
         super(prototype);
         this.agent = agent;
         this.memory = memory;
+        // Core 쪽 증가도 캐시한 버퍼를 무효화한다.
+        memory.addGrowListener(new Runnable() {
+            public void run() {
+                if (buffer != null) {
+                    buffer.detach();
+                }
+                buffer = null;
+            }
+        });
     }
 
     /**
@@ -76,13 +85,7 @@ public final class WasmMemoryObject extends JsObject {
      * @return previous page count or -1 / 이전 페이지 수 또는 -1
      */
     public int grow(int delta) {
-        int previous = memory.grow(delta);
-        if (previous >= 0) {
-            if (buffer != null) {
-                buffer.detach();
-            }
-            buffer = null;
-        }
-        return previous;
+        // 버퍼 교체는 메모리의 증가 콜백이 처리한다.
+        return memory.grow(delta);
     }
 }
