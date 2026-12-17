@@ -330,6 +330,8 @@ public final class ScriptRunner {
                     effective.add(quotedTokens.get(quotedTokens.size() - 1));
                 }
                 binary = ModuleParser.parse(new TokenCursor(effective));
+            } catch (WastOutOfVersionException unsupported) {
+                throw unsupported;
             } catch (RuntimeException textError) {
                 textFailure = true;
                 binary = null;
@@ -396,6 +398,10 @@ public final class ScriptRunner {
                 throw new WastOutOfVersionException("binary is invalid, not malformed");
             }
             throw invalid;
+        }
+        if ("malformed".equals(expectedStage) || "invalid".equals(expectedStage)) {
+            // 해석·검증이 성공했으므로 기대한 실패가 아니다.
+            throw new WastParseException("Module was expected to fail with " + expectedStage);
         }
         try {
             ModuleInstance instance = Instantiation.instantiate(validated, store, linker(decoded),

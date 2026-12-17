@@ -188,6 +188,10 @@ public final class Numbers {
      * @return index bits / 인덱스 비트
      */
     public static int parseIndex(String text) {
+        // 인덱스는 u32 이므로 부호가 없다.
+        if (text.startsWith("+") || text.startsWith("-")) {
+            throw new WastParseException("Index must be unsigned: " + text);
+        }
         BigInteger value = parseInteger(text);
         if (value.signum() < 0 || value.compareTo(U32_MAX) > 0) {
             throw new WastParseException("Index out of range: " + text);

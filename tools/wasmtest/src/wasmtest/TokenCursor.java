@@ -147,6 +147,30 @@ public final class TokenCursor {
     }
 
     /**
+     * Consumes and returns an atom, joining {@code $} with a following quoted
+     * name into one identifier token.
+     * 원자를 소비해 반환하며, {@code $} 뒤에 따옴표 이름이 오면 하나의 이름 토큰으로
+     * 합친다.
+     *
+     * @return atom text or joined identifier / 원자 텍스트 또는 합친 이름
+     */
+    public String expectAtomOrQuotedId() {
+        String atom = expectAtomValue();
+        if (atom.startsWith("$")) {
+            String name = atom;
+            if ("$".equals(atom) && peek().getKind() == Token.Kind.STRING) {
+                byte[] bytes = expectString();
+                name = "$" + Utf8.decode(bytes, 0, bytes.length);
+            }
+            if ("$".equals(name)) {
+                throw new WastParseException("empty identifier", peek().getLine(), peek().getColumn());
+            }
+            return name;
+        }
+        return atom;
+    }
+
+    /**
      * Consumes and returns a quoted string.
      * 따옴표 문자열을 소비해 반환한다.
      *

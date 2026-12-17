@@ -146,7 +146,9 @@ public final class Lexer {
             throw new WastParseException("Unexpected character", line, column);
         }
         // 원자 바로 뒤에 공백 없이 문자열이 이어지는 것은 허용하지 않는다.
-        if (position < input.length && (input[position] & 0xff) == '"') {
+        // 단 '$' 뒤의 문자열은 이름 식별자($"...")로 허용된다.
+        if (position < input.length && (input[position] & 0xff) == '"'
+                && !(position == start + 1 && input[start] == '$')) {
             throw new WastParseException("Missing space before string", line, column);
         }
         return decodeUtf8(input, start, position - start);

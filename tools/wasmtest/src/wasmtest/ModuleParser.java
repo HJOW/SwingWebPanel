@@ -59,7 +59,16 @@ public final class ModuleParser {
         }
         List<Field> fields = new ArrayList<Field>();
         while (!cursor.atRparen()) {
-            fields.add(parseField(cursor));
+            Field field = parseField(cursor);
+            if (field instanceof StartField) {
+                // 시작 섹션은 모듈에 하나만 올 수 있다.
+                for (int index = 0; index < fields.size(); index++) {
+                    if (fields.get(index) instanceof StartField) {
+                        throw new WastParseException("multiple start sections");
+                    }
+                }
+            }
+            fields.add(field);
         }
         cursor.expectRparen();
         return encode(fields);
@@ -254,36 +263,53 @@ public final class ModuleParser {
         String op = cursor.expectAtomValue();
         Instr instruction = new Instr(op);
         if ("block".equals(op) || "loop".equals(op) || "if".equals(op)) {
+            String blockLabel = null;
             if (cursor.atOtherAtom() && cursor.peek().getText().startsWith("$")) {
-                instruction.getImmediates().add("label=" + cursor.next().getText());
+                blockLabel = cursor.expectAtomOrQuotedId();
+                instruction.getImmediates().add("label=" + blockLabel);
             }
             parseBlockType(cursor, instruction);
             if ("if".equals(op)) {
                 parseUntil(cursor, instruction.getBody(), "else", "end");
                 if (cursor.atOtherAtom() && "else".equals(cursor.peek().getText())) {
                     cursor.next();
-                    if (cursor.atOtherAtom() && cursor.peek().getText().startsWith("$")) {
-                        cursor.next(); // else 뒤의 선택적 레이블
-                    }
+                    checkBlockLabel(cursor, blockLabel);
                     List<Instr> elseBody = new ArrayList<Instr>();
                     parseUntil(cursor, elseBody, "end");
                     instruction.setElseBody(elseBody);
                 }
                 cursor.expectAtom("end");
-                if (cursor.atOtherAtom() && cursor.peek().getText().startsWith("$")) {
-                    cursor.next(); // end 뒤의 선택적 레이블
-                }
+                checkBlockLabel(cursor, blockLabel);
             } else {
                 parseUntil(cursor, instruction.getBody(), "end");
                 cursor.expectAtom("end");
-                if (cursor.atOtherAtom() && cursor.peek().getText().startsWith("$")) {
-                    cursor.next();
-                }
+                checkBlockLabel(cursor, blockLabel);
             }
         } else {
             readImmediates(cursor, instruction);
         }
         out.add(instruction);
+    }
+
+    /**
+     * Consumes an optional label after {@code else} or {@code end} and checks
+     * that it matches the block label.
+     * {@code else}·{@code end} 뒤의 선택적 레이블을 소비하고 블록 레이블과 같은지
+     * 확인한다.
+     *
+     * @param cursor token cursor / 토큰 커서
+     * @param blockLabel label of the block or null / 블록의 레이블 또는 null
+     */
+    private static void checkBlockLabel(TokenCursor cursor, String blockLabel) {
+        if (!cursor.atOtherAtom() || !cursor.peek().getText().startsWith("$")) {
+            return;
+        }
+        String endLabel = cursor.expectAtomOrQuotedId();
+        // 양쪽에 레이블이 있을 때만 같아야 하는 것이 아니라, 끝 레이블이 있으면
+        // 블록 레이블이 있어야 하고 같아야 한다.
+        if (blockLabel == null || !blockLabel.equals(endLabel)) {
+            throw new WastParseException("mismatching label " + endLabel);
+        }
     }
 
     /**
@@ -360,25 +386,25 @@ public final class ModuleParser {
         if ("br_table".equals(op)) {
             // 레이블 벡터와 기본 레이블은 인덱스 토큰이 이어지는 동안 소비한다.
             while (cursor.atOtherAtom() && isIndexToken(cursor.peek().getText())) {
-                immediates.add(cursor.next().getText());
+                immediates.add(cursor.expectAtomOrQuotedId());
             }
             return;
         }
         if (isBulkOp(op)) {
             // 벌크 명령의 인덱스는 이어지는 인덱스 토큰 전부다.
             while (cursor.atOtherAtom() && isIndexToken(cursor.peek().getText())) {
-                immediates.add(cursor.next().getText());
+                immediates.add(cursor.expectAtomOrQuotedId());
             }
             return;
         }
         if (takesOneIndex(op)) {
-            immediates.add(cursor.expectAtomValue());
+            immediates.add(cursor.expectAtomOrQuotedId());
             return;
         }
         if ("call_indirect".equals(op)) {
             // 선택적 테이블 인덱스는 타입 사용 앞의 인덱스 원자 하나다.
             if (cursor.atOtherAtom() && isIndexToken(cursor.peek().getText())) {
-                immediates.add("table=" + cursor.next().getText());
+                immediates.add("table=" + cursor.expectAtomOrQuotedId());
             }
             parseBlockType(cursor, instruction);
             return;
@@ -415,7 +441,7 @@ public final class ModuleParser {
             // 메모리 속성과 lane 즉시값
             while (cursor.atOtherAtom() && (cursor.peek().getText().startsWith("offset=")
                     || cursor.peek().getText().startsWith("align="))) {
-                immediates.add(cursor.next().getText());
+                immediates.add(cursor.expectAtomOrQuotedId());
             }
             if (hasLaneImmediate(op)) {
                 immediates.add(cursor.expectAtomValue());
@@ -434,7 +460,7 @@ public final class ModuleParser {
             // offset= 과 align= 속성은 순서에 관계없이 이어진다.
             while (cursor.atOtherAtom() && (cursor.peek().getText().startsWith("offset=")
                     || cursor.peek().getText().startsWith("align="))) {
-                immediates.add(cursor.next().getText());
+                immediates.add(cursor.expectAtomOrQuotedId());
             }
         }
     }
@@ -620,7 +646,7 @@ public final class ModuleParser {
         } else {
             throw new WastParseException("Unknown export kind: " + kind);
         }
-        field.target = cursor.expectAtomValue();
+        field.target = cursor.expectAtomOrQuotedId();
         cursor.expectRparen();
         return field;
     }
@@ -664,7 +690,7 @@ public final class ModuleParser {
             cursor.next();
             field.type = 0x70;
             while (!cursor.atRparen()) {
-                field.funcRefs.add(cursor.expectAtomValue());
+                field.funcRefs.add(cursor.expectAtomOrQuotedId());
             }
         } else if (cursor.atOtherAtom() && ("funcref".equals(cursor.peek().getText())
                 || "externref".equals(cursor.peek().getText()))) {
@@ -835,7 +861,7 @@ public final class ModuleParser {
         String pendingName = null;
         while (!cursor.atRparen()) {
             rejectReferenceType(cursor);
-            String atom = cursor.expectAtomValue();
+            String atom = cursor.expectAtomOrQuotedId();
             if (atom.startsWith("$")) {
                 pendingName = atom;
             } else {
@@ -912,7 +938,7 @@ public final class ModuleParser {
         Instr instruction = new Instr(op);
         if ("block".equals(op) || "loop".equals(op) || "if".equals(op)) {
             if (cursor.atOtherAtom() && cursor.peek().getText().startsWith("$")) {
-                instruction.getImmediates().add("label=" + cursor.next().getText());
+                instruction.getImmediates().add("label=" + cursor.expectAtomOrQuotedId());
             }
             parseBlockType(cursor, instruction);
         } else if ("call_indirect".equals(op)) {
@@ -924,7 +950,7 @@ public final class ModuleParser {
             parseBlockType(cursor, instruction);
         } else {
             while (cursor.atOtherAtom()) {
-                instruction.getImmediates().add(cursor.next().getText());
+                instruction.getImmediates().add(cursor.expectAtomOrQuotedId());
             }
         }
         if ("if".equals(op)) {
@@ -1000,7 +1026,7 @@ public final class ModuleParser {
      */
     private static String optionalName(TokenCursor cursor) {
         if (cursor.atOtherAtom() && cursor.peek().getText().startsWith("$")) {
-            return cursor.next().getText();
+            return cursor.expectAtomOrQuotedId();
         }
         return null;
     }
@@ -2430,8 +2456,11 @@ public final class ModuleParser {
         if (sub == 12) {
             out.raw(packVector(immediates));
         } else if (sub == 13) {
+            if (immediates.size() != 16) {
+                throw new WastParseException("wrong number of lane indices for i8x16.shuffle");
+            }
             for (int index = 0; index < 16; index++) {
-                out.u8(Numbers.parseIndex(immediates.get(index)) & 0xff);
+                out.u8(parseLane(immediates.get(index)));
             }
         }
     }
