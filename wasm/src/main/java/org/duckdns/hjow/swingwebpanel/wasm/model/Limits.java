@@ -12,8 +12,11 @@ public final class Limits {
     /** Minimum size. / 최솟값. */
     private final int min;
 
-    /** Maximum size or -1 when absent. / 최댓값, 없으면 -1. */
+    /** Maximum size bits. / 최댓값 비트. */
     private final int max;
+
+    /** Whether a maximum was declared. / 최댓값이 선언되었는지. */
+    private final boolean hasMax;
 
     /**
      * Creates limits.
@@ -23,8 +26,23 @@ public final class Limits {
      * @param max maximum size or -1 / 최댓값 또는 -1
      */
     public Limits(int min, int max) {
+        this(min, max, max != -1);
+    }
+
+    /**
+     * Creates limits with an explicit maximum flag, so a declared maximum of
+     * 0xFFFFFFFF is not confused with an absent one.
+     * 최댓값 유무를 명시해 한도를 만든다. 선언된 최댓값 0xFFFFFFFF 가 없는 것과
+     * 혼동되지 않게 한다.
+     *
+     * @param min minimum bits / 최솟값 비트
+     * @param max maximum bits / 최댓값 비트
+     * @param hasMax whether the maximum is declared / 최댓값 선언 여부
+     */
+    public Limits(int min, int max, boolean hasMax) {
         this.min = min;
         this.max = max;
+        this.hasMax = hasMax;
     }
 
     /**
@@ -54,7 +72,7 @@ public final class Limits {
      * @return true when max is not -1 / 최댓값이 -1 이 아니면 true
      */
     public boolean hasMax() {
-        return max != -1;
+        return hasMax;
     }
 
     /**
@@ -64,6 +82,6 @@ public final class Limits {
      * @return text such as {@code 1..2} or {@code 1..} / {@code 1..2} 또는 {@code 1..} 같은 문자열
      */
     public String toString() {
-        return hasMax() ? min + ".." + max : min + "..";
+        return hasMax ? min + ".." + (max & 0xffffffffL) : min + "..";
     }
 }

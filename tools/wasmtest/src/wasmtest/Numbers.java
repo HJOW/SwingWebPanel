@@ -69,6 +69,7 @@ public final class Numbers {
      * @return binary32 bits / binary32 비트
      */
     public static int parseF32Bits(String text) {
+        checkUnderscores(text, text.indexOf("0x") >= 0);
         String body = text.replace("_", "");
         int sign = 0;
         if (body.startsWith("+")) {
@@ -112,6 +113,7 @@ public final class Numbers {
      * @return binary64 bits / binary64 비트
      */
     public static long parseF64Bits(String text) {
+        checkUnderscores(text, text.indexOf("0x") >= 0);
         String body = text.replace("_", "");
         long sign = 0;
         if (body.startsWith("+")) {
@@ -378,11 +380,33 @@ public final class Numbers {
      * @param text literal / 리터럴
      */
     private static void checkUnderscores(String text) {
+        checkUnderscores(text, true);
+    }
+
+    /**
+     * Checks that every underscore sits between two digits of the same run.
+     * In decimal floats the exponent marker e is not a digit, and in hex
+     * floats the binary exponent marker p is not a digit.
+     * 모든 밑줄이 같은 숫자 열의 두 숫자 사이에 있는지 확인한다. 10진 부동소수에서
+     * 지수 표시 e 는 숫자가 아니고, 16진 부동소수에서 2진 지수 표시 p 는 숫자가 아니다.
+     *
+     * @param text literal / 리터럴
+     * @param hex true for hexadecimal literals / 16진 리터럴이면 true
+     */
+    private static void checkUnderscores(String text, boolean hex) {
         for (int index = 0; index < text.length(); index++) {
             if (text.charAt(index) == '_') {
                 if (index == 0 || index + 1 >= text.length()
                         || Character.digit(text.charAt(index - 1), 16) < 0
                         || Character.digit(text.charAt(index + 1), 16) < 0) {
+                    throw new WastParseException("Misplaced underscore: " + text);
+                }
+                char before = text.charAt(index - 1);
+                char after = text.charAt(index + 1);
+                if (hex && (before == 'p' || before == 'P' || after == 'p' || after == 'P')) {
+                    throw new WastParseException("Misplaced underscore: " + text);
+                }
+                if (!hex && (before == 'e' || before == 'E' || after == 'e' || after == 'E')) {
                     throw new WastParseException("Misplaced underscore: " + text);
                 }
             }

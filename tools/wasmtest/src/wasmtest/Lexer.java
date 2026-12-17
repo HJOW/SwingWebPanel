@@ -85,8 +85,8 @@ public final class Lexer {
             if (current == ' ' || current == '\t' || current == '\r' || current == '\n') {
                 advance();
             } else if (current == ';' && position + 1 < input.length && input[position + 1] == ';') {
-                // 줄 주석: 줄 끝까지
-                while (position < input.length && (input[position] & 0xff) != '\n') {
+                // 줄 주석: LF 또는 CR 까지
+                while (position < input.length && (input[position] & 0xff) != '\n' && (input[position] & 0xff) != '\r') {
                     advance();
                 }
             } else if (current == '(' && position + 1 < input.length && input[position + 1] == ';') {

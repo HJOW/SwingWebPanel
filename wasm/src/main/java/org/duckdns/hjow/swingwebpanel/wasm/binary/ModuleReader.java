@@ -545,12 +545,12 @@ public final class ModuleReader {
     public static Limits readLimits(BinaryReader payload) {
         int flags = payload.readU8();
         if (flags == 0) {
-            return new Limits(payload.readU32(), -1);
+            return new Limits(payload.readU32(), -1, false);
         }
         if (flags == 1) {
             int min = payload.readU32();
             int max = payload.readU32();
-            return new Limits(min, max);
+            return new Limits(min, max, true);
         }
         throw new WasmMalformedException("Unknown limits flags " + flags, payload.position() - 1);
     }

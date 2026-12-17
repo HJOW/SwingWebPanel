@@ -952,8 +952,12 @@ public final class ModuleParser {
             instruction.getBody().addAll(thenBody);
             instruction.setElseBody(elseBody);
         } else if ("block".equals(op) || "loop".equals(op)) {
-            while (cursor.atLparen()) {
-                parseFolded(cursor, instruction.getBody());
+            while (!cursor.atRparen()) {
+                if (cursor.atLparen()) {
+                    parseFolded(cursor, instruction.getBody());
+                } else {
+                    parseFlat(cursor, instruction.getBody());
+                }
             }
         } else {
             while (cursor.atLparen()) {
@@ -1185,6 +1189,7 @@ public final class ModuleParser {
             }
             TypeUse use = entry.importEntry != null ? entry.importEntry.typeUse : entry.definition.typeUse;
             entry.typeIndex = resolveTypeUse(use, typeNames, types);
+            entry.paramCount = entry.typeIndex < types.size() ? types.get(entry.typeIndex).params.size() : 0;
             if (entry.definition != null && entry.definition.importModule == null) {
                 definedTypeIndices.add(Integer.valueOf(entry.typeIndex));
             }
@@ -1720,8 +1725,11 @@ public final class ModuleParser {
             BinaryWriter body = new BinaryWriter();
             writeLocals(body, entry.definition.locals);
             NameSpace localNames = new NameSpace();
-            for (int item = 0; item < entry.definition.typeUse.params.size(); item++) {
-                localNames.define(entry.definition.typeUse.params.get(item).name);
+            // (type x) 로 매개변수를 참조한 경우에도 지역 변수 인덱스는 매개변수 뒤에서 시작한다.
+            for (int item = 0; item < entry.paramCount; item++) {
+                String paramName = item < entry.definition.typeUse.params.size()
+                        ? entry.definition.typeUse.params.get(item).name : null;
+                localNames.define(paramName);
             }
             for (int item = 0; item < entry.definition.locals.size(); item++) {
                 localNames.define(entry.definition.locals.get(item).name);
@@ -1949,10 +1957,7 @@ public final class ModuleParser {
             EncodingContext context) {
         if (typeRef != null) {
             int index = context.names.typeNames.resolve(typeRef);
-            if (index < 0 || index >= context.names.types.size()) {
-                throw new WastParseException("Unknown type index: " + typeRef);
-            }
-            if ((!params.isEmpty() || !results.isEmpty())
+            if ((!params.isEmpty() || !results.isEmpty()) && index >= 0 && index < context.names.types.size()
                     && !context.names.types.get(index).equals(FunctionSignature.fromCodes(params, results))) {
                 // 인라인 선언은 참조한 타입과 문법적으로 같아야 한다.
                 throw new WastParseException("inline function type does not match " + typeRef);
@@ -2362,7 +2367,11 @@ public final class ModuleParser {
                 if (immediate.startsWith("offset=")) {
                     offset = Numbers.parseI32(immediate.substring(7));
                 } else if (immediate.startsWith("align=")) {
-                    align = Integer.numberOfTrailingZeros(Numbers.parseI32(immediate.substring(6)));
+                    int alignment = Numbers.parseI32(immediate.substring(6));
+                    if (alignment <= 0 || (alignment & (alignment - 1)) != 0) {
+                        throw new WastParseException("Alignment must be a positive power of two");
+                    }
+                    align = Integer.numberOfTrailingZeros(alignment);
                 }
             }
             out.u32(align);
@@ -2389,6 +2398,9 @@ public final class ModuleParser {
      */
     static byte[] packVector(List<String> immediates) {
         String shape = immediates.get(0);
+        if (immediates.size() != lanesOfShape(shape) + 1) {
+            throw new WastParseException("wrong number of lane literals for " + shape);
+        }
         boolean floatLanes = shape.startsWith("f");
         int width;
         int lanes;
@@ -3191,6 +3203,9 @@ public final class ModuleParser {
 
         /** Resolved type index. / 확정한 타입 인덱스. */
         private int typeIndex;
+
+        /** Parameter count of the resolved type. / 확정한 타입의 매개변수 수. */
+        private int paramCount;
 
         /**
          * Creates an entry.
