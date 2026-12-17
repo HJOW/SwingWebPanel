@@ -44,6 +44,10 @@ public final class Main {
      * @param args {@code <core-test-dir> [manifest]} / {@code <core-test-dir> [manifest]}
      */
     public static void main(String[] args) {
+        if (args.length == 1 && "--selftest".equals(args[0])) {
+            SelfTest.run();
+            System.exit(EXIT_OK);
+        }
         if (args.length < 1 || args.length > 2) {
             System.err.println("usage: wasmtest <core-test-dir> [manifest]");
             System.exit(EXIT_USAGE);
