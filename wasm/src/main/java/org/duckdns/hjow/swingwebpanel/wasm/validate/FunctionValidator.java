@@ -683,7 +683,222 @@ public final class FunctionValidator {
      * @param instruction SIMD instruction / SIMD 명령
      */
     private void validateSimd(Instruction instruction) {
-        throw new WasmValidationException("SIMD validation is not implemented yet: " + instruction.getSubOpcode());
+        int sub = instruction.getSubOpcode();
+        // 메모리 즉시값이 있는 명령은 정렬 상한을 먼저 확인한다.
+        if (sub <= 11 || (sub >= 84 && sub <= 93)) {
+            memory(0);
+            if ((instruction.getA() & 0xffffffffL) > simdNaturalAlignment(sub)) {
+                throw new WasmValidationException("SIMD alignment must not be larger than natural");
+            }
+        }
+        if (sub <= 10) { // v128.load 계열
+            popExpect(ValueType.I32);
+            push(ValueType.V128);
+            return;
+        }
+        if (sub == 11) { // v128.store
+            popExpect(ValueType.V128);
+            popExpect(ValueType.I32);
+            return;
+        }
+        if (sub == 12) { // v128.const
+            push(ValueType.V128);
+            return;
+        }
+        if (sub == 13 || sub == 14) { // shuffle, swizzle
+            if (sub == 13) {
+                byte[] mask = instruction.getBytes();
+                // 셔플 마스크의 각 값은 두 입력 벡터의 lane 범위(0~31) 안이어야 한다.
+                for (int index = 0; index < mask.length; index++) {
+                    if ((mask[index] & 0xff) >= 32) {
+                        throw new WasmValidationException("Invalid shuffle lane " + (mask[index] & 0xff));
+                    }
+                }
+            }
+            binaryVector();
+            return;
+        }
+        if (sub >= 15 && sub <= 20) { // splat
+            popExpect(sub == 18 ? ValueType.I64 : (sub == 19 ? ValueType.F32
+                    : (sub == 20 ? ValueType.F64 : ValueType.I32)));
+            push(ValueType.V128);
+            return;
+        }
+        if (sub >= 21 && sub <= 34) { // extract/replace lane
+            checkLane(instruction.getLane(), laneCount(sub));
+            ValueType scalar = sub == 29 || sub == 30 ? ValueType.I64
+                    : (sub == 31 || sub == 32 ? ValueType.F32
+                    : (sub == 33 || sub == 34 ? ValueType.F64 : ValueType.I32));
+            boolean replace = sub == 23 || sub == 26 || sub == 28 || sub == 30 || sub == 32 || sub == 34;
+            if (replace) {
+                popExpect(scalar);
+                popExpect(ValueType.V128);
+                push(ValueType.V128);
+            } else {
+                popExpect(ValueType.V128);
+                push(scalar);
+            }
+            return;
+        }
+        if (sub >= 35 && sub <= 76) { // 비교
+            binaryVector();
+            return;
+        }
+        if (sub == 77) { // v128.not
+            unaryVector();
+            return;
+        }
+        if (sub >= 78 && sub <= 81) { // and, andnot, or, xor
+            binaryVector();
+            return;
+        }
+        if (sub == 82) { // bitselect
+            popExpect(ValueType.V128);
+            popExpect(ValueType.V128);
+            popExpect(ValueType.V128);
+            push(ValueType.V128);
+            return;
+        }
+        if (sub == 83) { // any_true
+            vectorTest();
+            return;
+        }
+        if (sub >= 84 && sub <= 87) { // load lane
+            checkLane(instruction.getLane(), laneCount(sub));
+            popExpect(ValueType.V128);
+            popExpect(ValueType.I32);
+            push(ValueType.V128);
+            return;
+        }
+        if (sub >= 88 && sub <= 91) { // store lane
+            checkLane(instruction.getLane(), laneCount(sub));
+            popExpect(ValueType.V128);
+            popExpect(ValueType.I32);
+            return;
+        }
+        if (sub == 92 || sub == 93) { // load zero
+            popExpect(ValueType.I32);
+            push(ValueType.V128);
+            return;
+        }
+        if ((sub >= 94 && sub <= 98) || (sub >= 103 && sub <= 106) || sub == 116 || sub == 117
+                || sub == 122 || (sub >= 124 && sub <= 129) || (sub >= 135 && sub <= 138)
+                || sub == 148 || sub == 160 || sub == 161 || (sub >= 167 && sub <= 170)
+                || sub == 192 || sub == 193 || (sub >= 199 && sub <= 202)
+                || sub == 223 || sub == 224 || sub == 226 || sub == 235 || sub == 236
+                || sub == 238 || (sub >= 247 && sub <= 254)) {
+            unaryVector();
+            return;
+        }
+        if (sub == 99 || sub == 100 || sub == 131 || sub == 132 || sub == 163 || sub == 164
+                || sub == 195 || sub == 196) { // all_true, bitmask
+            vectorTest();
+            return;
+        }
+        if (sub == 107 || sub == 108 || sub == 109 || sub == 139 || sub == 140 || sub == 141
+                || sub == 171 || sub == 172 || sub == 173 || sub == 203 || sub == 204 || sub == 205) {
+            popExpect(ValueType.I32);
+            popExpect(ValueType.V128);
+            push(ValueType.V128);
+            return;
+        }
+        if ((sub >= 101 && sub <= 102) || (sub >= 110 && sub <= 115) || (sub >= 118 && sub <= 121)
+                || sub == 123 || sub == 130 || (sub >= 133 && sub <= 134) || (sub >= 142 && sub <= 147)
+                || (sub >= 149 && sub <= 159) || sub == 174 || sub == 177 || sub == 181
+                || (sub >= 182 && sub <= 186) || (sub >= 188 && sub <= 191)
+                || sub == 206 || sub == 209 || sub == 212 || (sub >= 213 && sub <= 222)
+                || (sub >= 227 && sub <= 234) || (sub >= 239 && sub <= 246)) {
+            binaryVector();
+            return;
+        }
+        throw new WasmValidationException("Unknown SIMD opcode " + sub);
+    }
+
+    /**
+     * Returns the natural alignment exponent of a SIMD memory opcode.
+     * SIMD 메모리 opcode 의 자연 정렬 지수를 반환한다.
+     *
+     * @param sub SIMD sub-opcode / SIMD 하위 번호
+     * @return log2 of the access width / 접근 폭의 log2
+     */
+    private static int simdNaturalAlignment(int sub) {
+        if (sub == 0 || sub == 11) {
+            return 4;
+        }
+        if (sub >= 1 && sub <= 6) {
+            return 3;
+        }
+        if (sub == 7 || sub == 84 || sub == 88) {
+            return 0;
+        }
+        if (sub == 8 || sub == 85 || sub == 89) {
+            return 1;
+        }
+        if (sub == 9 || sub == 86 || sub == 90 || sub == 92) {
+            return 2;
+        }
+        return 3;
+    }
+
+    /**
+     * Returns the lane count of a lane instruction.
+     * lane 명령의 lane 수를 반환한다.
+     *
+     * @param sub SIMD sub-opcode / SIMD 하위 번호
+     * @return number of lanes / lane 수
+     */
+    private static int laneCount(int sub) {
+        if ((sub >= 21 && sub <= 23) || sub == 84 || sub == 88) {
+            return 16;
+        }
+        if ((sub >= 24 && sub <= 26) || sub == 85 || sub == 89) {
+            return 8;
+        }
+        if ((sub >= 27 && sub <= 28) || (sub >= 31 && sub <= 32) || sub == 86 || sub == 90) {
+            return 4;
+        }
+        return 2;
+    }
+
+    /**
+     * Checks a lane immediate against the lane count.
+     * lane 즉시값을 lane 수와 대조한다.
+     *
+     * @param lane lane immediate / lane 즉시값
+     * @param count number of lanes / lane 수
+     */
+    private static void checkLane(int lane, int count) {
+        if (lane < 0 || lane >= count) {
+            throw new WasmValidationException("Invalid lane index " + lane);
+        }
+    }
+
+    /**
+     * Pops and pushes one vector for a unary SIMD operation.
+     * 단항 SIMD 연산의 벡터 하나를 꺼내고 다시 넣는다.
+     */
+    private void unaryVector() {
+        popExpect(ValueType.V128);
+        push(ValueType.V128);
+    }
+
+    /**
+     * Pops two vectors and pushes one for a binary SIMD operation.
+     * 이항 SIMD 연산의 벡터 두 개를 꺼내 하나를 넣는다.
+     */
+    private void binaryVector() {
+        popExpect(ValueType.V128);
+        popExpect(ValueType.V128);
+        push(ValueType.V128);
+    }
+
+    /**
+     * Pops one vector and pushes an i32 for a SIMD test operation.
+     * SIMD 검사 연산의 벡터 하나를 꺼내 i32 를 넣는다.
+     */
+    private void vectorTest() {
+        popExpect(ValueType.V128);
+        push(ValueType.I32);
     }
 
     /**

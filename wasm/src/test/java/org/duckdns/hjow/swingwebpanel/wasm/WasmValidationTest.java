@@ -44,6 +44,7 @@ public final class WasmValidationTest {
         checkCallTypes();
         checkMemoryAndTableInstructions();
         checkConstantExpressionsAndExports();
+        checkSimdValidation();
         checkIndexSpaces();
     }
 
@@ -553,6 +554,53 @@ public final class WasmValidationTest {
                 .build());
     }
 
+    /** Checks SIMD operand, lane, mask, memory and alignment rules. / SIMD 피연산자, lane, 마스크, 메모리, 정렬 규칙을 확인한다. */
+    private static void checkSimdValidation() {
+        byte[] constVector = { (byte) 0xfd, 12, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
+        expectValidSimd(concat(constVector, new byte[] { 0x1a, 0x0b }), false);
+        // splat 은 스칼라를 받는다.
+        expectValidSimd(new byte[] { 0x41, 1, (byte) 0xfd, 15, 0x1a, 0x0b }, false);
+        expectInvalidSimd(new byte[] { 0x41, 1, (byte) 0xfd, 110, 0x1a, 0x0b }, false);
+        // lane 범위
+        expectValidSimd(concat(constVector, new byte[] { (byte) 0xfd, 27, 3, 0x1a, 0x0b }), false);
+        expectInvalidSimd(concat(constVector, new byte[] { (byte) 0xfd, 27, 4, 0x1a, 0x0b }), false);
+        expectInvalidSimd(concat(constVector, new byte[] { (byte) 0xfd, 30, 2, 0x1a, 0x0b }), false);
+        // 셔플 마스크 상한 31
+        byte[] mask = new byte[18];
+        mask[0] = (byte) 0xfd;
+        mask[1] = 13;
+        mask[17] = 31;
+        expectValidSimd(concat(constVector, constVector, mask, new byte[] { 0x1a, 0x0b }), false);
+        mask[17] = 32;
+        expectInvalidSimd(concat(constVector, constVector, mask, new byte[] { 0x1a, 0x0b }), false);
+        // 메모리와 정렬
+        expectInvalidSimd(new byte[] { 0x41, 0, (byte) 0xfd, 0, 4, 0, 0x1a, 0x0b }, false);
+        expectValidSimd(new byte[] { 0x41, 0, (byte) 0xfd, 0, 4, 0, 0x1a, 0x0b }, true);
+        expectInvalidSimd(new byte[] { 0x41, 0, (byte) 0xfd, 0, 5, 0, 0x1a, 0x0b }, true);
+    }
+
+    /** Validates a SIMD body with an optional memory. / 선택 메모리와 SIMD 몸체를 검증한다. */
+    private static void expectValidSimd(byte[] expression, boolean memory) {
+        ModuleValidator.validate(simdModule(expression, memory));
+    }
+
+    /** Asserts that a SIMD body is rejected. / SIMD 몸체가 거부되는지 확인한다. */
+    private static void expectInvalidSimd(byte[] expression, boolean memory) {
+        expectInvalid(simdModule(expression, memory));
+    }
+
+    /** Builds a module with one () -> () function and a SIMD body. / () -> () 함수 하나와 SIMD 몸체의 모듈을 만든다. */
+    private static org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule simdModule(byte[] expression, boolean memory) {
+        WasmTestModuleBuilder builder = new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(expression)));
+        if (memory) {
+            builder.memories(Arrays.asList(new MemoryType[] { new MemoryType(new Limits(1, -1)) }));
+        }
+        return builder.build();
+    }
+
     /** Checks import type resolution and function index ordering. / 가져오기 타입 해석과 함수 인덱스 순서를 확인한다. */
     private static void checkIndexSpaces() {
         expectInvalid(new WasmTestModuleBuilder()
@@ -571,6 +619,21 @@ public final class WasmValidationTest {
                 || module.getContext().getFunctions().get(1).getResult(0) != ValueType.I32) {
             throw new AssertionError("Function index order");
         }
+    }
+
+    /** Concatenates byte arrays for test inputs. / 시험 입력을 위해 바이트 배열을 이어 붙인다. */
+    private static byte[] concat(byte[]... parts) {
+        int length = 0;
+        for (int index = 0; index < parts.length; index++) {
+            length += parts[index].length;
+        }
+        byte[] result = new byte[length];
+        int position = 0;
+        for (int index = 0; index < parts.length; index++) {
+            System.arraycopy(parts[index], 0, result, position, parts[index].length);
+            position += parts[index].length;
+        }
+        return result;
     }
 
     /** Builds a function type. / 함수 타입을 만든다. */
