@@ -90,6 +90,15 @@
                         <path refid="wasm.test.addon"/>
                       </classpath>
                     </java>
+                    <java classname="org.duckdns.hjow.swingwebpanel.wasm.WasmValidateTest"
+                          jvm="${swp.java}" fork="true" failonerror="true" timeout="60000">
+                      <jvmarg value="-Djava.awt.headless=true"/>
+                      <classpath>
+                        <path refid="wasm.test.classes"/>
+                        <path refid="wasm.test.browser"/>
+                        <path refid="wasm.test.addon"/>
+                      </classpath>
+                    </java>
                     <java classname="org.duckdns.hjow.swingwebpanel.wasm.WasmBufferSourceTest"
                           jvm="${swp.java}" fork="true" failonerror="true" timeout="60000">
                       <jvmarg value="-Djava.awt.headless=true"/>

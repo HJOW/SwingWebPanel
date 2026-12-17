@@ -53,8 +53,24 @@ public final class WasmNamespace {
         this.namespace = new JsObject(realm.getObjectPrototype());
         installConstructors();
         installErrorTypes();
+        installNamespaceMethods();
         namespace.defineOwnProperty(WellKnownSymbols.TO_STRING_TAG,
                 PropertyDescriptor.data(org.duckdns.hjow.swingwebpanel.js.JsString.of(NAME), false, false, true));
+    }
+
+    /**
+     * Installs the static namespace members (JS §5): {@code validate} now, with
+     * the compile and instantiate functions added by their own rows.
+     * 네임스페이스 정적 멤버(JS §5)를 설치한다: 지금은 {@code validate} 이며
+     * compile·instantiate 는 해당 행에서 추가한다.
+     */
+    private void installNamespaceMethods() {
+        realm.method(namespace, "validate", 1, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                return org.duckdns.hjow.swingwebpanel.js.JsBoolean.of(
+                        WasmValidate.validate(org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0)));
+            }
+        });
     }
 
     /**
