@@ -38,6 +38,7 @@ public final class WasmValidationTest {
         checkFunctionTypes();
         checkLimits();
         checkBodies();
+        checkNumericAndParametric();
         checkIndexSpaces();
     }
 
@@ -149,6 +150,47 @@ public final class WasmValidationTest {
                 .functions(new int[] { 0 })
                 .codes(bodies(body(new byte[] { 0x41, 0, 0x24, 0, 0x0b })))
                 .build());
+    }
+
+    /** Checks numeric operand types, drop and both select forms. / 숫자 피연산자 타입, drop, 두 select 형식을 확인한다. */
+    private static void checkNumericAndParametric() {
+        // i64.add 는 i64 두 개를 받는다.
+        expectValidBody(new byte[] { 0x42, 1, 0x42, 2, 0x7c, 0x1a, 0x0b });
+        expectInvalidBody(new byte[] { 0x41, 1, 0x41, 1, 0x7c, 0x1a, 0x0b });
+        // f64.add 에 f32 피연산자를 넣으면 실패한다.
+        expectInvalidBody(new byte[] { 0x43, 0, 0, (byte) 0x80, 0x3f, 0x43, 0, 0, (byte) 0x80, 0x3f,
+            (byte) 0xa0, 0x1a, 0x0b });
+        // 빈 스택의 drop 은 실패한다.
+        expectInvalidBody(new byte[] { 0x1a, 0x0b });
+        // 타입 없는 select: 같은 숫자 타입은 통과, 섞이면 실패.
+        expectValidBody(new byte[] { 0x41, 1, 0x41, 2, 0x41, 0, 0x1b, 0x1a, 0x0b });
+        expectInvalidBody(new byte[] { 0x41, 1, 0x42, 2, 0x41, 0, 0x1b, 0x1a, 0x0b });
+        // 참조 타입은 타입 없는 select 에 쓸 수 없다.
+        expectInvalidBody(new byte[] { 0x41, 0, (byte) 0xd0, 0x70, (byte) 0xd0, 0x70, 0x1b, 0x1a, 0x0b });
+        // 타입 지정 select: 정확히 한 타입이고 피연산자와 맞아야 한다.
+        expectValidBody(new byte[] { 0x41, 1, 0x41, 2, 0x41, 0, 0x1c, 1, 0x7f, 0x1a, 0x0b });
+        expectInvalidBody(new byte[] { 0x41, 1, 0x42, 2, 0x41, 0, 0x1c, 1, 0x7f, 0x1a, 0x0b });
+        expectInvalidBody(new byte[] { 0x41, 1, 0x41, 2, 0x41, 0, 0x1c, 2, 0x7f, 0x7f, 0x1a, 0x0b });
+        expectInvalidBody(new byte[] { 0x41, 1, 0x41, 2, 0x41, 0, 0x1c, 0, 0x1a, 0x0b });
+    }
+
+    /** Validates a plain () -> () body. / () -> () 몸체 하나를 검증한다. */
+    private static void expectValidBody(byte[] expression) {
+        ModuleValidator.validate(plainModule(expression));
+    }
+
+    /** Asserts that a plain () -> () body is rejected. / () -> () 몸체가 거부되는지 확인한다. */
+    private static void expectInvalidBody(byte[] expression) {
+        expectInvalid(plainModule(expression));
+    }
+
+    /** Builds a module with one () -> () function and the given body. / 주어진 몸체를 가진 () -> () 함수 하나의 모듈을 만든다. */
+    private static org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule plainModule(byte[] expression) {
+        return new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(expression)))
+                .build();
     }
 
     /** Checks import type resolution and function index ordering. / 가져오기 타입 해석과 함수 인덱스 순서를 확인한다. */
