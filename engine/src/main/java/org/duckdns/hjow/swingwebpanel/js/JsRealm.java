@@ -27,6 +27,20 @@ import java.util.concurrent.Executor;
 public class JsRealm {
 
     /**
+     * System property naming the optional global provider class. Embedders and tests can point it at another provider or an absent class.
+     * <p>
+     * 선택 전역 공급자 클래스 이름을 지정하는 시스템 속성. 포함하는 쪽과 시험은 다른 공급자나 없는 클래스로 바꿀 수 있다.
+     */
+    public static final String OPTIONAL_PROVIDER_PROPERTY = "swingwebpanel.wasm.provider";
+
+    /**
+     * Default optional provider: the WebAssembly JavaScript binding of the optional module.
+     * <p>
+     * 기본 선택 공급자: 선택 모듈의 WebAssembly JavaScript 바인딩.
+     */
+    public static final String DEFAULT_OPTIONAL_PROVIDER = "org.duckdns.hjow.swingwebpanel.wasm.js.WasmJsProvider";
+
+    /**
      * The global object.
      * <p>
      * 전역 객체.
@@ -668,7 +682,35 @@ public class JsRealm {
     public static JsRealm create(JsObject hostThis) {
         JsRealm r = new JsRealm(hostThis);
         org.duckdns.hjow.swingwebpanel.js.builtins.StandardBuiltins.installAll(r);
+        installOptionalGlobals(r);
         return r;
+    }
+
+    /**
+     * Installs the optional provider named by {@link #OPTIONAL_PROVIDER_PROPERTY}
+     * when its class is available. A missing class, a failing constructor, a
+     * failing static initializer or a missing dependency all leave the standard
+     * realm untouched.
+     * <p>
+     * {@link #OPTIONAL_PROVIDER_PROPERTY} 가 지정한 선택 공급자를 클래스가 있을 때만
+     * 설치한다. 클래스 없음, 생성자·정적 초기화 실패, 의존 클래스 없음은 모두 표준
+     * realm 을 그대로 둔다.
+     *
+     * @param realm realm being created / 만드는 중인 realm
+     */
+    private static void installOptionalGlobals(JsRealm realm) {
+        String className = System.getProperty(OPTIONAL_PROVIDER_PROPERTY, DEFAULT_OPTIONAL_PROVIDER);
+        try {
+            Class<?> providerClass = Class.forName(className, true, JsRealm.class.getClassLoader());
+            OptionalGlobalProvider provider = (OptionalGlobalProvider) providerClass.newInstance();
+            provider.install(realm);
+        } catch (ClassNotFoundException absent) {
+            // 선택 JAR 이 없다: 표준 전역만 쓴다.
+        } catch (Exception failure) {
+            // 공급자를 초기화할 수 없으면 표준 realm 으로 계속한다.
+        } catch (LinkageError failure) {
+            // 공급자의 의존 클래스가 없어도 표준 realm 으로 계속한다.
+        }
     }
 
     /**
