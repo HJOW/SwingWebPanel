@@ -73,6 +73,9 @@ WPT 리비전 `2a998d5b8492f33e7e01e0a0f673f48b888c2e3a` 의 `wasm/jsapi` 를 `b
 
 - 실행: `mvn -B -pl wasm -am "-Dtest.filter=Module" verify` 의 WasmJsapiRunner 실행(로그 `build/wpt-run.log`)
 - 최초 결과: **84개 .any.js 파일, 통과 0, 실패 84, 미지원 0, 사례 6 통과, 1,190 실패**
+- 하네스의 test() 인수 순서를 WPT 규약(test(fn, name))으로 고친 뒤: **84개 파일, 통과 11, 실패 73, 사례 457 통과, 739 실패**
+- wasm/webapi: 18개 파일, 통과 0, 실패 18, 사례 0 통과, 234 실패(fetch 와 promise_rejects_exactly 등 실제 Window 하네스 필요)
+- wasm/serialization: 4개 파일, 통과 0, 실패 4, 사례 0 통과, 5 실패
 - 하네스가 지원하지 않는 사례는 통과로 세지 않고 실패 또는 미지원으로 기록한다. 예: `format_value` 누락은 하네스 보완 전까지 ERROR 로 남았다.
 - 실패는 대부분 아직 구현하지 않은 인터페이스 세부(브랜드 검사, getter, 오류 형식, Module 메타데이터, Memory/Table/Global 메서드)에서 나온다. 이는 P65-03-c/d/f05 행의 남은 작업이다.
 ## P65-01-b01 공식 시험 고정 (2026-12-17)

@@ -7,16 +7,23 @@ var __failures = [];
 var __done = false;
 var __setup;
 
-function test(name, fn) {
-  __tests.push({ name: name, fn: fn, promise: false });
+var __harnessContext = {
+  step_func: function (f) { return f; },
+  add_cleanup: function () {
+  },
+  unreached_func: function (message) {
+    return function () {
+      throw new Error(message || 'unreached');
+    };
+  }
+};
+
+function test(fn, name) {
+  __tests.push({ name: name || '', fn: fn, promise: false });
 }
 
 function promise_test(fn, name) {
   __tests.push({ name: name || '', fn: fn, promise: true });
-}
-
-function test_harness_setup(fn) {
-  __setup = fn;
 }
 
 function setup(fn) {
@@ -112,11 +119,45 @@ function assert_implements(condition, description) {
   }
 }
 
-function subsetTestByKey() {
-}
-
 function format_value(value) {
   return String(value);
+}
+
+function promise_rejects_exactly(t, expected, promise, description) {
+  return promise.then(function () {
+    throw new Error('promise_rejects_exactly: fulfilled ' + (description || ''));
+  }, function (reason) {
+    if (reason !== expected) {
+      throw new Error('promise_rejects_exactly: wrong reason ' + String(reason));
+    }
+  });
+}
+
+function promise_rejects_js(t, errorType, promise, description) {
+  return promise.then(function () {
+    throw new Error('promise_rejects_js: fulfilled ' + (description || ''));
+  }, function (reason) {
+    if (!(reason instanceof errorType)) {
+      throw new Error('promise_rejects_js: wrong error ' + String(reason));
+    }
+  });
+}
+
+function promise_rejects_dom(t, name, promise, description) {
+  return promise.then(function () {
+    throw new Error('promise_rejects_dom: fulfilled ' + (description || ''));
+  }, function (reason) {
+    if (!reason || reason.name !== name) {
+      throw new Error('promise_rejects_dom: wrong error ' + String(reason));
+    }
+  });
+}
+
+function step_func(f) {
+  return f;
+}
+
+function subsetTestByKey() {
 }
 
 function __runTests() {
@@ -136,7 +177,7 @@ function __runTests() {
     var current = __tests[index];
     index++;
     try {
-      var result = current.fn();
+      var result = current.fn(__harnessContext);
       if (current.promise) {
         if (!result || typeof result.then !== 'function') {
           __failures.push(current.name + ': promise_test did not return a promise');
