@@ -3,6 +3,9 @@ package org.duckdns.hjow.swingwebpanel.wasm.binary;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
+
 /**
  * Reads the header and the top-level section framing of a WebAssembly binary
  * module (Core §5.5.2–5.5.16). It checks that every known section appears at
@@ -82,6 +85,82 @@ public final class ModuleReader {
             sections.add(new Section(id, payload));
         }
         return sections;
+    }
+
+    /**
+     * Decodes a type section (Core §5.3.1, §5.5.4) into function types.
+     * The vector count is bounded by the remaining bytes before any list is
+     * allocated, and the payload must be consumed exactly.
+     * <p>
+     * 타입 섹션(Core §5.3.1, §5.5.4)을 함수 타입 목록으로 해석한다.
+     * 개수는 목록을 할당하기 전에 남은 바이트로 제한하며, 본문은 정확히 소비되어야 한다.
+     *
+     * @param payload bounded section payload / 범위가 제한된 섹션 본문
+     * @return function types in declaration order / 선언 순서의 함수 타입
+     */
+    public static List<FunctionType> readTypeSection(BinaryReader payload) {
+        int count = readBoundedCount(payload, 3);
+        List<FunctionType> types = new ArrayList<FunctionType>(count);
+        for (int index = 0; index < count; index++) {
+            int form = payload.readU8();
+            if (form != 0x60) {
+                throw new WasmMalformedException("Unknown type form 0x" + Integer.toHexString(form), payload.position() - 1);
+            }
+            ValueType[] params = readValueTypes(payload);
+            ValueType[] results = readValueTypes(payload);
+            types.add(new FunctionType(params, results));
+        }
+        requireConsumed(payload);
+        return types;
+    }
+
+    /**
+     * Reads a value type vector (Core §5.3.2).
+     * 값 타입 벡터를 읽는다(Core §5.3.2).
+     *
+     * @param payload section payload / 섹션 본문
+     * @return value types / 값 타입 목록
+     */
+    private static ValueType[] readValueTypes(BinaryReader payload) {
+        int count = readBoundedCount(payload, 1);
+        ValueType[] types = new ValueType[count];
+        for (int index = 0; index < count; index++) {
+            int code = payload.readU8();
+            ValueType type = ValueType.forCode(code);
+            if (type == null) {
+                throw new WasmMalformedException("Unknown value type 0x" + Integer.toHexString(code), payload.position() - 1);
+            }
+            types[index] = type;
+        }
+        return types;
+    }
+
+    /**
+     * Reads a vector count and bounds it by the remaining payload.
+     * 벡터 개수를 읽고 남은 본문 크기로 제한한다.
+     *
+     * @param payload section payload / 섹션 본문
+     * @param minimumBytesPerElement minimum encoded size of one element / 원소 하나의 최소 인코딩 크기
+     * @return safe element count / 안전한 원소 수
+     */
+    private static int readBoundedCount(BinaryReader payload, int minimumBytesPerElement) {
+        int count = payload.readVectorCount();
+        if (count < 0 || count > payload.remaining() / minimumBytesPerElement) {
+            throw new WasmMalformedException("Vector length exceeds section", payload.position());
+        }
+        return count;
+    }
+
+    /**
+     * Requires that a section payload has no unread bytes.
+     * 섹션 본문에 읽지 않은 바이트가 없는지 확인한다.
+     *
+     * @param payload section payload / 섹션 본문
+     */
+    private static void requireConsumed(BinaryReader payload) {
+        if (payload.hasRemaining()) {
+            throw new WasmMalformedException("Trailing bytes in section", payload.position());
+        }
     }
 
     /**

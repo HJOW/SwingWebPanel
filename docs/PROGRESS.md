@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P65-02-b02 타입 섹션 (2026-12-17) ===
+현재 작업 번호: P65-02-b02 완료.
+완료한 내용: ValueType(숫자·벡터·참조 타입 상수)과 구조적 동등성을 갖는 FunctionType을 만들고, ModuleReader.readTypeSection이 함수 타입 벡터를 해석하도록 했다. 벡터 개수는 할당 전에 남은 바이트로 제한하고 섹션 끝에 남는 바이트를 거부한다.
+변경 파일: wasm/.../model/ValueType.java, FunctionType.java, wasm/.../binary/ModuleReader.java, wasm/.../wasm/WasmSelfTest.java, docs/progress/webassembly-plan.md와 이 문서.
+검증 결과: JDK 6u45에서 () -> i32, 다중 결과 v128·externref, 빈 결과, 구조적 동등성과 해시를 확인했다. 알 수 없는 타입 형식·값 타입, 잘린 시그니처, 섹션 뒤 여분 바이트, 음수 개수, 개수 대비 짧은 본문이 모두 WasmMalformedException으로 실패했다. mvn -B -pl wasm -am "-Dtest.filter=Module" verify BUILD SUCCESS.
+미해결 사항: 없음.
+다음 작업 번호: P65-02-b03.
+
 === P65-02-b01 섹션 경계와 순서 (2026-12-17) ===
 현재 작업 번호: P65-02-b01 완료.
 완료한 내용: ModuleReader가 헤더를 확인하고 섹션 번호와 크기를 읽어 독립 본문 판독기로 나눈다. 알려진 섹션의 중복·역순·미지 번호와 크기 넘침·잘림을 거부하며, 사용자 정의 섹션은 위치와 중복에 제약을 두지 않는다. DataCount(12)를 Code(10) 앞에 요구하는 문법 순서를 명시했다.

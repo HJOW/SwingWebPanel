@@ -53,7 +53,7 @@ mvn -B -pl wasm -am '-Dtest.filter=Module' verify
 | [x] P65-02-a04 float 비트 읽기 | P65-02-a01 | `binary/BinaryReader`. Core §2.2.3·5.2.3 | 4/8바이트 리틀 엔디언 원시 비트를 읽는다. 1.0·−0·무한대·NaN 페이로드와 각각 한 바이트가 모자란 입력을 대조한다. |
 | [x] P65-02-a05 벡터와 UTF-8 이름 | P65-02-a02 | `binary/BinaryReader`. Core §5.1.3·5.2.4 | 벡터 개수와 바이트 길이를 구별하고 이름을 엄격한 UTF-8로 읽는다. 빈 이름·한글·보조 평면, 과잉 인코딩·서로게이트·잘린 UTF-8, 입력보다 큰 길이를 검사한다. |
 | [x] P65-02-b01 섹션 경계와 순서 | P65-02-a02·P65-02-a05 | `binary/ModuleReader`. Core §5.5.2–3·5.5.16 | 헤더 뒤 섹션 ID와 payload를 잘라낸다. 알려진 섹션 중복·역순·잘림·남는 바이트는 해석 실패, 임의 위치의 중복 이름 custom 섹션은 유지한다. data-count의 문법 위치가 Code 앞인지 확인한다. |
-| [ ] P65-02-b02 타입 섹션 | P65-02-b01 | `binary/ModuleReader`, `model/FunctionType`. Core §5.3.1–6·5.5.4 | 숫자·벡터·참조 값 타입과 함수 인수·결과 벡터를 디코딩한다. 빈 결과, 다중 결과, `v128`·`externref`, 알 수 없는 타입과 잘린 시그니처를 검사한다. |
+| [x] P65-02-b02 타입 섹션 | P65-02-b01 | `binary/ModuleReader`, `model/FunctionType`. Core §5.3.1–6·5.5.4 | 숫자·벡터·참조 값 타입과 함수 인수·결과 벡터를 디코딩한다. 빈 결과, 다중 결과, `v128`·`externref`, 알 수 없는 타입과 잘린 시그니처를 검사한다. |
 | [ ] P65-02-b03 가져오기 섹션 | P65-02-b02 | `binary/ModuleReader`, `model/Import`. Core §5.3.7–10·5.5.5 | 모듈명과 필드명, 함수·테이블·메모리·전역 기술자를 읽는다. 네 종류가 섞인 입력 순서를 유지하며 잘못된 태그·mutability 바이트·limits 태그는 거부한다. |
 | [ ] P65-02-b04 함수 선언과 몸체 외곽 | P65-02-b02 | `binary/ModuleReader`, `model/FunctionBody`. Core §5.5.6·5.5.13·5.5.16 | 함수 타입 인덱스와 제한된 Code 몸체 범위의 개수를 연결한다. 개수 불일치, 선언한 몸체가 섹션을 넘는 입력, locals 그룹 수·개수 합계의 오버플로를 확인한다. |
 | [ ] P65-02-b05 메모리·테이블 선언 | P65-02-b03 | `binary/ModuleReader`, `model/MemoryType`, `model/TableType`. Core §5.3.7–9·5.5.7–8 | 가져오기에서 사용한 기술자 판독을 재사용한다. 없는 최대값과 명시된 0, 두 테이블 기술자, 비참조 테이블 타입과 잘못된 limits 형식을 확인한다. 최소·최대 관계는 검증 단계에 넘긴다. |

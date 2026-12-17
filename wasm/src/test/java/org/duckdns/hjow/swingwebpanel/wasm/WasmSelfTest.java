@@ -4,6 +4,8 @@ import org.duckdns.hjow.swingwebpanel.wasm.binary.BinaryReader;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.ModuleReader;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmMalformedException;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmModuleHeader;
+import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
 
 import java.util.List;
 
@@ -36,6 +38,7 @@ public final class WasmSelfTest {
         checkFloatBits();
         checkNamesAndVectors();
         checkModuleFraming();
+        checkTypeSection();
         System.out.println("Wasm self tests OK");
     }
 
@@ -294,6 +297,45 @@ public final class WasmSelfTest {
         try {
             new BinaryReader(bytes).readName();
             throw new AssertionError("Bad name accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Checks function types, value types and malformed signatures. / 함수 타입, 값 타입, 잘못된 시그니처를 확인한다. */
+    static void checkTypeSection() {
+        List<FunctionType> one = ModuleReader.readTypeSection(new BinaryReader(
+                new byte[] { 1, 0x60, 0, 1, 0x7f }));
+        if (one.size() != 1 || one.get(0).getParamCount() != 0 || one.get(0).getResultCount() != 1
+                || one.get(0).getResult(0) != ValueType.I32) {
+            throw new AssertionError("Single () -> i32 type");
+        }
+        List<FunctionType> mixed = ModuleReader.readTypeSection(new BinaryReader(
+                new byte[] { 2, 0x60, 2, 0x7f, 0x7e, 0, 0x60, 0, 2, 0x7b, 0x6f }));
+        if (mixed.size() != 2 || mixed.get(0).getParamCount() != 2 || mixed.get(0).getResultCount() != 0
+                || mixed.get(1).getParamCount() != 0 || mixed.get(1).getResultCount() != 2
+                || mixed.get(1).getResult(0) != ValueType.V128 || mixed.get(1).getResult(1) != ValueType.EXTERNREF) {
+            throw new AssertionError("Mixed type section");
+        }
+        // 같은 시그니처의 두 인스턴스는 구조적으로 같다.
+        FunctionType again = new FunctionType(new ValueType[] { ValueType.I32, ValueType.I64 }, new ValueType[0]);
+        FunctionType same = new FunctionType(new ValueType[] { ValueType.I32, ValueType.I64 }, new ValueType[0]);
+        if (!again.equals(same) || again.hashCode() != same.hashCode()) {
+            throw new AssertionError("Function type equality");
+        }
+        expectBadTypeSection(new byte[] { 1, 0x5f, 0, 0 });
+        expectBadTypeSection(new byte[] { 1, 0x60, 1, 0x7a, 0 });
+        expectBadTypeSection(new byte[] { 1, 0x60, 0 });
+        expectBadTypeSection(new byte[] { 1, 0x60, 0, 0, 0 });
+        expectBadTypeSection(new byte[] { (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x0f });
+        expectBadTypeSection(new byte[] { 2, 0x60, 0, 0 });
+    }
+
+    /** Asserts that a type section payload is rejected. / 타입 섹션 본문이 거부되는지 확인한다. */
+    private static void expectBadTypeSection(byte[] payload) {
+        try {
+            ModuleReader.readTypeSection(new BinaryReader(payload));
+            throw new AssertionError("Bad type section accepted");
         } catch (WasmMalformedException expected) {
             return;
         }
