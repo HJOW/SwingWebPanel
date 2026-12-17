@@ -207,9 +207,25 @@ public final class WasmAgent {
      * @return cached wrapper / 캐시한 래퍼
      */
     public JsObject wrapTable(TableInstance table) {
-        JsObject wrapper = wrap(table, "Table");
-        wrappedTables.put(wrapper, table);
+        int address = addressOf(table);
+        String key = "Table:" + address;
+        JsObject wrapper = wrappers.get(key);
+        if (wrapper == null) {
+            wrapper = tablePrototype != null ? new WasmTableObject(tablePrototype, this, table) : plainWrapper("Table");
+            wrappers.put(key, wrapper);
+            wrappedTables.put(wrapper, table);
+        }
         return wrapper;
+    }
+
+    /**
+     * Sets the Table.prototype used by new table wrappers.
+     * 새 테이블 래퍼가 쓰는 Table.prototype 을 지정한다.
+     *
+     * @param prototype prototype object / 프로토타입 객체
+     */
+    public void setTablePrototype(JsObject prototype) {
+        this.tablePrototype = prototype;
     }
 
     /**

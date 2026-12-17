@@ -11,7 +11,9 @@ import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.PropertyDescriptor;
 import org.duckdns.hjow.swingwebpanel.wasm.model.Limits;
 import org.duckdns.hjow.swingwebpanel.wasm.model.MemoryType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.LinearMemory;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmValue;
 import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
 
 /**
@@ -296,7 +298,22 @@ public final class WasmNamespace {
         constructors.put("Memory", memoryConstructor);
         agent.setMemoryPrototype(memoryPrototype);
         JsObject memory = memoryPrototype;
-        JsObject table = constructor("Table", 1);
+        final JsObject tablePrototype = new JsObject(realm.getObjectPrototype());
+        NativeFunction tableConstructor = new NativeFunction(realm, "Table", 1, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                throw JsException.typeError("WebAssembly.Table is a constructor and must be called with new");
+            }
+        }, new NativeFunction.Construct() {
+            public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
+                return createTable(r, args);
+            }
+        });
+        tableConstructor.defineOwnProperty("prototype", PropertyDescriptor.data(tablePrototype, false, false, false));
+        tablePrototype.defineOwnProperty("constructor", PropertyDescriptor.data(tableConstructor, true, false, true));
+        namespace.defineOwnProperty("Table", PropertyDescriptor.data(tableConstructor, true, false, true));
+        constructors.put("Table", tableConstructor);
+        agent.setTablePrototype(tablePrototype);
+        JsObject table = tablePrototype;
         JsObject global = constructor("Global", 1);
 
         // Memory.prototype.buffer, grow (JS §5.3)
@@ -342,7 +359,7 @@ public final class WasmNamespace {
         // Table.prototype.length (JS §5.4)
         realm.getter(table, "length", new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                throw JsException.typeError("WebAssembly.Table.length is not available yet");
+                return org.duckdns.hjow.swingwebpanel.js.JsNumber.of(tableObject(thisValue).getTable().size());
             }
         });
         // Global.prototype.value (JS §5.5)
@@ -352,14 +369,47 @@ public final class WasmNamespace {
             }
         });
         // Table.prototype.get/set/grow (JS §5.4)
-        for (int index = 0; index < 3; index++) {
-            final String name = index == 0 ? "get" : (index == 1 ? "set" : "grow");
-            realm.method(table, name, index == 2 ? 1 : (index == 0 ? 1 : 2), new NativeFunction.Call() {
-                public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                    throw JsException.typeError("WebAssembly.Table." + name + " is not available yet");
+        realm.method(table, "get", 1, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                WasmTableObject object = tableObject(thisValue);
+                int index = org.duckdns.hjow.swingwebpanel.js.Ops.toInt32(
+                        org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
+                if (index < 0 || index >= object.getTable().size()) {
+                    throw JsException.rangeError("Table index is out of bounds");
                 }
-            });
-        }
+                return WasmValueConversions.toJs(object.getTable().get(index), object.getAgent());
+            }
+        });
+        realm.method(table, "set", 2, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                WasmTableObject object = tableObject(thisValue);
+                int index = org.duckdns.hjow.swingwebpanel.js.Ops.toInt32(
+                        org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
+                JsValue value = args.length > 1 ? args[1] : org.duckdns.hjow.swingwebpanel.js.Js.NULL;
+                WasmValue converted = WasmValueConversions.toWasm(value,
+                        object.getTable().getElementType(), object.getAgent());
+                if (index < 0 || index >= object.getTable().size()) {
+                    throw JsException.rangeError("Table index is out of bounds");
+                }
+                object.getTable().set(index, converted);
+                return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
+            }
+        });
+        realm.method(table, "grow", 1, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                WasmTableObject object = tableObject(thisValue);
+                int delta = org.duckdns.hjow.swingwebpanel.js.Ops.toInt32(
+                        org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
+                JsValue value = args.length > 1 ? args[1] : org.duckdns.hjow.swingwebpanel.js.Js.NULL;
+                WasmValue converted = WasmValueConversions.toWasm(value,
+                        object.getTable().getElementType(), object.getAgent());
+                int previous = object.getTable().grow(delta, converted);
+                if (previous < 0) {
+                    throw JsException.rangeError("Table grow failed");
+                }
+                return org.duckdns.hjow.swingwebpanel.js.JsNumber.of(previous);
+            }
+        });
         // Global.prototype.valueOf (JS §5.5)
         realm.method(global, "valueOf", 0, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
@@ -371,6 +421,74 @@ public final class WasmNamespace {
         prototypes.put("Memory", memory);
         prototypes.put("Table", table);
         prototypes.put("Global", global);
+    }
+
+    /**
+     * Creates a Table from a descriptor dictionary (JS §5.4): element and initial are required, maximum is optional and the initial value defaults to null.
+     * Table 을 설명자 사전(JS §5.4)에서 만든다: element·initial 은 필수, maximum 은 선택이며 초기값은 null 이다.
+     *
+     * @param realm realm / realm
+     * @param args  constructor arguments / 생성자 인수
+     * @return table wrapper / 테이블 래퍼
+     */
+    private WasmTableObject createTable(JsRealm realm, JsValue[] args) {
+        JsValue descriptorValue = org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0);
+        if (!(descriptorValue instanceof JsObject)) {
+            throw JsException.typeError("Table descriptor is not an object");
+        }
+        JsObject descriptor = (JsObject) descriptorValue;
+        JsValue elementValue = descriptor.get("element", descriptor);
+        if (elementValue.isUndefined()) {
+            throw JsException.typeError("Table descriptor element is required");
+        }
+        String element = org.duckdns.hjow.swingwebpanel.js.Ops.toString(elementValue);
+        ValueType type;
+        if ("anyfunc".equals(element) || "funcref".equals(element)) {
+            type = ValueType.FUNCREF;
+        } else if ("externref".equals(element)) {
+            type = ValueType.EXTERNREF;
+        } else {
+            throw JsException.typeError("Unknown table element type " + element);
+        }
+        JsValue initialValue = descriptor.get("initial", descriptor);
+        if (initialValue.isUndefined()) {
+            throw JsException.typeError("Table descriptor initial is required");
+        }
+        long initial = toIndex(initialValue);
+        if (initial > Integer.MAX_VALUE) {
+            throw JsException.rangeError("Table initial size is too large");
+        }
+        JsValue maximumValue = descriptor.get("maximum", descriptor);
+        long maximum = -1;
+        if (!maximumValue.isUndefined()) {
+            maximum = toIndex(maximumValue);
+            if (maximum < initial || maximum > Integer.MAX_VALUE) {
+                throw JsException.rangeError("Invalid table maximum size");
+            }
+        }
+        JsValue value = args.length > 1 ? args[1] : org.duckdns.hjow.swingwebpanel.js.Js.NULL;
+        WasmValue initialElement = WasmValueConversions.toWasm(value, type, agent);
+        org.duckdns.hjow.swingwebpanel.wasm.runtime.TableInstance table =
+                new org.duckdns.hjow.swingwebpanel.wasm.runtime.TableInstance(new org.duckdns.hjow.swingwebpanel.wasm.model.TableType(
+                    type, new Limits((int) initial, (int) maximum)));
+        for (int index = 0; index < table.size(); index++) {
+            table.set(index, initialElement);
+        }
+        return (WasmTableObject) agent.wrapTable(table);
+    }
+
+    /**
+     * Checks the Table receiver.
+     * Table 수신자를 확인한다.
+     *
+     * @param thisValue receiver
+     * @return the table wrapper / 테이블 래퍼
+     */
+    private static WasmTableObject tableObject(JsValue thisValue) {
+        if (!(thisValue instanceof WasmTableObject)) {
+            throw JsException.typeError("Receiver is not a WebAssembly.Table");
+        }
+        return (WasmTableObject) thisValue;
     }
 
     /**
