@@ -5,9 +5,12 @@ import org.duckdns.hjow.swingwebpanel.wasm.binary.InstructionReader;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.ModuleReader;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmMalformedException;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmModuleHeader;
+import org.duckdns.hjow.swingwebpanel.wasm.model.DataSegment;
+import org.duckdns.hjow.swingwebpanel.wasm.model.ElementSegment;
 import org.duckdns.hjow.swingwebpanel.wasm.model.Export;
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionBody;
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.Global;
 import org.duckdns.hjow.swingwebpanel.wasm.model.Import;
 import org.duckdns.hjow.swingwebpanel.wasm.model.Instruction;
 import org.duckdns.hjow.swingwebpanel.wasm.model.MemoryType;
@@ -53,6 +56,7 @@ public final class WasmSelfTest {
         checkInstructionBlocks();
         checkInstructionImmediates();
         checkSimdImmediates();
+        checkGlobalElementDataSections();
         System.out.println("Wasm self tests OK");
     }
 
@@ -311,6 +315,101 @@ public final class WasmSelfTest {
         try {
             new BinaryReader(bytes).readName();
             throw new AssertionError("Bad name accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Checks global, element, data and data count sections. / 전역·요소·데이터·데이터 개수 섹션을 확인한다. */
+    static void checkGlobalElementDataSections() {
+        List<Global> globals = ModuleReader.readGlobalSection(new BinaryReader(
+                new byte[] { 1, 0x7f, 1, 0x41, 7, 0x0b }));
+        if (globals.size() != 1 || globals.get(0).getType().getValueType() != ValueType.I32
+                || !globals.get(0).getType().isMutable() || globals.get(0).getInit().size() != 2) {
+            throw new AssertionError("Global section");
+        }
+        List<Global> references = ModuleReader.readGlobalSection(new BinaryReader(
+                new byte[] { 1, 0x70, 0, (byte) 0xd0, 0x70, 0x0b }));
+        if (references.get(0).getType().getValueType() != ValueType.FUNCREF) {
+            throw new AssertionError("Reference global");
+        }
+        expectBadGlobalSection(new byte[] { 1, 0x7f, 0 });
+        expectBadGlobalSection(new byte[] { 1, 0x7f, 0, 0x41 });
+
+        List<ElementSegment> elements = ModuleReader.readElementSection(new BinaryReader(
+                new byte[] { 1, 0, 0x41, 0, 0x0b, 2, 3, 4 }));
+        ElementSegment active = elements.get(0);
+        if (active.getMode() != ElementSegment.ACTIVE || active.getTableIndex() != 0
+                || active.getFunctionIndices().length != 2 || active.getFunctionIndices()[1] != 4) {
+            throw new AssertionError("Element flags 0");
+        }
+        List<ElementSegment> passive = ModuleReader.readElementSection(new BinaryReader(
+                new byte[] { 1, 1, 0, 1, 5 }));
+        if (passive.get(0).getMode() != ElementSegment.PASSIVE || passive.get(0).getFunctionIndices()[0] != 5) {
+            throw new AssertionError("Element flags 1");
+        }
+        List<ElementSegment> expressions = ModuleReader.readElementSection(new BinaryReader(
+                new byte[] { 1, 4, 0x41, 0, 0x0b, 1, (byte) 0xd2, 2, 0x0b }));
+        if (expressions.get(0).getElementType() != ValueType.FUNCREF
+                || expressions.get(0).getExpressions().size() != 1) {
+            throw new AssertionError("Element flags 4");
+        }
+        List<ElementSegment> external = ModuleReader.readElementSection(new BinaryReader(
+                new byte[] { 1, 5, 0x6f, 1, (byte) 0xd0, 0x6f, 0x0b }));
+        if (external.get(0).getElementType() != ValueType.EXTERNREF) {
+            throw new AssertionError("Element flags 5");
+        }
+        expectBadElementSection(new byte[] { 1, 8 });
+        expectBadElementSection(new byte[] { 1, 1, 1, 0 });
+
+        List<DataSegment> data = ModuleReader.readDataSection(new BinaryReader(
+                new byte[] { 1, 0, 0x41, 0, 0x0b, 2, 'h', 'i' }));
+        if (data.get(0).getMode() != DataSegment.ACTIVE || data.get(0).getMemoryIndex() != 0
+                || data.get(0).length() != 2) {
+            throw new AssertionError("Data mode 0");
+        }
+        List<DataSegment> passiveData = ModuleReader.readDataSection(new BinaryReader(
+                new byte[] { 1, 1, 1, 'x' }));
+        if (passiveData.get(0).getMode() != DataSegment.PASSIVE || passiveData.get(0).getMemoryIndex() != -1) {
+            throw new AssertionError("Data mode 1");
+        }
+        List<DataSegment> explicit = ModuleReader.readDataSection(new BinaryReader(
+                new byte[] { 1, 2, 1, 0x41, 0, 0x0b, 0 }));
+        if (explicit.get(0).getMemoryIndex() != 1 || explicit.get(0).length() != 0) {
+            throw new AssertionError("Data mode 2");
+        }
+        expectBadDataSection(new byte[] { 1, 3 });
+        expectBadDataSection(new byte[] { 1, 1, 2, 'x' });
+        if (ModuleReader.readDataCountSection(new BinaryReader(new byte[] { 3 })) != 3) {
+            throw new AssertionError("Data count");
+        }
+    }
+
+    /** Asserts that a global section payload is rejected. / 전역 섹션 본문이 거부되는지 확인한다. */
+    private static void expectBadGlobalSection(byte[] payload) {
+        try {
+            ModuleReader.readGlobalSection(new BinaryReader(payload));
+            throw new AssertionError("Bad global section accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Asserts that an element section payload is rejected. / 요소 섹션 본문이 거부되는지 확인한다. */
+    private static void expectBadElementSection(byte[] payload) {
+        try {
+            ModuleReader.readElementSection(new BinaryReader(payload));
+            throw new AssertionError("Bad element section accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Asserts that a data section payload is rejected. / 데이터 섹션 본문이 거부되는지 확인한다. */
+    private static void expectBadDataSection(byte[] payload) {
+        try {
+            ModuleReader.readDataSection(new BinaryReader(payload));
+            throw new AssertionError("Bad data section accepted");
         } catch (WasmMalformedException expected) {
             return;
         }

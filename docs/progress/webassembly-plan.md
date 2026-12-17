@@ -68,9 +68,9 @@ mvn -B -pl wasm -am '-Dtest.filter=Module' verify
 | [x] P65-02-c03 분기와 호출 즉시값 | P65-02-c01 | `binary/InstructionReader`. Core §5.4.1 | `br`·`br_if`·`br_table`·`call`·`call_indirect`의 즉시값을 보존한다. `br_table`의 빈 목록과 기본 레이블, 0이 아닌 간접 호출 테이블 인덱스, 잘린 인덱스를 검사한다. |
 | [x] P65-02-c04 메모리·테이블 opcode | P65-02-c01 | `binary/InstructionReader`. Core §5.4.5–6·5.4.7 | 정렬·오프셋, 테이블·세그먼트 인덱스, `0xfc` 보조 opcode와 예약 바이트를 읽는다. `memory.size`·`memory.grow`의 0 예약 바이트와 오류, `table.copy`의 두 인덱스 순서를 검사한다. |
 | [x] P65-02-c05 SIMD 즉시값 | P65-02-c01 | `binary/InstructionReader`. Core §5.4.8·§A.8 | `0xfd` 보조 opcode, 16바이트 상수·shuffle 마스크, 메모리 및 lane 즉시값을 읽는다. 상위 opcode의 LEB128, 상수·마스크 잘림, lane 값 보존 및 명령어 다음 경계를 검사한다. lane의 유효 범위는 규격에 지정된 단계에서 검사한다. |
-| [ ] P65-02-c06 전역 초기화 식 | P65-02-c02 | `binary/ModuleReader`, `model/Global`. Core §5.5.9·5.4.9 | 전역 타입과 초기화 식을 읽고 식의 끝을 연결한다. i32·참조 초기화와 잘린 식을 읽는 사례를 나눈다. 상수 식에 허용되는 명령 제한은 검증에 맡긴다. |
-| [ ] P65-02-c07 요소 세그먼트 | P65-02-c02·P65-02-b05 | `binary/ModuleReader`, `model/ElementSegment`. Core §5.5.12 | flags 0–3의 함수 인덱스 표현과 flags 4–7의 식 표현을 같은 모델에 저장한다. active·passive·declarative, 암시·명시 테이블, 레거시 인덱스와 `ref.func`, 잘못된 flags·elemkind를 각각 확인한다. |
-| [ ] P65-02-c08 데이터 세그먼트·Data Count | P65-02-c02·P65-02-c04 | `binary/ModuleReader`, `model/DataSegment`. Core §5.5.14–16 | 모드 0·1·2를 읽는다. 빈 데이터, 명시 인덱스의 active 데이터, data-count 불일치, 데이터 인덱스 명령이 있는데 data-count가 없는 경우를 대조한다. |
+| [x] P65-02-c06 전역 초기화 식 | P65-02-c02 | `binary/ModuleReader`, `model/Global`. Core §5.5.9·5.4.9 | 전역 타입과 초기화 식을 읽고 식의 끝을 연결한다. i32·참조 초기화와 잘린 식을 읽는 사례를 나눈다. 상수 식에 허용되는 명령 제한은 검증에 맡긴다. |
+| [x] P65-02-c07 요소 세그먼트 | P65-02-c02·P65-02-b05 | `binary/ModuleReader`, `model/ElementSegment`. Core §5.5.12 | flags 0–3의 함수 인덱스 표현과 flags 4–7의 식 표현을 같은 모델에 저장한다. active·passive·declarative, 암시·명시 테이블, 레거시 인덱스와 `ref.func`, 잘못된 flags·elemkind를 각각 확인한다. |
+| [x] P65-02-c08 데이터 세그먼트·Data Count | P65-02-c02·P65-02-c04 | `binary/ModuleReader`, `model/DataSegment`. Core §5.5.14–16 | 모드 0·1·2를 읽는다. 빈 데이터, 명시 인덱스의 active 데이터, data-count 불일치, 데이터 인덱스 명령이 있는데 data-count가 없는 경우를 대조한다. |
 | [ ] P65-02-c09 완전한 바이너리 모델 | P65-02-b01~b06·P65-02-c01~c08 | `binary/ModuleReader`, `model/WasmModule`. Core §5.5.16 | 빈 모듈과 다중 섹션 모듈을 완전히 해석해 불변 모델로 넘긴다. 한 섹션 잘림, 함수 몸체 뒤 남는 바이트, data-count가 Code 앞에 있는 입력과 반대 순서를 각각 확인한다. |
 
 ### 검증기

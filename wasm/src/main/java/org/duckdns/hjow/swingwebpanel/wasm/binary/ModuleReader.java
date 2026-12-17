@@ -3,11 +3,15 @@ package org.duckdns.hjow.swingwebpanel.wasm.binary;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.duckdns.hjow.swingwebpanel.wasm.model.DataSegment;
+import org.duckdns.hjow.swingwebpanel.wasm.model.ElementSegment;
 import org.duckdns.hjow.swingwebpanel.wasm.model.Export;
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionBody;
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.Global;
 import org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.Import;
+import org.duckdns.hjow.swingwebpanel.wasm.model.Instruction;
 import org.duckdns.hjow.swingwebpanel.wasm.model.Limits;
 import org.duckdns.hjow.swingwebpanel.wasm.model.MemoryType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.TableType;
@@ -92,6 +96,181 @@ public final class ModuleReader {
             sections.add(new Section(id, payload));
         }
         return sections;
+    }
+
+    /**
+     * Decodes a global section (Core §5.5.9): each entry is a global type and a
+     * constant initialization expression.
+     * 전역 섹션(Core §5.5.9)을 해석한다: 각 항목은 전역 타입과 상수 초기화 식이다.
+     *
+     * @param payload bounded section payload / 범위가 제한된 섹션 본문
+     * @return globals in declaration order / 선언 순서의 전역 목록
+     */
+    public static List<Global> readGlobalSection(BinaryReader payload) {
+        int count = readBoundedCount(payload, 4);
+        List<Global> globals = new ArrayList<Global>(count);
+        for (int index = 0; index < count; index++) {
+            GlobalType type = readGlobalType(payload);
+            globals.add(new Global(type, InstructionReader.readExpression(payload)));
+        }
+        requireConsumed(payload);
+        return globals;
+    }
+
+    /**
+     * Decodes an element section (Core §5.5.12) for flags 0–7.
+     * 요소 섹션(Core §5.5.12)을 flags 0–7 에 대해 해석한다.
+     *
+     * @param payload bounded section payload / 범위가 제한된 섹션 본문
+     * @return element segments in declaration order / 선언 순서의 요소 세그먼트
+     */
+    public static List<ElementSegment> readElementSection(BinaryReader payload) {
+        int count = readBoundedCount(payload, 3);
+        List<ElementSegment> segments = new ArrayList<ElementSegment>(count);
+        for (int index = 0; index < count; index++) {
+            int flags = payload.readU32();
+            if (flags < 0 || flags > 7) {
+                throw new WasmMalformedException("Unknown element segment flags " + flags, payload.position());
+            }
+            if (flags == 0) {
+                List<Instruction> offset = InstructionReader.readExpression(payload);
+                segments.add(new ElementSegment(flags, ElementSegment.ACTIVE, 0, offset, ValueType.FUNCREF,
+                        readFunctionIndexVector(payload), null));
+            } else if (flags == 1 || flags == 3) {
+                ValueType type = readElementKind(payload);
+                int mode = flags == 1 ? ElementSegment.PASSIVE : ElementSegment.DECLARATIVE;
+                segments.add(new ElementSegment(flags, mode, -1, null, type,
+                        readFunctionIndexVector(payload), null));
+            } else if (flags == 2) {
+                int table = payload.readU32();
+                List<Instruction> offset = InstructionReader.readExpression(payload);
+                ValueType type = readElementKind(payload);
+                segments.add(new ElementSegment(flags, ElementSegment.ACTIVE, table, offset, type,
+                        readFunctionIndexVector(payload), null));
+            } else if (flags == 4) {
+                List<Instruction> offset = InstructionReader.readExpression(payload);
+                segments.add(new ElementSegment(flags, ElementSegment.ACTIVE, 0, offset, ValueType.FUNCREF,
+                        null, readExpressionVector(payload)));
+            } else if (flags == 5 || flags == 7) {
+                ValueType type = readReferenceType(payload);
+                int mode = flags == 5 ? ElementSegment.PASSIVE : ElementSegment.DECLARATIVE;
+                segments.add(new ElementSegment(flags, mode, -1, null, type,
+                        null, readExpressionVector(payload)));
+            } else {
+                int table = payload.readU32();
+                List<Instruction> offset = InstructionReader.readExpression(payload);
+                ValueType type = readReferenceType(payload);
+                segments.add(new ElementSegment(flags, ElementSegment.ACTIVE, table, offset, type,
+                        null, readExpressionVector(payload)));
+            }
+        }
+        requireConsumed(payload);
+        return segments;
+    }
+
+    /**
+     * Decodes a data section (Core §5.5.14) for modes 0, 1 and 2.
+     * 데이터 섹션(Core §5.5.14)을 모드 0·1·2 에 대해 해석한다.
+     *
+     * @param payload bounded section payload / 범위가 제한된 섹션 본문
+     * @return data segments in declaration order / 선언 순서의 데이터 세그먼트
+     */
+    public static List<DataSegment> readDataSection(BinaryReader payload) {
+        int count = readBoundedCount(payload, 3);
+        List<DataSegment> segments = new ArrayList<DataSegment>(count);
+        for (int index = 0; index < count; index++) {
+            int flags = payload.readU32();
+            if (flags == 0) {
+                List<Instruction> offset = InstructionReader.readExpression(payload);
+                segments.add(new DataSegment(DataSegment.ACTIVE, 0, offset, readByteVector(payload)));
+            } else if (flags == 1) {
+                segments.add(new DataSegment(DataSegment.PASSIVE, -1, null, readByteVector(payload)));
+            } else if (flags == 2) {
+                int memory = payload.readU32();
+                List<Instruction> offset = InstructionReader.readExpression(payload);
+                segments.add(new DataSegment(DataSegment.ACTIVE, memory, offset, readByteVector(payload)));
+            } else {
+                throw new WasmMalformedException("Unknown data segment flags " + flags, payload.position());
+            }
+        }
+        requireConsumed(payload);
+        return segments;
+    }
+
+    /**
+     * Decodes a data count section (Core §5.5.15).
+     * 데이터 개수 섹션(Core §5.5.15)을 해석한다.
+     *
+     * @param payload bounded section payload / 범위가 제한된 섹션 본문
+     * @return declared data segment count / 선언된 데이터 세그먼트 수
+     */
+    public static int readDataCountSection(BinaryReader payload) {
+        int count = payload.readU32();
+        requireConsumed(payload);
+        return count;
+    }
+
+    /**
+     * Reads an elemkind byte (Core §5.5.12), which must be 0x00 (funcref).
+     * elemkind 바이트(Core §5.5.12)를 읽는다. 0x00(funcref)이어야 한다.
+     *
+     * @param payload section payload / 섹션 본문
+     * @return funcref
+     */
+    private static ValueType readElementKind(BinaryReader payload) {
+        int kind = payload.readU8();
+        if (kind != 0) {
+            throw new WasmMalformedException("Unknown elemkind " + kind, payload.position() - 1);
+        }
+        return ValueType.FUNCREF;
+    }
+
+    /**
+     * Reads a vector of function indices.
+     * 함수 인덱스 벡터를 읽는다.
+     *
+     * @param payload section payload / 섹션 본문
+     * @return function indices / 함수 인덱스 배열
+     */
+    private static int[] readFunctionIndexVector(BinaryReader payload) {
+        int count = readBoundedCount(payload, 1);
+        int[] indices = new int[count];
+        for (int index = 0; index < count; index++) {
+            indices[index] = payload.readU32();
+        }
+        return indices;
+    }
+
+    /**
+     * Reads a vector of constant expressions.
+     * 상수 식 벡터를 읽는다.
+     *
+     * @param payload section payload / 섹션 본문
+     * @return expressions / 식 목록
+     */
+    private static List<Instruction[]> readExpressionVector(BinaryReader payload) {
+        int count = readBoundedCount(payload, 1);
+        List<Instruction[]> expressions = new ArrayList<Instruction[]>(count);
+        for (int index = 0; index < count; index++) {
+            List<Instruction> expression = InstructionReader.readExpression(payload);
+            expressions.add(expression.toArray(new Instruction[expression.size()]));
+        }
+        return expressions;
+    }
+
+    /**
+     * Reads a vector of bytes with an explicit length.
+     * 길이가 명시된 바이트 벡터를 읽는다.
+     *
+     * @param payload section payload / 섹션 본문
+     * @return copied bytes / 복사한 바이트
+     */
+    private static byte[] readByteVector(BinaryReader payload) {
+        int length = payload.readU32();
+        if (length < 0 || length > payload.remaining()) {
+            throw new WasmMalformedException("Byte vector length exceeds section", payload.position());
+        }
+        return payload.readBytes(length);
     }
 
     /**
