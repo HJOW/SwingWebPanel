@@ -19,6 +19,9 @@ public final class Instr {
     /** Nested instructions of a folded form or of a block. / 접힌 형식 또는 블록의 중첩 명령. */
     private final List<Instr> body = new ArrayList<Instr>();
 
+    /** Folded operand instructions encoded before the opcode. / opcode 앞에 인코딩하는 접힌 피연산자 명령. */
+    private final List<Instr> operands = new ArrayList<Instr>();
+
     /** Else branch of a folded if, or null. / 접힌 if 의 else 가지 또는 null. */
     private List<Instr> elseBody;
 
@@ -60,6 +63,16 @@ public final class Instr {
      */
     public List<Instr> getBody() {
         return body;
+    }
+
+    /**
+     * Returns the folded operand instructions.
+     * 접힌 피연산자 명령을 반환한다.
+     *
+     * @return operand instructions / 피연산자 명령
+     */
+    public List<Instr> getOperands() {
+        return operands;
     }
 
     /**

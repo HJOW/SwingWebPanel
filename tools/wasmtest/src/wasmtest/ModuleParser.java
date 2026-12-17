@@ -158,13 +158,227 @@ public final class ModuleParser {
             parseParams(cursor, field.locals);
             cursor.expectRparen();
         }
-        while (cursor.atLparen()) {
-            parseFolded(cursor, field.body);
-        }
-        if (cursor.atOtherAtom()) {
-            throw new WastParseException("Flat instructions are handled by the next step");
+        while (!cursor.atRparen()) {
+            if (cursor.atLparen()) {
+                parseFolded(cursor, field.body);
+            } else {
+                parseFlat(cursor, field.body);
+            }
         }
         return field;
+    }
+
+    /**
+     * Parses one flat instruction, including structured blocks terminated by
+     * {@code end} (and {@code else} for {@code if}).
+     * {@code end}(와 {@code if}의 {@code else})로 끝나는 구조화 블록을 포함해
+     * 평면 명령 하나를 해석한다.
+     *
+     * @param cursor token cursor / 토큰 커서
+     * @param out destination list / 대상 목록
+     */
+    private static void parseFlat(TokenCursor cursor, List<Instr> out) {
+        String op = cursor.expectAtomValue();
+        Instr instruction = new Instr(op);
+        if ("block".equals(op) || "loop".equals(op) || "if".equals(op)) {
+            if (cursor.atOtherAtom() && cursor.peek().getText().startsWith("$")) {
+                instruction.getImmediates().add("label=" + cursor.next().getText());
+            }
+            parseBlockType(cursor, instruction);
+            if ("if".equals(op)) {
+                parseUntil(cursor, instruction.getBody(), "else", "end");
+                if (cursor.atOtherAtom() && "else".equals(cursor.peek().getText())) {
+                    cursor.next();
+                    List<Instr> elseBody = new ArrayList<Instr>();
+                    parseUntil(cursor, elseBody, "end");
+                    instruction.setElseBody(elseBody);
+                }
+                cursor.expectAtom("end");
+            } else {
+                parseUntil(cursor, instruction.getBody(), "end");
+                cursor.expectAtom("end");
+            }
+        } else {
+            readImmediates(cursor, instruction);
+        }
+        out.add(instruction);
+    }
+
+    /**
+     * Parses instructions until one of the stop keywords, without consuming it.
+     * 정지 키워드 중 하나가 나올 때까지 소비하지 않고 명령을 해석한다.
+     *
+     * @param cursor token cursor / 토큰 커서
+     * @param out destination list / 대상 목록
+     * @param stops stop keywords / 정지 키워드
+     */
+    private static void parseUntil(TokenCursor cursor, List<Instr> out, String... stops) {
+        while (true) {
+            if (cursor.atRparen()) {
+                return;
+            }
+            if (cursor.peek().getKind() == Token.Kind.ATOM) {
+                String text = cursor.peek().getText();
+                for (int index = 0; index < stops.length; index++) {
+                    if (stops[index].equals(text)) {
+                        return;
+                    }
+                }
+            }
+            if (cursor.atLparen()) {
+                parseFolded(cursor, out);
+            } else {
+                parseFlat(cursor, out);
+            }
+        }
+    }
+
+    /**
+     * Parses an optional block type into instruction immediates:
+     * {@code type=}, {@code param=} and {@code result=}.
+     * 선택적 블록 타입을 명령 즉시값({@code type=}, {@code param=}, {@code result=})으로
+     * 해석한다.
+     *
+     * @param cursor token cursor / 토큰 커서
+     * @param instruction destination instruction / 대상 명령
+     */
+    private static void parseBlockType(TokenCursor cursor, Instr instruction) {
+        if (cursor.acceptLparenAtom("type")) {
+            instruction.getImmediates().add("type=" + cursor.expectAtomValue());
+            cursor.expectRparen();
+        }
+        while (cursor.atLparenAtom("param")) {
+            cursor.expectLparen();
+            cursor.expectAtom("param");
+            while (!cursor.atRparen()) {
+                instruction.getImmediates().add("param=" + valueTypeCode(cursor.expectAtomValue()));
+            }
+            cursor.expectRparen();
+        }
+        while (cursor.atLparenAtom("result")) {
+            cursor.expectLparen();
+            cursor.expectAtom("result");
+            while (!cursor.atRparen()) {
+                instruction.getImmediates().add("result=" + valueTypeCode(cursor.expectAtomValue()));
+            }
+            cursor.expectRparen();
+        }
+    }
+
+    /**
+     * Reads the immediates of a non-structured flat instruction.
+     * 구조화되지 않은 평면 명령의 즉시값을 읽는다.
+     *
+     * @param cursor token cursor / 토큰 커서
+     * @param instruction destination instruction / 대상 명령
+     */
+    private static void readImmediates(TokenCursor cursor, Instr instruction) {
+        List<String> immediates = instruction.getImmediates();
+        String op = instruction.getOp();
+        if ("br_table".equals(op)) {
+            // 레이블 벡터와 기본 레이블은 인덱스 토큰이 이어지는 동안 소비한다.
+            while (cursor.atOtherAtom() && isIndexToken(cursor.peek().getText())) {
+                immediates.add(cursor.next().getText());
+            }
+            return;
+        }
+        if (takesOneIndex(op)) {
+            immediates.add(cursor.expectAtomValue());
+            return;
+        }
+        if ("call_indirect".equals(op)) {
+            // 선택적 테이블 인덱스는 타입 사용 앞의 원자 하나다.
+            if (cursor.atOtherAtom()) {
+                immediates.add("table=" + cursor.next().getText());
+            }
+            parseBlockType(cursor, instruction);
+            return;
+        }
+        if ("select".equals(op)) {
+            // select (result t)* 는 타입 지정 select 가 된다.
+            while (cursor.atLparenAtom("result")) {
+                cursor.expectLparen();
+                cursor.expectAtom("result");
+                while (!cursor.atRparen()) {
+                    immediates.add("result=" + valueTypeCode(cursor.expectAtomValue()));
+                }
+                cursor.expectRparen();
+            }
+            return;
+        }
+        if (isConstant(op)) {
+            immediates.add(cursor.expectAtomValue());
+            return;
+        }
+        if ("ref.null".equals(op)) {
+            immediates.add(cursor.expectAtomValue());
+            return;
+        }
+        if (op.startsWith("memory.") || isMemoryAccess(op)) {
+            // offset= 과 align= 속성은 순서에 관계없이 이어진다.
+            while (cursor.atOtherAtom() && (cursor.peek().getText().startsWith("offset=")
+                    || cursor.peek().getText().startsWith("align="))) {
+                immediates.add(cursor.next().getText());
+            }
+        }
+    }
+
+    /**
+     * Tells whether an opcode takes exactly one index immediate.
+     * opcode 가 인덱스 즉시값 하나를 갖는지 알려 준다.
+     *
+     * @param op opcode name / opcode 이름
+     * @return true when one index follows / 인덱스 하나가 뒤따르면 true
+     */
+    private static boolean takesOneIndex(String op) {
+        return "br".equals(op) || "br_if".equals(op) || "call".equals(op)
+                || "local.get".equals(op) || "local.set".equals(op) || "local.tee".equals(op)
+                || "global.get".equals(op) || "global.set".equals(op)
+                || "table.get".equals(op) || "table.set".equals(op)
+                || "table.grow".equals(op) || "table.size".equals(op) || "table.fill".equals(op)
+                || "ref.func".equals(op) || "data.drop".equals(op) || "elem.drop".equals(op);
+    }
+
+    /**
+     * Tells whether an opcode is a numeric constant.
+     * opcode 가 숫자 상수인지 알려 준다.
+     *
+     * @param op opcode name / opcode 이름
+     * @return true for the four const opcodes / 네 const opcode 이면 true
+     */
+    private static boolean isConstant(String op) {
+        return "i32.const".equals(op) || "i64.const".equals(op)
+                || "f32.const".equals(op) || "f64.const".equals(op);
+    }
+
+    /**
+     * Tells whether an opcode is a memory load or store.
+     * opcode 가 메모리 load·store 인지 알려 준다.
+     *
+     * @param op opcode name / opcode 이름
+     * @return true for memory accesses / 메모리 접근이면 true
+     */
+    private static boolean isMemoryAccess(String op) {
+        return op.endsWith(".load") || op.endsWith(".store") || op.indexOf(".load") >= 0
+                || op.indexOf(".store") >= 0;
+    }
+
+    /**
+     * Tells whether an atom can be an index immediate.
+     * 원자가 인덱스 즉시값이 될 수 있는지 알려 준다.
+     *
+     * @param text atom / 원자
+     * @return true for {@code $name} or a number / {@code $name} 또는 숫자이면 true
+     */
+    private static boolean isIndexToken(String text) {
+        if (text.startsWith("$")) {
+            return true;
+        }
+        if (text.length() == 0) {
+            return false;
+        }
+        char first = text.charAt(0);
+        return (first >= '0' && first <= '9') || first == '+' || first == '-';
     }
 
     /**
@@ -560,14 +774,18 @@ public final class ModuleParser {
                     }
                     cursor.expectRparen();
                 } else {
-                    parseFolded(cursor, thenBody);
+                    parseFolded(cursor, instruction.getOperands());
                 }
             }
             instruction.getBody().addAll(thenBody);
             instruction.setElseBody(elseBody);
-        } else {
+        } else if ("block".equals(op) || "loop".equals(op)) {
             while (cursor.atLparen()) {
                 parseFolded(cursor, instruction.getBody());
+            }
+        } else {
+            while (cursor.atLparen()) {
+                parseFolded(cursor, instruction.getOperands());
             }
         }
         cursor.expectRparen();
@@ -705,7 +923,7 @@ public final class ModuleParser {
                 globals.add(new ItemEntry(globalNames.define(entry.name), null, entry));
             }
         }
-        ModuleNames names = new ModuleNames(typeNames, functionNames, tableNames, memoryNames, globalNames);
+        ModuleNames names = new ModuleNames(typeNames, functionNames, tableNames, memoryNames, globalNames, types);
         // 함수 타입을 확정하며 인라인 타입을 뒤에 삽입한다.
         List<Integer> definedTypeIndices = new ArrayList<Integer>();
         for (int index = 0; index < functions.size(); index++) {
@@ -1212,7 +1430,15 @@ public final class ModuleParser {
             }
             BinaryWriter body = new BinaryWriter();
             writeLocals(body, entry.definition.locals);
-            encodeExpression(body, entry.definition.body, names);
+            NameSpace localNames = new NameSpace();
+            for (int item = 0; item < entry.definition.typeUse.params.size(); item++) {
+                localNames.define(entry.definition.typeUse.params.get(item).name);
+            }
+            for (int item = 0; item < entry.definition.locals.size(); item++) {
+                localNames.define(entry.definition.locals.get(item).name);
+            }
+            EncodingContext context = new EncodingContext(names, localNames);
+            encodeExpression(body, entry.definition.body, context);
             section.vector(body.toByteArray());
         }
         writeSection(module, 10, section);
@@ -1227,47 +1453,489 @@ public final class ModuleParser {
      * @param names resolved name spaces / 해석된 이름 공간
      */
     private static void encodeExpression(BinaryWriter out, List<Instr> instructions, ModuleNames names) {
+        encodeExpression(out, instructions, new EncodingContext(names, new NameSpace()));
+    }
+
+    /**
+     * Encodes an instruction list followed by end with label and local context.
+     * 레이블·지역 변수 문맥과 함께 명령 목록을 end 로 끝내 인코딩한다.
+     *
+     * @param out destination / 대상
+     * @param instructions instructions / 명령
+     * @param context encoding context / 인코딩 문맥
+     */
+    private static void encodeExpression(BinaryWriter out, List<Instr> instructions, EncodingContext context) {
         for (int index = 0; index < instructions.size(); index++) {
-            encodeInstruction(out, instructions.get(index), names);
+            encodeInstruction(out, instructions.get(index), context);
         }
         out.u8(0x0b);
     }
 
     /**
-     * Encodes one instruction. This step covers constants and reference
-     * instructions used by initializer expressions; the full instruction set
-     * is the next step.
-     * 명령 하나를 인코딩한다. 이 단계는 초기화 식이 쓰는 상수·참조 명령을 다루며,
-     * 전체 명령 집합은 다음 단계다.
+     * Encodes one instruction with its immediates.
+     * 즉시값과 함께 명령 하나를 인코딩한다.
      *
      * @param out destination / 대상
      * @param instruction instruction / 명령
-     * @param names resolved name spaces / 해석된 이름 공간
+     * @param context encoding context / 인코딩 문맥
      */
-    private static void encodeInstruction(BinaryWriter out, Instr instruction, ModuleNames names) {
+    private static void encodeInstruction(BinaryWriter out, Instr instruction, EncodingContext context) {
         String op = instruction.getOp();
         List<String> immediates = instruction.getImmediates();
         if ("offset".equals(op) || "item".equals(op)) {
             for (int index = 0; index < instruction.getBody().size(); index++) {
-                encodeInstruction(out, instruction.getBody().get(index), names);
+                encodeInstruction(out, instruction.getBody().get(index), context);
             }
-        } else if ("i32.const".equals(op)) {
-            out.u8(0x41).s32(Numbers.parseI32(immediates.get(0)));
-        } else if ("i64.const".equals(op)) {
-            out.u8(0x42).s64(Numbers.parseI64(immediates.get(0)));
-        } else if ("f32.const".equals(op)) {
-            out.u8(0x43).u32(Numbers.parseF32Bits(immediates.get(0)));
-        } else if ("f64.const".equals(op)) {
-            out.u8(0x44).u64(Numbers.parseF64Bits(immediates.get(0)));
-        } else if ("global.get".equals(op)) {
-            out.u8(0x23).u32(names.globals.resolve(immediates.get(0)));
-        } else if ("ref.null".equals(op)) {
-            out.u8(0xd0).u8(valueTypeCode(immediates.get(0)));
-        } else if ("ref.func".equals(op)) {
-            out.u8(0xd2).u32(names.functions.resolve(immediates.get(0)));
-        } else {
-            throw new WastParseException("Instruction not supported yet: " + op);
+            return;
         }
+        if ("block".equals(op) || "loop".equals(op) || "if".equals(op)) {
+            String label = null;
+            for (int index = 0; index < immediates.size(); index++) {
+                if (immediates.get(index).startsWith("label=")) {
+                    label = immediates.get(index).substring(6);
+                }
+            }
+            // 접힌 if 는 조건 명령을 opcode 앞에 둔다.
+            encodeBlockBody(out, instruction.getOperands(), context);
+            out.u8("block".equals(op) ? 0x02 : ("loop".equals(op) ? 0x03 : 0x04));
+            writeBlockType(out, immediates, context);
+            context.labels.add(label);
+            encodeBlockBody(out, instruction.getBody(), context);
+            if (instruction.getElseBody() != null) {
+                out.u8(0x05);
+                encodeBlockBody(out, instruction.getElseBody(), context);
+            }
+            out.u8(0x0b);
+            context.labels.remove(context.labels.size() - 1);
+            return;
+        }
+        // 접힌 피연산자를 먼저 인코딩한다.
+        encodeBlockBody(out, instruction.getOperands(), context);
+        encodePlain(out, instruction, context);
+    }
+
+    /**
+     * Encodes a block body without a trailing end.
+     * 끝 end 없이 블록 본문을 인코딩한다.
+     *
+     * @param out destination / 대상
+     * @param body body instructions / 본문 명령
+     * @param context encoding context / 인코딩 문맥
+     */
+    private static void encodeBlockBody(BinaryWriter out, List<Instr> body, EncodingContext context) {
+        for (int index = 0; index < body.size(); index++) {
+            encodeInstruction(out, body.get(index), context);
+        }
+    }
+
+    /**
+     * Writes a block type: empty, one result value type or a type index.
+     * 블록 타입을 쓴다: 빈 타입, 결과 값 타입 하나, 타입 인덱스.
+     *
+     * @param out destination / 대상
+     * @param immediates block immediates
+     * @param context encoding context / 인코딩 문맥
+     */
+    private static void writeBlockType(BinaryWriter out, List<String> immediates, EncodingContext context) {
+        String typeRef = null;
+        List<Integer> params = new ArrayList<Integer>();
+        List<Integer> results = new ArrayList<Integer>();
+        for (int index = 0; index < immediates.size(); index++) {
+            String immediate = immediates.get(index);
+            if (immediate.startsWith("type=")) {
+                typeRef = immediate.substring(5);
+            } else if (immediate.startsWith("param=")) {
+                params.add(Integer.valueOf(Integer.parseInt(immediate.substring(6))));
+            } else if (immediate.startsWith("result=")) {
+                results.add(Integer.valueOf(Integer.parseInt(immediate.substring(7))));
+            }
+        }
+        if (typeRef != null) {
+            out.s64(context.names.typeNames.resolve(typeRef));
+            return;
+        }
+        if (params.isEmpty() && results.isEmpty()) {
+            out.u8(0x40);
+            return;
+        }
+        if (params.isEmpty() && results.size() == 1) {
+            out.u8(results.get(0).intValue());
+            return;
+        }
+        // 여러 값 타입은 타입 인덱스로 표현한다.
+        List<Param> paramList = new ArrayList<Param>();
+        for (int index = 0; index < params.size(); index++) {
+            paramList.add(new Param(null, params.get(index).intValue()));
+        }
+        FunctionSignature signature = new FunctionSignature(paramList, results);
+        int found = -1;
+        for (int item = 0; item < context.names.types.size(); item++) {
+            if (context.names.types.get(item).equals(signature)) {
+                found = item;
+                break;
+            }
+        }
+        if (found < 0) {
+            context.names.types.add(signature);
+            found = context.names.types.size() - 1;
+        }
+        out.s64(found);
+    }
+
+    /**
+     * Encodes a non-structured instruction.
+     * 구조화되지 않은 명령을 인코딩한다.
+     *
+     * @param out destination / 대상
+     * @param instruction instruction / 명령
+     * @param context encoding context / 인코딩 문맥
+     */
+    private static void encodePlain(BinaryWriter out, Instr instruction, EncodingContext context) {
+        String op = instruction.getOp();
+        List<String> immediates = instruction.getImmediates();
+        if ("select".equals(op)) {
+            List<Integer> results = new ArrayList<Integer>();
+            for (int index = 0; index < immediates.size(); index++) {
+                if (immediates.get(index).startsWith("result=")) {
+                    results.add(Integer.valueOf(Integer.parseInt(immediates.get(index).substring(7))));
+                }
+            }
+            if (results.isEmpty()) {
+                out.u8(0x1b);
+            } else {
+                out.u8(0x1c);
+                out.u32(results.size());
+                for (int index = 0; index < results.size(); index++) {
+                    out.u8(results.get(index).intValue());
+                }
+            }
+            return;
+        }
+        // 즉시값이 없는 명령
+        int plain = plainOpcode(op);
+        if (plain >= 0) {
+            out.u8(plain);
+            return;
+        }
+        if ("local.get".equals(op) || "local.set".equals(op) || "local.tee".equals(op)) {
+            out.u8("local.get".equals(op) ? 0x20 : ("local.set".equals(op) ? 0x21 : 0x22));
+            out.u32(context.locals.resolve(immediates.get(0)));
+            return;
+        }
+        if ("global.get".equals(op) || "global.set".equals(op)) {
+            out.u8("global.get".equals(op) ? 0x23 : 0x24);
+            out.u32(context.names.globals.resolve(immediates.get(0)));
+            return;
+        }
+        if ("br".equals(op) || "br_if".equals(op)) {
+            out.u8("br".equals(op) ? 0x0c : 0x0d);
+            out.u32(resolveLabel(immediates.get(0), context));
+            return;
+        }
+        if ("br_table".equals(op)) {
+            out.u8(0x0e);
+            // 마지막 인덱스가 기본 레이블이다.
+            out.u32(immediates.size() - 1);
+            for (int index = 0; index < immediates.size(); index++) {
+                out.u32(resolveLabel(immediates.get(index), context));
+            }
+            return;
+        }
+        if ("call".equals(op)) {
+            out.u8(0x10);
+            out.u32(context.names.functions.resolve(immediates.get(0)));
+            return;
+        }
+        if ("call_indirect".equals(op)) {
+            out.u8(0x11);
+            int table = 0;
+            List<String> typeImmediates = new ArrayList<String>();
+            for (int index = 0; index < immediates.size(); index++) {
+                if (immediates.get(index).startsWith("table=")) {
+                    table = context.names.tables.resolve(immediates.get(index).substring(6));
+                } else {
+                    typeImmediates.add(immediates.get(index));
+                }
+            }
+            BinaryWriter typeWriter = new BinaryWriter();
+            writeBlockType(typeWriter, typeImmediates, context);
+            out.raw(typeWriter.toByteArray());
+            out.u32(table);
+            return;
+        }
+        if ("table.get".equals(op) || "table.set".equals(op)) {
+            out.u8("table.get".equals(op) ? 0x25 : 0x26);
+            out.u32(context.names.tables.resolve(immediates.get(0)));
+            return;
+        }
+        if ("ref.func".equals(op)) {
+            out.u8(0xd2);
+            out.u32(context.names.functions.resolve(immediates.get(0)));
+            return;
+        }
+        if ("ref.null".equals(op)) {
+            out.u8(0xd0);
+            out.u8(valueTypeCode(immediates.get(0)));
+            return;
+        }
+        if (isConstant(op)) {
+            encodeConstant(out, op, immediates.get(0));
+            return;
+        }
+        if (isMemoryAccess(op) || op.startsWith("memory.")) {
+            int opcode = memoryOpcode(op);
+            if (opcode < 0) {
+                throw new WastParseException("Unknown memory instruction: " + op);
+            }
+            out.u8(opcode);
+            if (op.startsWith("memory.")) {
+                return;
+            }
+            int offset = 0;
+            int align = naturalAlignment(op);
+            for (int index = 0; index < immediates.size(); index++) {
+                String immediate = immediates.get(index);
+                if (immediate.startsWith("offset=")) {
+                    offset = Numbers.parseI32(immediate.substring(7));
+                } else if (immediate.startsWith("align=")) {
+                    int alignment = Numbers.parseI32(immediate.substring(6));
+                    // 텍스트의 align 은 바이트 수이고 바이너리는 log2 이다.
+                    align = Integer.numberOfTrailingZeros(alignment);
+                }
+            }
+            out.u32(align);
+            out.u32(offset);
+            return;
+        }
+        throw new WastParseException("Instruction not supported yet: " + op);
+    }
+
+    /**
+     * Encodes a constant instruction.
+     * 상수 명령을 인코딩한다.
+     *
+     * @param out destination / 대상
+     * @param op opcode name / opcode 이름
+     * @param literal literal text / 리터럴 텍스트
+     */
+    private static void encodeConstant(BinaryWriter out, String op, String literal) {
+        if ("i32.const".equals(op)) {
+            out.u8(0x41).s32(Numbers.parseI32(literal));
+        } else if ("i64.const".equals(op)) {
+            out.u8(0x42).s64(Numbers.parseI64(literal));
+        } else if ("f32.const".equals(op)) {
+            out.u8(0x43).u32(Numbers.parseF32Bits(literal));
+        } else {
+            out.u8(0x44).u64(Numbers.parseF64Bits(literal));
+        }
+    }
+
+    /**
+     * Resolves a label identifier against the active label stack.
+     * 활성 레이블 스택에서 레이블 이름을 해석한다.
+     *
+     * @param token label identifier or number / 레이블 이름 또는 숫자
+     * @param context encoding context / 인코딩 문맥
+     * @return label depth / 레이블 깊이
+     */
+    private static int resolveLabel(String token, EncodingContext context) {
+        if (!token.startsWith("$")) {
+            return Numbers.parseIndex(token);
+        }
+        for (int index = context.labels.size() - 1; index >= 0; index--) {
+            if (token.equals(context.labels.get(index))) {
+                return context.labels.size() - 1 - index;
+            }
+        }
+        throw new WastParseException("Unknown label: " + token);
+    }
+
+    /**
+     * Returns the opcode of an instruction without immediates.
+     * 즉시값이 없는 명령의 opcode 를 반환한다.
+     *
+     * @param op opcode name / opcode 이름
+     * @return opcode or -1 / opcode 또는 -1
+     */
+    private static int plainOpcode(String op) {
+        if ("unreachable".equals(op)) {
+            return 0x00;
+        }
+        if ("nop".equals(op)) {
+            return 0x01;
+        }
+        if ("return".equals(op)) {
+            return 0x0f;
+        }
+        if ("drop".equals(op)) {
+            return 0x1a;
+        }
+        if ("select".equals(op)) {
+            return 0x1b;
+        }
+        if ("ref.is_null".equals(op)) {
+            return 0xd1;
+        }
+        return numericOpcode(op);
+    }
+
+    /**
+     * Returns the opcode of a numeric instruction.
+     * 숫자 명령의 opcode 를 반환한다.
+     *
+     * @param op opcode name / opcode 이름
+     * @return opcode or -1 / opcode 또는 -1
+     */
+    private static int numericOpcode(String op) {
+        String[] i32Compare = { "i32.eqz", "i32.eq", "i32.ne", "i32.lt_s", "i32.lt_u", "i32.gt_s",
+            "i32.gt_u", "i32.le_s", "i32.le_u", "i32.ge_s", "i32.ge_u" };
+        String[] i64Compare = { "i64.eqz", "i64.eq", "i64.ne", "i64.lt_s", "i64.lt_u", "i64.gt_s",
+            "i64.gt_u", "i64.le_s", "i64.le_u", "i64.ge_s", "i64.ge_u" };
+        String[] f32Compare = { "f32.eq", "f32.ne", "f32.lt", "f32.gt", "f32.le", "f32.ge" };
+        String[] f64Compare = { "f64.eq", "f64.ne", "f64.lt", "f64.gt", "f64.le", "f64.ge" };
+        String[] i32Unary = { "i32.clz", "i32.ctz", "i32.popcnt" };
+        String[] i32Binary = { "i32.add", "i32.sub", "i32.mul", "i32.div_s", "i32.div_u", "i32.rem_s",
+            "i32.rem_u", "i32.and", "i32.or", "i32.xor", "i32.shl", "i32.shr_s", "i32.shr_u",
+            "i32.rotl", "i32.rotr" };
+        String[] i64Unary = { "i64.clz", "i64.ctz", "i64.popcnt" };
+        String[] i64Binary = { "i64.add", "i64.sub", "i64.mul", "i64.div_s", "i64.div_u", "i64.rem_s",
+            "i64.rem_u", "i64.and", "i64.or", "i64.xor", "i64.shl", "i64.shr_s", "i64.shr_u",
+            "i64.rotl", "i64.rotr" };
+        String[] f32Unary = { "f32.abs", "f32.neg", "f32.ceil", "f32.floor", "f32.trunc", "f32.nearest", "f32.sqrt" };
+        String[] f32Binary = { "f32.add", "f32.sub", "f32.mul", "f32.div", "f32.min", "f32.max", "f32.copysign" };
+        String[] f64Unary = { "f64.abs", "f64.neg", "f64.ceil", "f64.floor", "f64.trunc", "f64.nearest", "f64.sqrt" };
+        String[] f64Binary = { "f64.add", "f64.sub", "f64.mul", "f64.div", "f64.min", "f64.max", "f64.copysign" };
+        int found = find(i32Compare, op, 0x45);
+        if (found >= 0) {
+            return found;
+        }
+        found = find(i64Compare, op, 0x50);
+        if (found >= 0) {
+            return found;
+        }
+        found = find(f32Compare, op, 0x5b);
+        if (found >= 0) {
+            return found;
+        }
+        found = find(f64Compare, op, 0x61);
+        if (found >= 0) {
+            return found;
+        }
+        found = find(i32Unary, op, 0x67);
+        if (found >= 0) {
+            return found;
+        }
+        found = find(i32Binary, op, 0x6a);
+        if (found >= 0) {
+            return found;
+        }
+        found = find(i64Unary, op, 0x79);
+        if (found >= 0) {
+            return found;
+        }
+        found = find(i64Binary, op, 0x7c);
+        if (found >= 0) {
+            return found;
+        }
+        found = find(f32Unary, op, 0x8b);
+        if (found >= 0) {
+            return found;
+        }
+        found = find(f32Binary, op, 0x92);
+        if (found >= 0) {
+            return found;
+        }
+        found = find(f64Unary, op, 0x99);
+        if (found >= 0) {
+            return found;
+        }
+        found = find(f64Binary, op, 0xa0);
+        if (found >= 0) {
+            return found;
+        }
+        return conversionOpcode(op);
+    }
+
+    /**
+     * Finds an instruction in a group.
+     * 그룹에서 명령을 찾는다.
+     *
+     * @param names group names / 그룹 이름
+     * @param op searched name / 찾는 이름
+     * @param first opcode of the first name / 첫 이름의 opcode
+     * @return opcode or -1 / opcode 또는 -1
+     */
+    private static int find(String[] names, String op, int first) {
+        for (int index = 0; index < names.length; index++) {
+            if (names[index].equals(op)) {
+                return first + index;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Returns the opcode of a conversion instruction.
+     * 변환 명령의 opcode 를 반환한다.
+     *
+     * @param op opcode name / opcode 이름
+     * @return opcode or -1 / opcode 또는 -1
+     */
+    private static int conversionOpcode(String op) {
+        String[] names = { "i32.wrap_i64",
+            "i32.trunc_f32_s", "i32.trunc_f32_u", "i32.trunc_f64_s", "i32.trunc_f64_u",
+            "i64.extend_i32_s", "i64.extend_i32_u", "i64.trunc_f32_s", "i64.trunc_f32_u",
+            "i64.trunc_f64_s", "i64.trunc_f64_u",
+            "f32.convert_i32_s", "f32.convert_i32_u", "f32.convert_i64_s", "f32.convert_i64_u", "f32.demote_f64",
+            "f64.convert_i32_s", "f64.convert_i32_u", "f64.convert_i64_s", "f64.convert_i64_u", "f64.promote_f32",
+            "i32.reinterpret_f32", "i64.reinterpret_f64", "f32.reinterpret_i32", "f64.reinterpret_i64",
+            "i32.extend8_s", "i32.extend16_s", "i64.extend8_s", "i64.extend16_s", "i64.extend32_s" };
+        return find(names, op, 0xa7);
+    }
+
+    /**
+     * Returns the opcode of a memory load or store.
+     * 메모리 load·store 의 opcode 를 반환한다.
+     *
+     * @param op opcode name / opcode 이름
+     * @return opcode or -1 / opcode 또는 -1
+     */
+    private static int memoryOpcode(String op) {
+        if ("memory.size".equals(op)) {
+            return 0x3f;
+        }
+        if ("memory.grow".equals(op)) {
+            return 0x40;
+        }
+        String[] names = { "i32.load", "i64.load", "f32.load", "f64.load",
+            "i32.load8_s", "i32.load8_u", "i32.load16_s", "i32.load16_u",
+            "i64.load8_s", "i64.load8_u", "i64.load16_s", "i64.load16_u", "i64.load32_s", "i64.load32_u",
+            "i32.store", "i64.store", "f32.store", "f64.store",
+            "i32.store8", "i32.store16", "i64.store8", "i64.store16", "i64.store32" };
+        return find(names, op, 0x28);
+    }
+
+    /**
+     * Returns the natural alignment exponent of a memory opcode.
+     * 메모리 opcode 의 자연 정렬 지수를 반환한다.
+     *
+     * @param op opcode name / opcode 이름
+     * @return log2 of the access width / 접근 폭의 log2
+     */
+    private static int naturalAlignment(String op) {
+        int opcode = memoryOpcode(op);
+        if (opcode == 0x29 || opcode == 0x2b || opcode == 0x37 || opcode == 0x39) {
+            return 3;
+        }
+        if (opcode == 0x28 || opcode == 0x2a || opcode == 0x36 || opcode == 0x38
+                || opcode == 0x34 || opcode == 0x35 || opcode == 0x3e) {
+            return 2;
+        }
+        if (opcode == 0x2e || opcode == 0x2f || opcode == 0x32 || opcode == 0x33
+                || opcode == 0x3b || opcode == 0x3d) {
+            return 1;
+        }
+        return 0;
     }
 
     /**
@@ -2014,10 +2682,34 @@ public final class ModuleParser {
         }
     }
 
+    /** Encoding state of one function: module names, type list, locals and labels. / 함수 하나의 인코딩 상태: 모듈 이름, 타입 목록, 지역 변수, 레이블. */
+    private static final class EncodingContext {
+        /** Module index spaces. / 모듈 인덱스 공간. */
+        private final ModuleNames names;
+
+        /** Function-local name space. / 함수 지역 이름 공간. */
+        private final NameSpace locals;
+
+        /** Active labels from outermost to innermost; null for unnamed. / 바깥부터의 활성 레이블, 이름 없으면 null. */
+        private final List<String> labels = new ArrayList<String>();
+
+        /**
+         * Creates a context.
+         * 문맥을 만든다.
+         *
+         * @param names module names / 모듈 이름
+         * @param locals local names / 지역 변수 이름
+         */
+        EncodingContext(ModuleNames names, NameSpace locals) {
+            this.names = names;
+            this.locals = locals;
+        }
+    }
+
     /** Resolved index spaces of a module. / 모듈의 해석된 인덱스 공간. */
     private static final class ModuleNames {
         /** Type names. / 타입 이름. */
-        private final NameSpace types;
+        private final NameSpace typeNames;
 
         /** Function names. / 함수 이름. */
         private final NameSpace functions;
@@ -2031,22 +2723,28 @@ public final class ModuleParser {
         /** Global names. / 전역 이름. */
         private final NameSpace globals;
 
+        /** Mutable function type list shared with the encoder. / 인코더와 공유하는 가변 함수 타입 목록. */
+        private final List<FunctionSignature> types;
+
         /**
          * Creates the holder.
          * 보관자를 만든다.
          *
-         * @param types type names / 타입 이름
+         * @param typeNames type names / 타입 이름
          * @param functions function names / 함수 이름
          * @param tables table names / 테이블 이름
          * @param memories memory names / 메모리 이름
          * @param globals global names / 전역 이름
+         * @param typeList mutable function type list / 가변 함수 타입 목록
          */
-        ModuleNames(NameSpace types, NameSpace functions, NameSpace tables, NameSpace memories, NameSpace globals) {
-            this.types = types;
+        ModuleNames(NameSpace typeNames, NameSpace functions, NameSpace tables, NameSpace memories,
+                NameSpace globals, List<FunctionSignature> typeList) {
+            this.typeNames = typeNames;
             this.functions = functions;
             this.tables = tables;
             this.memories = memories;
             this.globals = globals;
+            this.types = typeList;
         }
 
         /**

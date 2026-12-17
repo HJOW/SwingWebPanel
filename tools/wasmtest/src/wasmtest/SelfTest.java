@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.duckdns.hjow.swingwebpanel.wasm.binary.ModuleReader;
+import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionBody;
 import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule;
 
@@ -27,7 +28,61 @@ public final class SelfTest {
         checkNumbers();
         checkNames();
         checkModuleParser();
+        checkInstructionText();
         System.out.println("wasmtest self tests OK");
+    }
+
+    /** Checks flat and folded instruction text, immediates and labels. / 평면·접힌 명령 텍스트, 즉시값, 레이블을 확인한다. */
+    private static void checkInstructionText() {
+        FunctionBody arithmetic = decodeModule("(module (func (param i32 i32) (result i32) local.get 0 local.get 1 i32.add))")
+                .getCodes().get(0);
+        if (arithmetic.getInstructions().size() != 4
+                || arithmetic.getInstructions().get(2).getOpcode() != 0x6a) {
+            throw new AssertionError("Flat arithmetic");
+        }
+        // 접힌 식도 같은 순서로 펼쳐진다.
+        FunctionBody folded = decodeModule("(module (func (result i32) (i32.add (i32.const 1) (i32.const 2))))")
+                .getCodes().get(0);
+        if (folded.getInstructions().size() != 4
+                || folded.getInstructions().get(0).getOpcode() != 0x41
+                || folded.getInstructions().get(2).getOpcode() != 0x6a) {
+            throw new AssertionError("Folded expression");
+        }
+        // 블록의 짝 end 와 레이블 이름
+        FunctionBody block = decodeModule("(module (func block $l (result i32) i32.const 1 br $l end drop))")
+                .getCodes().get(0);
+        if (block.getInstructions().get(0).getOpcode() != 0x02
+                || block.getInstructions().get(0).getMatch() != 3
+                || block.getInstructions().get(2).getA() != 0) {
+            throw new AssertionError("Named block and branch");
+        }
+        // 메모리 접근의 offset/align: 텍스트 align 은 바이트 수, 바이너리는 log2
+        FunctionBody load = decodeModule("(module (memory 1) (func (result i32) i32.const 0 i32.load offset=4 align=2))")
+                .getCodes().get(0);
+        if (load.getInstructions().get(1).getA() != 1 || load.getInstructions().get(1).getB() != 4) {
+            throw new AssertionError("Memory immediate");
+        }
+        // 정의보다 앞선 함수 호출
+        FunctionBody forward = decodeModule("(module (func call $f) (func $f))").getCodes().get(0);
+        if (forward.getInstructions().get(0).getA() != 1) {
+            throw new AssertionError("Forward call");
+        }
+        // 이름 있는 지역 변수
+        FunctionBody local = decodeModule("(module (func (param $a i32) local.get $a))").getCodes().get(0);
+        if (local.getInstructions().get(0).getA() != 0) {
+            throw new AssertionError("Named local");
+        }
+        // br_table 의 기본 레이블까지 보존
+        FunctionBody table = decodeModule("(module (func block $a block $b br_table $a $b end end))").getCodes().get(0);
+        if (table.getInstructions().get(2).getLabels().length != 1 || table.getInstructions().get(2).getA() != 0) {
+            throw new AssertionError("br_table text");
+        }
+        // 타입 지정 select
+        FunctionBody select = decodeModule("(module (func (result i32) i32.const 1 i32.const 2 i32.const 0 select (result i32)))")
+                .getCodes().get(0);
+        if (select.getInstructions().get(3).getOpcode() != 0x1c) {
+            throw new AssertionError("Typed select text");
+        }
     }
 
     /** Checks text module parsing and binary re-decoding. / 텍스트 모듈 해석과 바이너리 재해석을 확인한다. */
