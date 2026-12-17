@@ -16,6 +16,7 @@ import org.duckdns.hjow.swingwebpanel.wasm.model.Instruction;
 import org.duckdns.hjow.swingwebpanel.wasm.model.MemoryType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.TableType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule;
 
 import java.util.List;
 
@@ -57,6 +58,7 @@ public final class WasmSelfTest {
         checkInstructionImmediates();
         checkSimdImmediates();
         checkGlobalElementDataSections();
+        checkFullModule();
         System.out.println("Wasm self tests OK");
     }
 
@@ -315,6 +317,54 @@ public final class WasmSelfTest {
         try {
             new BinaryReader(bytes).readName();
             throw new AssertionError("Bad name accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Checks complete module assembly, cross-section counts and custom sections. / 완전한 모듈 조립, 섹션 간 개수, 사용자 정의 섹션을 확인한다. */
+    static void checkFullModule() {
+        WasmModule simple = new ModuleReader(WasmSampleModules.CONST42_EXPORT_MODULE).readModule();
+        if (simple.getTypes().size() != 1 || simple.getFunctions().length != 1
+                || simple.getExports().size() != 1 || !"answer".equals(simple.getExports().get(0).getName())
+                || simple.getCodes().size() != 1 || simple.getCodes().get(0).getInstructions().size() != 2) {
+            throw new AssertionError("Simple module assembly");
+        }
+        byte[] complete = concat(WasmSampleModules.EMPTY_MODULE,
+                new byte[] { 1, 4, 1, 0x60, 0, 0 },
+                new byte[] { 3, 2, 1, 0 },
+                new byte[] { 4, 4, 1, 0x70, 0, 1 },
+                new byte[] { 5, 3, 1, 0, 1 },
+                new byte[] { 6, 6, 1, 0x7f, 0, 0x41, 0, 0x0b },
+                new byte[] { 7, 5, 1, 1, 'f', 0, 0 },
+                new byte[] { 9, 7, 1, 0, 0x41, 0, 0x0b, 1, 0 },
+                new byte[] { 12, 1, 1 },
+                new byte[] { 10, 4, 1, 2, 0, 0x0b },
+                new byte[] { 11, 4, 1, 1, 1, 'x' },
+                new byte[] { 0, 2, 1, 'c' });
+        WasmModule module = new ModuleReader(complete).readModule();
+        if (module.getTypes().size() != 1 || module.getFunctions().length != 1
+                || module.getTables().size() != 1 || module.getMemories().size() != 1
+                || module.getGlobals().size() != 1 || module.getExports().size() != 1
+                || module.getElements().size() != 1 || module.getCodes().size() != 1
+                || module.getData().size() != 1 || module.getDataCount() != 1
+                || module.getCustomSections().size() != 1 || !"c".equals(module.getCustomSections().get(0).getName())) {
+            throw new AssertionError("Complete module assembly");
+        }
+        // 데이터 개수와 실제 세그먼트 수가 다르면 해석 실패다.
+        byte[] mismatch = concat(WasmSampleModules.EMPTY_MODULE,
+                new byte[] { 12, 1, 2 },
+                new byte[] { 11, 4, 1, 1, 1, 'x' });
+        expectBadFullModule(mismatch);
+        // 섹션 본문에 남는 바이트도 해석 실패다.
+        expectBadFullModule(concat(WasmSampleModules.EMPTY_MODULE, new byte[] { 1, 5, 0 }));
+    }
+
+    /** Asserts that complete module decoding is rejected. / 완전한 모듈 해석이 거부되는지 확인한다. */
+    private static void expectBadFullModule(byte[] module) {
+        try {
+            new ModuleReader(module).readModule();
+            throw new AssertionError("Bad full module accepted");
         } catch (WasmMalformedException expected) {
             return;
         }
@@ -627,18 +677,18 @@ public final class WasmSelfTest {
             2,
             // 몸체 1: 지역 변수 없음, end 만
             2, 0, 0x0b,
-            // 몸체 2: i32 두 개 그룹, 그 뒤 원시 식
-            5, 1, 2, 0x7f, 0x41, 1
+            // 몸체 2: i32 두 개 그룹, 그 뒤 명령
+            6, 1, 2, 0x7f, 0x41, 1, 0x0b
         };
         List<FunctionBody> bodies = ModuleReader.readCodeSection(new BinaryReader(code));
         if (bodies.size() != 2 || bodies.get(0).getLocalCount() != 0
-                || bodies.get(0).getExpression().length != 1) {
+                || bodies.get(0).getInstructions().size() != 1) {
             throw new AssertionError("First body");
         }
         FunctionBody second = bodies.get(1);
         if (second.getGroupCount() != 1 || second.getGroupCount(0) != 2
                 || second.getGroupType(0) != ValueType.I32 || second.getLocalCount() != 2
-                || second.getExpression().length != 2) {
+                || second.getInstructions().size() != 2) {
             throw new AssertionError("Second body");
         }
         ModuleReader.checkFunctionBodyCount(types, bodies);
@@ -651,6 +701,8 @@ public final class WasmSelfTest {
         expectBadCodeSection(new byte[] { 1, 5, 0 });
         expectBadCodeSection(new byte[] { 1, 7, 1, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x0f, 0x7f });
         expectBadCodeSection(new byte[] { 0, 0 });
+        // 몸체 식 뒤에 남는 바이트는 해석 실패다.
+        expectBadCodeSection(new byte[] { 1, 3, 0, 0x0b, 0x0b });
         try {
             ModuleReader.readFunctionSection(new BinaryReader(new byte[] { 0, 0 }));
             throw new AssertionError("Trailing function bytes accepted");
@@ -844,6 +896,10 @@ public final class WasmSelfTest {
         if (ids.length != 4 || ids[0] != 1 || ids[1] != 3 || ids[2] != 7 || ids[3] != 10) {
             throw new AssertionError("const42 section order");
         }
+        // 기대 단계: 두 정상 모듈은 해석되고 잘린 헤더는 해석 실패한다.
+        new ModuleReader(WasmSampleModules.EMPTY_MODULE).readModule();
+        new ModuleReader(WasmSampleModules.CONST42_EXPORT_MODULE).readModule();
+        expectBadFullModule(WasmSampleModules.TRUNCATED_HEADER);
     }
 
     /** Asserts that header recognition agrees with the expected stage. / 헤더 판별이 기대 단계와 같은지 확인한다. */

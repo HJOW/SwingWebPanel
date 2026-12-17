@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.wasm.binary;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.duckdns.hjow.swingwebpanel.wasm.model.CustomSection;
 import org.duckdns.hjow.swingwebpanel.wasm.model.DataSegment;
 import org.duckdns.hjow.swingwebpanel.wasm.model.ElementSegment;
 import org.duckdns.hjow.swingwebpanel.wasm.model.Export;
@@ -16,6 +17,7 @@ import org.duckdns.hjow.swingwebpanel.wasm.model.Limits;
 import org.duckdns.hjow.swingwebpanel.wasm.model.MemoryType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.TableType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule;
 
 /**
  * Reads the header and the top-level section framing of a WebAssembly binary
@@ -96,6 +98,85 @@ public final class ModuleReader {
             sections.add(new Section(id, payload));
         }
         return sections;
+    }
+
+    /**
+     * Decodes the complete module: header, every section and the cross-section
+     * consistency rules of Core §5.5.16 (function/code counts and data count
+     * against data segments).
+     * 전체 모듈을 해석한다: 헤더, 모든 섹션, 그리고 Core §5.5.16의 섹션 간 일치 규칙
+     * (함수·코드 개수, 데이터 개수와 실제 데이터 세그먼트).
+     *
+     * @return decoded module before validation / 검증 전의 해석한 모듈
+     */
+    public WasmModule readModule() {
+        List<FunctionType> types = new ArrayList<FunctionType>();
+        List<Import> imports = new ArrayList<Import>();
+        int[] functions = new int[0];
+        List<TableType> tables = new ArrayList<TableType>();
+        List<MemoryType> memories = new ArrayList<MemoryType>();
+        List<Global> globals = new ArrayList<Global>();
+        List<Export> exports = new ArrayList<Export>();
+        int start = -1;
+        List<ElementSegment> elements = new ArrayList<ElementSegment>();
+        List<FunctionBody> codes = new ArrayList<FunctionBody>();
+        List<DataSegment> data = new ArrayList<DataSegment>();
+        int dataCount = -1;
+        List<CustomSection> customSections = new ArrayList<CustomSection>();
+        List<Section> sections = readSections();
+        for (int index = 0; index < sections.size(); index++) {
+            Section section = sections.get(index);
+            BinaryReader payload = section.getPayload();
+            switch (section.getId()) {
+            case 0:
+                customSections.add(new CustomSection(payload.readName(), payload.readBytes(payload.remaining())));
+                break;
+            case 1:
+                types = readTypeSection(payload);
+                break;
+            case 2:
+                imports = readImportSection(payload);
+                break;
+            case 3:
+                functions = readFunctionSection(payload);
+                break;
+            case 4:
+                tables = readTableSection(payload);
+                break;
+            case 5:
+                memories = readMemorySection(payload);
+                break;
+            case 6:
+                globals = readGlobalSection(payload);
+                break;
+            case 7:
+                exports = readExportSection(payload);
+                break;
+            case 8:
+                start = readStartSection(payload);
+                break;
+            case 9:
+                elements = readElementSection(payload);
+                break;
+            case 12:
+                dataCount = readDataCountSection(payload);
+                break;
+            case 10:
+                codes = readCodeSection(payload);
+                break;
+            case 11:
+                data = readDataSection(payload);
+                break;
+            default:
+                throw new WasmMalformedException("Unknown section id " + section.getId());
+            }
+        }
+        checkFunctionBodyCount(functions, codes);
+        if (dataCount != -1 && dataCount != data.size()) {
+            throw new WasmMalformedException("Data count and data section length mismatch");
+        }
+        return new WasmModule(types, imports, functions, tables, memories, globals,
+                exports, start, elements, codes, data, dataCount, customSections);
     }
 
     /**
@@ -394,8 +475,11 @@ public final class ModuleReader {
                     throw new WasmMalformedException("Too many locals", body.position());
                 }
             }
-            byte[] expression = body.readBytes(body.remaining());
-            bodies.add(new FunctionBody(groupCounts, groupTypes, (int) localTotal, expression));
+            List<Instruction> instructions = InstructionReader.readExpression(body);
+            if (body.hasRemaining()) {
+                throw new WasmMalformedException("Trailing bytes in function body", body.position());
+            }
+            bodies.add(new FunctionBody(groupCounts, groupTypes, (int) localTotal, instructions));
         }
         requireConsumed(payload);
         return bodies;

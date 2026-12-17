@@ -34,7 +34,7 @@ mvn -B -pl wasm -am '-Dtest.filter=Module' verify
 | 작업 | 선행 | 위치와 기준 | 구현 범위와 완료 시험 |
 | --- | --- | --- | --- |
 | [x] P65-01-b01 공식 시험 고정 | P65-01-a | `docs/progress/webassembly.md`. Core §A.6·A.8, JS §9, Web §7 | Core `test/core`와 WPT `wasm/jsapi`·`wasm/webapi`·`wasm/serialization`의 커밋 SHA와 조회 URL·날짜·라이선스를 기록한다. 파일별로 기능, 적용 여부, 근거 절을 적는다. 같은 리비전에서 같은 개수가 나오며, 규격에 적용되는 미실행 사례와 판본 밖 사례가 서로 다른 상태로 남는지 검토한다. |
-| [ ] P65-01-b02 바이너리 시험 입력 | P65-01-b01 | `wasm/src/test/`. Core §5.1·5.5.16 | 빈 모듈, `i32.const 42`를 내보내는 모듈, 헤더가 잘린 모듈의 바이트와 기대 단계를 관리한다. 작은 바이트 입력 제작 도우미를 추가하되 모듈 작성기와 파서를 제품 코드에서 공유하지 않는다. 결과는 각각 해석 성공·해석 성공·해석 실패다. |
+| [x] P65-01-b02 바이너리 시험 입력 | P65-01-b01 | `wasm/src/test/`. Core §5.1·5.5.16 | 빈 모듈, `i32.const 42`를 내보내는 모듈, 헤더가 잘린 모듈의 바이트와 기대 단계를 관리한다. 작은 바이트 입력 제작 도우미를 추가하되 모듈 작성기와 파서를 제품 코드에서 공유하지 않는다. 결과는 각각 해석 성공·해석 성공·해석 실패다. |
 | [ ] P65-01-b03 공급자 진입점 | P65-01-a | `engine/…/js/JsRealm`, `StandardBuiltins`, `wasm`. JS §4·5 | 엔진이 선택 JAR의 공급자를 찾는 최소 접점을 정의한다. 공개 전역을 등록할 수 있는 공급자를 설치했을 때에만 사용한다. 시험 공급자, JAR 부재, 공급자 클래스 로딩 실패에서 기본 realm 시작을 각각 확인한다. |
 | [ ] P65-01-b04 호스트 문맥 전달 | P65-01-b03 | `browser/…/js/host/WindowGlobals`, `js/worker/WorkerGlobals`. JS §4, Web §2 | Window와 Worker가 같은 코어 공급자 계약을 통해 현재 realm·실행 큐·응답 어댑터를 전달하도록 한다. 실제 API 등록 이전에 호출되는 범위를 시험 공급자로 검증한다. 페이지 이동 뒤 폐기 realm을 다시 호출하지 않는다. |
 | [ ] P65-01-b05 모듈 부재 회귀 | P65-01-b04 | `wasm/src/test/`, `desktopapp` smoke | 독립 엔진, 브라우저 DOM·Worker, 데스크톱을 JRE 6에서 실행한다. 기본 JAR와 헤더 전용 JAR 추가 구성 모두 일반 JS가 동작하고 `typeof WebAssembly`는 `undefined`다. 제품 JAR에 시험 공급자 클래스가 없는 것도 확인한다. |
@@ -71,7 +71,7 @@ mvn -B -pl wasm -am '-Dtest.filter=Module' verify
 | [x] P65-02-c06 전역 초기화 식 | P65-02-c02 | `binary/ModuleReader`, `model/Global`. Core §5.5.9·5.4.9 | 전역 타입과 초기화 식을 읽고 식의 끝을 연결한다. i32·참조 초기화와 잘린 식을 읽는 사례를 나눈다. 상수 식에 허용되는 명령 제한은 검증에 맡긴다. |
 | [x] P65-02-c07 요소 세그먼트 | P65-02-c02·P65-02-b05 | `binary/ModuleReader`, `model/ElementSegment`. Core §5.5.12 | flags 0–3의 함수 인덱스 표현과 flags 4–7의 식 표현을 같은 모델에 저장한다. active·passive·declarative, 암시·명시 테이블, 레거시 인덱스와 `ref.func`, 잘못된 flags·elemkind를 각각 확인한다. |
 | [x] P65-02-c08 데이터 세그먼트·Data Count | P65-02-c02·P65-02-c04 | `binary/ModuleReader`, `model/DataSegment`. Core §5.5.14–16 | 모드 0·1·2를 읽는다. 빈 데이터, 명시 인덱스의 active 데이터, data-count 불일치, 데이터 인덱스 명령이 있는데 data-count가 없는 경우를 대조한다. |
-| [ ] P65-02-c09 완전한 바이너리 모델 | P65-02-b01~b06·P65-02-c01~c08 | `binary/ModuleReader`, `model/WasmModule`. Core §5.5.16 | 빈 모듈과 다중 섹션 모듈을 완전히 해석해 불변 모델로 넘긴다. 한 섹션 잘림, 함수 몸체 뒤 남는 바이트, data-count가 Code 앞에 있는 입력과 반대 순서를 각각 확인한다. |
+| [x] P65-02-c09 완전한 바이너리 모델 | P65-02-b01~b06·P65-02-c01~c08 | `binary/ModuleReader`, `model/WasmModule`. Core §5.5.16 | 빈 모듈과 다중 섹션 모듈을 완전히 해석해 불변 모델로 넘긴다. 한 섹션 잘림, 함수 몸체 뒤 남는 바이트, data-count가 Code 앞에 있는 입력과 반대 순서를 각각 확인한다. |
 
 ### 검증기
 
