@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P65-02-b04 함수 선언과 몸체 외곽 (2026-12-17) ===
+현재 작업 번호: P65-02-b04 완료.
+완료한 내용: FunctionBody 모델과 ModuleReader.readFunctionSection·readCodeSection·checkFunctionBodyCount를 추가했다. 코드 몸체마다 크기로 범위를 제한하고 지역 변수 그룹을 압축 보관하며 합계를 long으로 누적해 int 범위를 확인한다.
+변경 파일: wasm/.../model/FunctionBody.java, wasm/.../binary/ModuleReader.java, wasm/.../wasm/WasmSelfTest.java, docs/progress/webassembly-plan.md와 이 문서.
+검증 결과: JDK 6u45에서 함수 타입 인덱스 0·1, 지역 변수 없는 몸체, i32 두 개 그룹 몸체와 원시 식 보존을 확인했다. 함수·코드 개수 불일치, 섹션을 넘는 몸체 크기, 지역 변수 합계 0xffffffff, 코드·함수 섹션의 여분 바이트가 WasmMalformedException으로 실패했다. mvn -B -pl wasm -am "-Dtest.filter=Module" verify BUILD SUCCESS.
+미해결 사항: 식 안의 end 일치와 명령 해석은 P65-02-c01 이후에 확인한다.
+다음 작업 번호: P65-02-b05.
+
 === P65-02-b03 가져오기 섹션 (2026-12-17) ===
 현재 작업 번호: P65-02-b03 완료.
 완료한 내용: Limits·MemoryType·TableType·GlobalType·Import 모델과 ModuleReader의 readImportSection·readLimits·readTableType·readMemoryType·readGlobalType·readReferenceType을 추가했다. 네 종류가 섞인 가져오기의 선언 순서와 설명자를 보존하고, 잘못된 종류·가변성·한도 플래그·참조 타입과 잘린 본문·여분 바이트를 거부한다.

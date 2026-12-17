@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.wasm.binary;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionBody;
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.Import;
@@ -90,6 +91,76 @@ public final class ModuleReader {
             sections.add(new Section(id, payload));
         }
         return sections;
+    }
+
+    /**
+     * Decodes a function section (Core §5.5.6): type indices of defined functions.
+     * 함수 섹션(Core §5.5.6)을 해석한다: 정의된 함수의 타입 인덱스 목록이다.
+     *
+     * @param payload bounded section payload / 범위가 제한된 섹션 본문
+     * @return type indices / 타입 인덱스 배열
+     */
+    public static int[] readFunctionSection(BinaryReader payload) {
+        int count = readBoundedCount(payload, 1);
+        int[] typeIndices = new int[count];
+        for (int index = 0; index < count; index++) {
+            typeIndices[index] = payload.readU32();
+        }
+        requireConsumed(payload);
+        return typeIndices;
+    }
+
+    /**
+     * Decodes a code section (Core §5.5.13): each entry is a size-bounded body
+     * with local groups and a raw expression. The local total is accumulated in
+     * a long so a declared count near 2^32 cannot wrap a Java int.
+     * 코드 섹션(Core §5.5.13)을 해석한다: 각 항목은 크기로 제한된 몸체이며 지역 변수
+     * 그룹과 원시 식을 담는다. 지역 변수 합계는 long 으로 누적하여 2^32 근처의 선언된
+     * 개수가 Java int 를 넘치지 않게 한다.
+     *
+     * @param payload bounded section payload / 범위가 제한된 섹션 본문
+     * @return function bodies in declaration order / 선언 순서의 함수 몸체
+     */
+    public static List<FunctionBody> readCodeSection(BinaryReader payload) {
+        int count = readBoundedCount(payload, 2);
+        List<FunctionBody> bodies = new ArrayList<FunctionBody>(count);
+        for (int index = 0; index < count; index++) {
+            int size = payload.readU32();
+            if (size < 0) {
+                throw new WasmMalformedException("Function body size overflows", payload.position());
+            }
+            BinaryReader body = payload.subReader(size);
+            int groups = readBoundedCount(body, 2);
+            int[] groupCounts = new int[groups];
+            ValueType[] groupTypes = new ValueType[groups];
+            long localTotal = 0;
+            for (int group = 0; group < groups; group++) {
+                groupCounts[group] = body.readU32();
+                groupTypes[group] = readValueType(body);
+                localTotal += groupCounts[group] & 0xffffffffL;
+                if (localTotal > Integer.MAX_VALUE) {
+                    throw new WasmMalformedException("Too many locals", body.position());
+                }
+            }
+            byte[] expression = body.readBytes(body.remaining());
+            bodies.add(new FunctionBody(groupCounts, groupTypes, (int) localTotal, expression));
+        }
+        requireConsumed(payload);
+        return bodies;
+    }
+
+    /**
+     * Checks that the function and code sections declare the same number of
+     * definitions (Core §5.5.16).
+     * 함수 섹션과 코드 섹션이 같은 수의 정의를 선언하는지 확인한다(Core §5.5.16).
+     *
+     * @param functionTypeIndices function section result / 함수 섹션 결과
+     * @param bodies code section result / 코드 섹션 결과
+     */
+    public static void checkFunctionBodyCount(int[] functionTypeIndices, List<FunctionBody> bodies) {
+        if (functionTypeIndices.length != bodies.size()) {
+            throw new WasmMalformedException("Function and code section length mismatch");
+        }
     }
 
     /**

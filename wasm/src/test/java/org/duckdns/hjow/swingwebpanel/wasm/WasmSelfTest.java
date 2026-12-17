@@ -4,6 +4,7 @@ import org.duckdns.hjow.swingwebpanel.wasm.binary.BinaryReader;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.ModuleReader;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmMalformedException;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmModuleHeader;
+import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionBody;
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.Import;
 import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
@@ -41,6 +42,7 @@ public final class WasmSelfTest {
         checkModuleFraming();
         checkTypeSection();
         checkImportSection();
+        checkFunctionAndCodeSections();
         System.out.println("Wasm self tests OK");
     }
 
@@ -299,6 +301,58 @@ public final class WasmSelfTest {
         try {
             new BinaryReader(bytes).readName();
             throw new AssertionError("Bad name accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Checks function type indices, body bounds, locals and count matching. / 함수 타입 인덱스, 몸체 범위, 지역 변수, 개수 일치를 확인한다. */
+    static void checkFunctionAndCodeSections() {
+        int[] types = ModuleReader.readFunctionSection(new BinaryReader(new byte[] { 2, 0, 1 }));
+        if (types.length != 2 || types[0] != 0 || types[1] != 1) {
+            throw new AssertionError("Function section");
+        }
+        byte[] code = {
+            2,
+            // 몸체 1: 지역 변수 없음, end 만
+            2, 0, 0x0b,
+            // 몸체 2: i32 두 개 그룹, 그 뒤 원시 식
+            5, 1, 2, 0x7f, 0x41, 1
+        };
+        List<FunctionBody> bodies = ModuleReader.readCodeSection(new BinaryReader(code));
+        if (bodies.size() != 2 || bodies.get(0).getLocalCount() != 0
+                || bodies.get(0).getExpression().length != 1) {
+            throw new AssertionError("First body");
+        }
+        FunctionBody second = bodies.get(1);
+        if (second.getGroupCount() != 1 || second.getGroupCount(0) != 2
+                || second.getGroupType(0) != ValueType.I32 || second.getLocalCount() != 2
+                || second.getExpression().length != 2) {
+            throw new AssertionError("Second body");
+        }
+        ModuleReader.checkFunctionBodyCount(types, bodies);
+        try {
+            ModuleReader.checkFunctionBodyCount(new int[] { 0 }, bodies);
+            throw new AssertionError("Mismatched counts accepted");
+        } catch (WasmMalformedException expected) {
+            // 개수 불일치는 해석 실패다.
+        }
+        expectBadCodeSection(new byte[] { 1, 5, 0 });
+        expectBadCodeSection(new byte[] { 1, 7, 1, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x0f, 0x7f });
+        expectBadCodeSection(new byte[] { 0, 0 });
+        try {
+            ModuleReader.readFunctionSection(new BinaryReader(new byte[] { 0, 0 }));
+            throw new AssertionError("Trailing function bytes accepted");
+        } catch (WasmMalformedException expected) {
+            // 섹션 뒤 여분 바이트는 해석 실패다.
+        }
+    }
+
+    /** Asserts that a code section payload is rejected. / 코드 섹션 본문이 거부되는지 확인한다. */
+    private static void expectBadCodeSection(byte[] payload) {
+        try {
+            ModuleReader.readCodeSection(new BinaryReader(payload));
+            throw new AssertionError("Bad code section accepted");
         } catch (WasmMalformedException expected) {
             return;
         }
