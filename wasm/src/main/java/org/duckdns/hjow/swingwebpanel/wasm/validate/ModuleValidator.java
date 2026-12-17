@@ -1,12 +1,20 @@
 package org.duckdns.hjow.swingwebpanel.wasm.validate;
 
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
+import org.duckdns.hjow.swingwebpanel.wasm.model.DataSegment;
+import org.duckdns.hjow.swingwebpanel.wasm.model.ElementSegment;
+import org.duckdns.hjow.swingwebpanel.wasm.model.Export;
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.Limits;
 import org.duckdns.hjow.swingwebpanel.wasm.model.MemoryType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.TableType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.ValidatedModule;
+import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule;
 
 /**
@@ -37,8 +45,122 @@ public final class ModuleValidator {
     public static ValidatedModule validate(WasmModule module) {
         ValidationContext context = ValidationContext.forModule(module);
         checkLimits(context.getTables(), context.getMemories());
+        checkGlobals(module, context);
+        checkElements(module, context);
+        checkData(module, context);
+        checkStartAndExports(module, context);
         checkFunctions(module, context);
         return new ValidatedModule(module, context);
+    }
+
+    /**
+     * Validates every global initializer against its declared type.
+     * 선언된 타입으로 모든 전역 초기값을 검증한다.
+     *
+     * @param module decoded module / 해석한 모듈
+     * @param context validation context / 검증 문맥
+     */
+    private static void checkGlobals(WasmModule module, ValidationContext context) {
+        for (int index = 0; index < module.getGlobals().size(); index++) {
+            GlobalType type = module.getGlobals().get(index).getType();
+            ConstantExpressionValidator.validate(context, module.getGlobals().get(index).getInit(),
+                    type.getValueType());
+        }
+    }
+
+    /**
+     * Validates element segments: table and element types, offsets, function
+     * indices and initialization expressions.
+     * 요소 세그먼트를 검증한다: 테이블·원소 타입, 오프셋, 함수 인덱스, 초기화 식.
+     *
+     * @param module decoded module / 해석한 모듈
+     * @param context validation context / 검증 문맥
+     */
+    private static void checkElements(WasmModule module, ValidationContext context) {
+        for (int index = 0; index < module.getElements().size(); index++) {
+            ElementSegment segment = module.getElements().get(index);
+            if (segment.getMode() == ElementSegment.ACTIVE) {
+                if (segment.getTableIndex() < 0 || segment.getTableIndex() >= context.getTables().size()) {
+                    throw new WasmValidationException("Unknown table index in element segment");
+                }
+                if (context.getTables().get(segment.getTableIndex()).getElementType() != segment.getElementType()) {
+                    throw new WasmValidationException("Element segment type does not match table");
+                }
+                ConstantExpressionValidator.validate(context, segment.getOffset(), ValueType.I32);
+            }
+            if (segment.getFunctionIndices() != null) {
+                int[] functionIndices = segment.getFunctionIndices();
+                for (int item = 0; item < functionIndices.length; item++) {
+                    if (functionIndices[item] < 0 || functionIndices[item] >= context.getFunctions().size()) {
+                        throw new WasmValidationException("Unknown function index in element segment");
+                    }
+                }
+            }
+            if (segment.getExpressions() != null) {
+                for (int item = 0; item < segment.getExpressions().size(); item++) {
+                    ConstantExpressionValidator.validate(context, Arrays.asList(segment.getExpressions().get(item)),
+                            segment.getElementType());
+                }
+            }
+        }
+    }
+
+    /**
+     * Validates data segments: memory index and offset expressions.
+     * 데이터 세그먼트를 검증한다: 메모리 인덱스와 오프셋 식.
+     *
+     * @param module decoded module / 해석한 모듈
+     * @param context validation context / 검증 문맥
+     */
+    private static void checkData(WasmModule module, ValidationContext context) {
+        for (int index = 0; index < module.getData().size(); index++) {
+            DataSegment segment = module.getData().get(index);
+            if (segment.getMode() == DataSegment.ACTIVE) {
+                if (segment.getMemoryIndex() != 0 || context.getMemories().isEmpty()) {
+                    throw new WasmValidationException("Unknown memory index in data segment");
+                }
+                ConstantExpressionValidator.validate(context, segment.getOffset(), ValueType.I32);
+            }
+        }
+    }
+
+    /**
+     * Validates the start function type and the export table.
+     * 시작 함수 타입과 내보내기 표를 검증한다.
+     *
+     * @param module decoded module / 해석한 모듈
+     * @param context validation context / 검증 문맥
+     */
+    private static void checkStartAndExports(WasmModule module, ValidationContext context) {
+        if (module.getStart() != -1) {
+            if (module.getStart() < 0 || module.getStart() >= context.getFunctions().size()) {
+                throw new WasmValidationException("Unknown start function");
+            }
+            FunctionType type = context.getFunctions().get(module.getStart());
+            if (type.getParamCount() != 0 || type.getResultCount() != 0) {
+                throw new WasmValidationException("Start function must have type [] -> []");
+            }
+        }
+        Set<String> names = new HashSet<String>();
+        for (int index = 0; index < module.getExports().size(); index++) {
+            Export export = module.getExports().get(index);
+            if (!names.add(export.getName())) {
+                throw new WasmValidationException("Duplicate export name " + export.getName());
+            }
+            int count;
+            if (export.getKind() == Export.FUNCTION) {
+                count = context.getFunctions().size();
+            } else if (export.getKind() == Export.TABLE) {
+                count = context.getTables().size();
+            } else if (export.getKind() == Export.MEMORY) {
+                count = context.getMemories().size();
+            } else {
+                count = context.getGlobals().size();
+            }
+            if (export.getIndex() < 0 || export.getIndex() >= count) {
+                throw new WasmValidationException("Unknown export index " + (export.getIndex() & 0xffffffffL));
+            }
+        }
     }
 
     /**

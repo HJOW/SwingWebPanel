@@ -52,6 +52,9 @@ public final class ValidationContext {
     /** Function indices declared for ref.func outside function bodies. / 함수 몸체 밖에서 ref.func 를 위해 선언된 함수 인덱스. */
     private final Set<Integer> declaredFunctions;
 
+    /** Number of imported globals, which precede defined globals. / 정의 전역보다 앞서는 가져온 전역 수. */
+    private final int importedGlobalCount;
+
     /**
      * Creates a context from the resolved index spaces.
      * 해석된 인덱스 공간으로 문맥을 만든다.
@@ -64,10 +67,12 @@ public final class ValidationContext {
      * @param elementTypes element segment types / 요소 세그먼트 타입
      * @param dataCount data segment count / 데이터 세그먼트 수
      * @param declaredFunctions declared function indices / 선언된 함수 인덱스
+     * @param importedGlobalCount number of imported globals / 가져온 전역 수
      */
     public ValidationContext(List<FunctionType> types, List<FunctionType> functions,
             List<TableType> tables, List<MemoryType> memories, List<GlobalType> globals,
-            List<ValueType> elementTypes, int dataCount, Set<Integer> declaredFunctions) {
+            List<ValueType> elementTypes, int dataCount, Set<Integer> declaredFunctions,
+            int importedGlobalCount) {
         this.types = types;
         this.functions = functions;
         this.tables = tables;
@@ -76,6 +81,7 @@ public final class ValidationContext {
         this.elementTypes = elementTypes;
         this.dataCount = dataCount;
         this.declaredFunctions = declaredFunctions;
+        this.importedGlobalCount = importedGlobalCount;
     }
 
     /**
@@ -115,12 +121,18 @@ public final class ValidationContext {
         }
         Set<Integer> declared = new HashSet<Integer>();
         collectDeclared(module, declared);
+        int importedGlobalCount = 0;
+        for (int index = 0; index < module.getImports().size(); index++) {
+            if (module.getImports().get(index).getKind() == Import.GLOBAL) {
+                importedGlobalCount++;
+            }
+        }
         List<ValueType> elementTypes = new ArrayList<ValueType>();
         for (int index = 0; index < module.getElements().size(); index++) {
             elementTypes.add(module.getElements().get(index).getElementType());
         }
         return new ValidationContext(types, functions, tables, memories, globals,
-                elementTypes, module.getData().size(), declared);
+                elementTypes, module.getData().size(), declared, importedGlobalCount);
     }
 
     /**
@@ -278,6 +290,16 @@ public final class ValidationContext {
      */
     public int getDataCount() {
         return dataCount;
+    }
+
+    /**
+     * Returns the number of imported globals.
+     * 가져온 전역 수를 반환한다.
+     *
+     * @return imported global count / 가져온 전역 수
+     */
+    public int getImportedGlobalCount() {
+        return importedGlobalCount;
     }
 
     /**

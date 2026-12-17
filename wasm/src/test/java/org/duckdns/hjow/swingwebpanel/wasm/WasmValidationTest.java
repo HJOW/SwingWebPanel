@@ -43,6 +43,7 @@ public final class WasmValidationTest {
         checkBlockAndBranchTypes();
         checkCallTypes();
         checkMemoryAndTableInstructions();
+        checkConstantExpressionsAndExports();
         checkIndexSpaces();
     }
 
@@ -457,6 +458,99 @@ public final class WasmValidationTest {
                 .codes(bodies(body(new byte[] { 0x41, 0, 0x41, 0, 0x41, 0,
                     (byte) 0xfc, 12, 0, 0, 0x0b })))
                 .build();
+    }
+
+    /** Checks constant expressions, start function and export table rules. / 상수 식, 시작 함수, 내보내기 표 규칙을 확인한다. */
+    private static void checkConstantExpressionsAndExports() {
+        // 전역 초기값 타입 불일치
+        expectInvalid(new WasmTestModuleBuilder()
+                .globals(Arrays.asList(new org.duckdns.hjow.swingwebpanel.wasm.model.Global[] {
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.Global(
+                        new org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType(ValueType.I32, false),
+                        readExpression(new byte[] { 0x42, 0, 0x0b })) }))
+                .build());
+        // 가져온 불변 전역은 상수 식에서 읽을 수 있다.
+        ModuleValidator.validate(new WasmTestModuleBuilder()
+                .imports(Arrays.asList(new Import[] {
+                    Import.global("m", "g", new org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType(ValueType.I32, false)) }))
+                .globals(Arrays.asList(new org.duckdns.hjow.swingwebpanel.wasm.model.Global[] {
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.Global(
+                        new org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType(ValueType.I32, false),
+                        readExpression(new byte[] { 0x23, 0, 0x0b })) }))
+                .build());
+        // 정의된 전역과 가변 전역은 상수 식에서 읽을 수 없다.
+        expectInvalid(new WasmTestModuleBuilder()
+                .globals(Arrays.asList(new org.duckdns.hjow.swingwebpanel.wasm.model.Global[] {
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.Global(
+                        new org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType(ValueType.I32, false),
+                        readExpression(new byte[] { 0x41, 0, 0x0b })),
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.Global(
+                        new org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType(ValueType.I32, false),
+                        readExpression(new byte[] { 0x23, 1, 0x0b })) }))
+                .build());
+        expectInvalid(new WasmTestModuleBuilder()
+                .imports(Arrays.asList(new Import[] {
+                    Import.global("m", "g", new org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType(ValueType.I32, true)) }))
+                .globals(Arrays.asList(new org.duckdns.hjow.swingwebpanel.wasm.model.Global[] {
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.Global(
+                        new org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType(ValueType.I32, false),
+                        readExpression(new byte[] { 0x23, 0, 0x0b })) }))
+                .build());
+        // 요소 오프셋은 i32 상수 식이어야 한다.
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .tables(Arrays.asList(new TableType[] { new TableType(ValueType.FUNCREF, new Limits(1, -1)) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x0b })))
+                .elements(Arrays.asList(new org.duckdns.hjow.swingwebpanel.wasm.model.ElementSegment[] {
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.ElementSegment(0,
+                        org.duckdns.hjow.swingwebpanel.wasm.model.ElementSegment.ACTIVE, 0,
+                        readExpression(new byte[] { 0x42, 0, 0x0b }), ValueType.FUNCREF, new int[] { 0 }, null) }))
+                .build());
+        // 데이터 오프셋과 메모리 존재 규칙
+        expectInvalid(new WasmTestModuleBuilder()
+                .data(Arrays.asList(new org.duckdns.hjow.swingwebpanel.wasm.model.DataSegment[] {
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.DataSegment(
+                        org.duckdns.hjow.swingwebpanel.wasm.model.DataSegment.ACTIVE, 0,
+                        readExpression(new byte[] { 0x41, 0, 0x0b }), new byte[0]) }))
+                .build());
+        expectInvalid(new WasmTestModuleBuilder()
+                .memories(Arrays.asList(new MemoryType[] { new MemoryType(new Limits(1, -1)) }))
+                .data(Arrays.asList(new org.duckdns.hjow.swingwebpanel.wasm.model.DataSegment[] {
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.DataSegment(
+                        org.duckdns.hjow.swingwebpanel.wasm.model.DataSegment.ACTIVE, 0,
+                        readExpression(new byte[] { 0x42, 0, 0x0b }), new byte[0]) }))
+                .build());
+        // 시작 함수는 [] -> [] 이어야 한다.
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, new ValueType[] { ValueType.I32 }) }))
+                .functions(new int[] { 0 })
+                .start(0)
+                .codes(bodies(body(new byte[] { 0x41, 0, 0x0b })))
+                .build());
+        expectInvalid(new WasmTestModuleBuilder().start(5).build());
+        // 내보내기 이름 중복과 범위 오류
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x0b })))
+                .exports(Arrays.asList(new org.duckdns.hjow.swingwebpanel.wasm.model.Export[] {
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.Export("same", org.duckdns.hjow.swingwebpanel.wasm.model.Export.FUNCTION, 0),
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.Export("same", org.duckdns.hjow.swingwebpanel.wasm.model.Export.FUNCTION, 0) }))
+                .build());
+        expectInvalid(new WasmTestModuleBuilder()
+                .exports(Arrays.asList(new org.duckdns.hjow.swingwebpanel.wasm.model.Export[] {
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.Export("f", org.duckdns.hjow.swingwebpanel.wasm.model.Export.FUNCTION, 0) }))
+                .build());
+        // 같은 대상을 다른 이름으로 내보내는 것은 허용된다.
+        ModuleValidator.validate(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x0b })))
+                .exports(Arrays.asList(new org.duckdns.hjow.swingwebpanel.wasm.model.Export[] {
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.Export("a", org.duckdns.hjow.swingwebpanel.wasm.model.Export.FUNCTION, 0),
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.Export("b", org.duckdns.hjow.swingwebpanel.wasm.model.Export.FUNCTION, 0) }))
+                .build());
     }
 
     /** Checks import type resolution and function index ordering. / 가져오기 타입 해석과 함수 인덱스 순서를 확인한다. */

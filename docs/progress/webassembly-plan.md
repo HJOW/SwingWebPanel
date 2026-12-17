@@ -86,8 +86,8 @@ mvn -B -pl wasm -am '-Dtest.filter=Module' verify
 | [x] P65-02-d07 직접·간접 호출 타입 | P65-02-d03·P65-02-d02 | `validate/FunctionValidator`. Core §3.3.8 | 함수 시그니처와 간접 호출의 타입·테이블 인덱스, 테이블의 참조 타입을 검사한다. 정상 다중 결과, 잘못된 인수, externref 테이블 간접 호출, 유효한 두 번째 funcref 테이블을 대조한다. |
 | [x] P65-02-d08 메모리·데이터 명령 타입 | P65-02-d03·P65-02-d02 | `validate/FunctionValidator`. Core §3.3.7·3.4.6 | 메모리 존재, 정렬 상한, load/store/grow의 스택, bulk memory의 데이터 인덱스를 검사한다. 자연 정렬과 초과 정렬, 없는 메모리, 데이터 개수 밖 인덱스를 구분한다. |
 | [x] P65-02-d09 테이블·요소 명령 타입 | P65-02-d03·P65-02-d02 | `validate/FunctionValidator`. Core §3.3.6·3.4.5 | get/set/grow/fill/init/copy 및 drop의 스택과 인덱스·참조 타입을 검사한다. 두 테이블 사이 같은 타입 복사 성공, funcref↔externref 복사 실패, 존재하지 않는 요소 인덱스를 확인한다. |
-| [ ] P65-02-d10a 상수 식 타입 | P65-02-d02·P65-02-d05 | `validate/ConstantExpressionValidator`. Core §3.3.9·3.4.4–6 | 전역 초기값·요소·데이터의 상수 식과 오프셋 결과 타입을 검사한다. 허용된 불변 가져오기 글로벌 참조와 로컬 글로벌·가변 글로벌 참조, 틀린 오프셋 타입을 대조한다. |
-| [ ] P65-02-d10b 시작과 내보내기 검증 | P65-02-d01·P65-02-d02 | `validate/ModuleValidator`. Core §3.4.7–10 | 시작 함수가 인수·결과가 없는 함수인지, export 이름 중복과 자원별 인덱스를 확인한다. 서로 다른 이름으로 한 자원을 내보내기, 중복 이름, 잘못된 종류별 인덱스를 대조한다. |
+| [x] P65-02-d10a 상수 식 타입 | P65-02-d02·P65-02-d05 | `validate/ConstantExpressionValidator`. Core §3.3.9·3.4.4–6 | 전역 초기값·요소·데이터의 상수 식과 오프셋 결과 타입을 검사한다. 허용된 불변 가져오기 글로벌 참조와 로컬 글로벌·가변 글로벌 참조, 틀린 오프셋 타입을 대조한다. |
+| [x] P65-02-d10b 시작과 내보내기 검증 | P65-02-d01·P65-02-d02 | `validate/ModuleValidator`. Core §3.4.7–10 | 시작 함수가 인수·결과가 없는 함수인지, export 이름 중복과 자원별 인덱스를 확인한다. 서로 다른 이름으로 한 자원을 내보내기, 중복 이름, 잘못된 종류별 인덱스를 대조한다. |
 | [ ] P65-02-d11 SIMD 명령 타입 | P65-02-d03·P65-02-d08 | `validate/FunctionValidator`. Core §3.3.3·§A.8 | 벡터 opcode의 입력·출력 타입, lane 즉시값과 SIMD 메모리 정렬을 검사한다. lane의 마지막 유효 인덱스, 한 칸 초과, 잘못된 스칼라 입력, SIMD load 과잉 정렬을 확인한다. |
 | [ ] P65-02-d12 검증된 모듈 인계 | P65-02-d01~d09·P65-02-d10a·P65-02-d10b·P65-02-d11 | `validate/ModuleValidator`, `model/ValidatedModule`. Core §3.4.10 | 모든 검증을 통과한 모듈만 인스턴스화 진입점으로 넘긴다. 같은 바이트의 반복 검증 결과가 같고, 디코딩 성공 뒤 타입 오류가 난 모듈로 저장소나 자원을 변경할 수 없음을 확인한다. |
 
