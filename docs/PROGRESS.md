@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P65-02-c01 블록과 식 경계 (2026-12-17) ===
+현재 작업 번호: P65-02-c01 완료.
+완료한 내용: Instruction 모델(제어 opcode 상수, 블록 타입·즉시값·분기 레이블·원시 바이트·짝 위치)과 InstructionReader.readExpression을 추가했다. block·loop·if의 s33 타입을 읽고 else·end를 중첩 스택으로 연결하며 최종 end에서 식을 끝낸다.
+변경 파일: wasm/.../model/Instruction.java, wasm/.../binary/InstructionReader.java, wasm/.../wasm/WasmSelfTest.java, docs/progress/webassembly-plan.md와 이 문서.
+검증 결과: JDK 6u45에서 빈 식, 중첩 block의 end 연결, if/else/end, 빈 else의 연결을 확인했다. 잘못 배치된 else, 두 번째 else, 빠진 최종 end, 잘린 블록 타입, 미지원 opcode가 WasmMalformedException으로 실패했다. mvn -B -pl wasm -am "-Dtest.filter=Module" verify BUILD SUCCESS.
+미해결 사항: 나머지 opcode 계열의 즉시값은 P65-02-c02~c05 에서 추가한다.
+다음 작업 번호: P65-02-c02.
+
 === P65-02-b05·b06 테이블·메모리 선언과 내보내기·시작 (2026-12-17) ===
 현재 작업 번호: P65-02-b05, P65-02-b06 완료.
 완료한 내용: ModuleReader.readTableSection·readMemorySection이 기존 기술자 판독을 재사용하고, Export 모델과 readExportSection·readStartSection을 추가했다. 최소·최대 관계는 해석 단계에서 거부하지 않는다.

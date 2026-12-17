@@ -63,7 +63,7 @@ mvn -B -pl wasm -am '-Dtest.filter=Module' verify
 
 | 작업 | 선행 | 위치와 기준 | 구현 범위와 완료 시험 |
 | --- | --- | --- | --- |
-| [ ] P65-02-c01 블록과 식 경계 | P65-02-a03·P65-02-b04 | `binary/InstructionReader`, `model/Instruction`. Core §5.4.1·5.4.9 | `block`·`loop`·`if`의 타입 즉시값과 `else`·`end`를 몸체 범위 안에서 연결한다. 중첩 블록·빈 `else`, 잘못 배치된 `else`·빠진 `end`·외부 범위 침범을 확인한다. |
+| [x] P65-02-c01 블록과 식 경계 | P65-02-a03·P65-02-b04 | `binary/InstructionReader`, `model/Instruction`. Core §5.4.1·5.4.9 | `block`·`loop`·`if`의 타입 즉시값과 `else`·`end`를 몸체 범위 안에서 연결한다. 중첩 블록·빈 `else`, 잘못 배치된 `else`·빠진 `end`·외부 범위 침범을 확인한다. |
 | [ ] P65-02-c02 스칼라와 참조 opcode | P65-02-c01·P65-02-a04 | `binary/InstructionReader`. Core §5.4.2–4·5.4.7 | 스칼라 상수의 원시 비트와 부호 값, 산술·비교·변환, `select`의 타입 벡터, 참조 명령과 local/global 인덱스를 읽는다. 미지원 opcode와 불완전 즉시값은 위치와 함께 거부한다. |
 | [ ] P65-02-c03 분기와 호출 즉시값 | P65-02-c01 | `binary/InstructionReader`. Core §5.4.1 | `br`·`br_if`·`br_table`·`call`·`call_indirect`의 즉시값을 보존한다. `br_table`의 빈 목록과 기본 레이블, 0이 아닌 간접 호출 테이블 인덱스, 잘린 인덱스를 검사한다. |
 | [ ] P65-02-c04 메모리·테이블 opcode | P65-02-c01 | `binary/InstructionReader`. Core §5.4.5–6·5.4.7 | 정렬·오프셋, 테이블·세그먼트 인덱스, `0xfc` 보조 opcode와 예약 바이트를 읽는다. `memory.size`·`memory.grow`의 0 예약 바이트와 오류, `table.copy`의 두 인덱스 순서를 검사한다. |

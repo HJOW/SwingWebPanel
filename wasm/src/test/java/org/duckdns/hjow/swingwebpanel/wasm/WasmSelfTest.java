@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.wasm;
 
 import org.duckdns.hjow.swingwebpanel.wasm.binary.BinaryReader;
+import org.duckdns.hjow.swingwebpanel.wasm.binary.InstructionReader;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.ModuleReader;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmMalformedException;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmModuleHeader;
@@ -8,6 +9,7 @@ import org.duckdns.hjow.swingwebpanel.wasm.model.Export;
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionBody;
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.Import;
+import org.duckdns.hjow.swingwebpanel.wasm.model.Instruction;
 import org.duckdns.hjow.swingwebpanel.wasm.model.MemoryType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.TableType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
@@ -48,6 +50,7 @@ public final class WasmSelfTest {
         checkFunctionAndCodeSections();
         checkTableAndMemorySections();
         checkExportAndStartSections();
+        checkInstructionBlocks();
         System.out.println("Wasm self tests OK");
     }
 
@@ -306,6 +309,48 @@ public final class WasmSelfTest {
         try {
             new BinaryReader(bytes).readName();
             throw new AssertionError("Bad name accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Checks block, loop, if/else and end linking and boundary errors. / block·loop·if/else·end 연결과 경계 오류를 확인한다. */
+    static void checkInstructionBlocks() {
+        List<Instruction> empty = readExpression(new byte[] { 0x0b });
+        if (empty.size() != 1 || empty.get(0).getOpcode() != Instruction.END) {
+            throw new AssertionError("Empty expression");
+        }
+        List<Instruction> nested = readExpression(new byte[] { 0x02, 0x40, 0x01, 0x0b, 0x0b });
+        if (nested.size() != 4 || nested.get(0).getOpcode() != Instruction.BLOCK
+                || nested.get(0).getBlockType() != -64 || nested.get(0).getMatch() != 2
+                || nested.get(2).getOpcode() != Instruction.END || nested.get(3).getMatch() != -1) {
+            throw new AssertionError("Nested block linking");
+        }
+        List<Instruction> withElse = readExpression(new byte[] { 0x04, 0x40, 0x01, 0x05, 0x01, 0x0b, 0x0b });
+        if (withElse.get(0).getMatch() != 2 || withElse.get(2).getMatch() != 4) {
+            throw new AssertionError("If/else linking");
+        }
+        List<Instruction> emptyElse = readExpression(new byte[] { 0x04, 0x40, 0x05, 0x0b, 0x0b });
+        if (emptyElse.get(0).getMatch() != 1 || emptyElse.get(1).getMatch() != 2) {
+            throw new AssertionError("Empty else linking");
+        }
+        expectBadExpression(new byte[] { 0x05, 0x0b });
+        expectBadExpression(new byte[] { 0x04, 0x40, 0x05, 0x05, 0x0b, 0x0b });
+        expectBadExpression(new byte[] { 0x02, 0x40, 0x0b });
+        expectBadExpression(new byte[] { 0x02 });
+        expectBadExpression(new byte[] { 0x6a, 0x0b });
+    }
+
+    /** Reads one expression from test bytes. / 시험 바이트에서 식 하나를 읽는다. */
+    private static List<Instruction> readExpression(byte[] bytes) {
+        return InstructionReader.readExpression(new BinaryReader(bytes));
+    }
+
+    /** Asserts that an expression is rejected. / 식이 거부되는지 확인한다. */
+    private static void expectBadExpression(byte[] bytes) {
+        try {
+            readExpression(bytes);
+            throw new AssertionError("Bad expression accepted");
         } catch (WasmMalformedException expected) {
             return;
         }
