@@ -38,6 +38,41 @@ public final class WasmStreaming {
      * @return promise of a Module / Module 의 promise
      */
     public static JsValue compileStreaming(final JsRealm realm, JsValue source, final JsObject prototype) {
+        return streaming(realm, source, new StreamCompiler() {
+            public JsValue compile(JsRealm r, byte[] bytes) {
+                return WasmNamespace.compileModule(r, bytes, prototype);
+            }
+        });
+    }
+
+    /**
+     * Turns the bytes of a checked Response into a JS result.
+     * 검사한 Response 의 바이트를 JS 결과로 바꾼다.
+     */
+    public interface StreamCompiler {
+        /**
+         * Compiles or instantiates the bytes.
+         * 바이트를 컴파일하거나 인스턴스화한다.
+         *
+         * @param realm realm / realm
+         * @param bytes stable byte copy / 안정된 바이트 사본
+         * @return the JS result / JS 결과
+         */
+        JsValue compile(JsRealm realm, byte[] bytes);
+    }
+
+    /**
+     * Runs the streaming response algorithm with a pluggable byte consumer
+     * (WebAssembly Web API §2). A discarded realm stops the completion.
+     * 바꿀 수 있는 바이트 소비자로 스트리밍 응답 알고리즘을 실행한다
+     * (WebAssembly Web API §2). 폐기된 realm 은 완료 작업을 멈춘다.
+     *
+     * @param realm    realm / realm
+     * @param source   Response or Promise of one / Response 또는 그 Promise
+     * @param compiler byte consumer / 바이트 소비자
+     * @return promise of the consumer result / 소비자 결과의 promise
+     */
+    public static JsValue streaming(final JsRealm realm, JsValue source, final StreamCompiler compiler) {
         final org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseCapability capability =
                 org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseInterop.newCapability(realm);
         if (isThenable(realm, source)) {
@@ -45,7 +80,7 @@ public final class WasmStreaming {
                     new org.duckdns.hjow.swingwebpanel.js.NativeFunction(realm, "", 1,
                             new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {
                         public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                            start(r, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0), capability, prototype);
+                            start(r, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0), capability, compiler);
                             return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
                         }
                     });
@@ -53,13 +88,15 @@ public final class WasmStreaming {
                     new org.duckdns.hjow.swingwebpanel.js.NativeFunction(realm, "", 1,
                             new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {
                         public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                            reject(r, capability, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
+                            if (!r.isDiscarded()) {
+                                reject(r, capability, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
+                            }
                             return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
                         }
                     });
             Ops.invoke(realm, source, "then", new JsValue[] { fulfilled, rejected });
         } else {
-            start(realm, source, capability, prototype);
+            start(realm, source, capability, compiler);
         }
         return capability.getPromise();
     }
@@ -71,11 +108,15 @@ public final class WasmStreaming {
      * @param realm      realm / realm
      * @param source     Response value / Response 값
      * @param capability result promise
-     * @param prototype  Module.prototype for the result
+     * @param compiler   byte consumer / 바이트 소비자
      */
     private static void start(final JsRealm realm, JsValue source,
             final org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseCapability capability,
-            final JsObject prototype) {
+            final StreamCompiler compiler) {
+        if (realm.isDiscarded()) {
+            // 폐기된 realm 에서는 완료 작업을 시작하지 않는다.
+            return;
+        }
         try {
             JsObject response = checkResponse(source);
             JsValue body = Ops.invoke(realm, response, "arrayBuffer", new JsValue[0]);
@@ -83,9 +124,12 @@ public final class WasmStreaming {
                     new org.duckdns.hjow.swingwebpanel.js.NativeFunction(realm, "", 1,
                             new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {
                         public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                            if (r.isDiscarded()) {
+                                return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
+                            }
                             try {
                                 byte[] bytes = WasmBufferSource.copy(org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
-                                JsValue module = WasmNamespace.compileModule(r, bytes, prototype);
+                                JsValue module = compiler.compile(r, bytes);
                                 Ops.call(capability.getResolveFunction(),
                                         org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED, new JsValue[] { module });
                             } catch (org.duckdns.hjow.swingwebpanel.js.JsException failure) {
@@ -98,7 +142,9 @@ public final class WasmStreaming {
                     new org.duckdns.hjow.swingwebpanel.js.NativeFunction(realm, "", 1,
                             new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {
                         public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                            reject(r, capability, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
+                            if (!r.isDiscarded()) {
+                                reject(r, capability, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
+                            }
                             return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
                         }
                     });

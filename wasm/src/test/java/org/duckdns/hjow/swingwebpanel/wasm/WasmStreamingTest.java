@@ -58,6 +58,35 @@ public final class WasmStreamingTest {
                 "stream.js");
         org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(realm);
         expect(realm, "failures.join(',')", "TypeError,CompileError,reason");
+        // instantiateStreaming 은 {module, instance} 로 resolve 한다.
+        realm.evaluateScript("var instantiated = null; var instantiateError = null;"
+                + "var instResponse = { status: 200, headers: { 'content-type': 'application/wasm' },"
+                + "  arrayBuffer: function() { return Promise.resolve(new Uint8Array([0,97,115,109,1,0,0,0]).buffer); } };"
+                + "WebAssembly.instantiateStreaming(instResponse, {}).then(function(v){ instantiated = v; }, function(e){ instantiateError = e; });",
+                "stream.js");
+        org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(realm);
+        expect(realm, "instantiated.module instanceof WebAssembly.Module", "true");
+        expect(realm, "instantiated.instance instanceof WebAssembly.Instance", "true");
+        // 가져오기 오류는 reject 된다.
+        realm.evaluateScript("var linkError = null;"
+                + "var importResponse = { status: 200, headers: { 'content-type': 'application/wasm' },"
+                + "  arrayBuffer: function() { return Promise.resolve(new Uint8Array([0,97,115,109,1,0,0,0,1,4,1,96,0,0,2,7,1,1,109,1,102,0,0]).buffer); } };"
+                + "WebAssembly.instantiateStreaming(importResponse, {}).then(null, function(e){ linkError = e.name; });",
+                "stream.js");
+        org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(realm);
+        expect(realm, "linkError", "TypeError");
+        // 폐기된 realm 에서는 본문이 도착해도 완료 작업이 실행되지 않는다.
+        JsRealm discarded = JsRealm.create();
+        discarded.evaluateScript("var discResult = 'pending'; var resolveBody;"
+                + "var discResponse = { status: 200, headers: { 'content-type': 'application/wasm' },"
+                + "  arrayBuffer: function() { return new Promise(function(resolve) { resolveBody = resolve; }); } };"
+                + "WebAssembly.compileStreaming(discResponse).then(function(){ discResult = 'resolved'; },"
+                + " function(){ discResult = 'rejected'; });",
+                "stream.js");
+        discarded.discard();
+        discarded.evaluateScript("resolveBody(new Uint8Array([0,97,115,109,1,0,0,0]).buffer)", "stream.js");
+        org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(discarded);
+        expect(discarded, "discResult", "pending");
         System.out.println("WebAssembly streaming pre-check OK");
     }
 

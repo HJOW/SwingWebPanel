@@ -87,6 +87,24 @@ public final class WasmNamespace {
                         prototypes.get("Module"));
             }
         });
+        // WebAssembly.instantiateStreaming(response, imports?) 는 {module, instance} 로 resolve 한다.
+        realm.method(namespace, "instantiateStreaming", 1, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                final JsValue importObject = org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 1);
+                return WasmStreaming.streaming(r, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0),
+                        new WasmStreaming.StreamCompiler() {
+                    public JsValue compile(JsRealm realm, byte[] bytes) {
+                        WasmModuleObject module = compileModule(realm, bytes, prototypes.get("Module"));
+                        JsObject instance = instantiateModule(realm, module, importObject,
+                                prototypes.get("Instance"));
+                        JsObject result = realm.newObject();
+                        result.defineOwnProperty("module", PropertyDescriptor.data(module, true, true, true));
+                        result.defineOwnProperty("instance", PropertyDescriptor.data(instance, true, true, true));
+                        return result;
+                    }
+                });
+            }
+        });
         realm.method(namespace, "compile", 1, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
                 org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseCapability capability =

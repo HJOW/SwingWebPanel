@@ -54,6 +54,12 @@ public class JsRealm {
     private WasmCompilationPolicy wasmCompilationPolicy;
 
     /**
+     * Set when the host discards the realm, so asynchronous completions can stop.
+     * 호스트가 realm 을 폐기할 때 설정되어 비동기 완료 작업이 멈출 수 있다.
+     */
+    private volatile boolean discarded;
+
+    /**
      * The global this binding, which can be supplied by a host.
      * <p>
      * 호스트가 지정할 수 있는 전역 this 바인딩.
@@ -775,6 +781,24 @@ public class JsRealm {
      */
     public void setWasmCompilationPolicy(WasmCompilationPolicy policy) {
         wasmCompilationPolicy = policy;
+    }
+
+    /**
+     * Marks the realm as discarded; pending callbacks should not run afterwards.
+     * realm 을 폐기로 표시한다. 이후 대기 중 콜백은 실행하지 않아야 한다.
+     */
+    public void discard() {
+        discarded = true;
+    }
+
+    /**
+     * Tells whether the host discarded the realm.
+     * 호스트가 realm 을 폐기했는지 알려 준다.
+     *
+     * @return true after {@link #discard()} / {@link #discard()} 뒤에는 true
+     */
+    public boolean isDiscarded() {
+        return discarded;
     }
 
     /**

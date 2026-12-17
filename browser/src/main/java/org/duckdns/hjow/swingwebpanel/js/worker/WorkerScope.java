@@ -1247,6 +1247,8 @@ final class WorkerScope implements ScriptContext {
         }
         JsRealm r = realm;
         if (r != null) {
+            // 폐기된 realm 의 비동기 완료 작업이 실행되지 않도록 표시한다.
+            r.discard();
             r.getLimits().cancel();
         }
         WebApis w = web;

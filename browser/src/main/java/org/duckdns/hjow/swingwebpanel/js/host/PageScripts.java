@@ -3534,6 +3534,8 @@ public final class PageScripts {
      * 그 뒤에는 이미 스케줄러에 넘긴 작업도 실행되지 않는다.
      */
     public void dispose() {
+        // 폐기된 realm 의 비동기 완료 작업이 실행되지 않도록 표시한다.
+        realm.discard();
         requestDisposal();
         lock.lock();
         try {
