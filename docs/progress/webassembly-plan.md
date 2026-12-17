@@ -236,7 +236,7 @@ JS 바인딩은 `wasm/…/js`에, realm·바이트 버퍼의 공용 확장점은
 
 | 작업 | 선행 | 위치와 기준 | 구현 범위와 완료 시험 |
 | --- | --- | --- | --- |
-| [ ] P65-03-f01 IDL과 오류 행 대조 | P65-03-a01~a06·P65-03-b01~b07·P65-03-c01~c09 | `wasm/src/test/`. JS §5–7·IDL Index | namespace와 Module·Instance·Memory·Table·Global·오류 객체의 정적/인스턴스 메서드, 브랜드 검사, 기술자와 오류 종류를 IDL에 대조한다. 스택·할당 한도 오류, 잘못된 수신자와 같은/다른 realm을 검증한다. |
+| [x] P65-03-f01 IDL과 오류 행 대조 | P65-03-a01~a06·P65-03-b01~b07·P65-03-c01~c09 | `wasm/src/test/`. JS §5–7·IDL Index | namespace와 Module·Instance·Memory·Table·Global·오류 객체의 정적/인스턴스 메서드, 브랜드 검사, 기술자와 오류 종류를 IDL에 대조한다. 스택·할당 한도 오류, 잘못된 수신자와 같은/다른 realm을 검증한다. |
 | [ ] P65-03-f02 고정 JS API 시험 실행 | P65-01-b01·P65-03-f01·P65-02-j08 | 기존 엔진 JS 시험 실행기, 고정 WPT `wasm/jsapi` | 필요한 단언과 Promise 완료 조건을 제공하고, JRE 6에서 파일·사례별 통과·실패·판본 외 상태를 기록한다. 하니스 미지원이 시험 통과로 집계되지 않음을 확인한다. |
 | [ ] P65-03-f03 고정 Web API 시험 실행 | P65-01-b01·P65-03-d01~d06 | 루프백 서버, 브라우저 통합 시험, 고정 WPT `wasm/webapi`·`wasm/serialization` | 실제 Window 및 Worker에서 MIME·CORS·상태·본문 소비와 모듈 복제를 실행한다. 테스트 서버 종료와 지연 요청 정리를 검사하고 파일·사례별 결과를 남긴다. |
 | [ ] P65-03-f04a JS 컴파일 한도 | P65-03-b01·P65-03-b02·P65-03-b06·P65-02-d12 | `wasm/js/WasmNamespace`, 바이너리·검증기 한도. JS §7 | §7의 바이트·함수 몸체·섹션 개수·서명·locals 한도를 표와 테스트에 대응한다. 한도 초과의 CompileError 또는 `validate` 실패를 확인한다. 벡터 길이처럼 작은 입력으로 표현할 수 있는 오류를 사용하고, 실제 대용량 JVM이 필요한 경계는 따로 기록한다. |
