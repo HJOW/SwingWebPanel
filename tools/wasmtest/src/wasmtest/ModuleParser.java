@@ -186,6 +186,9 @@ public final class ModuleParser {
         field.name = decodeName(cursor.expectString());
         cursor.expectLparen();
         String kind = cursor.expectAtomValue();
+        if ("tag".equals(kind)) {
+            throw new WastOutOfVersionException("tag import");
+        }
         if ("func".equals(kind)) {
             field.kind = 0;
             field.targetName = optionalName(cursor);
@@ -259,14 +262,23 @@ public final class ModuleParser {
                 parseUntil(cursor, instruction.getBody(), "else", "end");
                 if (cursor.atOtherAtom() && "else".equals(cursor.peek().getText())) {
                     cursor.next();
+                    if (cursor.atOtherAtom() && cursor.peek().getText().startsWith("$")) {
+                        cursor.next(); // else 뒤의 선택적 레이블
+                    }
                     List<Instr> elseBody = new ArrayList<Instr>();
                     parseUntil(cursor, elseBody, "end");
                     instruction.setElseBody(elseBody);
                 }
                 cursor.expectAtom("end");
+                if (cursor.atOtherAtom() && cursor.peek().getText().startsWith("$")) {
+                    cursor.next(); // end 뒤의 선택적 레이블
+                }
             } else {
                 parseUntil(cursor, instruction.getBody(), "end");
                 cursor.expectAtom("end");
+                if (cursor.atOtherAtom() && cursor.peek().getText().startsWith("$")) {
+                    cursor.next();
+                }
             }
         } else {
             readImmediates(cursor, instruction);
@@ -590,6 +602,9 @@ public final class ModuleParser {
         field.name = decodeName(cursor.expectString());
         cursor.expectLparen();
         String kind = cursor.expectAtomValue();
+        if ("tag".equals(kind)) {
+            throw new WastOutOfVersionException("tag import");
+        }
         if ("func".equals(kind)) {
             field.kind = 0;
         } else if ("table".equals(kind)) {
@@ -985,6 +1000,9 @@ public final class ModuleParser {
      * @return binary code / 바이너리 코드
      */
     private static int referenceTypeCode(String atom) {
+        if (isFutureReferenceType(atom)) {
+            throw new WastOutOfVersionException("reference type " + atom);
+        }
         if ("func".equals(atom)) {
             return 0x70;
         }
@@ -1008,9 +1026,28 @@ public final class ModuleParser {
     private static int valueTypeCode(String atom) {
         int code = Numbers.parseValueTypeCode(atom);
         if (code < 0) {
+            if (isFutureReferenceType(atom)) {
+                throw new WastOutOfVersionException("reference type " + atom);
+            }
             throw new WastParseException("Unknown value type: " + atom);
         }
         return code;
+    }
+
+    /**
+     * Tells whether a keyword names a post-2.0 reference or heap type.
+     * 키워드가 2.0 이후의 참조·힙 타입 이름인지 알려 준다.
+     *
+     * @param atom keyword / 키워드
+     * @return true for GC or exception types / GC·예외 타입이면 true
+     */
+    private static boolean isFutureReferenceType(String atom) {
+        return "anyref".equals(atom) || "eqref".equals(atom) || "i31ref".equals(atom)
+                || "structref".equals(atom) || "arrayref".equals(atom) || "exnref".equals(atom)
+                || "nullref".equals(atom) || "nullfuncref".equals(atom) || "nullexternref".equals(atom)
+                || "any".equals(atom) || "eq".equals(atom) || "i31".equals(atom) || "struct".equals(atom)
+                || "array".equals(atom) || "exn".equals(atom) || "none".equals(atom)
+                || "nofunc".equals(atom) || "noextern".equals(atom) || "noexn".equals(atom);
     }
 
     /**
@@ -2332,9 +2369,11 @@ public final class ModuleParser {
         } else if ("i32x4".equals(shape) || "f32x4".equals(shape)) {
             width = 4;
             lanes = 4;
-        } else {
+        } else if ("i64x2".equals(shape) || "f64x2".equals(shape)) {
             width = 8;
             lanes = 2;
+        } else {
+            throw new WastParseException("Unknown v128.const shape: " + shape);
         }
         byte[] bytes = new byte[16];
         for (int lane = 0; lane < lanes; lane++) {
@@ -2346,6 +2385,16 @@ public final class ModuleParser {
                 value = Numbers.parseF64Bits(text);
             } else {
                 value = width == 8 ? Numbers.parseI64(text) : Numbers.parseI32(text);
+                // lane 폭의 부호 있는·없는 범위를 확인한다.
+                long minimum = -(1L << (width * 8 - 1));
+                long maximum = (1L << (width * 8)) - 1;
+                if (width == 8) {
+                    minimum = Long.MIN_VALUE;
+                    maximum = -1L;
+                }
+                if (value < minimum || (width < 8 && value > maximum)) {
+                    throw new WastParseException("constant out of range: " + text);
+                }
             }
             for (int byteIndex = 0; byteIndex < width; byteIndex++) {
                 bytes[lane * width + byteIndex] = (byte) (value >>> (byteIndex * 8));

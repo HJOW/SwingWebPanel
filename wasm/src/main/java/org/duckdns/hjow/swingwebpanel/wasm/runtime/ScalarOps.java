@@ -375,7 +375,7 @@ final class ScalarOps {
             boolean signed = opcode == 0xa8 || opcode == 0xaa;
             double value = fromF32 ? interpreter.pop().asF32() : interpreter.pop().asF64();
             if (signed) {
-                interpreter.push(WasmValue.i32((int) truncSigned(value, Integer.MIN_VALUE, TWO_31)));
+                interpreter.push(WasmValue.i32(truncSigned32(value)));
             } else {
                 interpreter.push(WasmValue.i32((int) truncUnsigned(value, TWO_32)));
             }
@@ -392,7 +392,7 @@ final class ScalarOps {
             boolean signed = opcode == 0xae || opcode == 0xb0;
             double value = fromF32 ? interpreter.pop().asF32() : interpreter.pop().asF64();
             if (signed) {
-                interpreter.push(WasmValue.i64(truncSigned(value, Long.MIN_VALUE, TWO_63)));
+                interpreter.push(WasmValue.i64(truncSigned64(value)));
             } else {
                 interpreter.push(WasmValue.i64(truncUnsigned64(value)));
             }
@@ -407,7 +407,7 @@ final class ScalarOps {
                 result = opcode == 0xb2 ? (float) value : (float) (value & 0xffffffffL);
             } else {
                 long value = interpreter.pop().asI64();
-                result = opcode == 0xb4 ? (float) value : (float) unsignedToDouble(value);
+                result = opcode == 0xb4 ? (float) value : unsignedLongToFloat(value);
             }
             interpreter.push(WasmValue.f32(Float.floatToRawIntBits(result)));
             return;
@@ -421,7 +421,7 @@ final class ScalarOps {
                 result = opcode == 0xb7 ? (double) value : (double) (value & 0xffffffffL);
             } else {
                 long value = interpreter.pop().asI64();
-                result = opcode == 0xb9 ? (double) value : unsignedToDouble(value);
+                result = opcode == 0xb9 ? (double) value : unsignedLongToDouble(value);
             }
             interpreter.push(WasmValue.f64(Double.doubleToRawLongBits(result)));
             return;
@@ -638,8 +638,23 @@ final class ScalarOps {
      * @param maxExclusive exclusive maximum / 배타적 최댓값
      * @return truncated value
      */
-    private static long truncSigned(double value, long min, double maxExclusive) {
-        if (Double.isNaN(value) || value < min || value >= maxExclusive) {
+    private static int truncSigned32(double value) {
+        // trunc 결과가 [-2^31, 2^31-1] 안이어야 한다. -2^31-1 미만만 트랩한다.
+        if (Double.isNaN(value) || value <= -2147483649.0 || value >= TWO_31) {
+            throw new WasmTrapException("invalid conversion to integer");
+        }
+        return (int) value;
+    }
+
+    /**
+     * Signed 64-bit truncation with trapping.
+     * 트랩하는 부호 있는 64비트 절단 변환.
+     *
+     * @param value source value / 원본 값
+     * @return truncated value
+     */
+    private static long truncSigned64(double value) {
+        if (Double.isNaN(value) || value < -TWO_63 || value >= TWO_63) {
             throw new WasmTrapException("invalid conversion to integer");
         }
         return (long) value;
@@ -684,11 +699,71 @@ final class ScalarOps {
      * @param value bits / 비트
      * @return non-negative double approximation / 음이 아닌 double 근사
      */
-    private static double unsignedToDouble(long value) {
+    private static double unsignedLongToDouble(long value) {
         if (value >= 0) {
             return (double) value;
         }
-        return ((double) (value >>> 1)) * 2.0 + (value & 1);
+        int bitLength = 64 - Long.numberOfLeadingZeros(value);
+        int shift = bitLength - 53;
+        long high = value >>> shift;
+        long remainder = value & ((1L << shift) - 1);
+        long halfway = 1L << (shift - 1);
+        if (remainder > halfway || (remainder == halfway && (high & 1) != 0)) {
+            high++;
+            if (high == (1L << 53)) {
+                high >>>= 1;
+                shift++;
+            }
+        }
+        return ((double) high) * pow2Double(shift);
+    }
+
+    /**
+     * Converts an unsigned 64-bit value to float with correct rounding.
+     * 부호 없는 64비트 값을 올바른 반올림으로 float 로 바꾼다.
+     *
+     * @param value bits / 비트
+     * @return non-negative float approximation / 음이 아닌 float 근사
+     */
+    private static float unsignedLongToFloat(long value) {
+        if (value >= 0) {
+            return (float) value;
+        }
+        int bitLength = 64 - Long.numberOfLeadingZeros(value);
+        int shift = bitLength - 24;
+        long high = value >>> shift;
+        long remainder = value & ((1L << shift) - 1);
+        long halfway = 1L << (shift - 1);
+        if (remainder > halfway || (remainder == halfway && (high & 1) != 0)) {
+            high++;
+            if (high == (1L << 24)) {
+                high >>>= 1;
+                shift++;
+            }
+        }
+        return ((float) high) * pow2Float(shift);
+    }
+
+    /**
+     * Returns 2^exponent as a double.
+     * 2^exponent 를 double 로 반환한다.
+     *
+     * @param exponent power / 지수
+     * @return exact power of two / 정확한 2의 거듭제곱
+     */
+    private static double pow2Double(int exponent) {
+        return Double.longBitsToDouble(((long) (exponent + 1023)) << 52);
+    }
+
+    /**
+     * Returns 2^exponent as a float.
+     * 2^exponent 를 float 로 반환한다.
+     *
+     * @param exponent power / 지수
+     * @return exact power of two / 정확한 2의 거듭제곱
+     */
+    private static float pow2Float(int exponent) {
+        return Float.intBitsToFloat((exponent + 127) << 23);
     }
 
     /**

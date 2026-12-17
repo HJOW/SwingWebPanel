@@ -429,6 +429,9 @@ public final class Numbers {
             digits++;
         }
         if (position < body.length() && body.charAt(position) == '.') {
+            if (digits == 0) {
+                throw new WastParseException("Malformed float: " + body);
+            }
             position++;
             while (position < body.length() && isHexOrDecimalDigit(body.charAt(position), hex)) {
                 position++;

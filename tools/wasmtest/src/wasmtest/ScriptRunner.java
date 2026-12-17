@@ -608,6 +608,22 @@ public final class ScriptRunner {
      */
     private void assertTrap() {
         cursor.expectLparen();
+        if (cursor.atLparenAtom("module")) {
+            // (assert_trap (module ...) "msg"): 시작 함수 실행 중의 트랩을 기대한다.
+            cursor.expectLparen();
+            cursor.expectAtom("module");
+            try {
+                defineModule(null, null);
+            } catch (WasmTrapException trapped) {
+                cursor.expectString();
+                cursor.expectRparen();
+                passed++;
+                return;
+            }
+            cursor.expectString();
+            cursor.expectRparen();
+            throw new WastParseException("Expected a trap");
+        }
         String action = cursor.expectAtomValue();
         try {
             runAction(action);
