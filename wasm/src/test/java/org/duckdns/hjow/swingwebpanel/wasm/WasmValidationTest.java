@@ -39,6 +39,7 @@ public final class WasmValidationTest {
         checkLimits();
         checkBodies();
         checkNumericAndParametric();
+        checkVariablesAndReferences();
         checkIndexSpaces();
     }
 
@@ -188,6 +189,69 @@ public final class WasmValidationTest {
     private static org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule plainModule(byte[] expression) {
         return new WasmTestModuleBuilder()
                 .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(expression)))
+                .build();
+    }
+
+    /** Checks locals, globals and reference instructions. / 지역 변수, 전역, 참조 명령을 확인한다. */
+    private static void checkVariablesAndReferences() {
+        FunctionType paramI32 = function(new ValueType[] { ValueType.I32 }, new ValueType[] { ValueType.I32 });
+        ModuleValidator.validate(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { paramI32 }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x20, 0, 0x0b })))
+                .build());
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { paramI32 }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x20, 1, 0x0b })))
+                .build());
+        // local.tee 는 값을 유지한다.
+        ModuleValidator.validate(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(new FunctionBody(new int[] { 1 }, new ValueType[] { ValueType.I32 }, 1,
+                        readExpression(new byte[] { 0x41, 1, 0x22, 0, 0x1a, 0x0b }))))
+                .build());
+        // 가변 전역 쓰기는 타입이 맞을 때만 통과한다.
+        ModuleValidator.validate(globalModule(true, new byte[] { 0x41, 0, 0x24, 0, 0x0b }));
+        expectInvalid(globalModule(true, new byte[] { 0x42, 0, 0x24, 0, 0x0b }));
+        // ref.func 는 선언된 함수만 가리킬 수 있다: 내보내기로 선언된다.
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { (byte) 0xd2, 0, 0x1a, 0x0b })))
+                .build());
+        ModuleValidator.validate(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .functions(new int[] { 0 })
+                .exports(Arrays.asList(new org.duckdns.hjow.swingwebpanel.wasm.model.Export[] {
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.Export("f",
+                        org.duckdns.hjow.swingwebpanel.wasm.model.Export.FUNCTION, 0) }))
+                .codes(bodies(body(new byte[] { (byte) 0xd2, 0, 0x1a, 0x0b })))
+                .build());
+        // 참조 타입의 null 검사와, 숫자 타입에 대한 잘못된 null 검사
+        ModuleValidator.validate(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { (byte) 0xd0, 0x6f, (byte) 0xd1, 0x1a, 0x0b })))
+                .build());
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x41, 0, (byte) 0xd1, 0x1a, 0x0b })))
+                .build());
+    }
+
+    /** Builds a module with one mutable global and one function body. / 가변 전역 하나와 함수 몸체 하나의 모듈을 만든다. */
+    private static org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule globalModule(boolean mutable, byte[] expression) {
+        return new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .globals(Arrays.asList(new org.duckdns.hjow.swingwebpanel.wasm.model.Global[] {
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.Global(
+                        new org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType(ValueType.I32, mutable),
+                        readExpression(new byte[] { 0x41, 0, 0x0b })) }))
                 .functions(new int[] { 0 })
                 .codes(bodies(body(expression)))
                 .build();
