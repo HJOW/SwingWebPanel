@@ -507,11 +507,10 @@ public final class WasmNamespace {
             throw JsException.typeError("Global descriptor is not an object");
         }
         JsObject descriptor = (JsObject) descriptorValue;
-        JsValue valueTypeValue = descriptor.get("value", descriptor);
-        if (valueTypeValue.isUndefined()) {
+        if (!descriptor.hasProperty("value")) {
             throw JsException.typeError("Global descriptor value is required");
         }
-        String name = org.duckdns.hjow.swingwebpanel.js.Ops.toString(valueTypeValue);
+        String name = org.duckdns.hjow.swingwebpanel.js.Ops.toString(descriptor.get("value", descriptor));
         ValueType type = valueTypeByName(name);
         if (type == null) {
             throw JsException.typeError("Unknown global value type " + name);
@@ -603,11 +602,10 @@ public final class WasmNamespace {
             throw JsException.typeError("Table descriptor is not an object");
         }
         JsObject descriptor = (JsObject) descriptorValue;
-        JsValue elementValue = descriptor.get("element", descriptor);
-        if (elementValue.isUndefined()) {
+        if (!descriptor.hasProperty("element")) {
             throw JsException.typeError("Table descriptor element is required");
         }
-        String element = org.duckdns.hjow.swingwebpanel.js.Ops.toString(elementValue);
+        String element = org.duckdns.hjow.swingwebpanel.js.Ops.toString(descriptor.get("element", descriptor));
         ValueType type;
         if ("anyfunc".equals(element) || "funcref".equals(element)) {
             type = ValueType.FUNCREF;
@@ -616,11 +614,10 @@ public final class WasmNamespace {
         } else {
             throw JsException.typeError("Unknown table element type " + element);
         }
-        JsValue initialValue = descriptor.get("initial", descriptor);
-        if (initialValue.isUndefined()) {
+        if (!descriptor.hasProperty("initial")) {
             throw JsException.typeError("Table descriptor initial is required");
         }
-        long initial = toIndex(initialValue);
+        long initial = toIndex(descriptor.get("initial", descriptor));
         if (initial > Integer.MAX_VALUE) {
             throw JsException.rangeError("Table initial size is too large");
         }
@@ -672,11 +669,11 @@ public final class WasmNamespace {
         }
         JsObject descriptor = (JsObject) descriptorValue;
         // WebIDL 사전 멤버는 이름 순서(initial, maximum, shared)로 읽는다.
-        JsValue initialValue = descriptor.get("initial", descriptor);
-        if (initialValue.isUndefined()) {
+        // 필수 멤버는 존재해야 하며 undefined 값은 0 으로 변환된다.
+        if (!descriptor.hasProperty("initial")) {
             throw JsException.typeError("Memory descriptor initial is required");
         }
-        long initial = toIndex(initialValue);
+        long initial = toIndex(descriptor.get("initial", descriptor));
         if (initial > 65536) {
             throw JsException.rangeError("Memory initial size exceeds 65536 pages");
         }
@@ -777,6 +774,8 @@ public final class WasmNamespace {
             }
             exports.defineOwnProperty(entry.getName(), PropertyDescriptor.data(wrapper, true, true, true));
         }
+        // 규격: exports 객체는 확장할 수 없다.
+        exports.preventExtensions();
         return exports;
     }
 
@@ -830,6 +829,9 @@ public final class WasmNamespace {
         });
         ctor.defineOwnProperty("prototype", PropertyDescriptor.data(prototype, false, false, false));
         prototype.defineOwnProperty("constructor", PropertyDescriptor.data(ctor, true, false, true));
+        prototype.defineOwnProperty(WellKnownSymbols.TO_STRING_TAG,
+                PropertyDescriptor.data(org.duckdns.hjow.swingwebpanel.js.JsString.of(NAME + "." + name),
+                    false, false, true));
         namespace.defineOwnProperty(name, PropertyDescriptor.data(ctor, true, false, true));
         constructors.put(name, ctor);
         return prototype;
