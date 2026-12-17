@@ -56,6 +56,31 @@ public final class WasmModuleTest {
         if (expectFailure(realm, "new WebAssembly.Module()").getKind() != ErrorKind.TYPE_ERROR) {
             throw new AssertionError("Missing argument is not a TypeError");
         }
+        // 정적 메타데이터 접근자
+        JsValue metadataBytes = buffer(realm, metadataModule());
+        realm.getGlobalObject().defineOwnProperty("metadataBytes",
+                PropertyDescriptor.data(metadataBytes, true, false, true));
+        realm.evaluateScript("var meta = new WebAssembly.Module(metadataBytes)", "module.js");
+        expect(realm, "WebAssembly.Module.imports(meta).length", "4");
+        expect(realm, "WebAssembly.Module.imports(meta).map(function(e){return e.module+'.'+e.name+':'+e.kind}).join(',')",
+                "m.f:function,m.t:table,m.mem:memory,m.g:global");
+        expect(realm, "WebAssembly.Module.exports(meta).length", "1");
+        expect(realm, "WebAssembly.Module.exports(meta)[0].name + ':' + WebAssembly.Module.exports(meta)[0].kind",
+                "f:function");
+        expect(realm, "WebAssembly.Module.customSections(meta,'xy').length", "2");
+        expect(realm, "new Uint8Array(WebAssembly.Module.customSections(meta,'xy')[0]).join(',')", "1,2,3");
+        expect(realm, "new Uint8Array(WebAssembly.Module.customSections(meta,'xy')[1]).join(',')", "9");
+        // 반환한 버퍼는 매번 새 사본이다.
+        realm.evaluateScript("new Uint8Array(WebAssembly.Module.customSections(meta,'xy')[0])[0] = 99", "module.js");
+        expect(realm, "new Uint8Array(WebAssembly.Module.customSections(meta,'xy')[0])[0]", "1");
+        expect(realm, "WebAssembly.Module.customSections(meta,'none').length", "0");
+        // 빈 모듈은 빈 결과를 준다.
+        expect(realm, "WebAssembly.Module.imports(new WebAssembly.Module(new Uint8Array([0,97,115,109,1,0,0,0]))).length", "0");
+        expect(realm, "WebAssembly.Module.exports(new WebAssembly.Module(new Uint8Array([0,97,115,109,1,0,0,0]))).length", "0");
+        // Module 이 아닌 인수는 TypeError
+        if (expectFailure(realm, "WebAssembly.Module.imports(1)").getKind() != ErrorKind.TYPE_ERROR) {
+            throw new AssertionError("Metadata without a Module is not a TypeError");
+        }
         System.out.println("WebAssembly module OK");
     }
 
@@ -106,5 +131,48 @@ public final class WasmModuleTest {
         }
         source.append("])");
         return realm.evaluateScript(source.toString(), "module.js");
+    }
+
+    /** Evaluates an expression and compares its string result. / 식을 실행해 문자열 결과를 비교한다.
+     * @param realm realm / realm
+     * @param source expression / 식
+     * @param expected expected text / 기대 텍스트 */
+    private static void expect(JsRealm realm, String source, String expected) {
+        String actual = org.duckdns.hjow.swingwebpanel.js.Ops.toString(realm.evaluateScript(source, "module.js"));
+        if (!expected.equals(actual)) {
+            throw new AssertionError(source + " was " + actual + ", expected " + expected);
+        }
+    }
+
+    /** Builds a module with four imports, one export and two custom sections. / 가져오기 4개, 내보내기 1개, 사용자 정의 섹션 2개의 모듈을 만든다.
+     * @return module bytes / 모듈 바이트 */
+    private static byte[] metadataModule() {
+        return concat(WasmSampleModules.EMPTY_MODULE,
+                new byte[] { 1, 4, 1, 0x60, 0, 0 },
+                new byte[] { 2, 31, 4,
+                    1, 'm', 1, 'f', 0, 0,
+                    1, 'm', 1, 't', 1, 0x70, 0, 1,
+                    1, 'm', 3, 'm', 'e', 'm', 2, 0, 1,
+                    1, 'm', 1, 'g', 3, 0x7f, 0 },
+                new byte[] { 7, 5, 1, 1, 'f', 0, 0 },
+                new byte[] { 0, 6, 2, 'x', 'y', 1, 2, 3 },
+                new byte[] { 0, 4, 2, 'x', 'y', 9 });
+    }
+
+    /** Concatenates byte arrays. / 바이트 배열을 잇는다.
+     * @param parts parts / 부분
+     * @return joined bytes / 이은 바이트 */
+    private static byte[] concat(byte[]... parts) {
+        int length = 0;
+        for (int index = 0; index < parts.length; index++) {
+            length += parts[index].length;
+        }
+        byte[] result = new byte[length];
+        int position = 0;
+        for (int index = 0; index < parts.length; index++) {
+            System.arraycopy(parts[index], 0, result, position, parts[index].length);
+            position += parts[index].length;
+        }
+        return result;
     }
 }

@@ -120,6 +120,66 @@ public final class WasmNamespace {
         namespace.defineOwnProperty("Module", PropertyDescriptor.data(moduleConstructor, true, false, true));
         constructors.put("Module", moduleConstructor);
         JsObject module = modulePrototype;
+        // 정적 메타데이터 접근자 (JS §5.1)
+        final NativeFunction.Call imports = new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule decoded = moduleArgument(r, args).getValidatedModule().getModule();
+                JsValue[] entries = new JsValue[decoded.getImports().size()];
+                for (int index = 0; index < entries.length; index++) {
+                    org.duckdns.hjow.swingwebpanel.wasm.model.Import entry = decoded.getImports().get(index);
+                    JsObject object = r.newObject();
+                    object.defineOwnProperty("module", PropertyDescriptor.data(
+                            org.duckdns.hjow.swingwebpanel.js.JsString.of(entry.getModule()), true, true, true));
+                    object.defineOwnProperty("name", PropertyDescriptor.data(
+                            org.duckdns.hjow.swingwebpanel.js.JsString.of(entry.getName()), true, true, true));
+                    object.defineOwnProperty("kind", PropertyDescriptor.data(
+                            org.duckdns.hjow.swingwebpanel.js.JsString.of(kindName(entry.getKind())), true, true, true));
+                    entries[index] = object;
+                }
+                return new org.duckdns.hjow.swingwebpanel.js.JsArray(r.getArrayPrototype(), entries);
+            }
+        };
+        moduleConstructor.defineOwnProperty("imports", PropertyDescriptor.data(
+                new NativeFunction(realm, "imports", 1, imports), true, false, true));
+        final NativeFunction.Call exports = new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule decoded = moduleArgument(r, args).getValidatedModule().getModule();
+                JsValue[] entries = new JsValue[decoded.getExports().size()];
+                for (int index = 0; index < entries.length; index++) {
+                    org.duckdns.hjow.swingwebpanel.wasm.model.Export entry = decoded.getExports().get(index);
+                    JsObject object = r.newObject();
+                    object.defineOwnProperty("name", PropertyDescriptor.data(
+                            org.duckdns.hjow.swingwebpanel.js.JsString.of(entry.getName()), true, true, true));
+                    object.defineOwnProperty("kind", PropertyDescriptor.data(
+                            org.duckdns.hjow.swingwebpanel.js.JsString.of(kindName(entry.getKind())), true, true, true));
+                    entries[index] = object;
+                }
+                return new org.duckdns.hjow.swingwebpanel.js.JsArray(r.getArrayPrototype(), entries);
+            }
+        };
+        moduleConstructor.defineOwnProperty("exports", PropertyDescriptor.data(
+                new NativeFunction(realm, "exports", 1, exports), true, false, true));
+        final NativeFunction.Call customSections = new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                WasmModuleObject module = moduleArgument(r, args);
+                String name = org.duckdns.hjow.swingwebpanel.js.Ops.toString(org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 1));
+                java.util.List<JsValue> entries = new java.util.ArrayList<JsValue>();
+                JsObject global = r.getGlobalObject();
+                JsObject arrayBuffer = (JsObject) global.get("ArrayBuffer", global);
+                JsObject bufferPrototype = (JsObject) arrayBuffer.get("prototype", arrayBuffer);
+                java.util.List<org.duckdns.hjow.swingwebpanel.wasm.model.CustomSection> sections = module.getValidatedModule().getModule().getCustomSections();
+                for (int index = 0; index < sections.size(); index++) {
+                    if (name.equals(sections.get(index).getName())) {
+                        entries.add(new org.duckdns.hjow.swingwebpanel.js.builtins.typed.ArrayBufferObject(
+                                bufferPrototype, sections.get(index).getData()));
+                    }
+                }
+                return new org.duckdns.hjow.swingwebpanel.js.JsArray(r.getArrayPrototype(),
+                        entries.toArray(new JsValue[entries.size()]));
+            }
+        };
+        moduleConstructor.defineOwnProperty("customSections", PropertyDescriptor.data(
+                new NativeFunction(realm, "customSections", 2, customSections), true, false, true));
         JsObject instance = constructor("Instance", 1);
         JsObject memory = constructor("Memory", 0);
         JsObject table = constructor("Table", 1);
@@ -174,6 +234,33 @@ public final class WasmNamespace {
         prototypes.put("Memory", memory);
         prototypes.put("Table", table);
         prototypes.put("Global", global);
+    }
+
+    /**
+     * Checks the Module brand of the first argument.
+     * 첫 인수의 Module 브랜드를 확인한다.
+     *
+     * @param realm realm / realm
+     * @param args  arguments / 인수
+     * @return the module wrapper / 모듈 래퍼
+     */
+    private static WasmModuleObject moduleArgument(JsRealm realm, JsValue[] args) {
+        JsValue value = org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0);
+        if (!(value instanceof WasmModuleObject)) {
+            throw JsException.typeError("Argument is not a WebAssembly.Module");
+        }
+        return (WasmModuleObject) value;
+    }
+
+    /**
+     * Returns the JS name of an external kind.
+     * 외부 종류의 JS 이름을 반환한다.
+     *
+     * @param kind binary kind
+     * @return function, table, memory or global
+     */
+    private static String kindName(int kind) {
+        return kind == 0 ? "function" : (kind == 1 ? "table" : (kind == 2 ? "memory" : "global"));
     }
 
     /**
