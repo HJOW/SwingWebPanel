@@ -40,6 +40,7 @@ public final class WasmSimdTest {
         checkIntegerCompareAndMinMax();
         checkSaturating();
         checkExtendNarrow();
+        checkFloatOps();
         checkSimdMemory();
     }
 
@@ -194,6 +195,75 @@ public final class WasmSimdTest {
         } catch (WasmTrapException expected) {
             // 마지막 바이트에서 16바이트를 읽을 수 없다.
         }
+    }
+
+    /** h11–h12: float arithmetic, rounding, min/max and vector conversions. / h11–h12: 부동소수 산술, 반올림, min/max, 벡터 변환. */
+    private static void checkFloatOps() {
+        WasmValue oneAndHalf = f32Vector(1.5f, 0, 0, 0);
+        WasmValue twoAndHalf = f32Vector(2.5f, 0, 0, 0);
+        if (Vector128.getF32(Vector128.fromValue(run(227, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, oneAndHalf, twoAndHalf)), 0) != 4.0f) {
+            throw new AssertionError("f32x4.add");
+        }
+        WasmValue positiveZero = f32Vector(0.0f, 0, 0, 0);
+        WasmValue negativeZero = f32Vector(-0.0f, 0, 0, 0);
+        long[] minimum = Vector128.fromValue(run(231, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, positiveZero, negativeZero));
+        long[] maximum = Vector128.fromValue(run(232, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, positiveZero, negativeZero));
+        if (Vector128.getI32(minimum, 0) != 0x80000000 || Vector128.getI32(maximum, 0) != 0) {
+            throw new AssertionError("f32x4 min/max of zeros");
+        }
+        WasmValue nan = f32Vector(Float.NaN, 0, 0, 0);
+        WasmValue one = f32Vector(1.0f, 0, 0, 0);
+        // pmin 은 둘째 인수가 NaN 이면 첫 인수를 돌려준다.
+        if (Vector128.getF32(Vector128.fromValue(run(233, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, one, nan)), 0) != 1.0f) {
+            throw new AssertionError("f32x4.pmin order");
+        }
+        if (!Float.isNaN(Vector128.getF32(Vector128.fromValue(run(233, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, nan, one)), 0))) {
+            throw new AssertionError("f32x4.pmin NaN");
+        }
+        WasmValue nearest = f32Vector(3.5f, 2.5f, 0, 0);
+        long[] rounded = Vector128.fromValue(run(106, new ValueType[] { ValueType.V128 }, ValueType.V128, nearest));
+        if (Vector128.getF32(rounded, 0) != 4.0f || Vector128.getF32(rounded, 1) != 2.0f) {
+            throw new AssertionError("f32x4.nearest");
+        }
+        // i32x4.trunc_sat_f32x4_s 는 NaN 0, 큰 값 경계로 포화한다.
+        WasmValue extreme = f32Vector(Float.NaN, 1.0e30f, -1.0e30f, 0);
+        long[] truncated = Vector128.fromValue(run(247, new ValueType[] { ValueType.V128 }, ValueType.V128, extreme));
+        if (Vector128.getI32(truncated, 0) != 0 || Vector128.getI32(truncated, 1) != Integer.MAX_VALUE
+                || Vector128.getI32(truncated, 2) != Integer.MIN_VALUE) {
+            throw new AssertionError("i32x4.trunc_sat_f32x4_s");
+        }
+        WasmValue minusOne = WasmValue.v128(0xffffffffL, 0);
+        if (Vector128.getF32(Vector128.fromValue(run(250, new ValueType[] { ValueType.V128 }, ValueType.V128,
+                minusOne)), 0) != 4294967296.0f) {
+            throw new AssertionError("f32x4.convert_i32x4_u");
+        }
+        // demote 는 두 lane 만 채우고 나머지는 0 이다.
+        long[] demoted = Vector128.fromValue(run(94, new ValueType[] { ValueType.V128 }, ValueType.V128,
+                WasmValue.v128(Double.doubleToRawLongBits(1.5d), Double.doubleToRawLongBits(2.5d))));
+        if (Vector128.getF32(demoted, 0) != 1.5f || Vector128.getF32(demoted, 2) != 0.0f) {
+            throw new AssertionError("f32x4.demote_f64x2_zero");
+        }
+        // f64x2.promote_low_f32x4 는 낮은 두 f32 lane 을 사용한다.
+        long[] promoted = Vector128.fromValue(run(95, new ValueType[] { ValueType.V128 }, ValueType.V128,
+                f32Vector(1.5f, 2.5f, 3.5f, 4.5f)));
+        if (Vector128.getF64(promoted, 0) != 1.5d || Vector128.getF64(promoted, 1) != 2.5d) {
+            throw new AssertionError("f64x2.promote_low_f32x4");
+        }
+    }
+
+    /** Builds an f32x4 vector from four values. / 네 값으로 f32x4 벡터를 만든다. */
+    private static WasmValue f32Vector(float a, float b, float c, float d) {
+        long[] lanes = Vector128.zero();
+        Vector128.setF32(lanes, 0, a);
+        Vector128.setF32(lanes, 1, b);
+        Vector128.setF32(lanes, 2, c);
+        Vector128.setF32(lanes, 3, d);
+        return Vector128.toValue(lanes);
     }
 
     /** h09–h10: narrow, extend, extmul, extadd_pairwise and dot. / h09–h10: narrow, extend, extmul, extadd_pairwise, dot. */

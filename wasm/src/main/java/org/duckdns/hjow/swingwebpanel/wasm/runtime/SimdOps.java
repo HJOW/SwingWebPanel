@@ -126,6 +126,36 @@ final class SimdOps {
             dot(interpreter);
             return;
         }
+        if (sub >= 247 && sub <= 254 || sub == 94 || sub == 95) { // 벡터 숫자 변환
+            vectorConversion(interpreter, sub);
+            return;
+        }
+        if (sub == 103 || sub == 104 || sub == 105 || sub == 106
+                || sub == 116 || sub == 117 || sub == 122 || sub == 148) {
+            int width = sub >= 116 && sub <= 148 && sub != 103 && sub != 104 && sub != 105 && sub != 106 ? 64 : 32;
+            int op;
+            if (sub == 103 || sub == 116) {
+                op = 11; // ceil
+            } else if (sub == 104 || sub == 117) {
+                op = 12; // floor
+            } else if (sub == 105 || sub == 122) {
+                op = 13; // trunc
+            } else {
+                op = 14; // nearest
+            }
+            floatOp(interpreter, width, op);
+            return;
+        }
+        if (sub == 223 || sub == 224 || sub == 226 || (sub >= 227 && sub <= 234)) {
+            floatOp(interpreter, 32, sub == 223 ? 0 : (sub == 224 ? 1 : (sub == 226 ? 2
+                    : (sub == 231 ? 7 : (sub == 232 ? 8 : (sub == 233 ? 9 : (sub == 234 ? 10 : sub - 224)))))));
+            return;
+        }
+        if (sub == 235 || sub == 236 || sub == 238 || (sub >= 239 && sub <= 246)) {
+            floatOp(interpreter, 64, sub == 235 ? 0 : (sub == 236 ? 1 : (sub == 238 ? 2
+                    : (sub == 243 ? 7 : (sub == 244 ? 8 : (sub == 245 ? 9 : (sub == 246 ? 10 : sub - 236)))))));
+            return;
+        }
         if (sub == 111 || sub == 112 || sub == 114 || sub == 115
                 || sub == 143 || sub == 144 || sub == 146 || sub == 147) {
             int width = sub >= 143 ? 16 : 8;
@@ -563,6 +593,184 @@ final class SimdOps {
             Vector128.setI32(result, lane, x0 * y0 + x1 * y1);
         }
         interpreter.push(Vector128.toValue(result));
+    }
+
+    /**
+     * Lane-wise float operations.
+     * lane 단위 부동소수 연산.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     * @param width 32 or 64 / 32 또는 64
+     * @param op 0 abs, 1 neg, 2 sqrt, 3 add, 4 sub, 5 mul, 6 div, 7 min, 8 max, 9 pmin, 10 pmax, 11 ceil, 12 floor, 13 trunc, 14 nearest
+     */
+    private static void floatOp(Interpreter interpreter, int width, int op) {
+        boolean binary = op >= 3 && op <= 10;
+        long[] second = binary ? Vector128.fromValue(interpreter.pop()) : null;
+        long[] first = Vector128.fromValue(interpreter.pop());
+        long[] result = Vector128.zero();
+        int count = width == 32 ? 4 : 2;
+        for (int lane = 0; lane < count; lane++) {
+            if (width == 32) {
+                float x = Vector128.getF32(first, lane);
+                float y = binary ? Vector128.getF32(second, lane) : 0.0f;
+                Vector128.setF32(result, lane, f32Op(op, x, y));
+            } else {
+                double x = Vector128.getF64(first, lane);
+                double y = binary ? Vector128.getF64(second, lane) : 0.0d;
+                Vector128.setF64(result, lane, f64Op(op, x, y));
+            }
+        }
+        interpreter.push(Vector128.toValue(result));
+    }
+
+    /**
+     * Applies one f32 operation.
+     * f32 연산 하나를 적용한다.
+     *
+     * @param op operation index / 연산 번호
+     * @param x first operand / 첫 피연산자
+     * @param y second operand / 둘째 피연산자
+     * @return result / 결과
+     */
+    private static float f32Op(int op, float x, float y) {
+        switch (op) {
+        case 0: return Float.intBitsToFloat(Float.floatToRawIntBits(x) & 0x7fffffff);
+        case 1: return Float.intBitsToFloat(Float.floatToRawIntBits(x) ^ 0x80000000);
+        case 2: return (float) Math.sqrt(x);
+        case 3: return x + y;
+        case 4: return x - y;
+        case 5: return x * y;
+        case 6: return x / y;
+        case 7: return Math.min(x, y);
+        case 8: return Math.max(x, y);
+        case 9: return y < x ? y : x;
+        case 10: return x < y ? y : x;
+        case 11: return (float) Math.ceil(x);
+        case 12: return (float) Math.floor(x);
+        case 13: return (float) (x < 0 ? Math.ceil(x) : Math.floor(x));
+        default: return (float) Math.rint(x);
+        }
+    }
+
+    /**
+     * Applies one f64 operation.
+     * f64 연산 하나를 적용한다.
+     *
+     * @param op operation index / 연산 번호
+     * @param x first operand / 첫 피연산자
+     * @param y second operand / 둘째 피연산자
+     * @return result / 결과
+     */
+    private static double f64Op(int op, double x, double y) {
+        switch (op) {
+        case 0: return Double.longBitsToDouble(Double.doubleToRawLongBits(x) & 0x7fffffffffffffffL);
+        case 1: return Double.longBitsToDouble(Double.doubleToRawLongBits(x) ^ 0x8000000000000000L);
+        case 2: return Math.sqrt(x);
+        case 3: return x + y;
+        case 4: return x - y;
+        case 5: return x * y;
+        case 6: return x / y;
+        case 7: return Math.min(x, y);
+        case 8: return Math.max(x, y);
+        case 9: return y < x ? y : x;
+        case 10: return x < y ? y : x;
+        case 11: return Math.ceil(x);
+        case 12: return Math.floor(x);
+        case 13: return x < 0 ? Math.ceil(x) : Math.floor(x);
+        default: return Math.rint(x);
+        }
+    }
+
+    /**
+     * Vector numeric conversions.
+     * 벡터 숫자 변환.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     * @param sub sub-opcode / 하위 번호
+     */
+    private static void vectorConversion(Interpreter interpreter, int sub) {
+        if (sub == 94) { // f32x4.demote_f64x2_zero
+            long[] source = Vector128.fromValue(interpreter.pop());
+            long[] result = Vector128.zero();
+            Vector128.setF32(result, 0, (float) Vector128.getF64(source, 0));
+            Vector128.setF32(result, 1, (float) Vector128.getF64(source, 1));
+            interpreter.push(Vector128.toValue(result));
+            return;
+        }
+        if (sub == 95) { // f64x2.promote_low_f32x4
+            long[] source = Vector128.fromValue(interpreter.pop());
+            long[] result = Vector128.zero();
+            Vector128.setF64(result, 0, Vector128.getF32(source, 0));
+            Vector128.setF64(result, 1, Vector128.getF32(source, 1));
+            interpreter.push(Vector128.toValue(result));
+            return;
+        }
+        if (sub == 247 || sub == 248) { // i32x4.trunc_sat_f32x4_s/u
+            long[] source = Vector128.fromValue(interpreter.pop());
+            long[] result = Vector128.zero();
+            for (int lane = 0; lane < 4; lane++) {
+                Vector128.setI32(result, lane, truncSat(Vector128.getF32(source, lane), sub == 247));
+            }
+            interpreter.push(Vector128.toValue(result));
+            return;
+        }
+        if (sub == 249 || sub == 250) { // f32x4.convert_i32x4_s/u
+            long[] source = Vector128.fromValue(interpreter.pop());
+            long[] result = Vector128.zero();
+            for (int lane = 0; lane < 4; lane++) {
+                int value = Vector128.getI32(source, lane);
+                Vector128.setF32(result, lane, sub == 249 ? (float) value : (float) (value & 0xffffffffL));
+            }
+            interpreter.push(Vector128.toValue(result));
+            return;
+        }
+        if (sub == 251 || sub == 252) { // i32x4.trunc_sat_f64x2_s_zero
+            long[] source = Vector128.fromValue(interpreter.pop());
+            long[] result = Vector128.zero();
+            for (int lane = 0; lane < 2; lane++) {
+                Vector128.setI32(result, lane, truncSat(Vector128.getF64(source, lane), sub == 251));
+            }
+            interpreter.push(Vector128.toValue(result));
+            return;
+        }
+        // f64x2.convert_low_i32x4_s/u
+        long[] source = Vector128.fromValue(interpreter.pop());
+        long[] result = Vector128.zero();
+        for (int lane = 0; lane < 2; lane++) {
+            int value = Vector128.getI32(source, lane);
+            Vector128.setF64(result, lane, sub == 253 ? (double) value : (double) (value & 0xffffffffL));
+        }
+        interpreter.push(Vector128.toValue(result));
+    }
+
+    /**
+     * Saturating float to i32 truncation.
+     * 포화 float→i32 절단 변환.
+     *
+     * @param value source value / 원본 값
+     * @param signed true for the signed range / 부호 있는 범위이면 true
+     * @return converted bits / 변환한 비트
+     */
+    private static int truncSat(double value, boolean signed) {
+        if (Double.isNaN(value)) {
+            return 0;
+        }
+        if (signed) {
+            if (value <= Integer.MIN_VALUE) {
+                return Integer.MIN_VALUE;
+            }
+            if (value >= 2147483648.0) {
+                return Integer.MAX_VALUE;
+            }
+            return (int) value;
+        }
+        if (value <= 0) {
+            return 0;
+        }
+        if (value >= 4294967296.0) {
+            return -1;
+        }
+        return (int) (long) value;
     }
 
     /**

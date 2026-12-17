@@ -35,6 +35,37 @@ Core 2.0과 함께 발표된 2024-12-17 W3C Candidate Recommendation Snapshot �
 
 해석기 공식 시험과 JavaScript·Web API 적합성 결과는 구현 단계에서 기록한다.
 
+## SIMD opcode 대응 (P65-02-h13, 2026-12-17)
+
+고정 판본 Core §A.8의 0xFD 하위 번호를 구현 위치와 시험에 대응한다. 모두 `runtime/SimdOps`가 처리하며, 예약 번호는 `binary/InstructionReader.isDefinedSimdOpcode`가 해석 단계에서 거부한다.
+
+| 하위 번호 | 기능 | 구현 | 시험 |
+| --- | --- | --- | --- |
+| 0–11 | v128 load/store | `memoryOp` | `WasmSimdTest.checkSimdMemory` |
+| 12–14 | const, shuffle, swizzle | `execute`, `shuffle`, `swizzle` | `checkShuffleSwizzle` |
+| 15–20 | splat | `splat` | `checkSplatExtractReplace` |
+| 21–34 | extract/replace lane | `extractReplace` | `checkSplatExtractReplace` |
+| 35–76 | 정수·부동소수 비교 | `intCompare`, `floatCompare` | `checkIntegerCompareAndMinMax`, `checkFloatOps` |
+| 77–83 | not/and/andnot/or/xor/bitselect/any_true | `execute` | `checkBitwise` |
+| 84–93 | lane load/store, 32/64 zero load | `memoryOp` | `checkSimdMemory` |
+| 94–95, 247–254 | 벡터 숫자 변환 | `vectorConversion` | `checkFloatOps` |
+| 96–98, 128–129, 160–161, 192–193 | abs/neg/popcnt | `intLanes` | `checkIntegerArithmetic` |
+| 99–100, 131–132, 163–164, 195–196 | all_true/bitmask | `allTrue`, `bitmask` | `checkBitwise` |
+| 101–102, 133–134 | narrow | `narrow` | `checkExtendNarrow` |
+| 103–106, 116–117, 122, 148, 223–246 | 부동소수 연산·반올림·min/max/pmin/pmax | `floatOp` | `checkFloatOps` |
+| 107–109, 139–141, 171–173, 203–205 | 시프트 | `intShifts` | `checkIntegerArithmetic` |
+| 110–115, 142–147, 174, 177, 181, 206, 209, 212 | add/sub/mul | `intLanes` | `checkIntegerArithmetic` |
+| 118–121, 150–153, 182–185 | min/max | `minMax` | `checkIntegerCompareAndMinMax` |
+| 123, 155 | avgr_u | `average` | `checkSaturating` |
+| 124–127 | extadd_pairwise | `extAddPairwise` | `checkExtendNarrow` |
+| 130 | q15mulr_sat_s | `q15Multiply` | `checkSaturating` |
+| 135–138, 167–170, 199–202 | extend | `extend` | `checkExtendNarrow` |
+| 156–159, 188–191, 219–222 | extmul | `extMul` | `checkExtendNarrow` |
+| 186 | dot_i16x8_s | `dot` | `checkExtendNarrow` |
+| 213–218 | i64x2 비교 | `intCompare` | `checkIntegerCompareAndMinMax` |
+| 예약 {154,162,165,166,175,176,178,179,180,187,194,197,198,207,208,210,211,225,237} | 없음 | 해석 단계 거부 | `WasmSelfTest.checkSimdImmediates` |
+| 255 이상 | Relaxed SIMD(판본 밖) | 해석 단계 거부 | 같은 시험 |
+
 ## P65-01-b01 공식 시험 고정 (2026-12-17)
 
 공식 시험과 대조 기준 문서의 리비전을 다음으로 고정한다. 조회는 2026-12-17에 GitHub API와 `webfetch` 도구로 수행했다.
