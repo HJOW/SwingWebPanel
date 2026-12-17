@@ -288,6 +288,7 @@ public final class Interpreter {
         case Instruction.RETURN: {
             ValueType[] results = frame.getFunction().getType().getResults();
             WasmValue[] values = popValues(results.length);
+            checkResultTypes(results, values);
             int base = frame.getOperandBase();
             while (stack.size() > base) {
                 stack.remove(stack.size() - 1);
@@ -298,6 +299,12 @@ public final class Interpreter {
         case Instruction.CALL:
             call(frame, (int) instruction.getA());
             return null;
+        case Instruction.PREFIX_FC:
+            if (instruction.getSubOpcode() >= 0 && instruction.getSubOpcode() <= 7) {
+                ScalarOps.truncSat(this, instruction.getSubOpcode());
+                return null;
+            }
+            throw new WasmTrapException("Instruction not implemented: 0xFC " + instruction.getSubOpcode());
         default:
             throw new WasmTrapException("Instruction not implemented: 0x" + Integer.toHexString(opcode));
         }
@@ -348,12 +355,29 @@ public final class Interpreter {
         }
         ValueType[] results = frame.getFunction().getType().getResults();
         WasmValue[] values = popValues(results.length);
+        checkResultTypes(results, values);
         int base = frame.getOperandBase();
         while (stack.size() > base) {
             stack.remove(stack.size() - 1);
         }
         frames.remove(frames.size() - 1);
         return values;
+    }
+
+    /**
+     * Checks returned values against the declared result types as a defensive
+     * measure; validation should already have proven them.
+     * 선언된 결과 타입과 반환 값을 대조한다. 검증이 이미 보장하지만 방어적으로 확인한다.
+     *
+     * @param results declared result types / 선언된 결과 타입
+     * @param values returned values / 반환 값
+     */
+    private void checkResultTypes(ValueType[] results, WasmValue[] values) {
+        for (int index = 0; index < results.length; index++) {
+            if (values[index].getType() != results[index]) {
+                throw new WasmTrapException("Result type mismatch");
+            }
+        }
     }
 
     /**

@@ -109,14 +109,14 @@ mvn -B -pl wasm -am '-Dtest.filter=Module' verify
 
 | 작업 | 선행 | 위치와 기준 | 구현 범위와 완료 시험 |
 | --- | --- | --- | --- |
-| [ ] P65-02-f01 상수와 정수 기본 연산 | P65-02-e02·P65-02-d04 | `runtime/ScalarOps`. Core §4.3.1–2·4.4.1 | 네 숫자 상수와 add/sub/mul을 실행한다. i32·i64 최대 부호값에 1을 더하면 범위가 순환하고 float 상수의 −0 비트가 보존된다. |
-| [ ] P65-02-f02 정수 나눗셈·나머지 | P65-02-f01 | `runtime/ScalarOps`. Core §4.3.2·4.4.1 | signed/unsigned div·rem을 구현한다. 0으로 나누기, signed 최솟값 ÷ −1, 같은 입력의 나머지 0, 모든 비트가 1인 값의 unsigned 나눗셈을 확인한다. |
-| [ ] P65-02-f03 정수 비트·시프트·회전 | P65-02-f01 | `runtime/ScalarOps`. Core §4.3.2·4.4.1 | and/or/xor, clz/ctz/popcnt, shl/shr/rotl/rotr을 구현한다. 0 비트 카운트, 비트 폭과 같은 이동량, 부호 비트가 1인 값의 산술·논리 이동을 확인한다. |
-| [ ] P65-02-f04 정수 비교·폭 변환 | P65-02-f01 | `runtime/ScalarOps`. Core §4.3.2·4.3.4·4.4.1 | eqz·관계 비교, wrap·extend·sign-extension을 구현한다. 같은 비트열의 signed·unsigned 비교 결과, i64→i32 하위 비트, 8/16/32비트 부호 확장을 확인한다. |
-| [ ] P65-02-f05 float 산술·부호 | P65-02-f01 | `runtime/ScalarOps`. Core §4.3.1·4.3.3·4.4.1 | add/sub/mul/div·sqrt·abs/neg/copysign을 구현한다. f32 최종 반올림, 무한대·NaN, −0에 부호를 복사한 원시 비트를 확인한다. |
-| [ ] P65-02-f06 float 반올림·최솟값·비교 | P65-02-f05 | `runtime/ScalarOps`. Core §4.3.3·4.4.1 | ceil/floor/trunc/nearest, min/max와 비교를 구현한다. ties-to-even, −0/+0의 min/max, NaN 비교·결과를 규격의 비트 또는 NaN 분류로 확인한다. |
-| [ ] P65-02-f07 float→정수 변환 | P65-02-f05 | `runtime/ScalarConversions`. Core §4.3.4·4.4.1 | signed/unsigned trunc와 trunc_sat을 구현한다. unsigned에서 −0.5는 0, −1은 trunc에서 트랩이고 trunc_sat에서 0이다. NaN·무한대와 정수 최댓값 경계의 결과도 대조한다. |
-| [ ] P65-02-f08 정수→float와 재해석 | P65-02-f05·P65-02-f04 | `runtime/ScalarConversions`. Core §4.3.4·4.4.1 | signed/unsigned 정수→float, demote/promote, reinterpret를 구현한다. i64 고비트, f64→f32의 반올림 경계와 재해석한 NaN·−0 비트가 보존되는지 확인한다. |
+| [x] P65-02-f01 상수와 정수 기본 연산 | P65-02-e02·P65-02-d04 | `runtime/ScalarOps`. Core §4.3.1–2·4.4.1 | 네 숫자 상수와 add/sub/mul을 실행한다. i32·i64 최대 부호값에 1을 더하면 범위가 순환하고 float 상수의 −0 비트가 보존된다. |
+| [x] P65-02-f02 정수 나눗셈·나머지 | P65-02-f01 | `runtime/ScalarOps`. Core §4.3.2·4.4.1 | signed/unsigned div·rem을 구현한다. 0으로 나누기, signed 최솟값 ÷ −1, 같은 입력의 나머지 0, 모든 비트가 1인 값의 unsigned 나눗셈을 확인한다. |
+| [x] P65-02-f03 정수 비트·시프트·회전 | P65-02-f01 | `runtime/ScalarOps`. Core §4.3.2·4.4.1 | and/or/xor, clz/ctz/popcnt, shl/shr/rotl/rotr을 구현한다. 0 비트 카운트, 비트 폭과 같은 이동량, 부호 비트가 1인 값의 산술·논리 이동을 확인한다. |
+| [x] P65-02-f04 정수 비교·폭 변환 | P65-02-f01 | `runtime/ScalarOps`. Core §4.3.2·4.3.4·4.4.1 | eqz·관계 비교, wrap·extend·sign-extension을 구현한다. 같은 비트열의 signed·unsigned 비교 결과, i64→i32 하위 비트, 8/16/32비트 부호 확장을 확인한다. |
+| [x] P65-02-f05 float 산술·부호 | P65-02-f01 | `runtime/ScalarOps`. Core §4.3.1·4.3.3·4.4.1 | add/sub/mul/div·sqrt·abs/neg/copysign을 구현한다. f32 최종 반올림, 무한대·NaN, −0에 부호를 복사한 원시 비트를 확인한다. |
+| [x] P65-02-f06 float 반올림·최솟값·비교 | P65-02-f05 | `runtime/ScalarOps`. Core §4.3.3·4.4.1 | ceil/floor/trunc/nearest, min/max와 비교를 구현한다. ties-to-even, −0/+0의 min/max, NaN 비교·결과를 규격의 비트 또는 NaN 분류로 확인한다. |
+| [x] P65-02-f07 float→정수 변환 | P65-02-f05 | `runtime/ScalarConversions`. Core §4.3.4·4.4.1 | signed/unsigned trunc와 trunc_sat을 구현한다. unsigned에서 −0.5는 0, −1은 trunc에서 트랩이고 trunc_sat에서 0이다. NaN·무한대와 정수 최댓값 경계의 결과도 대조한다. |
+| [x] P65-02-f08 정수→float와 재해석 | P65-02-f05·P65-02-f04 | `runtime/ScalarConversions`. Core §4.3.4·4.4.1 | signed/unsigned 정수→float, demote/promote, reinterpret를 구현한다. i64 고비트, f64→f32의 반올림 경계와 재해석한 NaN·−0 비트가 보존되는지 확인한다. |
 
 ### 메모리, 테이블, 참조
 

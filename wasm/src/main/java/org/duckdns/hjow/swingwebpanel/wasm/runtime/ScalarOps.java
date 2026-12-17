@@ -290,10 +290,12 @@ final class ScalarOps {
      * @param opcode opcode
      */
     private static void f32Arithmetic(Interpreter interpreter, int opcode) {
-        int bBits = interpreter.pop().asF32Bits();
-        int aBits = opcode <= 0x91 ? 0 : interpreter.pop().asF32Bits();
-        float a = Float.intBitsToFloat(aBits);
-        float b = Float.intBitsToFloat(bBits);
+        int first = interpreter.pop().asF32Bits();
+        boolean unary = opcode <= 0x91;
+        int second = unary ? 0 : interpreter.pop().asF32Bits();
+        float a = Float.intBitsToFloat(unary ? first : second);
+        float b = Float.intBitsToFloat(first);
+        int aBits = unary ? first : second;
         int result;
         switch (opcode) {
         case 0x8b: result = aBits & 0x7fffffff; break; // abs
@@ -323,10 +325,12 @@ final class ScalarOps {
      * @param opcode opcode
      */
     private static void f64Arithmetic(Interpreter interpreter, int opcode) {
-        long bBits = interpreter.pop().asF64Bits();
-        long aBits = opcode <= 0x9f ? 0 : interpreter.pop().asF64Bits();
-        double a = Double.longBitsToDouble(aBits);
-        double b = Double.longBitsToDouble(bBits);
+        long first = interpreter.pop().asF64Bits();
+        boolean unary = opcode <= 0x9f;
+        long second = unary ? 0 : interpreter.pop().asF64Bits();
+        double a = Double.longBitsToDouble(unary ? first : second);
+        double b = Double.longBitsToDouble(first);
+        long aBits = unary ? first : second;
         long result;
         switch (opcode) {
         case 0x99: result = aBits & 0x7fffffffffffffffL; break; // abs
@@ -445,6 +449,65 @@ final class ScalarOps {
             return;
         default:
             throw new WasmTrapException("Unknown conversion " + opcode);
+        }
+    }
+
+    /**
+     * Saturating truncation 0xFC 0..7 (Core §4.3.4): NaN becomes zero and out
+     * of range values clamp to the target bounds.
+     * 포화 절단 변환 0xFC 0..7(Core §4.3.4)이다. NaN 은 0 이 되고 범위 밖 값은
+     * 대상 경계로 제한된다.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     * @param sub sub-opcode 0..7 / 하위 번호 0..7
+     */
+    static void truncSat(Interpreter interpreter, int sub) {
+        boolean fromF32 = sub <= 1 || sub == 4 || sub == 5;
+        boolean signed = (sub & 1) == 0;
+        boolean toI64 = sub >= 4;
+        double value = fromF32 ? interpreter.pop().asF32() : interpreter.pop().asF64();
+        if (toI64) {
+            long result;
+            if (Double.isNaN(value)) {
+                result = 0;
+            } else if (signed) {
+                if (value <= -TWO_63) {
+                    result = Long.MIN_VALUE;
+                } else if (value >= TWO_63) {
+                    result = Long.MAX_VALUE;
+                } else {
+                    result = (long) value;
+                }
+            } else if (value <= 0) {
+                result = 0;
+            } else if (value >= TWO_64) {
+                result = -1L;
+            } else if (value < TWO_63) {
+                result = (long) value;
+            } else {
+                result = ((long) (value - TWO_63)) | Long.MIN_VALUE;
+            }
+            interpreter.push(WasmValue.i64(result));
+        } else {
+            int result;
+            if (Double.isNaN(value)) {
+                result = 0;
+            } else if (signed) {
+                if (value <= Integer.MIN_VALUE) {
+                    result = Integer.MIN_VALUE;
+                } else if (value >= TWO_31) {
+                    result = Integer.MAX_VALUE;
+                } else {
+                    result = (int) value;
+                }
+            } else if (value <= 0) {
+                result = 0;
+            } else if (value >= TWO_32) {
+                result = -1;
+            } else {
+                result = (int) (long) value;
+            }
+            interpreter.push(WasmValue.i32(result));
         }
     }
 
