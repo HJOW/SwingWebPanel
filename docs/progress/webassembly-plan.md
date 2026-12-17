@@ -122,8 +122,8 @@ mvn -B -pl wasm -am '-Dtest.filter=Module' verify
 
 | 작업 | 선행 | 위치와 기준 | 구현 범위와 완료 시험 |
 | --- | --- | --- | --- |
-| [ ] P65-02-g01 메모리 할당과 증가 | P65-02-e01·P65-02-d02 | `runtime/LinearMemory`. Core §4.2.8·4.4.7·4.5.3 | 64KiB 페이지와 주소 계산, 0 초기화·size·grow를 구현한다. 증가 성공의 이전 페이지 수, 한도 초과의 −1과 원본 유지, 큰 양수로 해석되는 i32 인수를 확인한다. |
-| [ ] P65-02-g02 메모리 load/store | P65-02-g01·P65-02-d08 | `runtime/LinearMemory`, `runtime/MemoryOps`. Core §4.4.7 | 정수·float의 폭별 리틀 엔디언 load/store와 signed/unsigned 확장을 구현한다. 정렬되지 않은 합법적 주소, 마지막 유효 바이트, 오프셋이 더해져 범위를 넘는 접근을 검증한다. |
+| [x] P65-02-g01 메모리 할당과 증가 | P65-02-e01·P65-02-d02 | `runtime/LinearMemory`. Core §4.2.8·4.4.7·4.5.3 | 64KiB 페이지와 주소 계산, 0 초기화·size·grow를 구현한다. 증가 성공의 이전 페이지 수, 한도 초과의 −1과 원본 유지, 큰 양수로 해석되는 i32 인수를 확인한다. |
+| [x] P65-02-g02 메모리 load/store | P65-02-g01·P65-02-d08 | `runtime/LinearMemory`, `runtime/MemoryOps`. Core §4.4.7 | 정수·float의 폭별 리틀 엔디언 load/store와 signed/unsigned 확장을 구현한다. 정렬되지 않은 합법적 주소, 마지막 유효 바이트, 오프셋이 더해져 범위를 넘는 접근을 검증한다. |
 | [ ] P65-02-g03 메모리 fill/copy | P65-02-g02 | `runtime/MemoryOps`. Core §4.4.7 | `memory.fill`의 하위 바이트와 겹치는 `memory.copy`의 이동을 구현한다. 앞뒤 방향의 중첩, 길이 0의 끝 주소, 범위 밖 트랩 뒤 메모리 불변을 확인한다. |
 | [ ] P65-02-g04 데이터 init/drop | P65-02-g02·P65-02-c08 | `runtime/DataInstance`, `runtime/MemoryOps`. Core §4.2.11·4.4.7 | 수동 세그먼트의 복사 및 drop 이후의 데이터 길이 0 처리를 구현한다. 반복 drop, 끝 위치의 0바이트 읽기, 양수 길이의 drop 후 init 트랩, 범위를 벗어난 부분 쓰기 방지를 확인한다. |
 | [ ] P65-02-g05 참조·테이블 저장소 | P65-02-e01·P65-02-d02 | `runtime/TableInstance`, `runtime/ReferenceOps`. Core §4.2.7·4.4.2·4.4.6 | 두 종류의 타입 있는 null과 함수·외부 참조를 보존하고 테이블 get/set/size/grow를 구현한다. null 초기값, 같은 참조의 보존, 범위 오류와 grow 실패 후 크기 유지, 모듈의 두 테이블 격리를 확인한다. |

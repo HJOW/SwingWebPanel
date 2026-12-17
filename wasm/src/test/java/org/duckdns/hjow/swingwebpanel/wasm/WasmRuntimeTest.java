@@ -14,11 +14,14 @@ import org.duckdns.hjow.swingwebpanel.wasm.runtime.ExecutionLimits;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.GlobalInstance;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.HostFunction;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.Interpreter;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.LinearMemory;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.ModuleInstance;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.Store;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmTrapException;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmValue;
 import org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.Limits;
+import org.duckdns.hjow.swingwebpanel.wasm.model.MemoryType;
 
 /**
  * Runtime checks for values, store addresses, frames, control flow, calls and
@@ -42,6 +45,7 @@ public final class WasmRuntimeTest {
         checkLocalsAndGlobals();
         checkControlFlow();
         checkCallsAndHosts();
+        checkMemory();
         checkLimits();
     }
 
@@ -197,6 +201,61 @@ public final class WasmRuntimeTest {
             0x20, 0, 0x10, 2, 0x6a, 0x0b }, NONE);
         if (interpreter.invoke(caller, new WasmValue[] { WasmValue.i32(7) })[0].asI32() != 127) {
             throw new AssertionError("Host re-entry");
+        }
+    }
+
+    /** Checks page allocation, growth, little-endian access and bounds. / 페이지 할당, 증가, 리틀 엔디언 접근, 범위를 확인한다. */
+    private static void checkMemory() {
+        LinearMemory memory = new LinearMemory(new MemoryType(new Limits(1, 2)));
+        if (memory.size() != 1 || memory.byteSize() != 65536L) {
+            throw new AssertionError("Initial memory size");
+        }
+        if (memory.load8(0) != 0 || memory.loadLong(65536L - 8) != 0) {
+            throw new AssertionError("Zero initialization");
+        }
+        if (memory.grow(1) != 1 || memory.size() != 2) {
+            throw new AssertionError("Memory grow");
+        }
+        if (memory.grow(1) != -1 || memory.size() != 2) {
+            throw new AssertionError("Memory grow past maximum");
+        }
+        if (memory.grow(0) != 2) {
+            throw new AssertionError("Zero growth");
+        }
+        // 0xffffffff, 0x80000000 페이지는 부호 없는 큰 양수이므로 실패한다.
+        if (memory.grow(-1) != -1 || memory.grow(Integer.MIN_VALUE) != -1) {
+            throw new AssertionError("Huge growth");
+        }
+        memory.storeInt(10, 4, 0x04030201);
+        if (memory.load8(10) != 1 || memory.load8(13) != 4 || memory.loadInt(10, 4) != 0x04030201) {
+            throw new AssertionError("Little-endian int access");
+        }
+        memory.storeLong(100, -1L);
+        if (memory.loadLong(100) != -1L) {
+            throw new AssertionError("Little-endian long access");
+        }
+        // 페이지 경계를 넘는 쓰기
+        memory.storeInt(65534, 2, 0xabcd);
+        if (memory.load8(65534) != 0xcd || memory.load8(65535) != 0xab || memory.load8(65536) != 0) {
+            throw new AssertionError("Cross-page access");
+        }
+        // 마지막 바이트는 유효하고 그 다음 주소는 트랩한다.
+        memory.load8(memory.byteSize() - 1);
+        expectMemoryTrap(memory);
+        // 최대값이 없는 메모리는 더 늘어날 수 있고 메모리마다 독립이다.
+        LinearMemory unbounded = new LinearMemory(new MemoryType(new Limits(0, -1)));
+        if (unbounded.grow(1) != 0 || memory.size() != 2) {
+            throw new AssertionError("Independent memories");
+        }
+    }
+
+    /** Asserts that reading exactly past the end traps. / 정확히 끝 다음 위치의 읽기가 트랩하는지 확인한다. */
+    private static void expectMemoryTrap(LinearMemory memory) {
+        try {
+            memory.load8(memory.byteSize());
+            throw new AssertionError("Out of bounds access accepted");
+        } catch (WasmTrapException expected) {
+            return;
         }
     }
 
