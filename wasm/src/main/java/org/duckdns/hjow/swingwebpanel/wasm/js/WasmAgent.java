@@ -113,9 +113,11 @@ public final class WasmAgent {
                         org.duckdns.hjow.swingwebpanel.js.JsValue thisValue,
                         org.duckdns.hjow.swingwebpanel.js.JsValue[] args) {
                     org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmValue[] wasmArguments =
-                            new org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmValue[args.length];
-                    for (int index = 0; index < args.length; index++) {
-                        wasmArguments[index] = WasmValueConversions.toWasm(args[index],
+                            new org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmValue[function.getType().getParamCount()];
+                    // 빠진 인수는 undefined 로, 남는 인수는 무시하고 변환한다.
+                    for (int index = 0; index < wasmArguments.length; index++) {
+                        wasmArguments[index] = WasmValueConversions.toWasm(
+                                org.duckdns.hjow.swingwebpanel.js.Js.arg(args, index),
                                 function.getType().getParam(index), WasmAgent.this);
                     }
                     org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmValue[] results;
