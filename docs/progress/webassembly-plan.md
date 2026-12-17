@@ -144,9 +144,9 @@ SIMD는 첫 스칼라 기능 완료의 선행 조건이 아니다. 각 계열은
 | [x] P65-02-h05 벡터 메모리 전체·부분 | P65-02-h01·P65-02-g02 | `runtime/SimdMemoryOps`. Core §4.4.3 | 전체 load/store, lane load/store, splat·zero·확장 load를 구현한다. 16바이트 끝 경계, lane 메모리 접근 폭, 확장된 부호와 나머지 lane 보존을 확인한다. |
 | [x] P65-02-h06 정수 덧셈·곱셈·이동 | P65-02-h01·P65-02-f03 | `runtime/SimdIntegerOps`. Core §4.4.3 | 명령 색인에 있는 기본 add/sub/mul·abs/neg·shift를 구현한다. 작은 lane에서 순환하는 연산, 각 폭의 이동량 나머지와 최솟값 abs를 확인한다. |
 | [x] P65-02-h07 정수 비교·min/max·popcount | P65-02-h01·P65-02-f04 | `runtime/SimdIntegerOps`. Core §4.4.3 | signed/unsigned 비교와 min/max 및 바이트 popcount를 구현한다. 부호가 다른 lane의 결과와 비교 참이 해당 lane의 모든 비트 1인지 확인한다. |
-| [ ] P65-02-h08 포화·평균·Q15 | P65-02-h06 | `runtime/SimdIntegerOps`. Core §4.4.3 | 포화 add/sub, unsigned 반올림 평균, Q15 반올림 곱 명령을 구현한다. signed/unsigned 한도, 홀수 합 평균, 두 Q15 최솟값의 곱을 확인한다. |
-| [ ] P65-02-h09 확장·축소·확장 곱 | P65-02-h06 | `runtime/SimdIntegerOps`. Core §4.4.3 | saturating narrow, low/high extend·extmul을 구현한다. 벡터의 절반 선택, 두 입력의 연결 순서, 부호 확장과 포화 결과를 확인한다. |
-| [ ] P65-02-h10 쌍 합계와 dot | P65-02-h06 | `runtime/SimdIntegerOps`. Core §4.4.3 | extadd_pairwise 및 dot을 구현한다. lane 쌍의 경계와 서로 다른 값의 signed 곱·합 순서를 확인한다. |
+| [x] P65-02-h08 포화·평균·Q15 | P65-02-h06 | `runtime/SimdIntegerOps`. Core §4.4.3 | 포화 add/sub, unsigned 반올림 평균, Q15 반올림 곱 명령을 구현한다. signed/unsigned 한도, 홀수 합 평균, 두 Q15 최솟값의 곱을 확인한다. |
+| [x] P65-02-h09 확장·축소·확장 곱 | P65-02-h06 | `runtime/SimdIntegerOps`. Core §4.4.3 | saturating narrow, low/high extend·extmul을 구현한다. 벡터의 절반 선택, 두 입력의 연결 순서, 부호 확장과 포화 결과를 확인한다. |
+| [x] P65-02-h10 쌍 합계와 dot | P65-02-h06 | `runtime/SimdIntegerOps`. Core §4.4.3 | extadd_pairwise 및 dot을 구현한다. lane 쌍의 경계와 서로 다른 값의 signed 곱·합 순서를 확인한다. |
 | [ ] P65-02-h11 float 산술·비교·반올림 | P65-02-h01·P65-02-f06 | `runtime/SimdFloatOps`. Core §4.4.3 | f32x4·f64x2 산술, 비교, 반올림, min/max와 pseudo min/max를 구현한다. 부호가 다른 0, NaN 위치와 입력 순서, pseudo 연산의 결과 차이를 확인한다. |
 | [ ] P65-02-h12 벡터 숫자 변환 | P65-02-h11·P65-02-f07·P65-02-f08 | `runtime/SimdFloatOps`. Core §4.4.3 | signed/unsigned 변환, saturating trunc, demote/promote와 zero 결과 lane을 확인한다. NaN·무한대·높은 unsigned 값 및 사용하지 않는 lane의 0을 검사한다. |
 | [ ] P65-02-h13 SIMD opcode 대조 | P65-02-h01~h12 | `wasm/src/test/`, Core §A.8 | 고정 표의 각 SIMD opcode를 구현 위치와 실행 시험에 매핑한다. 누락된 opcode 및 고정 판본 밖 opcode의 구분을 기록한다. 잘못된 opcode가 다른 동작을 실행하는 사례가 없어야 한다. |

@@ -38,6 +38,8 @@ public final class WasmSimdTest {
         checkBitwise();
         checkIntegerArithmetic();
         checkIntegerCompareAndMinMax();
+        checkSaturating();
+        checkExtendNarrow();
         checkSimdMemory();
     }
 
@@ -191,6 +193,90 @@ public final class WasmSimdTest {
             throw new AssertionError("Out of bounds SIMD load accepted");
         } catch (WasmTrapException expected) {
             // 마지막 바이트에서 16바이트를 읽을 수 없다.
+        }
+    }
+
+    /** h09–h10: narrow, extend, extmul, extadd_pairwise and dot. / h09–h10: narrow, extend, extmul, extadd_pairwise, dot. */
+    private static void checkExtendNarrow() {
+        long[] wide = Vector128.zero();
+        Vector128.setI16(wide, 0, -200);
+        Vector128.setI16(wide, 1, 200);
+        WasmValue wideValue = Vector128.toValue(wide);
+        long[] narrowed = Vector128.fromValue(run(101, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, wideValue, wideValue));
+        long[] narrowedUnsigned = Vector128.fromValue(run(102, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, wideValue, wideValue));
+        if (Vector128.getI8(narrowed, 0) != 0x80 || Vector128.getI8(narrowed, 1) != 0x7f
+                || Vector128.getI8(narrowedUnsigned, 0) != 0 || Vector128.getI8(narrowedUnsigned, 1) != 0xc8) {
+            throw new AssertionError("i8x16.narrow_i16x8_s/u");
+        }
+        byte[] sourceBytes = new byte[16];
+        sourceBytes[0] = (byte) 0x80;
+        sourceBytes[8] = 2;
+        WasmValue source = Vector128.fromBytes(sourceBytes);
+        long[] lowSigned = Vector128.fromValue(run(135, new ValueType[] { ValueType.V128 }, ValueType.V128, source));
+        long[] highUnsigned = Vector128.fromValue(run(138, new ValueType[] { ValueType.V128 }, ValueType.V128, source));
+        if (Vector128.getI16(lowSigned, 0) != 0xff80 || Vector128.getI16(lowSigned, 7) != 0
+                || Vector128.getI16(highUnsigned, 0) != 2) {
+            throw new AssertionError("i16x8.extend");
+        }
+        long[] product = Vector128.fromValue(run(156, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, source, source));
+        if (Vector128.getI16(product, 0) != (0x80 * 0x80)) {
+            throw new AssertionError("i16x8.extmul");
+        }
+        WasmValue pairs = Vector128.fromBytes(new byte[] { 1, 2, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+        long[] sums = Vector128.fromValue(run(124, new ValueType[] { ValueType.V128 }, ValueType.V128, pairs));
+        if (Vector128.getI16(sums, 0) != 3 || Vector128.getI16(sums, 1) != 7) {
+            throw new AssertionError("i16x8.extadd_pairwise_i8x16_s");
+        }
+        long[] dotInput = Vector128.zero();
+        Vector128.setI16(dotInput, 0, 1);
+        Vector128.setI16(dotInput, 1, 2);
+        WasmValue dotValue = Vector128.toValue(dotInput);
+        long[] dotResult = Vector128.fromValue(run(186, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, dotValue, dotValue));
+        if (Vector128.getI32(dotResult, 0) != 5) {
+            throw new AssertionError("i32x4.dot_i16x8_s");
+        }
+    }
+
+    /** h08: saturating arithmetic, averaging and Q15 multiply. / h08: 포화 산술, 평균, Q15 곱셈. */
+    private static void checkSaturating() {
+        WasmValue maxByte = Vector128.fromBytes(filled((byte) 0x7f));
+        WasmValue minByte = Vector128.fromBytes(filled((byte) 0x80));
+        WasmValue one = Vector128.fromBytes(filled((byte) 1));
+        WasmValue unsignedMax = Vector128.fromBytes(filled((byte) 0xff));
+        WasmValue zero = WasmValue.v128(0, 0);
+        if (Vector128.getI8(Vector128.fromValue(run(111, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, maxByte, one)), 0) != 0x7f) {
+            throw new AssertionError("i8x16.add_sat_s upper");
+        }
+        if (Vector128.getI8(Vector128.fromValue(run(114, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, minByte, one)), 0) != 0x80) {
+            throw new AssertionError("i8x16.sub_sat_s lower");
+        }
+        if (Vector128.getI8(Vector128.fromValue(run(112, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, unsignedMax, one)), 0) != 0xff) {
+            throw new AssertionError("i8x16.add_sat_u upper");
+        }
+        if (Vector128.getI8(Vector128.fromValue(run(115, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, zero, one)), 0) != 0) {
+            throw new AssertionError("i8x16.sub_sat_u lower");
+        }
+        WasmValue two = Vector128.fromBytes(filled((byte) 2));
+        if (Vector128.getI8(Vector128.fromValue(run(123, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, one, two)), 0) != 2) {
+            throw new AssertionError("i8x16.avgr_u");
+        }
+        long[] q15 = Vector128.zero();
+        Vector128.setI16(q15, 0, 0x4000);
+        Vector128.setI16(q15, 1, -32768);
+        WasmValue q15Value = Vector128.toValue(q15);
+        long[] product = Vector128.fromValue(run(130, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, q15Value, q15Value));
+        if (Vector128.getI16(product, 0) != 0x2000 || Vector128.getI16(product, 1) != 0x7fff) {
+            throw new AssertionError("i16x8.q15mulr_sat_s");
         }
     }
 

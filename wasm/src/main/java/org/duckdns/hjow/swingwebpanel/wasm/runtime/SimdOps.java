@@ -100,6 +100,48 @@ final class SimdOps {
             intShifts(interpreter, width, within);
             return;
         }
+        if (sub == 101 || sub == 102 || sub == 133 || sub == 134) { // narrow
+            narrow(interpreter, sub >= 133 ? 32 : 16, sub == 101 || sub == 133);
+            return;
+        }
+        if ((sub >= 135 && sub <= 138) || (sub >= 167 && sub <= 170) || (sub >= 199 && sub <= 202)) { // extend
+            int base = sub >= 199 ? 199 : (sub >= 167 ? 167 : 135);
+            int sourceWidth = sub >= 199 ? 32 : (sub >= 167 ? 16 : 8);
+            int local = sub - base;
+            extend(interpreter, sourceWidth, (local & 1) == 1, (local & 2) == 0);
+            return;
+        }
+        if ((sub >= 156 && sub <= 159) || (sub >= 188 && sub <= 191) || (sub >= 219 && sub <= 222)) { // extmul
+            int base = sub >= 219 ? 219 : (sub >= 188 ? 188 : 156);
+            int sourceWidth = sub >= 219 ? 32 : (sub >= 188 ? 16 : 8);
+            int local = sub - base;
+            extMul(interpreter, sourceWidth, (local & 1) == 1, (local & 2) == 0);
+            return;
+        }
+        if (sub == 124 || sub == 125 || sub == 126 || sub == 127) { // extadd_pairwise
+            extAddPairwise(interpreter, sub >= 126 ? 16 : 8, sub == 124 || sub == 126);
+            return;
+        }
+        if (sub == 186) { // i32x4.dot_i16x8_s
+            dot(interpreter);
+            return;
+        }
+        if (sub == 111 || sub == 112 || sub == 114 || sub == 115
+                || sub == 143 || sub == 144 || sub == 146 || sub == 147) {
+            int width = sub >= 143 ? 16 : 8;
+            boolean add = sub == 111 || sub == 143 || sub == 112 || sub == 144;
+            boolean signed = sub == 111 || sub == 143 || sub == 114 || sub == 146;
+            saturating(interpreter, width, add, signed);
+            return;
+        }
+        if (sub == 123 || sub == 155) { // avgr_u
+            average(interpreter, sub == 123 ? 8 : 16);
+            return;
+        }
+        if (sub == 130) { // i16x8.q15mulr_sat_s
+            q15Multiply(interpreter);
+            return;
+        }
         if (sub == 110 || sub == 113 || sub == 142 || sub == 145 || sub == 149
                 || sub == 174 || sub == 177 || sub == 181 || sub == 206 || sub == 209 || sub == 212) {
             int width = sub >= 206 ? 64 : (sub >= 174 ? 32 : 16);
@@ -407,6 +449,213 @@ final class SimdOps {
             return Vector128.getI32(vector, lane) & 0xffffffffL;
         }
         return Vector128.getI64(vector, lane);
+    }
+
+    /**
+     * Saturating narrow of two vectors into the low and high halves.
+     * 두 벡터를 낮은·높은 절반으로 포화 축소한다.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     * @param sourceWidth source lane width / 원본 lane 폭
+     * @param signed true for signed saturation / 부호 있는 포화이면 true
+     */
+    private static void narrow(Interpreter interpreter, int sourceWidth, boolean signed) {
+        long[] second = Vector128.fromValue(interpreter.pop());
+        long[] first = Vector128.fromValue(interpreter.pop());
+        int resultWidth = sourceWidth / 2;
+        int resultLanes = 128 / resultWidth;
+        long[] result = Vector128.zero();
+        long min = signed ? -(1L << (resultWidth - 1)) : 0;
+        long max = signed ? (1L << (resultWidth - 1)) - 1 : (1L << resultWidth) - 1;
+        for (int lane = 0; lane < resultLanes / 2; lane++) {
+            setLane(result, resultWidth, lane, clamp(signedLane(first, sourceWidth, lane), min, max));
+            setLane(result, resultWidth, lane + resultLanes / 2,
+                    clamp(signedLane(second, sourceWidth, lane), min, max));
+        }
+        interpreter.push(Vector128.toValue(result));
+    }
+
+    /**
+     * Extends the low or high half of a vector to wider lanes.
+     * 벡터의 낮은·높은 절반을 더 넓은 lane 으로 확장한다.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     * @param sourceWidth source lane width / 원본 lane 폭
+     * @param high true for the high half / 높은 절반이면 true
+     * @param signed true for sign extension / 부호 확장이면 true
+     */
+    private static void extend(Interpreter interpreter, int sourceWidth, boolean high, boolean signed) {
+        long[] source = Vector128.fromValue(interpreter.pop());
+        int resultWidth = sourceWidth * 2;
+        int lanes = 128 / resultWidth;
+        long[] result = Vector128.zero();
+        for (int lane = 0; lane < lanes; lane++) {
+            int sourceLane = (high ? lanes : 0) + lane;
+            long value = signed ? signedLane(source, sourceWidth, sourceLane)
+                    : rawLane(source, sourceWidth, sourceLane);
+            setLane(result, resultWidth, lane, value);
+        }
+        interpreter.push(Vector128.toValue(result));
+    }
+
+    /**
+     * Extended multiply of the low or high halves of two vectors.
+     * 두 벡터의 낮은·높은 절반을 확장해 곱한다.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     * @param sourceWidth source lane width / 원본 lane 폭
+     * @param high true for the high half / 높은 절반이면 true
+     * @param signed true for sign extension / 부호 확장이면 true
+     */
+    private static void extMul(Interpreter interpreter, int sourceWidth, boolean high, boolean signed) {
+        long[] second = Vector128.fromValue(interpreter.pop());
+        long[] first = Vector128.fromValue(interpreter.pop());
+        int resultWidth = sourceWidth * 2;
+        int lanes = 128 / resultWidth;
+        long[] result = Vector128.zero();
+        for (int lane = 0; lane < lanes; lane++) {
+            int sourceLane = (high ? lanes : 0) + lane;
+            long x = signed ? signedLane(first, sourceWidth, sourceLane) : rawLane(first, sourceWidth, sourceLane);
+            long y = signed ? signedLane(second, sourceWidth, sourceLane) : rawLane(second, sourceWidth, sourceLane);
+            setLane(result, resultWidth, lane, x * y);
+        }
+        interpreter.push(Vector128.toValue(result));
+    }
+
+    /**
+     * Pairwise extended addition of adjacent lanes.
+     * 인접 lane 두 개를 확장해 더한다.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     * @param sourceWidth source lane width / 원본 lane 폭
+     * @param signed true for sign extension / 부호 확장이면 true
+     */
+    private static void extAddPairwise(Interpreter interpreter, int sourceWidth, boolean signed) {
+        long[] source = Vector128.fromValue(interpreter.pop());
+        int resultWidth = sourceWidth * 2;
+        int lanes = 128 / resultWidth;
+        long[] result = Vector128.zero();
+        for (int lane = 0; lane < lanes; lane++) {
+            long x = signed ? signedLane(source, sourceWidth, lane * 2)
+                    : rawLane(source, sourceWidth, lane * 2);
+            long y = signed ? signedLane(source, sourceWidth, lane * 2 + 1)
+                    : rawLane(source, sourceWidth, lane * 2 + 1);
+            setLane(result, resultWidth, lane, x + y);
+        }
+        interpreter.push(Vector128.toValue(result));
+    }
+
+    /**
+     * i32x4.dot_i16x8_s: sum of adjacent i16 products.
+     * i32x4.dot_i16x8_s: 인접 i16 곱의 합.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     */
+    private static void dot(Interpreter interpreter) {
+        long[] second = Vector128.fromValue(interpreter.pop());
+        long[] first = Vector128.fromValue(interpreter.pop());
+        long[] result = Vector128.zero();
+        for (int lane = 0; lane < 4; lane++) {
+            int x0 = (short) Vector128.getI16(first, lane * 2);
+            int x1 = (short) Vector128.getI16(first, lane * 2 + 1);
+            int y0 = (short) Vector128.getI16(second, lane * 2);
+            int y1 = (short) Vector128.getI16(second, lane * 2 + 1);
+            Vector128.setI32(result, lane, x0 * y0 + x1 * y1);
+        }
+        interpreter.push(Vector128.toValue(result));
+    }
+
+    /**
+     * Clamps a value into an inclusive range.
+     * 값을 포함 범위로 제한한다.
+     *
+     * @param value value / 값
+     * @param min minimum / 최솟값
+     * @param max maximum / 최댓값
+     * @return clamped value / 제한된 값
+     */
+    private static long clamp(long value, long min, long max) {
+        return value < min ? min : (value > max ? max : value);
+    }
+
+    /**
+     * Lane-wise saturating add or subtract.
+     * lane 단위 포화 덧셈·뺄셈.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     * @param width lane width / lane 폭
+     * @param add true for add, false for sub / 덧셈이면 true, 뺄셈이면 false
+     * @param signed true for signed lanes / 부호 있는 lane 이면 true
+     */
+    private static void saturating(Interpreter interpreter, int width, boolean add, boolean signed) {
+        long[] second = Vector128.fromValue(interpreter.pop());
+        long[] first = Vector128.fromValue(interpreter.pop());
+        long[] result = Vector128.zero();
+        int count = 128 / width;
+        for (int lane = 0; lane < count; lane++) {
+            long r;
+            if (signed) {
+                long x = signedLane(first, width, lane);
+                long y = signedLane(second, width, lane);
+                long raw = add ? x + y : x - y;
+                long min = -(1L << (width - 1));
+                long max = (1L << (width - 1)) - 1;
+                r = raw < min ? min : (raw > max ? max : raw);
+            } else {
+                long x = rawLane(first, width, lane);
+                long y = rawLane(second, width, lane);
+                long max = (1L << width) - 1;
+                if (add) {
+                    r = x + y;
+                    if (r > max) {
+                        r = max;
+                    }
+                } else {
+                    r = x < y ? 0 : x - y;
+                }
+            }
+            setLane(result, width, lane, r);
+        }
+        interpreter.push(Vector128.toValue(result));
+    }
+
+    /**
+     * Lane-wise unsigned rounding average: (x + y + 1) / 2.
+     * lane 단위 부호 없는 반올림 평균: (x + y + 1) / 2.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     * @param width lane width / lane 폭
+     */
+    private static void average(Interpreter interpreter, int width) {
+        long[] second = Vector128.fromValue(interpreter.pop());
+        long[] first = Vector128.fromValue(interpreter.pop());
+        long[] result = Vector128.zero();
+        int count = 128 / width;
+        for (int lane = 0; lane < count; lane++) {
+            long x = rawLane(first, width, lane);
+            long y = rawLane(second, width, lane);
+            setLane(result, width, lane, (x + y + 1) >>> 1);
+        }
+        interpreter.push(Vector128.toValue(result));
+    }
+
+    /**
+     * i16x8.q15mulr_sat_s: saturating rounded Q15 multiply.
+     * i16x8.q15mulr_sat_s: 포화 반올림 Q15 곱셈.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     */
+    private static void q15Multiply(Interpreter interpreter) {
+        long[] second = Vector128.fromValue(interpreter.pop());
+        long[] first = Vector128.fromValue(interpreter.pop());
+        long[] result = Vector128.zero();
+        for (int lane = 0; lane < 8; lane++) {
+            int x = (short) Vector128.getI16(first, lane);
+            int y = (short) Vector128.getI16(second, lane);
+            int product = (x * y + 0x4000) >> 15;
+            Vector128.setI16(result, lane, product < -32768 ? -32768 : (product > 32767 ? 32767 : product));
+        }
+        interpreter.push(Vector128.toValue(result));
     }
 
     /**
