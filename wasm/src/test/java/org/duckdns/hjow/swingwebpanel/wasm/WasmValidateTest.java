@@ -17,19 +17,19 @@ public final class WasmValidateTest {
     public static void main(String[] args) {
         JsRealm realm = JsRealm.create();
         // 정상 모듈
-        if (!WasmValidate.validate(buffer(realm, WasmSampleModules.EMPTY_MODULE))) {
+        if (!WasmValidate.validate(realm, buffer(realm, WasmSampleModules.EMPTY_MODULE))) {
             throw new AssertionError("Empty module rejected");
         }
-        if (!WasmValidate.validate(buffer(realm, WasmSampleModules.CONST42_EXPORT_MODULE))) {
+        if (!WasmValidate.validate(realm, buffer(realm, WasmSampleModules.CONST42_EXPORT_MODULE))) {
             throw new AssertionError("Const 42 module rejected");
         }
         // 잘린 헤더는 해석 실패
-        if (WasmValidate.validate(buffer(realm, WasmSampleModules.TRUNCATED_HEADER))) {
+        if (WasmValidate.validate(realm, buffer(realm, WasmSampleModules.TRUNCATED_HEADER))) {
             throw new AssertionError("Truncated header accepted");
         }
         // 함수 섹션이 타입 없이 함수를 선언하면 검증 실패
         byte[] invalid = concat(WasmSampleModules.EMPTY_MODULE, new byte[] { 3, 2, 1, 0 });
-        if (WasmValidate.validate(buffer(realm, invalid))) {
+        if (WasmValidate.validate(realm, buffer(realm, invalid))) {
             throw new AssertionError("Invalid module accepted");
         }
         // 시작 함수가 트랩할 모듈도 validate 는 true 이고 시작 함수를 실행하지 않는다.
@@ -38,12 +38,12 @@ public final class WasmValidateTest {
                 new byte[] { 3, 2, 1, 0 },
                 new byte[] { 8, 1, 0 },
                 new byte[] { 10, 5, 1, 3, 0, 0, 0x0b });
-        if (!WasmValidate.validate(buffer(realm, trappingStart))) {
+        if (!WasmValidate.validate(realm, buffer(realm, trappingStart))) {
             throw new AssertionError("Trapping start module rejected");
         }
         // BufferSource 가 아니면 TypeError
         try {
-            WasmValidate.validate(JsNumber.of(1));
+            WasmValidate.validate(realm, JsNumber.of(1));
             throw new AssertionError("Number accepted");
         } catch (JsException expected) {
             // Web IDL TypeError

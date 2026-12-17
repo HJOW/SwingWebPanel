@@ -48,6 +48,12 @@ public class JsRealm {
     private final JsObject globalObject;
 
     /**
+     * Host WebAssembly compilation policy, or null for no restriction.
+     * 호스트 WebAssembly 컴파일 정책. 제한이 없으면 null.
+     */
+    private WasmCompilationPolicy wasmCompilationPolicy;
+
+    /**
      * The global this binding, which can be supplied by a host.
      * <p>
      * 호스트가 지정할 수 있는 전역 this 바인딩.
@@ -743,6 +749,42 @@ public class JsRealm {
      * @param policy host policy, or null to permit all dynamic compilation / 호스트 정책. 모든 동적 컴파일을 허용하려면 null */
     public void setStringCompilationPolicy(StringCompilationPolicy policy) {
         stringCompilationPolicy = policy;
+    }
+
+    /**
+     * Host policy for WebAssembly compilation (Content Security Policy).
+     * WebAssembly 컴파일을 위한 호스트 정책(Content Security Policy)이다.
+     */
+    public interface WasmCompilationPolicy {
+        /**
+         * Tells whether compilation is permitted; a blocked call may also have
+         * reported its violation before returning false.
+         * 컴파일이 허용되는지 알려 준다. 차단 시에는 false 를 반환하기 전에 위반을
+         * 보고할 수 있다.
+         *
+         * @return true when compilation is allowed / 허용되면 true
+         */
+        boolean permitsCompilation();
+    }
+
+    /**
+     * Installs the WebAssembly compilation policy.
+     * WebAssembly 컴파일 정책을 설치한다.
+     *
+     * @param policy host policy, or null to permit all compilation / 호스트 정책. 모두 허용하려면 null
+     */
+    public void setWasmCompilationPolicy(WasmCompilationPolicy policy) {
+        wasmCompilationPolicy = policy;
+    }
+
+    /**
+     * Returns the WebAssembly compilation policy.
+     * WebAssembly 컴파일 정책을 반환한다.
+     *
+     * @return policy or null / 정책 또는 null
+     */
+    public WasmCompilationPolicy getWasmCompilationPolicy() {
+        return wasmCompilationPolicy;
     }
 
     /** Applies the host policy before script-supplied source is parsed.

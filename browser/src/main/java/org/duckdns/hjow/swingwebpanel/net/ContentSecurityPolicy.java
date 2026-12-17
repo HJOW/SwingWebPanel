@@ -537,6 +537,26 @@ public final class ContentSecurityPolicy {
         return checkStringEvaluation("style-src", source, listener);
     }
 
+    /** Checks WebAssembly compilation against script-src (CSP Level 3 4.5.1) and offers each violation to a listener.
+     * WebAssembly 컴파일을 script-src(CSP Level 3 4.5.1)에 대조하고 각 위반을 리스너에 제공한다.
+     * @param listener violation listener, or null / 위반 리스너 또는 null
+     * @return true when every applicable enforced policy permits it / 모든 적용 강제 정책이 허용하면 true */
+    public boolean checkWebAssemblyCompilation(ViolationListener listener) {
+        boolean allowed = true;
+        // 정책마다 script-src(없으면 default-src)의 키워드를 확인한다.
+        for (Policy policy : policies) {
+            List<String> expressions = sources(policy.directives, "script-src");
+            if (expressions != null && !includes(expressions, "\u0027unsafe-eval\u0027")
+                    && !includes(expressions, "\u0027wasm-unsafe-eval\u0027")) {
+                allowed &= policy.reportOnly;
+                if (listener != null) {
+                    listener.violated(new Violation(policy, "script-src", "wasm-eval", expressions, ""));
+                }
+            }
+        }
+        return allowed;
+    }
+
     /** Requires the string evaluation keyword in each applicable policy, independently of element directives.
      * 요소 지시어와 별개로 적용하는 정책마다 문자열 평가 키워드를 요구한다.
      * @param directive generic script or style directive / 일반 스크립트 또는 스타일 지시어

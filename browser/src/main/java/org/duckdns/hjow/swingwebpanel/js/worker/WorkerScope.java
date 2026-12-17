@@ -647,6 +647,12 @@ final class WorkerScope implements ScriptContext {
                 return policy == null || policy.checkScriptEvaluation(source, capturePolicyViolations());
             }
         });
+        r.setWasmCompilationPolicy(new JsRealm.WasmCompilationPolicy() {
+            public boolean permitsCompilation() {
+                ContentSecurityPolicy policy = getContentSecurityPolicy();
+                return policy == null || policy.checkWebAssemblyCompilation(capturePolicyViolations());
+            }
+        });
         installModuleLoader(r);
         r.setConsole(new ConsoleRecordHook() {
             /**

@@ -77,7 +77,7 @@ public final class WasmNamespace {
         realm.method(namespace, "validate", 1, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
                 return org.duckdns.hjow.swingwebpanel.js.JsBoolean.of(
-                        WasmValidate.validate(org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0)));
+                        WasmValidate.validate(r, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0)));
             }
         });
         // WebAssembly.compile(bytes) 는 Promise 를 돌려준다 (JS §5).
@@ -133,6 +133,19 @@ public final class WasmNamespace {
     }
 
     /**
+     * Applies the realm WebAssembly compilation policy (Content Security Policy) before compiling.
+     * 컴파일 전에 realm 의 WebAssembly 컴파일 정책(Content Security Policy)을 적용한다.
+     *
+     * @param realm realm / realm
+     */
+    private static void checkCompilationPolicy(JsRealm realm) {
+        org.duckdns.hjow.swingwebpanel.js.JsRealm.WasmCompilationPolicy policy = realm.getWasmCompilationPolicy();
+        if (policy != null && !policy.permitsCompilation()) {
+            throw WasmErrors.compileError(realm, "WebAssembly compilation was blocked by Content Security Policy");
+        }
+    }
+
+    /**
      * Decodes and validates a binary into a Module wrapper.
      * 바이너리를 해석·검증해 Module 래퍼로 만든다.
      *
@@ -142,6 +155,7 @@ public final class WasmNamespace {
      * @return module wrapper / 모듈 래퍼
      */
     private static WasmModuleObject compileModule(JsRealm realm, byte[] bytes, JsObject prototype) {
+        checkCompilationPolicy(realm);
         org.duckdns.hjow.swingwebpanel.wasm.model.ValidatedModule validated;
         try {
             validated = org.duckdns.hjow.swingwebpanel.wasm.validate.ModuleValidator.validate(

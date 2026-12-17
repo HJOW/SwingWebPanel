@@ -604,6 +604,14 @@ public final class PageScripts {
                 return policy == null || policy.checkScriptEvaluation(source, securityViolations);
             }
         });
+        this.realm.setWasmCompilationPolicy(new JsRealm.WasmCompilationPolicy() {
+            /** Checks the current document policy before WebAssembly compilation. / WebAssembly 컴파일 전 현재 문서 정책을 검사한다.
+             * @return true if the policy permits compilation / 정책이 컴파일을 허용하면 true */
+            public boolean permitsCompilation() {
+                ContentSecurityPolicy policy = PageScripts.this.document.getContentSecurityPolicy();
+                return policy == null || policy.checkWebAssemblyCompilation(securityViolations);
+            }
+        });
         this.realm.enableHtmlJobCallbacks();
         SharedMemoryScope.bind(realm, env.getSharedMemoryCluster(), Origin.of(document.getOriginUrl()), env.isCrossOriginIsolated());
         realm.setAtomicsWaitAllowed(false);

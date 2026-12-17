@@ -29,10 +29,16 @@ public final class WasmValidate {
      * Validates one BufferSource argument.
      * BufferSource 인수 하나를 검증한다.
      *
+     * @param realm    realm of the policy / 정책의 realm
      * @param argument bytes to validate / 검증할 바이트
      * @return true when decoding and validation both succeed / 해석과 검증이 모두 성공하면 true
      */
-    public static boolean validate(JsValue argument) {
+    public static boolean validate(org.duckdns.hjow.swingwebpanel.js.JsRealm realm, JsValue argument) {
+        org.duckdns.hjow.swingwebpanel.js.JsRealm.WasmCompilationPolicy policy = realm.getWasmCompilationPolicy();
+        if (policy != null && !policy.permitsCompilation()) {
+            throw org.duckdns.hjow.swingwebpanel.wasm.js.WasmErrors.compileError(realm,
+                    "WebAssembly compilation was blocked by Content Security Policy");
+        }
         byte[] bytes = WasmBufferSource.copy(argument);
         try {
             ValidatedModule validated = ModuleValidator.validate(new ModuleReader(bytes).readModule());
