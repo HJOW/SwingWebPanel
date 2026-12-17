@@ -3,6 +3,9 @@ package wasmtest;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.duckdns.hjow.swingwebpanel.wasm.binary.ModuleReader;
+import org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule;
+
 /**
  * Self checks of the tool's lexer and parsers. Any failure throws
  * {@link AssertionError}; the developer runs it with {@code --selftest}.
@@ -22,7 +25,65 @@ public final class SelfTest {
         checkLexer();
         checkNumbers();
         checkNames();
+        checkModuleParser();
         System.out.println("wasmtest self tests OK");
+    }
+
+    /** Checks text module parsing and binary re-decoding. / 텍스트 모듈 해석과 바이너리 재해석을 확인한다. */
+    private static void checkModuleParser() {
+        WasmModule empty = decodeModule("(module)");
+        if (!empty.getTypes().isEmpty() || !empty.getExports().isEmpty()) {
+            throw new AssertionError("Empty module");
+        }
+        WasmModule one = decodeModule("(module (func))");
+        if (one.getTypes().size() != 1 || one.getFunctions().length != 1 || one.getCodes().size() != 1) {
+            throw new AssertionError("One function");
+        }
+        // 같은 인라인 시그니처는 기존 타입을 재사용한다.
+        WasmModule reuse = decodeModule("(module (func (param i32) (result i32)) (func (param i32) (result i32)))");
+        if (reuse.getTypes().size() != 1 || reuse.getFunctions().length != 2
+                || reuse.getFunctions()[0] != 0 || reuse.getFunctions()[1] != 0) {
+            throw new AssertionError("Inline type reuse");
+        }
+        // 인라인 가져오기는 함수 인덱스 공간의 앞부분을 차지한다.
+        WasmModule imported = decodeModule("(module (func $a (import \"m\" \"n\")) (func))");
+        if (imported.getImports().size() != 1 || !"m".equals(imported.getImports().get(0).getModule())
+                || !"n".equals(imported.getImports().get(0).getName())
+                || imported.getImports().get(0).getKind() != 0 || imported.getFunctions().length != 1) {
+            throw new AssertionError("Inline import");
+        }
+        // 명시 타입 사용, 내보내기, 시작 함수
+        WasmModule typed = decodeModule("(module (type $t (func (param i32))) (func $f (type $t)) (export \"e\" (func $f)) (start $f))");
+        if (typed.getTypes().size() != 1 || typed.getTypes().get(0).getParamCount() != 1
+                || typed.getStart() != 0 || typed.getExports().size() != 1
+                || !"e".equals(typed.getExports().get(0).getName()) || typed.getExports().get(0).getIndex() != 0) {
+            throw new AssertionError("Type use, export and start");
+        }
+        // 인라인 내보내기는 여러 번 올 수 있다.
+        WasmModule inlineExports = decodeModule("(module (func $g (export \"x\") (export \"y\")))");
+        if (inlineExports.getExports().size() != 2) {
+            throw new AssertionError("Inline exports");
+        }
+        expectModuleError("(module (func (param nope)))");
+        expectModuleError("(module (func (type 5)))");
+    }
+
+    /** Parses and binary-decodes one module source. / 모듈 원본 하나를 해석하고 바이너리로 재해석한다. */
+    private static WasmModule decodeModule(String source) {
+        List<Token> all = tokens(source);
+        List<Token> withoutEof = new ArrayList<Token>(all.subList(0, all.size() - 1));
+        byte[] binary = ModuleParser.parse(new TokenCursor(withoutEof));
+        return new ModuleReader(binary).readModule();
+    }
+
+    /** Asserts that text module parsing fails. / 텍스트 모듈 해석이 실패하는지 확인한다. */
+    private static void expectModuleError(String source) {
+        try {
+            decodeModule(source);
+            throw new AssertionError("Bad module accepted: " + source);
+        } catch (WastParseException expected) {
+            return;
+        }
     }
 
     /** Checks numeric literal parsing and range errors. / 숫자 리터럴 해석과 범위 오류를 확인한다. */

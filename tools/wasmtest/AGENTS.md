@@ -16,7 +16,9 @@ WebAssembly 공식 적합성 시험(`.wast`)을 실행하는 개발 보조 도�
 
 - 소스: `src/wasmtest/*.java` (Java 6 문법, 외부 라이브러리 없음)
 - 빌드: `tools/wasmtest/build.sh` 또는 `tools\wasmtest\build.bat`
-  (JDK 6 필요. `JAVA6_HOME` 으로 경로 변경, 기본 `C:\Program Files\Java\jdk1.6.0_45`. 못 찾으면 종료 코드 1)
+  (JDK 6 필요. `JAVA6_HOME` 으로 경로 변경, 기본 `C:\Program Files\Java\jdk1.6.0_45`. 못 찾으면 종료 코드 1.
+  제품 JAR `wasm/target/swingwebpanel-wasm.jar` 가 먼저 빌드되어 있어야 한다:
+  `mvn -pl wasm -am -Dmaven.test.skip=true package`)
 - 실행: `tools/wasmtest/run.sh <core-test-dir> [manifest]` 또는
   `tools\wasmtest\run.bat <core-test-dir> [manifest]`
   기본 매니페스트는 `tools/wasmtest/data/core-manifest.txt` 이다.

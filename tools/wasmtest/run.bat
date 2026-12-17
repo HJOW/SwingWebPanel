@@ -8,5 +8,5 @@ if not exist "%DIR%build\classes" (
   exit /b 2
 )
 cd /d "%DIR%..\.."
-"%JAVA%" -cp "tools\wasmtest\build\classes" wasmtest.Main %*
+"%JAVA%" -cp "tools\wasmtest\build\classes;wasm\target\swingwebpanel-wasm.jar" wasmtest.Main %*
 exit /b %ERRORLEVEL%

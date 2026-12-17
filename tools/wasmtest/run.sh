@@ -7,4 +7,4 @@ if [ ! -d "$DIR/build/classes" ]; then
   exit 2
 fi
 cd "$DIR/../.." || exit 2
-exec "$JAVA" -cp "tools/wasmtest/build/classes" wasmtest.Main "$@"
+exec "$JAVA" -cp "tools/wasmtest/build/classes:wasm/target/swingwebpanel-wasm.jar" wasmtest.Main "$@"

@@ -6,5 +6,9 @@ rm -rf "$DIR/build/classes"
 mkdir -p "$DIR/build/classes"
 cd "$DIR" || exit 1
 find src -name '*.java' | sort > build/sources.txt
-"$JAVAC" -encoding UTF-8 -source 1.6 -target 1.6 -d build/classes @build/sources.txt
+if [ ! -f "$DIR/../../wasm/target/swingwebpanel-wasm.jar" ]; then
+  echo "[ERROR] Build the WebAssembly module first: mvn -pl wasm -am -Dmaven.test.skip=true package" >&2
+  exit 1
+fi
+"$JAVAC" -encoding UTF-8 -source 1.6 -target 1.6 -cp "$DIR/../../wasm/target/swingwebpanel-wasm.jar" -d build/classes @build/sources.txt
 exit $?
