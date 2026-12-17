@@ -5,13 +5,17 @@ import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.BinaryReader;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.InstructionReader;
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.Limits;
+import org.duckdns.hjow.swingwebpanel.wasm.model.MemoryType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.DefinedFunction;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.ExecutionLimits;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.Interpreter;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.LinearMemory;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.ModuleInstance;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.Store;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.Vector128;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmTrapException;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmValue;
 
 /**
@@ -32,6 +36,7 @@ public final class WasmSimdTest {
         checkSplatExtractReplace();
         checkShuffleSwizzle();
         checkBitwise();
+        checkSimdMemory();
     }
 
     /** h01: byte order across lane widths. / h01: lane 폭별 바이트 순서. */
@@ -129,6 +134,120 @@ public final class WasmSimdTest {
         if (run(164, new ValueType[] { ValueType.V128 }, ValueType.I32, signs).asI32() != 0x7) {
             throw new AssertionError("i32x4.bitmask");
         }
+    }
+
+    /** h05: full, lane, splat, zero and extending loads plus stores. / h05: 전체·lane·splat·zero·확장 load 와 store. */
+    private static void checkSimdMemory() {
+        byte[] pattern = new byte[16];
+        for (int index = 0; index < 16; index++) {
+            pattern[index] = (byte) (0x40 + index);
+        }
+        LinearMemory memory = new LinearMemory(new MemoryType(new Limits(1, -1)));
+        // v128.store 뒤 v128.load 로 같은 바이트를 읽는다.
+        invokeIn(memory, 11, new byte[] { 4, 0 }, new ValueType[] { ValueType.I32, ValueType.V128 }, null, WasmValue.i32(0), Vector128.fromBytes(pattern));
+        WasmValue loaded = invokeIn(memory, 0, new byte[] { 4, 0 }, new ValueType[] { ValueType.I32 }, ValueType.V128, WasmValue.i32(0));
+        if (!Arrays.equals(Vector128.toBytes(loaded), pattern)) {
+            throw new AssertionError("v128 load/store round trip");
+        }
+        memory.store8(100, 0x80);
+        memory.store8(101, 0x7f);
+        long[] signed = Vector128.fromValue(invokeIn(memory, 1, new byte[] { 3, 0 }, new ValueType[] { ValueType.I32 }, ValueType.V128, WasmValue.i32(100)));
+        long[] unsigned = Vector128.fromValue(invokeIn(memory, 2, new byte[] { 3, 0 }, new ValueType[] { ValueType.I32 }, ValueType.V128, WasmValue.i32(100)));
+        if (Vector128.getI16(signed, 0) != 0xff80 || Vector128.getI16(signed, 1) != 0x007f
+                || Vector128.getI16(unsigned, 0) != 0x0080 || Vector128.getI16(unsigned, 1) != 0x007f) {
+            throw new AssertionError("8x8 extending loads");
+        }
+        memory.store8(200, 0xab);
+        long[] splat = Vector128.fromValue(invokeIn(memory, 7, new byte[] { 0, 0 }, new ValueType[] { ValueType.I32 }, ValueType.V128, WasmValue.i32(200)));
+        if (Vector128.getI8(splat, 0) != 0xab || Vector128.getI8(splat, 15) != 0xab) {
+            throw new AssertionError("load8_splat");
+        }
+        memory.storeInt(300, 4, 0x04030201);
+        WasmValue zeroExtended = invokeIn(memory, 92, new byte[] { 2, 0 }, new ValueType[] { ValueType.I32 }, ValueType.V128, WasmValue.i32(300));
+        if (zeroExtended.getLow() != 0x04030201L || zeroExtended.getHigh() != 0) {
+            throw new AssertionError("load32_zero");
+        }
+        // lane load 는 지정 lane 만 바꾼다.
+        WasmValue laneLoaded = invokeIn(memory, 84, new byte[] { 0, 0, 5 }, new ValueType[] { ValueType.I32, ValueType.V128 },
+                ValueType.V128, WasmValue.i32(200), Vector128.fromBytes(new byte[16]));
+        long[] laneLanes = Vector128.fromValue(laneLoaded);
+        if (Vector128.getI8(laneLanes, 5) != 0xab || Vector128.getI8(laneLanes, 4) != 0
+                || Vector128.getI8(laneLanes, 6) != 0) {
+            throw new AssertionError("v128.load8_lane");
+        }
+        // lane store 는 지정 lane 만 메모리에 쓴다.
+        byte[] laneSource = new byte[16];
+        laneSource[5] = 0x5a;
+        invokeIn(memory, 88, new byte[] { 0, 0, 5 }, new ValueType[] { ValueType.I32, ValueType.V128 }, null,
+                WasmValue.i32(400), Vector128.fromBytes(laneSource));
+        if (memory.load8(400) != 0x5a || memory.load8(399) != 0 || memory.load8(401) != 0) {
+            throw new AssertionError("v128.store8_lane");
+        }
+        // 범위 밖 접근은 트랩한다.
+        try {
+            invokeIn(memory, 0, new byte[] { 4, 0 }, new ValueType[] { ValueType.I32 }, ValueType.V128, WasmValue.i32(65535));
+            throw new AssertionError("Out of bounds SIMD load accepted");
+        } catch (WasmTrapException expected) {
+            // 마지막 바이트에서 16바이트를 읽을 수 없다.
+        }
+    }
+
+    /**
+     * Runs a SIMD opcode in a module with the given memory.
+     * 주어진 메모리를 가진 모듈에서 SIMD opcode 를 실행한다.
+     *
+     * @param memory memory instance / 메모리 인스턴스
+     * @param sub sub-opcode / 하위 번호
+     * @param immediate optional immediate / 선택적 즉시값
+     * @param params parameter types / 매개변수 타입
+     * @param result result type or null / 결과 타입 또는 null
+     * @param arguments arguments / 인수
+     * @return result value or null / 결과 값 또는 null
+     */
+    private static WasmValue invokeIn(LinearMemory memory, int sub, byte[] immediate, ValueType[] params,
+            ValueType result, WasmValue... arguments) {
+        Store store = new Store();
+        FunctionType type = new FunctionType(params, result == null ? new ValueType[0] : new ValueType[] { result });
+        ModuleInstance module = new ModuleInstance(store, Arrays.asList(new FunctionType[] { type }));
+        module.addMemory(store.allocate(memory));
+        DefinedFunction function = new DefinedFunction(type, module,
+                InstructionReader.readExpression(new BinaryReader(code(sub, immediate, params.length))), new ValueType[0]);
+        module.addFunction(store.allocate(function));
+        WasmValue[] results = new Interpreter(store, ExecutionLimits.DEFAULT).invoke(function, arguments);
+        return results.length == 0 ? null : results[0];
+    }
+
+    /**
+     * Builds the expression bytes of a SIMD call.
+     * SIMD 호출의 식 바이트를 만든다.
+     *
+     * @param sub sub-opcode / 하위 번호
+     * @param immediate optional immediate / 선택적 즉시값
+     * @param paramCount parameter count / 매개변수 수
+     * @return expression bytes / 식 바이트
+     */
+    private static byte[] code(int sub, byte[] immediate, int paramCount) {
+        byte[] code = new byte[paramCount * 2 + 5 + (immediate == null ? 0 : immediate.length)];
+        int position = 0;
+        for (int index = 0; index < paramCount; index++) {
+            code[position++] = 0x20;
+            code[position++] = (byte) index;
+        }
+        code[position++] = (byte) 0xfd;
+        int remaining = sub;
+        do {
+            int next = remaining & 0x7f;
+            remaining = remaining >>> 7;
+            code[position++] = (byte) (remaining == 0 ? next : (next | 0x80));
+        } while (remaining != 0);
+        if (immediate != null) {
+            System.arraycopy(immediate, 0, code, position, immediate.length);
+            position += immediate.length;
+        }
+        code[position++] = 0x0b;
+        byte[] exact = new byte[position];
+        System.arraycopy(code, 0, exact, 0, position);
+        return exact;
     }
 
     /**

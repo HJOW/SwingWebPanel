@@ -25,6 +25,10 @@ final class SimdOps {
      */
     static void execute(Interpreter interpreter, Instruction instruction) {
         int sub = instruction.getSubOpcode();
+        if (sub <= 11 || (sub >= 84 && sub <= 93)) { // 메모리 load/store
+            memoryOp(interpreter, instruction);
+            return;
+        }
         if (sub == 12) { // v128.const
             interpreter.push(Vector128.fromBytes(instruction.getBytes()));
             return;
@@ -94,6 +98,120 @@ final class SimdOps {
             return;
         }
         throw new WasmTrapException("SIMD instruction not implemented: " + sub);
+    }
+
+    /**
+     * Executes a SIMD memory instruction (Core §4.4.3): full, lane, splat,
+     * zero and extending loads, and full or lane stores.
+     * SIMD 메모리 명령을 실행한다(Core §4.4.3): 전체·lane·splat·zero·확장 load 와
+     * 전체·lane store.
+     *
+     * @param interpreter running interpreter / 실행 중 해석기
+     * @param instruction SIMD instruction
+     */
+    private static void memoryOp(Interpreter interpreter, Instruction instruction) {
+        int sub = instruction.getSubOpcode();
+        LinearMemory memory = interpreter.memory();
+        long offset = instruction.getB() & 0xffffffffL;
+        if (sub == 11) { // v128.store
+            WasmValue value = interpreter.pop();
+            long address = (interpreter.pop().asI32() & 0xffffffffL) + offset;
+            byte[] bytes = Vector128.toBytes(value);
+            for (int index = 0; index < 16; index++) {
+                memory.store8(address + index, bytes[index]);
+            }
+            return;
+        }
+        if (sub >= 88 && sub <= 91) { // v128.storeN_lane
+            WasmValue value = interpreter.pop();
+            long address = (interpreter.pop().asI32() & 0xffffffffL) + offset;
+            int width = 1 << (sub - 88);
+            byte[] bytes = Vector128.toBytes(value);
+            int start = instruction.getLane() * width;
+            for (int index = 0; index < width; index++) {
+                memory.store8(address + index, bytes[start + index]);
+            }
+            return;
+        }
+        if (sub >= 84 && sub <= 87) { // v128.loadN_lane
+            WasmValue value = interpreter.pop();
+            long address = (interpreter.pop().asI32() & 0xffffffffL) + offset;
+            int width = 1 << (sub - 84);
+            byte[] bytes = Vector128.toBytes(value);
+            int start = instruction.getLane() * width;
+            for (int index = 0; index < width; index++) {
+                bytes[start + index] = (byte) memory.load8(address + index);
+            }
+            interpreter.push(Vector128.fromBytes(bytes));
+            return;
+        }
+        long address = (interpreter.pop().asI32() & 0xffffffffL) + offset;
+        if (sub == 0) { // v128.load
+            interpreter.push(WasmValue.v128(read(memory, address, 8), read(memory, address + 8, 8)));
+            return;
+        }
+        if (sub >= 1 && sub <= 6) { // 8x8/16x4/32x2 extending loads
+            long[] lanes = Vector128.zero();
+            if (sub == 1 || sub == 2) {
+                for (int lane = 0; lane < 8; lane++) {
+                    int raw = (int) read(memory, address + lane, 1);
+                    Vector128.setI16(lanes, lane, sub == 1 ? (byte) raw : raw);
+                }
+            } else if (sub == 3 || sub == 4) {
+                for (int lane = 0; lane < 4; lane++) {
+                    int raw = (int) read(memory, address + lane * 2L, 2);
+                    Vector128.setI32(lanes, lane, sub == 3 ? (short) raw : raw & 0xffff);
+                }
+            } else {
+                for (int lane = 0; lane < 2; lane++) {
+                    long raw = read(memory, address + lane * 4L, 4);
+                    Vector128.setI64(lanes, lane, sub == 5 ? (int) raw : raw & 0xffffffffL);
+                }
+            }
+            interpreter.push(Vector128.toValue(lanes));
+            return;
+        }
+        if (sub >= 7 && sub <= 10) { // splat loads
+            int width = 1 << (sub - 7);
+            long raw = read(memory, address, width);
+            long[] lanes = Vector128.zero();
+            for (int lane = 0; lane < 16 / width; lane++) {
+                if (width == 1) {
+                    Vector128.setI8(lanes, lane, (int) raw);
+                } else if (width == 2) {
+                    Vector128.setI16(lanes, lane, (int) raw);
+                } else if (width == 4) {
+                    Vector128.setI32(lanes, lane, (int) raw);
+                } else {
+                    Vector128.setI64(lanes, lane, raw);
+                }
+            }
+            interpreter.push(Vector128.toValue(lanes));
+            return;
+        }
+        if (sub == 92) { // v128.load32_zero
+            interpreter.push(WasmValue.v128(read(memory, address, 4), 0));
+            return;
+        }
+        // v128.load64_zero
+        interpreter.push(WasmValue.v128(read(memory, address, 8), 0));
+    }
+
+    /**
+     * Reads 1..8 little-endian bytes as a long.
+     * 1~8바이트 리틀 엔디언 값을 long 으로 읽는다.
+     *
+     * @param memory memory / 메모리
+     * @param address unsigned effective address / 부호 없는 유효 주소
+     * @param width byte count 1..8 / 바이트 수 1..8
+     * @return loaded bits / 읽은 비트
+     */
+    private static long read(LinearMemory memory, long address, int width) {
+        long result = 0;
+        for (int index = 0; index < width; index++) {
+            result |= ((long) memory.load8(address + index)) << (index * 8);
+        }
+        return result;
     }
 
     /**

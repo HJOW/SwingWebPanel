@@ -519,6 +519,16 @@ public final class Interpreter {
     }
 
     /**
+     * Returns the memory of the current frame's module.
+     * 현재 프레임 모듈의 메모리를 반환한다.
+     *
+     * @return memory instance / 메모리 인스턴스
+     */
+    LinearMemory memory() {
+        return frames.get(frames.size() - 1).getFunction().getModule().memory(0);
+    }
+
+    /**
      * Pops several values and returns them in operand order.
      * 여러 값을 꺼내 피연산자 순서로 반환한다.
      *
