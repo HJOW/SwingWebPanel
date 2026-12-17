@@ -1,0 +1,205 @@
+package org.duckdns.hjow.swingwebpanel.wasm;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import org.duckdns.hjow.swingwebpanel.wasm.binary.BinaryReader;
+import org.duckdns.hjow.swingwebpanel.wasm.binary.InstructionReader;
+import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionBody;
+import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.Import;
+import org.duckdns.hjow.swingwebpanel.wasm.model.Limits;
+import org.duckdns.hjow.swingwebpanel.wasm.model.MemoryType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.TableType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.ValidatedModule;
+import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
+import org.duckdns.hjow.swingwebpanel.wasm.validate.ModuleValidator;
+import org.duckdns.hjow.swingwebpanel.wasm.validate.WasmValidationException;
+
+/**
+ * Validation checks for index spaces, limits and function bodies.
+ * 인덱스 공간, 한도, 함수 몸체의 검증을 확인한다.
+ */
+public final class WasmValidationTest {
+    /** Empty value type list. / 빈 값 타입 목록. */
+    private static final ValueType[] NONE = new ValueType[0];
+
+    /** Prevents construction of the test entry point. / 시험 진입점의 인스턴스 생성을 막는다. */
+    private WasmValidationTest() {
+    }
+
+    /**
+     * Runs every validation check.
+     * 모든 검증 검사를 실행한다.
+     */
+    public static void run() {
+        checkFunctionTypes();
+        checkLimits();
+        checkBodies();
+        checkIndexSpaces();
+    }
+
+    /** Checks that a well-typed body validates and mismatches do not. / 올바른 몸체가 통과하고 불일치가 실패하는지 확인한다. */
+    private static void checkFunctionTypes() {
+        FunctionType returnsI32 = function(NONE, new ValueType[] { ValueType.I32 });
+        ValidatedModule ok = ModuleValidator.validate(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { returnsI32 }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x41, 1, 0x0b })))
+                .build());
+        if (ok.getContext().getFunctions().size() != 1) {
+            throw new AssertionError("Validated function count");
+        }
+        // 결과가 필요한데 비어 있는 몸체
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { returnsI32 }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x0b })))
+                .build());
+        // 결과 타입 불일치
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { returnsI32 }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x42, 1, 0x0b })))
+                .build());
+    }
+
+    /** Checks memory and table limit rules. / 메모리·테이블 한도 규칙을 확인한다. */
+    private static void checkLimits() {
+        expectInvalid(new WasmTestModuleBuilder()
+                .memories(Arrays.asList(new MemoryType[] { new MemoryType(new Limits(2, 1)) }))
+                .build());
+        expectInvalid(new WasmTestModuleBuilder()
+                .memories(Arrays.asList(new MemoryType[] { new MemoryType(new Limits(65537, -1)) }))
+                .build());
+        expectInvalid(new WasmTestModuleBuilder()
+                .memories(Arrays.asList(new MemoryType[] {
+                    new MemoryType(new Limits(0, 1)), new MemoryType(new Limits(0, 1)) }))
+                .build());
+        expectInvalid(new WasmTestModuleBuilder()
+                .tables(Arrays.asList(new TableType[] {
+                    new TableType(ValueType.FUNCREF, new Limits(2, 1)) }))
+                .build());
+        // 테이블 두 개는 이 판본에서 허용된다.
+        ModuleValidator.validate(new WasmTestModuleBuilder()
+                .tables(Arrays.asList(new TableType[] {
+                    new TableType(ValueType.FUNCREF, new Limits(1, -1)),
+                    new TableType(ValueType.EXTERNREF, new Limits(1, 2)) }))
+                .build());
+        ModuleValidator.validate(new WasmTestModuleBuilder()
+                .memories(Arrays.asList(new MemoryType[] { new MemoryType(new Limits(0, 65536)) }))
+                .build());
+    }
+
+    /** Checks stack, control, local and memory body rules. / 스택·제어·지역 변수·메모리 몸체 규칙을 확인한다. */
+    private static void checkBodies() {
+        FunctionType returnsI32 = function(NONE, new ValueType[] { ValueType.I32 });
+        // 도달 불가능 뒤의 다형적 스택은 결과를 만족한다.
+        ModuleValidator.validate(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { returnsI32 }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x00, 0x0b })))
+                .build());
+        ModuleValidator.validate(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { returnsI32 }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x41, 0, 0x0c, 0, 0x0b })))
+                .build());
+        // 블록 타입 인덱스가 타입 목록 밖이면 실패한다.
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x02, 5, 0x0b, 0x0b })))
+                .build());
+        // 지역 변수 인덱스 범위 오류
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x20, 0, 0x0b })))
+                .build());
+        // 메모리 없이 메모리 명령 사용
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x41, 0, 0x28, 2, 0, 0x1a, 0x0b })))
+                .build());
+        // 자연 정렬보다 큰 정렬
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .memories(Arrays.asList(new MemoryType[] { new MemoryType(new Limits(1, -1)) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x41, 0, 0x28, 3, 0, 0x1a, 0x0b })))
+                .build());
+        // externref 테이블에 대한 간접 호출
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .tables(Arrays.asList(new TableType[] { new TableType(ValueType.EXTERNREF, new Limits(1, -1)) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x41, 0, 0x11, 0, 0, 0x0b })))
+                .build());
+        // 가변 전역만 쓸 수 있다.
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .globals(Arrays.asList(new org.duckdns.hjow.swingwebpanel.wasm.model.Global[] {
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.Global(
+                        new org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType(ValueType.I32, false),
+                        readExpression(new byte[] { 0x41, 0, 0x0b })) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x41, 0, 0x24, 0, 0x0b })))
+                .build());
+    }
+
+    /** Checks import type resolution and function index ordering. / 가져오기 타입 해석과 함수 인덱스 순서를 확인한다. */
+    private static void checkIndexSpaces() {
+        expectInvalid(new WasmTestModuleBuilder()
+                .imports(Arrays.asList(new Import[] { Import.function("m", "f", 3) }))
+                .build());
+        FunctionType first = function(NONE, new ValueType[] { ValueType.I32 });
+        FunctionType second = function(NONE, new ValueType[] { ValueType.I64 });
+        ValidatedModule module = ModuleValidator.validate(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { first, second }))
+                .imports(Arrays.asList(new Import[] { Import.function("m", "f", 1) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x41, 0, 0x0b })))
+                .build());
+        // 가져온 함수가 인덱스 0, 정의 함수가 인덱스 1 이다.
+        if (module.getContext().getFunctions().get(0).getResult(0) != ValueType.I64
+                || module.getContext().getFunctions().get(1).getResult(0) != ValueType.I32) {
+            throw new AssertionError("Function index order");
+        }
+    }
+
+    /** Builds a function type. / 함수 타입을 만든다. */
+    private static FunctionType function(ValueType[] params, ValueType[] results) {
+        return new FunctionType(params, results);
+    }
+
+    /** Builds a body without locals from expression bytes. / 식 바이트로 지역 변수 없는 몸체를 만든다. */
+    private static FunctionBody body(byte[] expression) {
+        return new FunctionBody(new int[0], NONE, 0, readExpression(expression));
+    }
+
+    /** Reads one expression from test bytes. / 시험 바이트에서 식 하나를 읽는다. */
+    private static List<org.duckdns.hjow.swingwebpanel.wasm.model.Instruction> readExpression(byte[] bytes) {
+        return InstructionReader.readExpression(new BinaryReader(bytes));
+    }
+
+    /** Wraps bodies into a list. / 몸체들을 목록으로 묶는다. */
+    private static List<FunctionBody> bodies(FunctionBody... items) {
+        List<FunctionBody> list = new ArrayList<FunctionBody>();
+        Collections.addAll(list, items);
+        return list;
+    }
+
+    /** Asserts that validation rejects a module. / 검증이 모듈을 거부하는지 확인한다. */
+    private static void expectInvalid(org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule module) {
+        try {
+            ModuleValidator.validate(module);
+            throw new AssertionError("Invalid module accepted");
+        } catch (WasmValidationException expected) {
+            return;
+        }
+    }
+}
