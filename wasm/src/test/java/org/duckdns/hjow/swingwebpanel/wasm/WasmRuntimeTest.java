@@ -10,6 +10,8 @@ import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.Instruction;
 import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.DefinedFunction;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.DataInstance;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.ElementInstance;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.ExecutionLimits;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.GlobalInstance;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.HostFunction;
@@ -17,11 +19,13 @@ import org.duckdns.hjow.swingwebpanel.wasm.runtime.Interpreter;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.LinearMemory;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.ModuleInstance;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.Store;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.TableInstance;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmTrapException;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmValue;
 import org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.Limits;
 import org.duckdns.hjow.swingwebpanel.wasm.model.MemoryType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.TableType;
 
 /**
  * Runtime checks for values, store addresses, frames, control flow, calls and
@@ -46,6 +50,9 @@ public final class WasmRuntimeTest {
         checkControlFlow();
         checkCallsAndHosts();
         checkMemory();
+        checkMemoryInstructions();
+        checkTableOperations();
+        checkIndirectCalls();
         checkLimits();
     }
 
@@ -257,6 +264,125 @@ public final class WasmRuntimeTest {
         } catch (WasmTrapException expected) {
             return;
         }
+    }
+
+    /** Checks memory.init, memory.copy, memory.fill and data.drop. / memory.init, copy, fill, data.drop 을 확인한다. */
+    private static void checkMemoryInstructions() {
+        Store store = new Store();
+        ModuleInstance module = new ModuleInstance(store, Arrays.asList(new FunctionType[] { functionType(NONE, NONE) }));
+        LinearMemory memory = new LinearMemory(new MemoryType(new Limits(1, -1)));
+        module.addMemory(store.allocate(memory));
+        DataInstance data = new DataInstance(new byte[] { 9, 8, 7 });
+        module.addData(store.allocate(data));
+        Interpreter interpreter = new Interpreter(store, ExecutionLimits.DEFAULT);
+        DefinedFunction init = define(module, functionType(NONE, NONE), new byte[] {
+            0x41, 0, 0x41, 0, 0x41, 3, (byte) 0xfc, 8, 0, 0,
+            0x41, 8, 0x41, 0, 0x41, 3, (byte) 0xfc, 10, 0, 0,
+            0x41, 16, 0x41, 42, 0x41, 2, (byte) 0xfc, 11, 0,
+            0x0b }, NONE);
+        interpreter.invoke(init, new WasmValue[0]);
+        for (int index = 0; index < 3; index++) {
+            if (memory.load8(index) != 9 - index || memory.load8(8 + index) != 9 - index) {
+                throw new AssertionError("Memory init or copy");
+            }
+        }
+        if (memory.load8(16) != 42 || memory.load8(17) != 42 || memory.load8(18) != 0) {
+            throw new AssertionError("Memory fill");
+        }
+        // 범위를 넘는 init 은 아무 바이트도 쓰지 않는다.
+        DefinedFunction failing = define(module, functionType(NONE, NONE), new byte[] {
+            0x41, 0x7f, 0x41, 0x7f, 0x41, 2, (byte) 0xfc, 8, 0, 0, 0x0b }, NONE);
+        expectTrap(interpreter, failing, new WasmValue[0]);
+        if (memory.load8(65535) != 0) {
+            throw new AssertionError("Partial memory.init write");
+        }
+        // drop 뒤에는 길이 0 이라 양수 길이 init 이 트랩한다.
+        DefinedFunction drop = define(module, functionType(NONE, NONE), new byte[] { (byte) 0xfc, 9, 0, 0x0b }, NONE);
+        interpreter.invoke(drop, new WasmValue[0]);
+        if (data.size() != 0) {
+            throw new AssertionError("Data drop size");
+        }
+        expectTrap(interpreter, init, new WasmValue[0]);
+    }
+
+    /** Checks table get/set/grow/fill/copy/init and dropped element segments. / 테이블 get/set/grow/fill/copy/init 과 버린 요소 세그먼트를 확인한다. */
+    private static void checkTableOperations() {
+        TableInstance table = new TableInstance(new TableType(ValueType.FUNCREF, new Limits(2, 4)));
+        WasmValue first = WasmValue.funcref(new Object());
+        WasmValue second = WasmValue.funcref(new Object());
+        table.set(0, first);
+        table.set(1, second);
+        if (!table.get(0).equals(first) || !table.get(1).equals(second)) {
+            throw new AssertionError("Table get/set");
+        }
+        if (table.grow(1, first) != 2 || table.size() != 3 || !table.get(2).equals(first)) {
+            throw new AssertionError("Table grow");
+        }
+        if (table.grow(2, first) != -1 || table.size() != 3) {
+            throw new AssertionError("Table grow past maximum");
+        }
+        table.fill(0, second, 2);
+        if (!table.get(0).equals(second) || !table.get(1).equals(second)) {
+            throw new AssertionError("Table fill");
+        }
+        table.copy(table, 0, 2, 1);
+        if (!table.get(0).equals(first)) {
+            throw new AssertionError("Table copy");
+        }
+        ElementInstance element = new ElementInstance(ValueType.FUNCREF, new WasmValue[] { second, first });
+        table.init(element, 0, 0, 2);
+        if (!table.get(0).equals(second) || !table.get(1).equals(first)) {
+            throw new AssertionError("Table init");
+        }
+        // 범위를 넘는 copy 는 대상을 일부도 바꾸지 않는다.
+        try {
+            table.copy(table, 2, 0, 5);
+            throw new AssertionError("Table copy bounds accepted");
+        } catch (WasmTrapException expected) {
+            if (!table.get(2).equals(first)) {
+                throw new AssertionError("Partial table copy");
+            }
+        }
+        element.drop();
+        if (element.size() != 0) {
+            throw new AssertionError("Element drop size");
+        }
+        try {
+            table.init(element, 0, 0, 1);
+            throw new AssertionError("Init from dropped segment accepted");
+        } catch (WasmTrapException expected) {
+            // 버린 세그먼트의 양수 길이 초기화는 트랩한다.
+        }
+    }
+
+    /** Checks call_indirect success and its three traps. / call_indirect 성공과 세 가지 트랩을 확인한다. */
+    private static void checkIndirectCalls() {
+        Store store = new Store();
+        FunctionType returnsI32 = functionType(NONE, new ValueType[] { ValueType.I32 });
+        FunctionType returnsI64 = functionType(NONE, new ValueType[] { ValueType.I64 });
+        ModuleInstance module = new ModuleInstance(store, Arrays.asList(new FunctionType[] { returnsI32, returnsI64 }));
+        TableInstance table = new TableInstance(new TableType(ValueType.FUNCREF, new Limits(2, -1)));
+        module.addTable(store.allocate(table));
+        Interpreter interpreter = new Interpreter(store, ExecutionLimits.DEFAULT);
+        DefinedFunction target = define(module, returnsI32, new byte[] { 0x41, 7, 0x0b }, NONE);
+        table.set(0, WasmValue.funcref(target));
+        DefinedFunction caller = define(module, returnsI32,
+                new byte[] { 0x41, 0, 0x11, 0, 0, 0x0b }, NONE);
+        if (interpreter.invoke(caller, new WasmValue[0])[0].asI32() != 7) {
+            throw new AssertionError("call_indirect result");
+        }
+        // 범위 밖 인덱스
+        DefinedFunction outOfRange = define(module, returnsI32,
+                new byte[] { 0x41, 9, 0x11, 0, 0, 0x0b }, NONE);
+        expectTrap(interpreter, outOfRange, new WasmValue[0]);
+        // null 원소
+        DefinedFunction nullElement = define(module, returnsI32,
+                new byte[] { 0x41, 1, 0x11, 0, 0, 0x0b }, NONE);
+        expectTrap(interpreter, nullElement, new WasmValue[0]);
+        // 시그니처 불일치
+        DefinedFunction mismatch = define(module, returnsI32,
+                new byte[] { 0x41, 0, 0x11, 1, 0, 0x0b }, NONE);
+        expectTrap(interpreter, mismatch, new WasmValue[0]);
     }
 
     /** Checks instruction budget, call depth and cancellation. / 명령 예산, 호출 깊이, 취소를 확인한다. */

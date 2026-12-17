@@ -207,6 +207,10 @@ public final class Interpreter {
             ScalarOps.execute(this, opcode);
             return null;
         }
+        if (opcode >= Instruction.I32_LOAD && opcode <= Instruction.I64_STORE32) {
+            executeMemory(opcode, instruction);
+            return null;
+        }
         if (opcode == Instruction.I32_CONST) {
             push(WasmValue.i32((int) instruction.getA()));
             return null;
@@ -299,12 +303,35 @@ public final class Interpreter {
         case Instruction.CALL:
             call(frame, (int) instruction.getA());
             return null;
+        case Instruction.CALL_INDIRECT:
+            callIndirect(frame, (int) instruction.getA(), (int) instruction.getB());
+            return null;
+        case Instruction.TABLE_GET: {
+            int index = pop().asI32();
+            push(frame.getFunction().getModule().table((int) instruction.getA()).get(index));
+            return null;
+        }
+        case Instruction.TABLE_SET: {
+            WasmValue value = pop();
+            int index = pop().asI32();
+            frame.getFunction().getModule().table((int) instruction.getA()).set(index, value);
+            return null;
+        }
+        case Instruction.MEMORY_SIZE:
+            push(WasmValue.i32(frame.getFunction().getModule().memory((int) instruction.getA()).size()));
+            return null;
+        case Instruction.MEMORY_GROW: {
+            int delta = pop().asI32();
+            push(WasmValue.i32(frame.getFunction().getModule().memory((int) instruction.getA()).grow(delta)));
+            return null;
+        }
         case Instruction.PREFIX_FC:
             if (instruction.getSubOpcode() >= 0 && instruction.getSubOpcode() <= 7) {
                 ScalarOps.truncSat(this, instruction.getSubOpcode());
                 return null;
             }
-            throw new WasmTrapException("Instruction not implemented: 0xFC " + instruction.getSubOpcode());
+            executeMisc(frame, instruction);
+            return null;
         default:
             throw new WasmTrapException("Instruction not implemented: 0x" + Integer.toHexString(opcode));
         }
@@ -501,5 +528,254 @@ public final class Interpreter {
             values[index] = pop();
         }
         return values;
+    }
+
+    /**
+     * Executes a memory load or store (Core §4.4.7).
+     * 메모리 load·store 를 실행한다(Core §4.4.7).
+     *
+     * @param opcode memory opcode / 메모리 opcode
+     * @param instruction instruction
+     */
+    private void executeMemory(int opcode, Instruction instruction) {
+        ModuleInstance module = frames.get(frames.size() - 1).getFunction().getModule();
+        LinearMemory memory = module.memory(0);
+        long address = (pop().asI32() & 0xffffffffL) + (instruction.getB() & 0xffffffffL);
+        if (opcode >= Instruction.I32_STORE) {
+            WasmValue value = pop();
+            int width = storeWidth(opcode);
+            if (width == 8) {
+                memory.storeLong(address, value.asI64());
+            } else if (opcode == Instruction.F32_STORE) {
+                memory.storeInt(address, 4, value.asF32Bits());
+            } else if (opcode == Instruction.F64_STORE) {
+                memory.storeLong(address, value.asF64Bits());
+            } else {
+                memory.storeInt(address, width, (int) value.asI64());
+            }
+            return;
+        }
+        int width = loadWidth(opcode);
+        if (width == 8) {
+            push(WasmValue.i64(memory.loadLong(address)));
+            return;
+        }
+        int loaded = memory.loadInt(address, width);
+        if (opcode == Instruction.F32_LOAD) {
+            push(WasmValue.f32(loaded));
+        } else if (opcode == Instruction.I32_LOAD || opcode == Instruction.I32_LOAD8_U || opcode == Instruction.I32_LOAD16_U) {
+            push(WasmValue.i32(loaded));
+        } else if (opcode == Instruction.I32_LOAD8_S) {
+            push(WasmValue.i32((byte) loaded));
+        } else if (opcode == Instruction.I32_LOAD16_S) {
+            push(WasmValue.i32((short) loaded));
+        } else if (opcode == Instruction.I64_LOAD32_S) {
+            push(WasmValue.i64(loaded));
+        } else if (opcode == Instruction.I64_LOAD32_U) {
+            push(WasmValue.i64(loaded & 0xffffffffL));
+        } else if (opcode == Instruction.I64_LOAD8_U) {
+            push(WasmValue.i64(loaded & 0xffL));
+        } else if (opcode == Instruction.I64_LOAD16_U) {
+            push(WasmValue.i64(loaded & 0xffffL));
+        } else if (opcode == Instruction.I64_LOAD8_S) {
+            push(WasmValue.i64((byte) loaded));
+        } else if (opcode == Instruction.I64_LOAD16_S) {
+            push(WasmValue.i64((short) loaded));
+        } else {
+            throw new WasmTrapException("Unknown load " + opcode);
+        }
+    }
+
+    /**
+     * Returns the byte width of a load opcode.
+     * load opcode 의 바이트 폭을 반환한다.
+     *
+     * @param opcode load opcode / load opcode
+     * @return width / 폭
+     */
+    private static int loadWidth(int opcode) {
+        if (opcode == Instruction.I64_LOAD || opcode == Instruction.F64_LOAD) {
+            return 8;
+        }
+        if (opcode == Instruction.I32_LOAD || opcode == Instruction.F32_LOAD
+                || opcode == Instruction.I64_LOAD32_S || opcode == Instruction.I64_LOAD32_U) {
+            return 4;
+        }
+        if (opcode == Instruction.I32_LOAD16_S || opcode == Instruction.I32_LOAD16_U
+                || opcode == Instruction.I64_LOAD16_S || opcode == Instruction.I64_LOAD16_U) {
+            return 2;
+        }
+        return 1;
+    }
+
+    /**
+     * Returns the byte width of a store opcode.
+     * store opcode 의 바이트 폭을 반환한다.
+     *
+     * @param opcode store opcode / store opcode
+     * @return width / 폭
+     */
+    private static int storeWidth(int opcode) {
+        if (opcode == Instruction.I64_STORE || opcode == Instruction.F64_STORE) {
+            return 8;
+        }
+        if (opcode == Instruction.I32_STORE || opcode == Instruction.F32_STORE || opcode == Instruction.I64_STORE32) {
+            return 4;
+        }
+        return opcode == Instruction.I32_STORE16 || opcode == Instruction.I64_STORE16 ? 2 : 1;
+    }
+
+    /**
+     * Executes a bulk memory or table instruction (Core §4.4.6–7).
+     * 벌크 메모리·테이블 명령을 실행한다(Core §4.4.6–7).
+     *
+     * @param frame current frame / 현재 프레임
+     * @param instruction instruction
+     */
+    private void executeMisc(ExecutionFrame frame, Instruction instruction) {
+        ModuleInstance module = frame.getFunction().getModule();
+        int sub = instruction.getSubOpcode();
+        if (sub == 8) { // memory.init
+            int count = pop().asI32();
+            int source = pop().asI32();
+            int destination = pop().asI32();
+            DataInstance data = module.data((int) instruction.getA());
+            LinearMemory memory = module.memory((int) instruction.getB());
+            long from = source & 0xffffffffL;
+            long length = count & 0xffffffffL;
+            long to = destination & 0xffffffffL;
+            if (from + length > data.size() || to + length > memory.byteSize()) {
+                throw new WasmTrapException("Memory init out of bounds");
+            }
+            byte[] bytes = data.get();
+            for (long index = 0; index < length; index++) {
+                memory.store8(to + index, bytes[(int) (from + index)]);
+            }
+            return;
+        }
+        if (sub == 9) { // data.drop
+            module.data((int) instruction.getA()).drop();
+            return;
+        }
+        if (sub == 10) { // memory.copy
+            int count = pop().asI32();
+            int source = pop().asI32();
+            int destination = pop().asI32();
+            LinearMemory memory = module.memory(0);
+            copyMemory(memory, destination & 0xffffffffL, source & 0xffffffffL, count & 0xffffffffL);
+            return;
+        }
+        if (sub == 11) { // memory.fill
+            int count = pop().asI32();
+            int value = pop().asI32();
+            int destination = pop().asI32();
+            LinearMemory memory = module.memory(0);
+            long to = destination & 0xffffffffL;
+            long length = count & 0xffffffffL;
+            if (to + length > memory.byteSize()) {
+                throw new WasmTrapException("Memory fill out of bounds");
+            }
+            for (long index = 0; index < length; index++) {
+                memory.store8(to + index, value);
+            }
+            return;
+        }
+        if (sub == 12) { // table.init
+            int count = pop().asI32();
+            int source = pop().asI32();
+            int destination = pop().asI32();
+            module.table((int) instruction.getB()).init(module.element((int) instruction.getA()),
+                    destination, source, count);
+            return;
+        }
+        if (sub == 13) { // elem.drop
+            module.element((int) instruction.getA()).drop();
+            return;
+        }
+        if (sub == 14) { // table.copy
+            int count = pop().asI32();
+            int source = pop().asI32();
+            int destination = pop().asI32();
+            module.table((int) instruction.getA()).copy(module.table((int) instruction.getB()),
+                    destination, source, count);
+            return;
+        }
+        if (sub == 15) { // table.grow
+            int delta = pop().asI32();
+            WasmValue value = pop();
+            push(WasmValue.i32(module.table((int) instruction.getA()).grow(delta, value)));
+            return;
+        }
+        if (sub == 16) { // table.size
+            push(WasmValue.i32(module.table((int) instruction.getA()).size()));
+            return;
+        }
+        if (sub == 17) { // table.fill
+            int count = pop().asI32();
+            WasmValue value = pop();
+            int offset = pop().asI32();
+            module.table((int) instruction.getA()).fill(offset, value, count);
+            return;
+        }
+        throw new WasmTrapException("Unknown 0xFC instruction " + sub);
+    }
+
+    /**
+     * Copies a memory range, handling overlap by copying through a temporary
+     * array.
+     * 겹치는 범위를 임시 배열을 거쳐 복사한다.
+     *
+     * @param memory target memory / 대상 메모리
+     * @param destination destination start / 대상 시작
+     * @param source source start / 원본 시작
+     * @param count byte count / 바이트 수
+     */
+    private void copyMemory(LinearMemory memory, long destination, long source, long count) {
+        if (source + count > memory.byteSize() || destination + count > memory.byteSize()) {
+            throw new WasmTrapException("Memory copy out of bounds");
+        }
+        if (count > Integer.MAX_VALUE) {
+            throw new WasmTrapException("Memory copy too large");
+        }
+        byte[] temporary = new byte[(int) count];
+        for (int index = 0; index < temporary.length; index++) {
+            temporary[index] = (byte) memory.load8(source + index);
+        }
+        for (int index = 0; index < temporary.length; index++) {
+            memory.store8(destination + index, temporary[index]);
+        }
+    }
+
+    /**
+     * Executes call_indirect through a table.
+     * 테이블을 통한 call_indirect 를 실행한다.
+     *
+     * @param frame current frame / 현재 프레임
+     * @param typeIndex expected type index / 기대 타입 인덱스
+     * @param tableIndex table index / 테이블 인덱스
+     */
+    private void callIndirect(ExecutionFrame frame, int typeIndex, int tableIndex) {
+        int index = pop().asI32();
+        ModuleInstance module = frame.getFunction().getModule();
+        WasmValue reference = module.table(tableIndex).get(index);
+        if (reference.isNullReference()) {
+            throw new WasmTrapException("uninitialized element");
+        }
+        FunctionInstance function = (FunctionInstance) reference.getReference();
+        if (typeIndex < 0 || typeIndex >= module.getTypes().size()) {
+            throw new WasmTrapException("Unknown call_indirect type");
+        }
+        if (!function.getType().equals(module.getTypes().get(typeIndex))) {
+            throw new WasmTrapException("indirect call type mismatch");
+        }
+        FunctionType type = function.getType();
+        WasmValue[] arguments = popValues(type.getParamCount());
+        if (function instanceof HostFunction) {
+            WasmValue[] results = function.invoke(this, arguments);
+            checkResults(function, results);
+            pushAll(results);
+        } else {
+            pushFrame((DefinedFunction) function, arguments);
+        }
     }
 }

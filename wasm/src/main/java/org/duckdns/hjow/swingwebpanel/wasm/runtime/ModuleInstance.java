@@ -38,6 +38,12 @@ public final class ModuleInstance {
     /** Global addresses. / 전역 주소. */
     private final List<Integer> globalAddresses = new ArrayList<Integer>();
 
+    /** Data segment addresses. / 데이터 세그먼트 주소. */
+    private final List<Integer> dataAddresses = new ArrayList<Integer>();
+
+    /** Element segment addresses. / 요소 세그먼트 주소. */
+    private final List<Integer> elementAddresses = new ArrayList<Integer>();
+
     /** Export name to external instance. / 내보내기 이름에서 외부 인스턴스. */
     private final Map<String, ExportInstance> exports = new HashMap<String, ExportInstance>();
 
@@ -125,6 +131,30 @@ public final class ModuleInstance {
     }
 
     /**
+     * Adds a data segment address and returns its index.
+     * 데이터 세그먼트 주소를 추가하고 인덱스를 반환한다.
+     *
+     * @param address store address / 저장소 주소
+     * @return data index / 데이터 인덱스
+     */
+    public int addData(int address) {
+        dataAddresses.add(Integer.valueOf(address));
+        return dataAddresses.size() - 1;
+    }
+
+    /**
+     * Adds an element segment address and returns its index.
+     * 요소 세그먼트 주소를 추가하고 인덱스를 반환한다.
+     *
+     * @param address store address / 저장소 주소
+     * @return element index / 요소 인덱스
+     */
+    public int addElement(int address) {
+        elementAddresses.add(Integer.valueOf(address));
+        return elementAddresses.size() - 1;
+    }
+
+    /**
      * Registers an export.
      * 내보내기를 등록한다.
      *
@@ -170,11 +200,39 @@ public final class ModuleInstance {
      * @param index memory index / 메모리 인덱스
      * @return memory instance / 메모리 인스턴스
      */
-    public Object memory(int index) {
+    public LinearMemory memory(int index) {
         if (index < 0 || index >= memoryAddresses.size()) {
             throw new WasmTrapException("Unknown memory " + index);
         }
-        return store.resolve(memoryAddresses.get(index).intValue());
+        return (LinearMemory) store.resolve(memoryAddresses.get(index).intValue());
+    }
+
+    /**
+     * Returns a data segment by index.
+     * 인덱스로 데이터 세그먼트를 반환한다.
+     *
+     * @param index data index / 데이터 인덱스
+     * @return data instance / 데이터 인스턴스
+     */
+    public DataInstance data(int index) {
+        if (index < 0 || index >= dataAddresses.size()) {
+            throw new WasmTrapException("Unknown data segment " + index);
+        }
+        return (DataInstance) store.resolve(dataAddresses.get(index).intValue());
+    }
+
+    /**
+     * Returns an element segment by index.
+     * 인덱스로 요소 세그먼트를 반환한다.
+     *
+     * @param index element index / 요소 인덱스
+     * @return element instance / 요소 인스턴스
+     */
+    public ElementInstance element(int index) {
+        if (index < 0 || index >= elementAddresses.size()) {
+            throw new WasmTrapException("Unknown element segment " + index);
+        }
+        return (ElementInstance) store.resolve(elementAddresses.get(index).intValue());
     }
 
     /**
@@ -184,11 +242,11 @@ public final class ModuleInstance {
      * @param index table index / 테이블 인덱스
      * @return table instance / 테이블 인스턴스
      */
-    public Object table(int index) {
+    public TableInstance table(int index) {
         if (index < 0 || index >= tableAddresses.size()) {
             throw new WasmTrapException("Unknown table " + index);
         }
-        return store.resolve(tableAddresses.get(index).intValue());
+        return (TableInstance) store.resolve(tableAddresses.get(index).intValue());
     }
 
     /**
