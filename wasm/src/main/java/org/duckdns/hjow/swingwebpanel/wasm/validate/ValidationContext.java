@@ -16,6 +16,7 @@ import org.duckdns.hjow.swingwebpanel.wasm.model.Import;
 import org.duckdns.hjow.swingwebpanel.wasm.model.Instruction;
 import org.duckdns.hjow.swingwebpanel.wasm.model.MemoryType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.TableType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule;
 
 /**
@@ -42,8 +43,8 @@ public final class ValidationContext {
     /** All global types: imports then definitions. / 모든 전역 타입: 가져오기 뒤 정의. */
     private final List<GlobalType> globals;
 
-    /** Number of element segments. / 요소 세그먼트 수. */
-    private final int elementCount;
+    /** Element types of the element segments. / 요소 세그먼트의 원소 타입. */
+    private final List<ValueType> elementTypes;
 
     /** Number of data segments. / 데이터 세그먼트 수. */
     private final int dataCount;
@@ -60,19 +61,19 @@ public final class ValidationContext {
      * @param tables all table types / 모든 테이블 타입
      * @param memories all memory types / 모든 메모리 타입
      * @param globals all global types / 모든 전역 타입
-     * @param elementCount element segment count / 요소 세그먼트 수
+     * @param elementTypes element segment types / 요소 세그먼트 타입
      * @param dataCount data segment count / 데이터 세그먼트 수
      * @param declaredFunctions declared function indices / 선언된 함수 인덱스
      */
     public ValidationContext(List<FunctionType> types, List<FunctionType> functions,
             List<TableType> tables, List<MemoryType> memories, List<GlobalType> globals,
-            int elementCount, int dataCount, Set<Integer> declaredFunctions) {
+            List<ValueType> elementTypes, int dataCount, Set<Integer> declaredFunctions) {
         this.types = types;
         this.functions = functions;
         this.tables = tables;
         this.memories = memories;
         this.globals = globals;
-        this.elementCount = elementCount;
+        this.elementTypes = elementTypes;
         this.dataCount = dataCount;
         this.declaredFunctions = declaredFunctions;
     }
@@ -114,8 +115,12 @@ public final class ValidationContext {
         }
         Set<Integer> declared = new HashSet<Integer>();
         collectDeclared(module, declared);
+        List<ValueType> elementTypes = new ArrayList<ValueType>();
+        for (int index = 0; index < module.getElements().size(); index++) {
+            elementTypes.add(module.getElements().get(index).getElementType());
+        }
         return new ValidationContext(types, functions, tables, memories, globals,
-                module.getElements().size(), module.getData().size(), declared);
+                elementTypes, module.getData().size(), declared);
     }
 
     /**
@@ -251,7 +256,18 @@ public final class ValidationContext {
      * @return element count / 요소 수
      */
     public int getElementCount() {
-        return elementCount;
+        return elementTypes.size();
+    }
+
+    /**
+     * Returns the element type of one segment.
+     * 한 세그먼트의 원소 타입을 반환한다.
+     *
+     * @param index segment index / 세그먼트 인덱스
+     * @return element reference type / 원소 참조 타입
+     */
+    public ValueType getElementType(int index) {
+        return elementTypes.get(index);
     }
 
     /**

@@ -624,23 +624,32 @@ public final class FunctionValidator {
             popExpect(ValueType.I32);
             popExpect(ValueType.I32);
             return;
-        case 12: // table.init
-            table((int) instruction.getB());
-            elementIndex((int) instruction.getA());
+        case 12: { // table.init
+            TableType table = table((int) instruction.getB());
+            int element = (int) instruction.getA();
+            elementIndex(element);
+            if (table.getElementType() != context.getElementType(element)) {
+                throw new WasmValidationException("table.init element type mismatch");
+            }
             popExpect(ValueType.I32);
             popExpect(ValueType.I32);
             popExpect(ValueType.I32);
             return;
+        }
         case 13: // elem.drop
             elementIndex((int) instruction.getA());
             return;
-        case 14: // table.copy
-            table((int) instruction.getA());
-            table((int) instruction.getB());
+        case 14: { // table.copy
+            TableType destination = table((int) instruction.getA());
+            TableType source = table((int) instruction.getB());
+            if (destination.getElementType() != source.getElementType()) {
+                throw new WasmValidationException("table.copy element types differ");
+            }
             popExpect(ValueType.I32);
             popExpect(ValueType.I32);
             popExpect(ValueType.I32);
             return;
+        }
         case 15: { // table.grow
             TableType table = table((int) instruction.getA());
             popExpect(ValueType.I32);

@@ -41,6 +41,8 @@ public final class WasmValidationTest {
         checkNumericAndParametric();
         checkVariablesAndReferences();
         checkBlockAndBranchTypes();
+        checkCallTypes();
+        checkMemoryAndTableInstructions();
         checkIndexSpaces();
     }
 
@@ -310,6 +312,151 @@ public final class WasmValidationTest {
                 .functions(new int[] { 0 })
                 .codes(bodies(body(new byte[] { 0x41, 0, 0x41, 1, 0x04, 0, 0x1a, 0x42, 0, 0x0b, 0x1a, 0x0b })))
                 .build());
+    }
+
+    /** Checks direct and indirect call signatures. / 직접·간접 호출 시그니처를 확인한다. */
+    private static void checkCallTypes() {
+        FunctionType callTarget = function(new ValueType[] { ValueType.I32 }, new ValueType[] { ValueType.I64 });
+        FunctionType caller = function(NONE, NONE);
+        // 정상 직접 호출
+        ModuleValidator.validate(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { callTarget, caller }))
+                .functions(new int[] { 0, 1 })
+                .codes(bodies(
+                    body(new byte[] { 0x20, 0, (byte) 0xad, 0x0b }),
+                    body(new byte[] { 0x41, 1, 0x10, 0, 0x1a, 0x0b })))
+                .build());
+        // 인수 타입 불일치
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { callTarget, caller }))
+                .functions(new int[] { 0, 1 })
+                .codes(bodies(
+                    body(new byte[] { 0x20, 0, (byte) 0xad, 0x0b }),
+                    body(new byte[] { 0x42, 1, 0x10, 0, 0x1a, 0x0b })))
+                .build());
+        // 간접 호출: 첫 테이블과 두 번째 funcref 테이블 모두 가능하다.
+        ModuleValidator.validate(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { callTarget, caller }))
+                .tables(Arrays.asList(new TableType[] {
+                    new TableType(ValueType.EXTERNREF, new Limits(1, -1)),
+                    new TableType(ValueType.FUNCREF, new Limits(1, -1)) }))
+                .functions(new int[] { 1 })
+                .codes(bodies(body(new byte[] { 0x41, 1, 0x41, 0, 0x11, 0, 1, 0x1a, 0x0b })))
+                .build());
+        // 타입 인덱스 범위 오류
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { caller }))
+                .tables(Arrays.asList(new TableType[] { new TableType(ValueType.FUNCREF, new Limits(1, -1)) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x41, 0, 0x11, 5, 0, 0x0b })))
+                .build());
+        // 여러 결과를 가진 호출
+        FunctionType multi = function(NONE, new ValueType[] { ValueType.I32, ValueType.I64 });
+        ModuleValidator.validate(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { multi, caller }))
+                .functions(new int[] { 0, 1 })
+                .codes(bodies(
+                    body(new byte[] { 0x41, 1, 0x42, 2, 0x0b }),
+                    body(new byte[] { 0x10, 0, 0x1a, 0x1a, 0x0b })))
+                .build());
+    }
+
+    /** Checks memory and table instruction stack types and indices. / 메모리·테이블 명령의 스택 타입과 인덱스를 확인한다. */
+    private static void checkMemoryAndTableInstructions() {
+        // 메모리 load/store 와 크기·증가·복사·채우기·초기화
+        expectValidBodyWithMemory(new byte[] { 0x41, 0, 0x41, 1, 0x36, 2, 0, 0x0b }, false);
+        expectValidBodyWithMemory(new byte[] { 0x41, 0, 0x28, 2, 0, 0x1a, 0x0b }, false);
+        expectInvalid(bodyModule(new byte[] { 0x41, 0, 0x42, 1, 0x36, 2, 0, 0x0b }, true, false));
+        expectValidBodyWithMemory(new byte[] { 0x3f, 0, 0x1a, 0x0b }, false);
+        expectValidBodyWithMemory(new byte[] { 0x41, 1, 0x40, 0, 0x1a, 0x0b }, false);
+        expectValidBodyWithMemory(new byte[] { 0x41, 0, 0x41, 0, 0x41, 0,
+            (byte) 0xfc, 10, 0, 0, 0x0b }, false);
+        expectValidBodyWithMemory(new byte[] { 0x41, 0, 0x41, 0, 0x41, 0,
+            (byte) 0xfc, 11, 0, 0x0b }, false);
+        // 데이터 세그먼트가 있을 때만 memory.init 이 유효하다.
+        expectValidBodyWithMemory(new byte[] { 0x41, 0, 0x41, 0, 0x41, 0,
+            (byte) 0xfc, 8, 0, 0, 0x0b }, true);
+        expectInvalid(bodyModule(new byte[] { 0x41, 0, 0x41, 0, 0x41, 0,
+            (byte) 0xfc, 8, 0, 0, 0x0b }, true, false));
+        // 테이블 get/set/size/grow
+        expectValidTableBody(new byte[] { 0x41, 0, 0x25, 0, 0x1a, 0x0b }, true);
+        expectValidTableBody(new byte[] { 0x41, 0, (byte) 0xd0, 0x6f, 0x26, 0, 0x0b }, true);
+        expectInvalid(tableModule(new byte[] { 0x41, 0, 0x41, 0, 0x26, 0, 0x0b }, true));
+        expectValidTableBody(new byte[] { (byte) 0xfc, 16, 0, 0x1a, 0x0b }, true);
+        expectValidTableBody(new byte[] { (byte) 0xd0, 0x6f, 0x41, 1, (byte) 0xfc, 15, 0, 0x1a, 0x0b }, true);
+        // 다른 원소 타입 사이의 table.copy 는 실패한다.
+        expectInvalid(twoTableCopyModule());
+        // 요소 타입이 다른 table.init 은 실패한다.
+        expectInvalid(tableInitModule());
+    }
+
+    /** Builds a plain module with an optional memory, data segment and body. / 선택 메모리·데이터 세그먼트와 몸체로 모듈을 만든다. */
+    private static org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule bodyModule(
+            byte[] expression, boolean withMemory, boolean withData) {
+        WasmTestModuleBuilder builder = new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(expression)));
+        if (withMemory) {
+            builder.memories(Arrays.asList(new MemoryType[] { new MemoryType(new Limits(1, -1)) }));
+        }
+        if (withData) {
+            builder.data(Arrays.asList(new org.duckdns.hjow.swingwebpanel.wasm.model.DataSegment[] {
+                new org.duckdns.hjow.swingwebpanel.wasm.model.DataSegment(
+                    org.duckdns.hjow.swingwebpanel.wasm.model.DataSegment.PASSIVE, -1, null, new byte[] { 1 }) }));
+            builder.dataCount(1);
+        }
+        return builder.build();
+    }
+
+    /** Validates a memory body. / 메모리 몸체를 검증한다. */
+    private static void expectValidBodyWithMemory(byte[] expression, boolean withData) {
+        ModuleValidator.validate(bodyModule(expression, true, withData));
+    }
+
+    /** Builds a module with one externref table and a body. / externref 테이블 하나와 몸체의 모듈을 만든다. */
+    private static org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule tableModule(byte[] expression, boolean externref) {
+        return new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .tables(Arrays.asList(new TableType[] {
+                    new TableType(externref ? ValueType.EXTERNREF : ValueType.FUNCREF, new Limits(1, -1)) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(expression)))
+                .build();
+    }
+
+    /** Validates a table body. / 테이블 몸체를 검증한다. */
+    private static void expectValidTableBody(byte[] expression, boolean externref) {
+        ModuleValidator.validate(tableModule(expression, externref));
+    }
+
+    /** Builds a table.copy between funcref and externref tables. / funcref·externref 테이블 사이의 table.copy 모듈을 만든다. */
+    private static org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule twoTableCopyModule() {
+        return new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .tables(Arrays.asList(new TableType[] {
+                    new TableType(ValueType.FUNCREF, new Limits(1, -1)),
+                    new TableType(ValueType.EXTERNREF, new Limits(1, -1)) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x41, 0, 0x41, 0, 0x41, 0,
+                    (byte) 0xfc, 14, 0, 1, 0x0b })))
+                .build();
+    }
+
+    /** Builds a table.init whose element type differs from the table. / 원소 타입이 테이블과 다른 table.init 모듈을 만든다. */
+    private static org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule tableInitModule() {
+        return new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .tables(Arrays.asList(new TableType[] {
+                    new TableType(ValueType.EXTERNREF, new Limits(1, -1)) }))
+                .elements(Arrays.asList(new org.duckdns.hjow.swingwebpanel.wasm.model.ElementSegment[] {
+                    new org.duckdns.hjow.swingwebpanel.wasm.model.ElementSegment(1,
+                        org.duckdns.hjow.swingwebpanel.wasm.model.ElementSegment.PASSIVE, -1, null,
+                        ValueType.FUNCREF, new int[] { 0 }, null) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x41, 0, 0x41, 0, 0x41, 0,
+                    (byte) 0xfc, 12, 0, 0, 0x0b })))
+                .build();
     }
 
     /** Checks import type resolution and function index ordering. / 가져오기 타입 해석과 함수 인덱스 순서를 확인한다. */
