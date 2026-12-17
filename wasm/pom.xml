@@ -11,6 +11,13 @@
   <artifactId>swingwebpanel-wasm</artifactId>
   <name>SwingWebPanel WebAssembly</name>
   <description>Optional pure Java WebAssembly implementation</description>
+  <dependencies>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>swingwebpanel-js</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+  </dependencies>
   <properties>
     <swp.jdk6.checkPhase>none</swp.jdk6.checkPhase>
     <swp.createdBy>wasm (JDK 6)</swp.createdBy>
@@ -64,6 +71,15 @@
                     <java classname="org.duckdns.hjow.swingwebpanel.wasm.WasmSelfTest"
                           jvm="${swp.java}" fork="true" failonerror="true" timeout="30000">
                       <classpath><path refid="wasm.test.classes"/><path refid="wasm.test.addon"/></classpath>
+                    </java>
+                    <java classname="org.duckdns.hjow.swingwebpanel.wasm.WasmJsNamespaceTest"
+                          jvm="${swp.java}" fork="true" failonerror="true" timeout="60000">
+                      <jvmarg value="-Djava.awt.headless=true"/>
+                      <classpath>
+                        <path refid="wasm.test.classes"/>
+                        <path refid="wasm.test.browser"/>
+                        <path refid="wasm.test.addon"/>
+                      </classpath>
                     </java>
                     <java classname="org.duckdns.hjow.swingwebpanel.wasm.WasmEngineSmoke"
                           jvm="${swp.java}" fork="true" failonerror="true" timeout="30000">

@@ -188,7 +188,7 @@ JS 바인딩은 `wasm/…/js`에, realm·바이트 버퍼의 공용 확장점은
 
 | 작업 | 선행 | 위치와 기준 | 구현 범위와 완료 시험 |
 | --- | --- | --- | --- |
-| [ ] P65-03-a01 per-realm 기본 객체 | P65-01-b03·P65-02-e01 | `wasm/js/WasmNamespace`, `engine/…/js/JsRealm`. JS §4–5 | namespace 및 내장 생성자·메서드의 프로토타입, 이름·길이·프로퍼티 기술자를 시험 경로에 설치한다. 같은 realm의 반복 조회와 별도 realm의 생성자·프로토타입 분리를 확인한다. |
+| [x] P65-03-a01 per-realm 기본 객체 | P65-01-b03·P65-02-e01 | `wasm/js/WasmNamespace`, `engine/…/js/JsRealm`. JS §4–5 | namespace 및 내장 생성자·메서드의 프로토타입, 이름·길이·프로퍼티 기술자를 시험 경로에 설치한다. 같은 realm의 반복 조회와 별도 realm의 생성자·프로토타입 분리를 확인한다. |
 | [ ] P65-03-a02 Store와 객체 캐시 | P65-03-a01 | `wasm/js/WasmAgent`, `JsRealm`. JS §4.1–2 | agent의 Store와 함수·메모리·테이블·글로벌 래퍼 캐시 경계를 정한다. 같은 자원의 반복 내보내기는 같은 래퍼를 반환하며 별개의 agent가 Store 주소나 래퍼를 공유하지 않는지 확인한다. |
 | [ ] P65-03-a03 Number·BigInt 변환 | P65-03-a01·P65-02-f08 | `wasm/js/WasmValueConversions`, 엔진 Number·BigInt 연산. JS §5.6 | i32의 JS 숫자 강제 변환, i64의 BigInt 계약, f32 반올림과 f64·NaN·−0 변환을 구현한다. i64에 Number를 넘기는 실패, 64비트 경계를 넘는 BigInt, −0의 관찰 결과를 확인한다. |
 | [ ] P65-03-a04 참조 변환 | P65-03-a02·P65-02-g05 | `wasm/js/WasmValueConversions`. JS §5.6 | externref의 null·undefined·객체 동일성과 funcref로 허용되는 래퍼를 구현한다. 내보낸 함수 및 null과 일반 JS 함수·원시값이 입력됐을 때 각 대상 타입의 결과를 대조한다. |

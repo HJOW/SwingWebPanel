@@ -33,7 +33,7 @@ public final class WasmBrowserSmoke {
                     + "worker.onmessage=function(e){document.title=[typeof WebAssembly,document.getElementById('value').textContent,e.data]"
                     + ".join(':');worker.terminate();URL.revokeObjectURL(url);};"
                     + "worker.onerror=function(){document.title='worker error';};</script>", "text/html");
-            String expected = "undefined:21:undefined:42";
+            String expected = "present".equals(args[0]) ? "object:21:object:42" : "undefined:21:undefined:42";
             long end = System.nanoTime() + 15000000000L;
             // 실제 문서의 DOM 조회와 Worker 메시지 콜백이 끝날 때까지 기다린다.
             while (!expected.equals(panel.getTitle()) && !"worker error".equals(panel.getTitle()) && System.nanoTime() < end) {

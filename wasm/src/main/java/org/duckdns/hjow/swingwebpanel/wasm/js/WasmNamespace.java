@@ -1,0 +1,222 @@
+package org.duckdns.hjow.swingwebpanel.wasm.js;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import org.duckdns.hjow.swingwebpanel.js.JsException;
+import org.duckdns.hjow.swingwebpanel.js.JsObject;
+import org.duckdns.hjow.swingwebpanel.js.JsRealm;
+import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
+import org.duckdns.hjow.swingwebpanel.js.PropertyDescriptor;
+import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
+
+/**
+ * Installs the {@code WebAssembly} namespace object of the JavaScript API
+ * (WebAssembly JS Interface §4–5) into one realm: the {@code Module},
+ * {@code Instance}, {@code Memory}, {@code Table} and {@code Global}
+ * constructors with their prototypes, and the {@code CompileError},
+ * {@code LinkError} and {@code RuntimeError} error types.
+ * Every realm gets fresh objects; nothing is shared between realms.
+ * <p>
+ * JavaScript API 의 {@code WebAssembly} 네임스페이스 객체(WebAssembly JS Interface
+ * §4–5)를 realm 하나에 설치한다: {@code Module}·{@code Instance}·{@code Memory}·
+ * {@code Table}·{@code Global} 생성자와 프로토타입, {@code CompileError}·
+ * {@code LinkError}·{@code RuntimeError} 오류 타입이다.
+ * realm 마다 새 객체를 만들며 realm 사이에 아무것도 공유하지 않는다.
+ */
+public final class WasmNamespace {
+
+    /** Global name of the namespace. / 네임스페이스의 전역 이름. */
+    public static final String NAME = "WebAssembly";
+
+    /** Realm receiving the namespace. / 네임스페이스를 받는 realm. */
+    private final JsRealm realm;
+
+    /** The namespace object itself. / 네임스페이스 객체 자체. */
+    private final JsObject namespace;
+
+    /** Constructors by name, including the error types. / 오류 타입을 포함한 이름별 생성자. */
+    private final Map<String, NativeFunction> constructors = new LinkedHashMap<String, NativeFunction>();
+
+    /** Prototypes by constructor name. / 생성자 이름별 프로토타입. */
+    private final Map<String, JsObject> prototypes = new LinkedHashMap<String, JsObject>();
+
+    /**
+     * Builds the namespace for one realm.
+     * realm 하나의 네임스페이스를 만든다.
+     *
+     * @param realm target realm / 대상 realm
+     */
+    private WasmNamespace(JsRealm realm) {
+        this.realm = realm;
+        this.namespace = new JsObject(realm.getObjectPrototype());
+        installConstructors();
+        installErrorTypes();
+        namespace.defineOwnProperty(WellKnownSymbols.TO_STRING_TAG,
+                PropertyDescriptor.data(org.duckdns.hjow.swingwebpanel.js.JsString.of(NAME), false, false, true));
+    }
+
+    /**
+     * Installs the namespace into a realm and returns it.
+     * 네임스페이스를 realm 에 설치하고 반환한다.
+     *
+     * @param realm target realm / 대상 realm
+     * @return the namespace object / 네임스페이스 객체
+     */
+    public static JsObject install(JsRealm realm) {
+        WasmNamespace binding = new WasmNamespace(realm);
+        realm.getGlobalObject().defineOwnProperty(NAME,
+                PropertyDescriptor.data(binding.namespace, true, false, true));
+        return binding.namespace;
+    }
+
+    /**
+     * Installs the five interface constructors and their prototype members.
+     * 다섯 인터페이스 생성자와 프로토타입 멤버를 설치한다.
+     */
+    private void installConstructors() {
+        JsObject module = constructor("Module", 1);
+        JsObject instance = constructor("Instance", 1);
+        JsObject memory = constructor("Memory", 0);
+        JsObject table = constructor("Table", 1);
+        JsObject global = constructor("Global", 1);
+
+        // Instance.prototype.exports (JS §5.2)
+        realm.getter(instance, "exports", new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                throw JsException.typeError("WebAssembly.Instance.exports is not available yet");
+            }
+        });
+        // Memory.prototype.buffer, grow (JS §5.3)
+        realm.getter(memory, "buffer", new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                throw JsException.typeError("WebAssembly.Memory.buffer is not available yet");
+            }
+        });
+        realm.method(memory, "grow", 1, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                throw JsException.typeError("WebAssembly.Memory.grow is not available yet");
+            }
+        });
+        // Table.prototype.length (JS §5.4)
+        realm.getter(table, "length", new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                throw JsException.typeError("WebAssembly.Table.length is not available yet");
+            }
+        });
+        // Global.prototype.value (JS §5.5)
+        realm.getter(global, "value", new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                throw JsException.typeError("WebAssembly.Global.value is not available yet");
+            }
+        });
+        // Table.prototype.get/set/grow (JS §5.4)
+        for (int index = 0; index < 3; index++) {
+            final String name = index == 0 ? "get" : (index == 1 ? "set" : "grow");
+            realm.method(table, name, index == 2 ? 1 : (index == 0 ? 1 : 2), new NativeFunction.Call() {
+                public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                    throw JsException.typeError("WebAssembly.Table." + name + " is not available yet");
+                }
+            });
+        }
+        // Global.prototype.valueOf (JS §5.5)
+        realm.method(global, "valueOf", 0, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                throw JsException.typeError("WebAssembly.Global.valueOf is not available yet");
+            }
+        });
+        prototypes.put("Module", module);
+        prototypes.put("Instance", instance);
+        prototypes.put("Memory", memory);
+        prototypes.put("Table", table);
+        prototypes.put("Global", global);
+    }
+
+    /**
+     * Installs one interface constructor with its prototype and the namespace
+     * property, returning the prototype for member installation.
+     * 인터페이스 생성자 하나를 프로토타입과 네임스페이스 속성까지 설치하고,
+     * 멤버 설치를 위해 프로토타입을 반환한다.
+     *
+     * @param name constructor name / 생성자 이름
+     * @param length declared length / 선언 길이
+     * @return the prototype object / 프로토타입 객체
+     */
+    private JsObject constructor(final String name, int length) {
+        final JsObject prototype = new JsObject(realm.getObjectPrototype());
+        NativeFunction ctor = new NativeFunction(realm, name, length, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                throw JsException.typeError(name + " is a constructor and must be called with new");
+            }
+        }, new NativeFunction.Construct() {
+            public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
+                throw JsException.typeError(name + " construction is not available yet");
+            }
+        });
+        ctor.defineOwnProperty("prototype", PropertyDescriptor.data(prototype, false, false, false));
+        prototype.defineOwnProperty("constructor", PropertyDescriptor.data(ctor, true, false, true));
+        namespace.defineOwnProperty(name, PropertyDescriptor.data(ctor, true, false, true));
+        constructors.put(name, ctor);
+        return prototype;
+    }
+
+    /**
+     * Installs the three WebAssembly error types whose prototypes inherit
+     * {@code Error.prototype} (JS §5.7).
+     * {@code Error.prototype} 을 상속하는 세 WebAssembly 오류 타입을 설치한다(JS §5.7).
+     */
+    private void installErrorTypes() {
+        String[] names = { "CompileError", "LinkError", "RuntimeError" };
+        for (int index = 0; index < names.length; index++) {
+            final String name = names[index];
+            final JsObject prototype = new JsObject(realm.getErrorPrototype(org.duckdns.hjow.swingwebpanel.js.ErrorKind.ERROR));
+            prototype.defineOwnProperty("name", PropertyDescriptor.data(
+                    org.duckdns.hjow.swingwebpanel.js.JsString.of(name), true, false, true));
+            prototype.defineOwnProperty("message", PropertyDescriptor.data(
+                    org.duckdns.hjow.swingwebpanel.js.JsString.of(""), true, false, true));
+            NativeFunction ctor = new NativeFunction(realm, name, 1, new NativeFunction.Call() {
+                public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                    return createError(prototype, args);
+                }
+            }, new NativeFunction.Construct() {
+                public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
+                    return createError(prototype, args);
+                }
+            });
+            ctor.defineOwnProperty("prototype", PropertyDescriptor.data(prototype, false, false, false));
+            prototype.defineOwnProperty("constructor", PropertyDescriptor.data(ctor, true, false, true));
+            namespace.defineOwnProperty(name, PropertyDescriptor.data(ctor, true, false, true));
+            constructors.put(name, ctor);
+        }
+    }
+
+    /**
+     * Creates one error object with the given prototype and an optional message.
+     * 주어진 프로토타입과 선택 메시지로 오류 객체 하나를 만든다.
+     *
+     * @param prototype error prototype / 오류 프로토타입
+     * @param args constructor arguments / 생성자 인수
+     * @return new error object / 새 오류 객체
+     */
+    private JsObject createError(JsObject prototype, JsValue[] args) {
+        JsObject error = new JsObject(prototype);
+        if (args.length > 0 && !args[0].isUndefined()) {
+            error.defineOwnProperty("message", PropertyDescriptor.data(
+                    org.duckdns.hjow.swingwebpanel.js.JsString.of(
+                        org.duckdns.hjow.swingwebpanel.js.Ops.toString(args[0])), true, false, true));
+        }
+        return error;
+    }
+
+    /**
+     * Returns one installed constructor by name.
+     * 이름으로 설치된 생성자 하나를 반환한다.
+     *
+     * @param name constructor name / 생성자 이름
+     * @return constructor or null / 생성자 또는 null
+     */
+    public NativeFunction getConstructor(String name) {
+        return constructors.get(name);
+    }
+}
