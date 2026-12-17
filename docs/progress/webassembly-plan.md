@@ -203,7 +203,7 @@ JS 바인딩은 `wasm/…/js`에, realm·바이트 버퍼의 공용 확장점은
 | [x] P65-03-b02 동기 Module 생성 | P65-03-b01 | `wasm/js/WasmModuleObject`. JS §5.1 | `new WebAssembly.Module`, 내부 바이트 사본과 검증 결과를 구성한다. 잘못된 바이트는 CompileError, `new` 없이 호출하면 TypeError, 이후 원본 바이트를 바꿔도 만들어진 모듈이 변하지 않는지 확인한다. |
 | [x] P65-03-b03 Module 메타데이터 | P65-03-b02 | `wasm/js/WasmModuleObject`. JS §5.1 | `imports`·`exports`의 순서와 종류, `customSections`의 같은 이름 여러 개와 각 payload 사본을 반환한다. 빈 결과, 중복 custom 이름, 반환 버퍼를 바꾼 뒤 다시 조회하는 사례를 확인한다. |
 | [x] P65-03-b04 import 속성 먼저 읽기 | P65-03-a02~a04·P65-03-a06·P65-03-b02·P65-02-i01 | `wasm/js/WasmImports`. JS §5의 `read the imports` | 이름별 JS 속성을 규격 순서로 읽고 네 자원 타입의 래퍼를 Core에 넘긴다. getter 기록을 통해 접근 순서와 예외 전파를 확인한다. import 객체가 없을 때와 타입·한도가 맞지 않을 때의 오류 종류를 대조한다. |
-| [ ] P65-03-b05 동기 Instance·exports | P65-03-b04·P65-02-i04 | `wasm/js/WasmInstanceObject`. JS §5.2 | Module을 링크·인스턴스화하고 exports 객체를 한 번 만든다. 프로토타입·프로퍼티 판정, 저장소 주소가 같은 내보내기의 동일성, 시작 함수 트랩 시 실패와 정상 호출의 결과를 확인한다. |
+| [x] P65-03-b05 동기 Instance·exports | P65-03-b04·P65-02-i04 | `wasm/js/WasmInstanceObject`. JS §5.2 | Module을 링크·인스턴스화하고 exports 객체를 한 번 만든다. 프로토타입·프로퍼티 판정, 저장소 주소가 같은 내보내기의 동일성, 시작 함수 트랩 시 실패와 정상 호출의 결과를 확인한다. |
 | [ ] P65-03-b06 compile Promise | P65-03-b02 | `wasm/js/WasmNamespace`, `engine/…/js/builtins/meta/PromiseJobs`. JS §5 | `WebAssembly.compile`의 입력 사본 생성과 비동기 결과 전달을 연결한다. 합법 모듈 resolve, 잘못된 바이트 CompileError reject, 타입 오류 및 호출 직후 원본 변경과 Promise 콜백 순서를 확인한다. |
 | [ ] P65-03-b07 instantiate 오버로드 | P65-03-b05·P65-03-b06 | `wasm/js/WasmNamespace`. JS §5 | Module 입력은 Instance, 바이트 입력은 module과 instance를 가진 결과를 resolve한다. import 연결 실패·시작 트랩·잘못된 입력의 reject와 속성 접근 순서를 확인한다. |
 

@@ -42,6 +42,9 @@ public final class WasmNamespace {
     /** Prototypes by constructor name. / 생성자 이름별 프로토타입. */
     private final Map<String, JsObject> prototypes = new LinkedHashMap<String, JsObject>();
 
+    /** Agent owning the store and wrappers of this realm. / 이 realm 의 저장소와 래퍼를 소유한 에이전트. */
+    private final WasmAgent agent;
+
     /**
      * Builds the namespace for one realm.
      * realm 하나의 네임스페이스를 만든다.
@@ -50,6 +53,7 @@ public final class WasmNamespace {
      */
     private WasmNamespace(JsRealm realm) {
         this.realm = realm;
+        this.agent = new WasmAgent(realm);
         this.namespace = new JsObject(realm.getObjectPrototype());
         installConstructors();
         installErrorTypes();
@@ -180,17 +184,54 @@ public final class WasmNamespace {
         };
         moduleConstructor.defineOwnProperty("customSections", PropertyDescriptor.data(
                 new NativeFunction(realm, "customSections", 2, customSections), true, false, true));
-        JsObject instance = constructor("Instance", 1);
+        final JsObject instancePrototype = new JsObject(realm.getObjectPrototype());
+        NativeFunction instanceConstructor = new NativeFunction(realm, "Instance", 1, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                throw JsException.typeError("WebAssembly.Instance is a constructor and must be called with new");
+            }
+        }, new NativeFunction.Construct() {
+            public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
+                JsValue moduleValue = org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0);
+                if (!(moduleValue instanceof WasmModuleObject)) {
+                    throw JsException.typeError("Argument is not a WebAssembly.Module");
+                }
+                WasmModuleObject moduleObject = (WasmModuleObject) moduleValue;
+                org.duckdns.hjow.swingwebpanel.wasm.runtime.ModuleLinker linker = WasmImports.read(
+                        r, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 1),
+                        moduleObject.getValidatedModule().getModule(), agent);
+                org.duckdns.hjow.swingwebpanel.wasm.runtime.ModuleInstance instance;
+                try {
+                    instance = org.duckdns.hjow.swingwebpanel.wasm.runtime.Instantiation.instantiate(
+                            moduleObject.getValidatedModule(), agent.getStore(), linker,
+                            org.duckdns.hjow.swingwebpanel.wasm.runtime.ExecutionLimits.DEFAULT);
+                } catch (org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmInstantiationException failure) {
+                    throw WasmErrors.linkError(r, failure.getMessage());
+                } catch (org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmTrapException trap) {
+                    throw WasmErrors.runtimeError(r, trap.getMessage());
+                }
+                JsObject exports = buildExports(r, instance, moduleObject.getValidatedModule().getModule());
+                JsObject prototype = org.duckdns.hjow.swingwebpanel.js.Ops.getPrototypeFromConstructor(
+                        r, newTarget, instancePrototype);
+                return new WasmInstanceObject(prototype, instance, exports, agent);
+            }
+        });
+        instanceConstructor.defineOwnProperty("prototype", PropertyDescriptor.data(instancePrototype, false, false, false));
+        instancePrototype.defineOwnProperty("constructor", PropertyDescriptor.data(instanceConstructor, true, false, true));
+        namespace.defineOwnProperty("Instance", PropertyDescriptor.data(instanceConstructor, true, false, true));
+        constructors.put("Instance", instanceConstructor);
+        realm.getter(instancePrototype, "exports", new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                if (!(thisValue instanceof WasmInstanceObject)) {
+                    throw JsException.typeError("Receiver is not a WebAssembly.Instance");
+                }
+                return ((WasmInstanceObject) thisValue).getExports();
+            }
+        });
+        JsObject instance = instancePrototype;
         JsObject memory = constructor("Memory", 0);
         JsObject table = constructor("Table", 1);
         JsObject global = constructor("Global", 1);
 
-        // Instance.prototype.exports (JS §5.2)
-        realm.getter(instance, "exports", new NativeFunction.Call() {
-            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                throw JsException.typeError("WebAssembly.Instance.exports is not available yet");
-            }
-        });
         // Memory.prototype.buffer, grow (JS §5.3)
         realm.getter(memory, "buffer", new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
@@ -234,6 +275,40 @@ public final class WasmNamespace {
         prototypes.put("Memory", memory);
         prototypes.put("Table", table);
         prototypes.put("Global", global);
+    }
+
+    /**
+     * Builds the exports object of an instance, wrapping each external value
+     * through the agent so repeated exports are identical.
+     * 내보내기 객체를 만든다. 각 외부 값을 에이전트로 감싸 반복 내보내기가 같은 객체가 되게 한다.
+     *
+     * @param realm    realm / realm
+     * @param instance runtime instance / 실행 인스턴스
+     * @param module   decoded module / 해석한 모듈
+     * @return exports object / 내보내기 객체
+     */
+    private JsObject buildExports(JsRealm realm, org.duckdns.hjow.swingwebpanel.wasm.runtime.ModuleInstance instance,
+            org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule module) {
+        JsObject exports = realm.newObject();
+        for (int index = 0; index < module.getExports().size(); index++) {
+            org.duckdns.hjow.swingwebpanel.wasm.model.Export entry = module.getExports().get(index);
+            JsObject wrapper;
+            if (entry.getKind() == 0) {
+                wrapper = agent.wrapFunction((org.duckdns.hjow.swingwebpanel.wasm.runtime.FunctionInstance)
+                        instance.getStore().resolve(instance.getFunctionAddress(entry.getIndex())));
+            } else if (entry.getKind() == 1) {
+                wrapper = agent.wrapTable((org.duckdns.hjow.swingwebpanel.wasm.runtime.TableInstance)
+                        instance.getStore().resolve(instance.getTableAddress(entry.getIndex())));
+            } else if (entry.getKind() == 2) {
+                wrapper = agent.wrapMemory((org.duckdns.hjow.swingwebpanel.wasm.runtime.LinearMemory)
+                        instance.getStore().resolve(instance.getMemoryAddress(entry.getIndex())));
+            } else {
+                wrapper = agent.wrapGlobal((org.duckdns.hjow.swingwebpanel.wasm.runtime.GlobalInstance)
+                        instance.getStore().resolve(instance.getGlobalAddress(entry.getIndex())));
+            }
+            exports.defineOwnProperty(entry.getName(), PropertyDescriptor.data(wrapper, true, true, true));
+        }
+        return exports;
     }
 
     /**

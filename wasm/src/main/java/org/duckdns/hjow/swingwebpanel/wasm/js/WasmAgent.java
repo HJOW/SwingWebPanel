@@ -93,9 +93,47 @@ public final class WasmAgent {
      * @param function function instance / 함수 인스턴스
      * @return cached wrapper / 캐시한 래퍼
      */
-    public JsObject wrapFunction(FunctionInstance function) {
-        JsObject wrapper = wrap(function, "Function");
-        wrappedFunctions.put(wrapper, function);
+    public JsObject wrapFunction(final FunctionInstance function) {
+        int address = addressOf(function);
+        String key = "Function:" + address;
+        JsObject wrapper = wrappers.get(key);
+        if (wrapper == null) {
+            wrapper = new org.duckdns.hjow.swingwebpanel.js.NativeFunction(realm, "",
+                    function.getType().getParamCount(), new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {
+                public org.duckdns.hjow.swingwebpanel.js.JsValue call(JsRealm r,
+                        org.duckdns.hjow.swingwebpanel.js.JsValue thisValue,
+                        org.duckdns.hjow.swingwebpanel.js.JsValue[] args) {
+                    org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmValue[] wasmArguments =
+                            new org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmValue[args.length];
+                    for (int index = 0; index < args.length; index++) {
+                        wasmArguments[index] = WasmValueConversions.toWasm(args[index],
+                                function.getType().getParam(index), WasmAgent.this);
+                    }
+                    org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmValue[] results;
+                    try {
+                        results = new org.duckdns.hjow.swingwebpanel.wasm.runtime.Interpreter(getStore(),
+                                org.duckdns.hjow.swingwebpanel.wasm.runtime.ExecutionLimits.DEFAULT)
+                                .invoke(function, wasmArguments);
+                    } catch (org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmTrapException trap) {
+                        throw WasmErrors.runtimeError(r, trap.getMessage());
+                    }
+                    if (results.length == 0) {
+                        return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
+                    }
+                    if (results.length == 1) {
+                        return WasmValueConversions.toJs(results[0], WasmAgent.this);
+                    }
+                    org.duckdns.hjow.swingwebpanel.js.JsValue[] values =
+                            new org.duckdns.hjow.swingwebpanel.js.JsValue[results.length];
+                    for (int index = 0; index < results.length; index++) {
+                        values[index] = WasmValueConversions.toJs(results[index], WasmAgent.this);
+                    }
+                    return new org.duckdns.hjow.swingwebpanel.js.JsArray(r.getArrayPrototype(), values);
+                }
+            });
+            wrappers.put(key, wrapper);
+            wrappedFunctions.put((JsObject) wrapper, function);
+        }
         return wrapper;
     }
 
