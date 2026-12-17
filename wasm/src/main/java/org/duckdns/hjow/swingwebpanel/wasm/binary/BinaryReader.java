@@ -133,6 +133,42 @@ public final class BinaryReader {
     }
 
     /**
+     * Reads an unsigned 32-bit integer in LEB128 encoding (Core §5.2.2).
+     * Up to five bytes are accepted; zero padding is allowed, the fifth byte
+     * may only use its low four bits and a sixth byte is malformed.
+     * The returned Java int carries the unsigned 32-bit value as raw bits.
+     * <p>
+     * LEB128 로 부호화된 부호 없는 32비트 정수를 읽는다(Core §5.2.2).
+     * 최대 다섯 바이트를 허용하며 0 패딩은 허용된다. 다섯째 바이트는 하위 4비트만
+     * 사용할 수 있고 여섯째 바이트는 잘못된 입력이다.
+     * 반환된 Java int 는 부호 없는 32비트 값을 원시 비트로 담는다.
+     *
+     * @return unsigned value as Java bits / Java 비트로 표현한 부호 없는 값
+     */
+    public int readU32() {
+        int result = 0;
+        int shift = 0;
+        for (int index = 0; ; index++) {
+            int b = readU8();
+            if (index == 5) {
+                throw new WasmMalformedException("Integer representation too long", position - 1);
+            }
+            if (index == 4 && (b & 0xf0) != 0) {
+                // 다섯째 바이트의 상위 비트는 32비트 범위를 넘는다.
+                if ((b & 0x80) != 0) {
+                    throw new WasmMalformedException("Integer representation too long", position - 1);
+                }
+                throw new WasmMalformedException("Integer too large", position - 1);
+            }
+            result |= (b & 0x7f) << shift;
+            if ((b & 0x80) == 0) {
+                return result;
+            }
+            shift += 7;
+        }
+    }
+
+    /**
      * Cuts a bounded child reader out of the remaining bytes and advances this
      * reader past the child range. The child has an independent cursor, so
      * reading it does not move this reader and leaving bytes unread in it does

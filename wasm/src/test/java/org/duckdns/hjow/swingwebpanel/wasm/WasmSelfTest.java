@@ -28,6 +28,7 @@ public final class WasmSelfTest {
     public static void main(String[] args) {
         checkSampleModules();
         checkBinaryReaderRanges();
+        checkUnsignedLeb128();
         System.out.println("Wasm self tests OK");
     }
 
@@ -84,6 +85,41 @@ public final class WasmSelfTest {
             if (expected.getOffset() != reader.position()) {
                 throw new AssertionError("Wrong failure offset");
             }
+        }
+    }
+
+    /** Checks unsigned LEB128 values, padding and malformed encodings. / unsigned LEB128 의 값, 패딩, 잘못된 인코딩을 확인한다. */
+    static void checkUnsignedLeb128() {
+        expectU32(new byte[] { 0 }, 0);
+        expectU32(new byte[] { 127 }, 127);
+        expectU32(new byte[] { (byte) 0x80, 1 }, 128);
+        expectU32(new byte[] { (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x0f }, -1);
+        // 최대 길이의 0 패딩은 허용된다.
+        expectU32(new byte[] { (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, 0 }, 0);
+        expectU32(new byte[] { (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, 0x08 }, Integer.MIN_VALUE);
+        // 여섯째 바이트, 다섯째 바이트의 남는 비트, 잘린 계속 비트는 실패한다.
+        expectBadU32(new byte[] { (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, 0 });
+        expectBadU32(new byte[] { (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x1f });
+        expectBadU32(new byte[] { (byte) 0x80 });
+        expectBadU32(new byte[] { (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80 });
+    }
+
+    /** Reads one u32 and compares its raw bits. / u32 하나를 읽어 원시 비트를 비교한다. */
+    private static void expectU32(byte[] bytes, int expected) {
+        BinaryReader reader = new BinaryReader(bytes);
+        int actual = reader.readU32();
+        if (actual != expected || reader.hasRemaining()) {
+            throw new AssertionError("u32 " + actual + " expected " + expected);
+        }
+    }
+
+    /** Asserts that a u32 encoding is rejected. / u32 인코딩이 거부되는지 확인한다. */
+    private static void expectBadU32(byte[] bytes) {
+        try {
+            new BinaryReader(bytes).readU32();
+            throw new AssertionError("Bad u32 accepted: " + bytes.length + " bytes");
+        } catch (WasmMalformedException expected) {
+            return;
         }
     }
 
