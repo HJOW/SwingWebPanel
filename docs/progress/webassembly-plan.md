@@ -95,13 +95,13 @@ mvn -B -pl wasm -am '-Dtest.filter=Module' verify
 
 | 작업 | 선행 | 위치와 기준 | 구현 범위와 완료 시험 |
 | --- | --- | --- | --- |
-| [ ] P65-02-e01 실행 값·저장소 | P65-02-d02 | `runtime/WasmValue`, `runtime/Store`. Core §4.2.1–5 | 정수·float 비트·128비트 벡터·참조와 저장소의 자원 주소를 표현한다. 두 Store에서 같은 번호의 주소가 다른 자원을 가리키며 null과 실제 참조를 구분한다. |
-| [ ] P65-02-e02 함수 프레임과 변수 | P65-02-e01·P65-02-d05 | `runtime/ExecutionFrame`. Core §4.2.6·4.2.14·4.4.4–5 | 인수와 0 또는 null 초기 locals, `local.get/set/tee`, `global.get/set`, `drop`과 `select`를 구현한다. 중첩 프레임의 locals 격리, tee의 결과 유지와 글로벌을 공유하는 두 프레임을 확인한다. |
-| [ ] P65-02-e03 루프와 블록 | P65-02-e02·P65-02-d06 | `runtime/Interpreter`, `runtime/ControlFrame`. Core §4.4.8–9 | `block/loop/if/else/end`, `br`, `br_if`의 진입·탈출 위치를 구현한다. 루프로 되돌아가는 분기 값과 블록을 빠져나오는 결과를 다중 값으로 확인한다. |
-| [ ] P65-02-e04 분기 테이블과 트랩 | P65-02-e03 | `runtime/Interpreter`. Core §4.4.8–9 | `br_table`의 표와 기본 레이블, `nop`·`unreachable`을 실행한다. 0·마지막 유효 항목·−1 비트열의 목적지와 예상 트랩을 검사한다. |
-| [ ] P65-02-e05 직접 호출과 반환 | P65-02-e03·P65-02-d07 | `runtime/Interpreter`. Core §4.4.8·4.4.10·4.5.5 | 직접 호출과 반환에 명시적 호출 스택을 쓴다. 인수 순서, 여러 결과, 조기 반환, 서로 재귀 호출하는 함수에서 호출자 프레임이 복원된다. |
-| [ ] P65-02-e06 호스트 함수 | P65-02-e05 | `runtime/HostFunction`, `runtime/Interpreter`. Core §4.2.6·4.4.10·4.5.5 | 호스트 콜백에 타입이 지정된 인수를 넘기고 결과를 검증한다. 모의 함수의 2인수·2결과, 콜백 오류 전달, 같은 Store에 재진입한 뒤 호출자 복원을 확인한다. |
-| [ ] P65-02-e07 실행 한도와 취소 | P65-02-e05 | `runtime/ExecutionLimits`, `runtime/Interpreter`. Core §4.2.14·4.5.5, JS §6.1·7 | 재귀 깊이와 실행 예산을 통제하고 호출자 취소를 관찰한다. 무한 루프와 재귀가 정해진 경로로 종료되고, 종료된 인스턴스의 호출 스택이 다음 호출에 남지 않는지 확인한다. |
+| [x] P65-02-e01 실행 값·저장소 | P65-02-d02 | `runtime/WasmValue`, `runtime/Store`. Core §4.2.1–5 | 정수·float 비트·128비트 벡터·참조와 저장소의 자원 주소를 표현한다. 두 Store에서 같은 번호의 주소가 다른 자원을 가리키며 null과 실제 참조를 구분한다. |
+| [x] P65-02-e02 함수 프레임과 변수 | P65-02-e01·P65-02-d05 | `runtime/ExecutionFrame`. Core §4.2.6·4.2.14·4.4.4–5 | 인수와 0 또는 null 초기 locals, `local.get/set/tee`, `global.get/set`, `drop`과 `select`를 구현한다. 중첩 프레임의 locals 격리, tee의 결과 유지와 글로벌을 공유하는 두 프레임을 확인한다. |
+| [x] P65-02-e03 루프와 블록 | P65-02-e02·P65-02-d06 | `runtime/Interpreter`, `runtime/ControlFrame`. Core §4.4.8–9 | `block/loop/if/else/end`, `br`, `br_if`의 진입·탈출 위치를 구현한다. 루프로 되돌아가는 분기 값과 블록을 빠져나오는 결과를 다중 값으로 확인한다. |
+| [x] P65-02-e04 분기 테이블과 트랩 | P65-02-e03 | `runtime/Interpreter`. Core §4.4.8–9 | `br_table`의 표와 기본 레이블, `nop`·`unreachable`을 실행한다. 0·마지막 유효 항목·−1 비트열의 목적지와 예상 트랩을 검사한다. |
+| [x] P65-02-e05 직접 호출과 반환 | P65-02-e03·P65-02-d07 | `runtime/Interpreter`. Core §4.4.8·4.4.10·4.5.5 | 직접 호출과 반환에 명시적 호출 스택을 쓴다. 인수 순서, 여러 결과, 조기 반환, 서로 재귀 호출하는 함수에서 호출자 프레임이 복원된다. |
+| [x] P65-02-e06 호스트 함수 | P65-02-e05 | `runtime/HostFunction`, `runtime/Interpreter`. Core §4.2.6·4.4.10·4.5.5 | 호스트 콜백에 타입이 지정된 인수를 넘기고 결과를 검증한다. 모의 함수의 2인수·2결과, 콜백 오류 전달, 같은 Store에 재진입한 뒤 호출자 복원을 확인한다. |
+| [x] P65-02-e07 실행 한도와 취소 | P65-02-e05 | `runtime/ExecutionLimits`, `runtime/Interpreter`. Core §4.2.14·4.5.5, JS §6.1·7 | 재귀 깊이와 실행 예산을 통제하고 호출자 취소를 관찰한다. 무한 루프와 재귀가 정해진 경로로 종료되고, 종료된 인스턴스의 호출 스택이 다음 호출에 남지 않는지 확인한다. |
 
 ### 스칼라 연산
 

@@ -60,6 +60,7 @@ public final class WasmSelfTest {
         checkGlobalElementDataSections();
         checkFullModule();
         WasmValidationTest.run();
+        WasmRuntimeTest.run();
         System.out.println("Wasm self tests OK");
     }
 
