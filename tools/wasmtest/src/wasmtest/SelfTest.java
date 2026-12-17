@@ -168,7 +168,8 @@ public final class SelfTest {
             throw new AssertionError("Inline exports");
         }
         expectModuleError("(module (func (param nope)))");
-        expectModuleError("(module (func (type 5)))");
+        // 숫자 타입 인덱스는 텍스트 단계가 아니라 검증 단계에서 거부된다.
+        expectInvalidModule("(module (func (type 5)))");
         // 메모리·테이블·전역·요소·데이터 필드
         WasmModule memory = decodeModule("(module (memory 1 2))");
         if (memory.getMemories().size() != 1 || memory.getMemories().get(0).getLimits().getMin() != 1
@@ -227,6 +228,16 @@ public final class SelfTest {
         List<Token> withoutEof = new ArrayList<Token>(all.subList(0, all.size() - 1));
         byte[] binary = ModuleParser.parse(new TokenCursor(withoutEof));
         return new ModuleReader(binary).readModule();
+    }
+
+    /** Asserts that a decoded module fails validation. / 해석한 모듈이 검증에 실패하는지 확인한다. */
+    private static void expectInvalidModule(String source) {
+        try {
+            org.duckdns.hjow.swingwebpanel.wasm.validate.ModuleValidator.validate(decodeModule(source));
+            throw new AssertionError("Invalid module accepted: " + source);
+        } catch (org.duckdns.hjow.swingwebpanel.wasm.validate.WasmValidationException expected) {
+            return;
+        }
     }
 
     /** Asserts that text module parsing fails. / 텍스트 모듈 해석이 실패하는지 확인한다. */
