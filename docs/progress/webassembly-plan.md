@@ -82,7 +82,7 @@ mvn -B -pl wasm -am '-Dtest.filter=Module' verify
 | [ ] P65-02-d03 피연산자·제어 스택 | P65-02-d01 | `validate/FunctionValidator`. Core §3.3.8–9·§A.3.2 | 프레임 진입 높이, 입력·출구 타입 및 도달 불가능 상태를 기록한다. 빈 스택 underflow와 `unreachable` 뒤의 다형적 스택, 바깥 프레임 높이 침범을 구분한다. |
 | [x] P65-02-d04 숫자와 parametric 타입 | P65-02-d03 | `validate/FunctionValidator`. Core §3.3.1·3.3.4 | 상수·연산·변환의 입력/결과 스택 타입과 `drop`·`select`를 검사한다. `i64.add`의 i32 혼입, 타입 지정 참조 `select`의 정상·잘못된 타입 벡터를 대조한다. |
 | [x] P65-02-d05 변수와 참조 타입 | P65-02-d03 | `validate/FunctionValidator`. Core §3.3.2·3.3.5·3.4.4 | 인수와 locals 접근, 가변 글로벌만 쓰기, `ref.func`의 선언 집합, 참조 타입과 null 검사 타입을 확인한다. 불변 글로벌 쓰기·잘못된 참조 타입·선언되지 않은 함수 참조를 거부한다. |
-| [ ] P65-02-d06 블록·분기 타입 | P65-02-d03 | `validate/FunctionValidator`. Core §3.2.2·3.3.8 | `block`·`loop`·`if`의 다중 입력·출력, 레이블 타입, `return`과 `br_table`를 검사한다. 루프 분기 인수와 블록 분기 결과의 차이, 잘못된 깊이·타입 불일치, if 양쪽 결과를 확인한다. |
+| [x] P65-02-d06 블록·분기 타입 | P65-02-d03 | `validate/FunctionValidator`. Core §3.2.2·3.3.8 | `block`·`loop`·`if`의 다중 입력·출력, 레이블 타입, `return`과 `br_table`를 검사한다. 루프 분기 인수와 블록 분기 결과의 차이, 잘못된 깊이·타입 불일치, if 양쪽 결과를 확인한다. |
 | [ ] P65-02-d07 직접·간접 호출 타입 | P65-02-d03·P65-02-d02 | `validate/FunctionValidator`. Core §3.3.8 | 함수 시그니처와 간접 호출의 타입·테이블 인덱스, 테이블의 참조 타입을 검사한다. 정상 다중 결과, 잘못된 인수, externref 테이블 간접 호출, 유효한 두 번째 funcref 테이블을 대조한다. |
 | [ ] P65-02-d08 메모리·데이터 명령 타입 | P65-02-d03·P65-02-d02 | `validate/FunctionValidator`. Core §3.3.7·3.4.6 | 메모리 존재, 정렬 상한, load/store/grow의 스택, bulk memory의 데이터 인덱스를 검사한다. 자연 정렬과 초과 정렬, 없는 메모리, 데이터 개수 밖 인덱스를 구분한다. |
 | [ ] P65-02-d09 테이블·요소 명령 타입 | P65-02-d03·P65-02-d02 | `validate/FunctionValidator`. Core §3.3.6·3.4.5 | get/set/grow/fill/init/copy 및 drop의 스택과 인덱스·참조 타입을 검사한다. 두 테이블 사이 같은 타입 복사 성공, funcref↔externref 복사 실패, 존재하지 않는 요소 인덱스를 확인한다. |

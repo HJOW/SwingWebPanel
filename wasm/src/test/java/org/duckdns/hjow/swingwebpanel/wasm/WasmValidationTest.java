@@ -40,6 +40,7 @@ public final class WasmValidationTest {
         checkBodies();
         checkNumericAndParametric();
         checkVariablesAndReferences();
+        checkBlockAndBranchTypes();
         checkIndexSpaces();
     }
 
@@ -255,6 +256,60 @@ public final class WasmValidationTest {
                 .functions(new int[] { 0 })
                 .codes(bodies(body(expression)))
                 .build();
+    }
+
+    /** Checks block parameters and results, loop labels, br_table and if branches. / 블록 매개변수·결과, 루프 레이블, br_table, if 가지를 확인한다. */
+    private static void checkBlockAndBranchTypes() {
+        // 다중 결과 블록
+        ModuleValidator.validate(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, new ValueType[] { ValueType.I32, ValueType.I64 }) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x02, 0, 0x41, 1, 0x42, 2, 0x0b, 0x0b })))
+                .build());
+        // 루프 레이블은 매개변수 타입을 가진다.
+        ModuleValidator.validate(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(new ValueType[] { ValueType.I32 }, new ValueType[] { ValueType.I32 }) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x41, 0, 0x03, 0, 0x0c, 0, 0x0b, 0x0b })))
+                .build());
+        // 블록 매개변수가 스택에 없으면 실패한다.
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(new ValueType[] { ValueType.I32 }, NONE) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x02, 0, 0x0b, 0x0b })))
+                .build());
+        // 없는 레이블 깊이
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { function(NONE, NONE) }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x02, 0x40, 0x0c, 2, 0x0b, 0x0b })))
+                .build());
+        // br_table 의 레이블 타입은 기본 레이블과 같아야 한다.
+        FunctionType i32Result = function(NONE, new ValueType[] { ValueType.I32 });
+        FunctionType i64Result = function(NONE, new ValueType[] { ValueType.I64 });
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { i32Result, i64Result, function(NONE, NONE) }))
+                .functions(new int[] { 2 })
+                .codes(bodies(body(new byte[] { 0x02, 0, 0x02, 1, 0x0e, 1, 0, 1, 0x0b, 0x0b, 0x0b })))
+                .build());
+        // if 의 두 가지 결과가 같아야 한다.
+        ModuleValidator.validate(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { i32Result }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x41, 0, 0x04, 0x7f, 0x41, 1, 0x05, 0x41, 2, 0x0b, 0x0b })))
+                .build());
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { i32Result }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x41, 0, 0x04, 0x7f, 0x41, 1, 0x05, 0x42, 2, 0x0b, 0x0b })))
+                .build());
+        // else 없는 if 는 매개변수와 결과가 같아야 한다.
+        FunctionType paramToI64 = function(new ValueType[] { ValueType.I32 }, new ValueType[] { ValueType.I64 });
+        expectInvalid(new WasmTestModuleBuilder()
+                .types(Arrays.asList(new FunctionType[] { paramToI64 }))
+                .functions(new int[] { 0 })
+                .codes(bodies(body(new byte[] { 0x41, 0, 0x41, 1, 0x04, 0, 0x1a, 0x42, 0, 0x0b, 0x1a, 0x0b })))
+                .build());
     }
 
     /** Checks import type resolution and function index ordering. / 가져오기 타입 해석과 함수 인덱스 순서를 확인한다. */
