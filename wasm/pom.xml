@@ -61,6 +61,10 @@
                           jvm="${swp.java}" fork="true" failonerror="true" timeout="30000">
                       <classpath><path refid="wasm.test.classes"/><path refid="wasm.test.addon"/></classpath>
                     </java>
+                    <java classname="org.duckdns.hjow.swingwebpanel.wasm.WasmSelfTest"
+                          jvm="${swp.java}" fork="true" failonerror="true" timeout="30000">
+                      <classpath><path refid="wasm.test.classes"/><path refid="wasm.test.addon"/></classpath>
+                    </java>
                     <java classname="org.duckdns.hjow.swingwebpanel.wasm.WasmEngineSmoke"
                           jvm="${swp.java}" fork="true" failonerror="true" timeout="30000">
                       <classpath>
