@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.duckdns.hjow.swingwebpanel.wasm.binary.ModuleReader;
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionBody;
+import org.duckdns.hjow.swingwebpanel.wasm.model.Instruction;
 import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule;
 
@@ -82,6 +83,25 @@ public final class SelfTest {
                 .getCodes().get(0);
         if (select.getInstructions().get(3).getOpcode() != 0x1c) {
             throw new AssertionError("Typed select text");
+        }
+        // SIMD 텍스트 이름과 즉시값
+        FunctionBody simd = decodeModule("(module (func (result v128) v128.const i32x4 1 2 3 4))").getCodes().get(0);
+        Instruction vector = simd.getInstructions().get(0);
+        if (vector.getOpcode() != 0xfd || vector.getSubOpcode() != 12
+                || vector.getBytes()[0] != 1 || vector.getBytes()[4] != 2) {
+            throw new AssertionError("v128.const text");
+        }
+        FunctionBody lane = decodeModule("(module (func (param v128) (result i32) local.get 0 i32x4.extract_lane 2))").getCodes().get(0);
+        if (lane.getInstructions().get(1).getSubOpcode() != 27 || lane.getInstructions().get(1).getLane() != 2) {
+            throw new AssertionError("SIMD lane text");
+        }
+        FunctionBody shuffle = decodeModule("(module (func (param v128 v128) (result v128) local.get 0 local.get 1 i8x16.shuffle 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15))").getCodes().get(0);
+        if (shuffle.getInstructions().get(2).getBytes().length != 16) {
+            throw new AssertionError("SIMD shuffle text");
+        }
+        FunctionBody simdMemory = decodeModule("(module (memory 1) (func (result v128) i32.const 0 v128.load offset=16 align=8))").getCodes().get(0);
+        if (simdMemory.getInstructions().get(1).getA() != 3 || simdMemory.getInstructions().get(1).getB() != 16) {
+            throw new AssertionError("SIMD memory text");
         }
     }
 

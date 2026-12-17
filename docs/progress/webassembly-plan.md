@@ -173,7 +173,7 @@ SIMD는 첫 스칼라 기능 완료의 선행 조건이 아니다. 각 계열은
 | [x] P65-02-j04a 함수·가져오기·내보내기 필드 | P65-02-j03·P65-02-c09 | `tools/wasmtest/src/`. Core §6.6 | 함수 타입 사용과 인수·locals, import/export와 start 필드를 변환한다. 같은 함수의 인라인 import/export와 일반 선언, 모듈에서 가져오기가 이름과 숫자 인덱스에 미치는 영향을 확인한다. |
 | [x] P65-02-j04b 메모리·테이블·세그먼트 필드 | P65-02-j03·P65-02-c09 | `tools/wasmtest/src/`. Core §6.6 | memory/table/global과 elem/data를 변환한다. 암시적·명시적 인덱스의 활성 세그먼트, 수동 세그먼트, 인라인 초기화 축약형/완전형의 결과를 대조한다. |
 | [ ] P65-02-j04c 인용 모듈과 binary 입력 | P65-02-j02·P65-02-j04a·P65-02-j04b | `tools/wasmtest/src/`, 고정 Core `.wast` 스크립트 문법 | `module quote`의 문자열 조합과 재파싱, `module binary`의 원본 바이트 인계를 각각 확인한다. 잘린 인용 모듈과 잘못된 binary가 예상한 오류 단계에 도달하게 한다. |
-| [ ] P65-02-j05a 평면 명령과 즉시값 | P65-02-j03·P65-02-c05 | `tools/wasmtest/src/`. Core §6.5 | 숫자·참조·메모리·SIMD 명령의 평면 표기와 각 즉시값을 읽는다. 오프셋·정렬 기본값, 16바이트 마스크, 잘못된 lane 토큰과 모르는 opcode를 대조한다. |
+| [x] P65-02-j05a 평면 명령과 즉시값 | P65-02-j03·P65-02-c05 | `tools/wasmtest/src/`. Core §6.5 | 숫자·참조·메모리·SIMD 명령의 평면 표기와 각 즉시값을 읽는다. 오프셋·정렬 기본값, 16바이트 마스크, 잘못된 lane 토큰과 모르는 opcode를 대조한다. |
 | [x] P65-02-j05b 접힌 식과 레이블 | P65-02-j05a | `tools/wasmtest/src/`. Core §6.5 | 함수 몸체의 folded 명령, `if`의 `then/else`, 이름 있는 레이블과 깊이 계산을 표준 순서로 확장한다. 같은 중첩 스칼라·SIMD 식의 평면/접힌 입력에서 값·명령 순서를 비교한다. |
 | [ ] P65-02-j06 스크립트 모듈과 액션 | P65-02-j04c·P65-02-j05b·P65-02-i05 | `tools/wasmtest/src/`, 고정 Core `test/core` | `module`·`register`·`invoke`·`get`과 모듈별 상태를 관리한다. 등록 이름으로 가져오기를 연결하고 같은 파일 안의 여러 모듈을 구분한다. |
 | [ ] P65-02-j07a 정상 결과 대조 | P65-02-j06 | `tools/wasmtest/src/`, 고정 Core `test/core` | `assert_return`에서 결과 개수·값 타입·정수/참조 동일성·float 비트와 정규/산술 NaN을 검사한다. 다중 결과 하나가 어긋나거나 벡터의 한 lane이 다르면 실패다. |

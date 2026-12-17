@@ -1,7 +1,9 @@
 package wasmtest;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Parses the fields of a text-format module and encodes them into the
@@ -18,6 +20,9 @@ import java.util.List;
 public final class ModuleParser {
     /** Function type form byte. / 함수 타입 형식 바이트. */
     private static final int FUNC_FORM = 0x60;
+
+    /** SIMD text names to 0xFD sub-opcodes. / 0xFD 하위 번호로 가는 SIMD 텍스트 이름. */
+    private static final Map<String, Integer> SIMD_NAMES = createSimdNames();
 
     /** Prevents construction of the parser utility. / 해석기 유틸리티의 인스턴스 생성을 막는다. */
     private ModuleParser() {
@@ -303,6 +308,33 @@ public final class ModuleParser {
                     immediates.add("result=" + valueTypeCode(cursor.expectAtomValue()));
                 }
                 cursor.expectRparen();
+            }
+            return;
+        }
+        if ("v128.const".equals(op)) {
+            // 형태 키워드가 lane 수를 정한다.
+            String shape = cursor.expectAtomValue();
+            immediates.add(shape);
+            int lanes = lanesOfShape(shape);
+            for (int index = 0; index < lanes; index++) {
+                immediates.add(cursor.expectAtomValue());
+            }
+            return;
+        }
+        if ("i8x16.shuffle".equals(op)) {
+            for (int index = 0; index < 16; index++) {
+                immediates.add(cursor.expectAtomValue());
+            }
+            return;
+        }
+        if (isSimdOp(op)) {
+            // 메모리 속성과 lane 즉시값
+            while (cursor.atOtherAtom() && (cursor.peek().getText().startsWith("offset=")
+                    || cursor.peek().getText().startsWith("align="))) {
+                immediates.add(cursor.next().getText());
+            }
+            if (hasLaneImmediate(op)) {
+                immediates.add(cursor.expectAtomValue());
             }
             return;
         }
@@ -1682,6 +1714,12 @@ public final class ModuleParser {
             encodeConstant(out, op, immediates.get(0));
             return;
         }
+        if (isSimdOp(op)) {
+            out.u8(0xfd);
+            out.u32(simdSubopcode(op));
+            encodeSimdImmediates(out, op, immediates);
+            return;
+        }
         if (isMemoryAccess(op) || op.startsWith("memory.")) {
             int opcode = memoryOpcode(op);
             if (opcode < 0) {
@@ -1748,6 +1786,264 @@ public final class ModuleParser {
             }
         }
         throw new WastParseException("Unknown label: " + token);
+    }
+
+    /**
+     * Builds the SIMD text name table from the fixed Core §A.8 opcode list.
+     * 고정 Core §A.8 opcode 목록으로 SIMD 텍스트 이름 표를 만든다.
+     *
+     * @return name to sub-opcode map / 이름에서 하위 번호로 가는 표
+     */
+    private static Map<String, Integer> createSimdNames() {
+        Map<String, Integer> names = new HashMap<String, Integer>();
+        register(names, 0, "v128.load", "v128.load8x8_s", "v128.load8x8_u", "v128.load16x4_s",
+                "v128.load16x4_u", "v128.load32x2_s", "v128.load32x2_u", "v128.load8_splat",
+                "v128.load16_splat", "v128.load32_splat", "v128.load64_splat", "v128.store");
+        register(names, 12, "v128.const", "i8x16.shuffle", "i8x16.swizzle");
+        register(names, 15, "i8x16.splat", "i16x8.splat", "i32x4.splat", "i64x2.splat", "f32x4.splat", "f64x2.splat");
+        register(names, 21, "i8x16.extract_lane_s", "i8x16.extract_lane_u", "i8x16.replace_lane",
+                "i16x8.extract_lane_s", "i16x8.extract_lane_u", "i16x8.replace_lane",
+                "i32x4.extract_lane", "i32x4.replace_lane", "i64x2.extract_lane", "i64x2.replace_lane",
+                "f32x4.extract_lane", "f32x4.replace_lane", "f64x2.extract_lane", "f64x2.replace_lane");
+        for (int group = 0; group < 3; group++) {
+            String prefix = group == 0 ? "i8x16." : (group == 1 ? "i16x8." : "i32x4.");
+            register(names, 35 + group * 10, prefix + "eq", prefix + "ne", prefix + "lt_s", prefix + "lt_u",
+                    prefix + "gt_s", prefix + "gt_u", prefix + "le_s", prefix + "le_u", prefix + "ge_s", prefix + "ge_u");
+        }
+        register(names, 65, "f32x4.eq", "f32x4.ne", "f32x4.lt", "f32x4.gt", "f32x4.le", "f32x4.ge");
+        register(names, 71, "f64x2.eq", "f64x2.ne", "f64x2.lt", "f64x2.gt", "f64x2.le", "f64x2.ge");
+        register(names, 77, "v128.not", "v128.and", "v128.andnot", "v128.or", "v128.xor",
+                "v128.bitselect", "v128.any_true");
+        register(names, 84, "v128.load8_lane", "v128.load16_lane", "v128.load32_lane", "v128.load64_lane",
+                "v128.store8_lane", "v128.store16_lane", "v128.store32_lane", "v128.store64_lane");
+        register(names, 92, "v128.load32_zero", "v128.load64_zero");
+        register(names, 94, "f32x4.demote_f64x2_zero", "f64x2.promote_low_f32x4");
+        register(names, 96, "i8x16.abs", "i8x16.neg", "i8x16.popcnt", "i8x16.all_true", "i8x16.bitmask",
+                "i8x16.narrow_i16x8_s", "i8x16.narrow_i16x8_u");
+        register(names, 103, "f32x4.ceil", "f32x4.floor", "f32x4.trunc", "f32x4.nearest");
+        register(names, 107, "i8x16.shl", "i8x16.shr_s", "i8x16.shr_u", "i8x16.add", "i8x16.add_sat_s",
+                "i8x16.add_sat_u", "i8x16.sub", "i8x16.sub_sat_s", "i8x16.sub_sat_u");
+        register(names, 116, "f64x2.ceil", "f64x2.floor");
+        register(names, 118, "i8x16.min_s", "i8x16.min_u", "i8x16.max_s", "i8x16.max_u");
+        register(names, 122, "f64x2.trunc", "i8x16.avgr_u");
+        register(names, 124, "i16x8.extadd_pairwise_i8x16_s", "i16x8.extadd_pairwise_i8x16_u",
+                "i32x4.extadd_pairwise_i16x8_s", "i32x4.extadd_pairwise_i16x8_u");
+        register(names, 128, "i16x8.abs", "i16x8.neg", "i16x8.q15mulr_sat_s", "i16x8.all_true", "i16x8.bitmask",
+                "i16x8.narrow_i32x4_s", "i16x8.narrow_i32x4_u",
+                "i16x8.extend_low_i8x16_s", "i16x8.extend_high_i8x16_s",
+                "i16x8.extend_low_i8x16_u", "i16x8.extend_high_i8x16_u",
+                "i16x8.shl", "i16x8.shr_s", "i16x8.shr_u",
+                "i16x8.add", "i16x8.add_sat_s", "i16x8.add_sat_u", "i16x8.sub", "i16x8.sub_sat_s", "i16x8.sub_sat_u");
+        register(names, 148, "f64x2.nearest", "i16x8.mul", "i16x8.min_s", "i16x8.min_u", "i16x8.max_s", "i16x8.max_u");
+        register(names, 155, "i16x8.avgr_u");
+        register(names, 156, "i16x8.extmul_low_i8x16_s", "i16x8.extmul_high_i8x16_s",
+                "i16x8.extmul_low_i8x16_u", "i16x8.extmul_high_i8x16_u");
+        register(names, 160, "i32x4.abs", "i32x4.neg");
+        register(names, 163, "i32x4.all_true", "i32x4.bitmask");
+        register(names, 167, "i32x4.extend_low_i16x8_s", "i32x4.extend_high_i16x8_s",
+                "i32x4.extend_low_i16x8_u", "i32x4.extend_high_i16x8_u",
+                "i32x4.shl", "i32x4.shr_s", "i32x4.shr_u", "i32x4.add");
+        register(names, 177, "i32x4.sub");
+        register(names, 181, "i32x4.mul", "i32x4.min_s", "i32x4.min_u", "i32x4.max_s", "i32x4.max_u",
+                "i32x4.dot_i16x8_s");
+        register(names, 188, "i32x4.extmul_low_i16x8_s", "i32x4.extmul_high_i16x8_s",
+                "i32x4.extmul_low_i16x8_u", "i32x4.extmul_high_i16x8_u");
+        register(names, 192, "i64x2.abs", "i64x2.neg");
+        register(names, 195, "i64x2.all_true", "i64x2.bitmask");
+        register(names, 199, "i64x2.extend_low_i32x4_s", "i64x2.extend_high_i32x4_s",
+                "i64x2.extend_low_i32x4_u", "i64x2.extend_high_i32x4_u",
+                "i64x2.shl", "i64x2.shr_s", "i64x2.shr_u", "i64x2.add");
+        register(names, 209, "i64x2.sub");
+        register(names, 212, "i64x2.mul", "i64x2.eq", "i64x2.ne", "i64x2.lt_s", "i64x2.gt_s", "i64x2.le_s", "i64x2.ge_s");
+        register(names, 219, "i64x2.extmul_low_i32x4_s", "i64x2.extmul_high_i32x4_s",
+                "i64x2.extmul_low_i32x4_u", "i64x2.extmul_high_i32x4_u");
+        register(names, 223, "f32x4.abs", "f32x4.neg");
+        register(names, 226, "f32x4.sqrt", "f32x4.add", "f32x4.sub", "f32x4.mul", "f32x4.div",
+                "f32x4.min", "f32x4.max", "f32x4.pmin", "f32x4.pmax");
+        register(names, 235, "f64x2.abs", "f64x2.neg");
+        register(names, 238, "f64x2.sqrt", "f64x2.add", "f64x2.sub", "f64x2.mul", "f64x2.div",
+                "f64x2.min", "f64x2.max", "f64x2.pmin", "f64x2.pmax");
+        register(names, 247, "i32x4.trunc_sat_f32x4_s", "i32x4.trunc_sat_f32x4_u",
+                "f32x4.convert_i32x4_s", "f32x4.convert_i32x4_u",
+                "i32x4.trunc_sat_f64x2_s_zero", "i32x4.trunc_sat_f64x2_u_zero",
+                "f64x2.convert_low_i32x4_s", "f64x2.convert_low_i32x4_u");
+        return names;
+    }
+
+    /**
+     * Registers a consecutive group of opcode names.
+     * 연속한 opcode 이름 묶음을 등록한다.
+     *
+     * @param names destination map / 대상 표
+     * @param first first sub-opcode / 첫 하위 번호
+     * @param ops names in order / 순서대로의 이름
+     */
+    private static void register(Map<String, Integer> names, int first, String... ops) {
+        for (int index = 0; index < ops.length; index++) {
+            names.put(ops[index], Integer.valueOf(first + index));
+        }
+    }
+
+    /**
+     * Tells whether a name is a SIMD instruction.
+     * 이름이 SIMD 명령인지 알려 준다.
+     *
+     * @param op opcode name / opcode 이름
+     * @return true when registered / 등록되어 있으면 true
+     */
+    private static boolean isSimdOp(String op) {
+        return SIMD_NAMES.containsKey(op);
+    }
+
+    /**
+     * Returns the 0xFD sub-opcode of a SIMD name.
+     * SIMD 이름의 0xFD 하위 번호를 반환한다.
+     *
+     * @param op opcode name / opcode 이름
+     * @return sub-opcode / 하위 번호
+     */
+    private static int simdSubopcode(String op) {
+        return SIMD_NAMES.get(op).intValue();
+    }
+
+    /**
+     * Tells whether a SIMD instruction has a lane immediate.
+     * SIMD 명령에 lane 즉시값이 있는지 알려 준다.
+     *
+     * @param op opcode name / opcode 이름
+     * @return true for extract/replace and lane memory ops / extract/replace 와 lane 메모리 명령이면 true
+     */
+    private static boolean hasLaneImmediate(String op) {
+        return op.indexOf("extract_lane") >= 0 || op.indexOf("replace_lane") >= 0
+                || (op.endsWith("_lane") && (op.startsWith("v128.load") || op.startsWith("v128.store")));
+    }
+
+    /**
+     * Returns the number of lanes of a v128.const shape.
+     * v128.const 형태의 lane 수를 반환한다.
+     *
+     * @param shape shape keyword / 형태 키워드
+     * @return lane count / lane 수
+     */
+    private static int lanesOfShape(String shape) {
+        if ("i8x16".equals(shape)) {
+            return 16;
+        }
+        if ("i16x8".equals(shape)) {
+            return 8;
+        }
+        if ("i32x4".equals(shape) || "f32x4".equals(shape)) {
+            return 4;
+        }
+        if ("i64x2".equals(shape) || "f64x2".equals(shape)) {
+            return 2;
+        }
+        throw new WastParseException("Unknown v128.const shape: " + shape);
+    }
+
+    /**
+     * Encodes SIMD immediates: memarg, lane, constant bytes or shuffle mask.
+     * SIMD 즉시값을 인코딩한다: memarg, lane, 상수 바이트 또는 셔플 마스크.
+     *
+     * @param out destination / 대상
+     * @param op opcode name / opcode 이름
+     * @param immediates parsed immediates / 해석한 즉시값
+     */
+    private static void encodeSimdImmediates(BinaryWriter out, String op, List<String> immediates) {
+        int sub = simdSubopcode(op);
+        if (sub <= 11 || (sub >= 84 && sub <= 93)) {
+            int offset = 0;
+            int align = simdNaturalAlignment(sub);
+            for (int index = 0; index < immediates.size(); index++) {
+                String immediate = immediates.get(index);
+                if (immediate.startsWith("offset=")) {
+                    offset = Numbers.parseI32(immediate.substring(7));
+                } else if (immediate.startsWith("align=")) {
+                    align = Integer.numberOfTrailingZeros(Numbers.parseI32(immediate.substring(6)));
+                }
+            }
+            out.u32(align);
+            out.u32(offset);
+        }
+        if (hasLaneImmediate(op)) {
+            out.u8(Numbers.parseIndex(immediates.get(immediates.size() - 1)));
+        }
+        if (sub == 12) {
+            out.raw(packVector(immediates));
+        } else if (sub == 13) {
+            for (int index = 0; index < 16; index++) {
+                out.u8(Numbers.parseIndex(immediates.get(index)) & 0xff);
+            }
+        }
+    }
+
+    /**
+     * Packs v128.const shape and lanes into 16 little-endian bytes.
+     * v128.const 형태와 lane 을 16바이트 리틀 엔디언으로 묶는다.
+     *
+     * @param immediates shape followed by lanes / 형태 뒤에 lane
+     * @return 16 bytes / 16바이트
+     */
+    private static byte[] packVector(List<String> immediates) {
+        String shape = immediates.get(0);
+        boolean floatLanes = shape.startsWith("f");
+        int width;
+        int lanes;
+        if ("i8x16".equals(shape)) {
+            width = 1;
+            lanes = 16;
+        } else if ("i16x8".equals(shape)) {
+            width = 2;
+            lanes = 8;
+        } else if ("i32x4".equals(shape) || "f32x4".equals(shape)) {
+            width = 4;
+            lanes = 4;
+        } else {
+            width = 8;
+            lanes = 2;
+        }
+        byte[] bytes = new byte[16];
+        for (int lane = 0; lane < lanes; lane++) {
+            long value;
+            String text = immediates.get(lane + 1);
+            if (floatLanes && width == 4) {
+                value = Numbers.parseF32Bits(text) & 0xffffffffL;
+            } else if (floatLanes) {
+                value = Numbers.parseF64Bits(text);
+            } else {
+                value = width == 8 ? Numbers.parseI64(text) : Numbers.parseI32(text);
+            }
+            for (int byteIndex = 0; byteIndex < width; byteIndex++) {
+                bytes[lane * width + byteIndex] = (byte) (value >>> (byteIndex * 8));
+            }
+        }
+        return bytes;
+    }
+
+    /**
+     * Returns the natural alignment exponent of a SIMD memory opcode.
+     * SIMD 메모리 opcode 의 자연 정렬 지수를 반환한다.
+     *
+     * @param sub SIMD sub-opcode / SIMD 하위 번호
+     * @return log2 of the access width / 접근 폭의 log2
+     */
+    private static int simdNaturalAlignment(int sub) {
+        if (sub == 0 || sub == 11) {
+            return 4;
+        }
+        if (sub >= 1 && sub <= 6) {
+            return 3;
+        }
+        if (sub == 7 || sub == 84 || sub == 88) {
+            return 0;
+        }
+        if (sub == 8 || sub == 85 || sub == 89) {
+            return 1;
+        }
+        if (sub == 9 || sub == 86 || sub == 90 || sub == 92) {
+            return 2;
+        }
+        return 3;
     }
 
     /**
