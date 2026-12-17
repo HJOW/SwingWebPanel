@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P65-02-a01 범위 판독기 (2026-12-17) ===
+현재 작업 번호: P65-02-a01 완료.
+완료한 내용: 절대 위치·끝·남은 길이를 추적하고 subReader로 독립된 하위 범위를 잘라 내는 BinaryReader와, 해석 실패를 나타내는 WasmMalformedException을 추가했다. 범위를 넘는 읽기·건너뛰기·하위 범위 요청은 위치를 바꾸지 않고 실패한다.
+변경 파일: wasm/src/main/java/org/duckdns/hjow/swingwebpanel/wasm/binary/BinaryReader.java, WasmMalformedException.java, wasm/src/test/java/org/duckdns/hjow/swingwebpanel/wasm/WasmSelfTest.java, docs/progress/webassembly-plan.md와 이 문서.
+검증 결과: JDK 6u45에서 mvn -B -pl wasm -am "-Dtest.filter=Module" verify 성공. 빈 범위, 자식 읽기 뒤 부모 커서, 자식에 남은 바이트의 무영향, 정확한 끝 뒤 실패와 실패 위치, 범위 초과 시 커서 불변을 확인했다.
+미해결 사항: 없음.
+다음 작업 번호: P65-02-a02.
+
 === P65-01-b02 시험 바이트 입력 도우미 (2026-12-17) ===
 현재 작업 번호: P65-01-b02 진행 중(도우미와 구조 검사 완료, 전체 해석 단계 확인은 P65-02-b01 이후).
 완료한 내용: 빈 모듈, i32.const 42를 내보내는 모듈, 헤더가 잘린 모듈의 바이트와 기대 단계를 관리하는 WasmSampleModules와, 제품 파서와 공유하지 않는 시험 전용 섹션 순회기로 두 정상 모듈의 섹션 경계·순서를 검사하는 WasmSelfTest를 추가했다.

@@ -1,0 +1,169 @@
+package org.duckdns.hjow.swingwebpanel.wasm.binary;
+
+/**
+ * Bounded reader over a byte array for the WebAssembly binary format.
+ * A reader owns a half-open range {@code [position, end)} of one backing array.
+ * {@link #subReader(int)} cuts a child range out of the remaining bytes and
+ * advances this reader past it, so a malformed subsection cannot consume bytes
+ * that belong to the following section.
+ * <p>
+ * WebAssembly 이진 형식을 위한, 바이트 배열 위의 범위 제한 판독기이다.
+ * 판독기는 하나의 바이트 배열에서 반 열린 범위 {@code [position, end)} 를 소유한다.
+ * {@link #subReader(int)} 는 남은 바이트에서 자식 범위를 잘라 내고 이 판독기를 그만큼
+ * 진행시키므로, 잘못된 하위 구역이 뒤따르는 구역의 바이트를 소비할 수 없다.
+ */
+public final class BinaryReader {
+    /** Backing bytes shared by parent and child readers. / 부모와 자식 판독기가 공유하는 바이트. */
+    private final byte[] data;
+
+    /** Absolute index of the next byte to read. / 다음에 읽을 바이트의 절대 위치. */
+    private int position;
+
+    /** Absolute exclusive end of this reader's range. / 이 판독기 범위의 절대 끝(미포함). */
+    private final int end;
+
+    /**
+     * Creates a reader over the whole array.
+     * 배열 전체를 읽는 판독기를 만든다.
+     *
+     * @param data non-null backing bytes / null 이 아닌 원본 바이트
+     */
+    public BinaryReader(byte[] data) {
+        this(data, 0, data.length);
+    }
+
+    /**
+     * Creates a reader over a part of the array.
+     * 배열의 일부를 읽는 판독기를 만든다.
+     *
+     * @param data non-null backing bytes / null 이 아닌 원본 바이트
+     * @param offset first absolute index / 첫 절대 위치
+     * @param length number of readable bytes / 읽을 수 있는 바이트 수
+     */
+    public BinaryReader(byte[] data, int offset, int length) {
+        if (data == null || offset < 0 || length < 0 || offset + length > data.length) {
+            throw new IllegalArgumentException("Invalid reader range");
+        }
+        this.data = data;
+        this.position = offset;
+        this.end = offset + length;
+    }
+
+    /**
+     * Returns the absolute position of the next byte.
+     * 다음 바이트의 절대 위치를 반환한다.
+     *
+     * @return absolute index / 절대 위치
+     */
+    public int position() {
+        return position;
+    }
+
+    /**
+     * Returns the absolute exclusive end of this range.
+     * 이 범위의 절대 끝(미포함)을 반환한다.
+     *
+     * @return absolute end index / 절대 끝 위치
+     */
+    public int end() {
+        return end;
+    }
+
+    /**
+     * Returns how many bytes are still readable.
+     * 아직 읽을 수 있는 바이트 수를 반환한다.
+     *
+     * @return remaining byte count / 남은 바이트 수
+     */
+    public int remaining() {
+        return end - position;
+    }
+
+    /**
+     * Tells whether at least one byte remains.
+     * 한 바이트 이상 남았는지 알려 준다.
+     *
+     * @return true when a byte can be read / 바이트를 읽을 수 있으면 true
+     */
+    public boolean hasRemaining() {
+        return position < end;
+    }
+
+    /**
+     * Reads one unsigned byte as an int in 0..255.
+     * 0..255 범위의 부호 없는 바이트 하나를 int 로 읽는다.
+     *
+     * @return byte value / 바이트 값
+     */
+    public int readU8() {
+        require(1);
+        return data[position++] & 0xff;
+    }
+
+    /**
+     * Reads a fixed number of bytes and advances past them.
+     * 정해진 수의 바이트를 읽고 그만큼 진행한다.
+     *
+     * @param length number of bytes, at least zero / 0 이상의 바이트 수
+     * @return new array with a copy of the bytes / 바이트를 복사한 새 배열
+     */
+    public byte[] readBytes(int length) {
+        if (length < 0) {
+            throw new IllegalArgumentException("Negative length");
+        }
+        require(length);
+        byte[] result = new byte[length];
+        System.arraycopy(data, position, result, 0, length);
+        position += length;
+        return result;
+    }
+
+    /**
+     * Skips bytes without returning them.
+     * 바이트를 반환하지 않고 건너뛴다.
+     *
+     * @param length number of bytes, at least zero / 0 이상의 바이트 수
+     */
+    public void skip(int length) {
+        if (length < 0) {
+            throw new IllegalArgumentException("Negative length");
+        }
+        require(length);
+        position += length;
+    }
+
+    /**
+     * Cuts a bounded child reader out of the remaining bytes and advances this
+     * reader past the child range. The child has an independent cursor, so
+     * reading it does not move this reader and leaving bytes unread in it does
+     * not affect the next section.
+     * 남은 바이트에서 범위가 제한된 자식 판독기를 잘라 내고, 이 판독기는 자식 범위만큼
+     * 진행한다. 자식은 독립된 커서를 가지므로 자식을 읽어도 이 판독기는 움직이지 않고,
+     * 자식에 바이트를 남겨 두어도 다음 구역에 영향을 주지 않는다.
+     *
+     * @param length child range length / 자식 범위 길이
+     * @return independent child reader / 독립된 자식 판독기
+     */
+    public BinaryReader subReader(int length) {
+        if (length < 0) {
+            throw new IllegalArgumentException("Negative length");
+        }
+        require(length);
+        BinaryReader child = new BinaryReader(data, position, length);
+        position += length;
+        return child;
+    }
+
+    /**
+     * Ensures that the requested number of bytes is inside this range without
+     * consuming anything.
+     * 아무것도 소비하지 않고 요청한 바이트 수가 이 범위 안에 있는지 확인한다.
+     *
+     * @param length requested byte count / 요청 바이트 수
+     */
+    private void require(int length) {
+        if (length > end - position) {
+            throw new WasmMalformedException("Unexpected end of input", position);
+        }
+    }
+}

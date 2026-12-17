@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.wasm;
 
+import org.duckdns.hjow.swingwebpanel.wasm.binary.BinaryReader;
+import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmMalformedException;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmModuleHeader;
 
 /**
@@ -25,7 +27,64 @@ public final class WasmSelfTest {
      */
     public static void main(String[] args) {
         checkSampleModules();
+        checkBinaryReaderRanges();
         System.out.println("Wasm self tests OK");
+    }
+
+    /** Checks bounded ranges, exact ends and overrun without consumption. / 범위 제한, 정확한 끝, 소비 없는 초과를 확인한다. */
+    static void checkBinaryReaderRanges() {
+        byte[] bytes = { 1, 2, 3, 4, 5, 6 };
+        BinaryReader reader = new BinaryReader(bytes);
+        if (reader.position() != 0 || reader.remaining() != 6 || !reader.hasRemaining()) {
+            throw new AssertionError("Initial reader state");
+        }
+        // 자식 범위를 읽어도 부모 커서는 자식 범위 끝으로만 이동한다.
+        BinaryReader child = reader.subReader(2);
+        if (child.readU8() != 1 || child.readU8() != 2 || child.hasRemaining()) {
+            throw new AssertionError("Child content");
+        }
+        if (reader.position() != 2 || reader.readU8() != 3) {
+            throw new AssertionError("Parent cursor after child");
+        }
+        // 자식에 남은 바이트가 있어도 부모의 다음 읽기에는 영향이 없다.
+        BinaryReader partial = reader.subReader(2);
+        if (partial.readU8() != 4) {
+            throw new AssertionError("Partial child content");
+        }
+        if (reader.readU8() != 6) {
+            throw new AssertionError("Parent after partial child");
+        }
+        // 정확히 끝까지 읽은 뒤의 추가 읽기는 실패해야 한다.
+        BinaryReader last = reader.subReader(0);
+        if (last.hasRemaining() || last.remaining() != 0) {
+            throw new AssertionError("Empty child range");
+        }
+        expectMalformed(reader);
+        // 범위를 넘는 요청은 위치를 바꾸지 않고 실패한다.
+        int before = reader.position();
+        try {
+            reader.subReader(1);
+            throw new AssertionError("Overrun accepted");
+        } catch (WasmMalformedException expected) {
+            if (reader.position() != before) {
+                throw new AssertionError("Overrun moved the cursor");
+            }
+        }
+        byte[] empty = new byte[0];
+        BinaryReader emptyReader = new BinaryReader(empty);
+        expectMalformed(emptyReader);
+    }
+
+    /** Asserts that reading from an exhausted reader fails. / 다 읽은 판독기의 읽기가 실패하는지 확인한다. */
+    private static void expectMalformed(BinaryReader reader) {
+        try {
+            reader.readU8();
+            throw new AssertionError("Read past end accepted");
+        } catch (WasmMalformedException expected) {
+            if (expected.getOffset() != reader.position()) {
+                throw new AssertionError("Wrong failure offset");
+            }
+        }
     }
 
     /** Checks the shared sample bytes against their expected stages. / 공용 표본 바이트를 기대 단계와 대조한다. */
