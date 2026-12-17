@@ -5,6 +5,7 @@ import org.duckdns.hjow.swingwebpanel.wasm.binary.ModuleReader;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmMalformedException;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmModuleHeader;
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.Import;
 import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
 
 import java.util.List;
@@ -39,6 +40,7 @@ public final class WasmSelfTest {
         checkNamesAndVectors();
         checkModuleFraming();
         checkTypeSection();
+        checkImportSection();
         System.out.println("Wasm self tests OK");
     }
 
@@ -297,6 +299,61 @@ public final class WasmSelfTest {
         try {
             new BinaryReader(bytes).readName();
             throw new AssertionError("Bad name accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Checks mixed import kinds, descriptors and malformed bytes. / 섞인 가져오기 종류, 설명자, 잘못된 바이트를 확인한다. */
+    static void checkImportSection() {
+        byte[] payload = {
+            4,
+            // 함수: env.f, 타입 0
+            3, 'e', 'n', 'v', 1, 'f', 0, 0,
+            // 테이블: 익명, funcref, 최소 1
+            0, 0, 1, 0x70, 0, 1,
+            // 메모리: 익명, 최소 1 최대 2
+            0, 0, 2, 1, 1, 2,
+            // 전역: 익명, 가변 i32
+            0, 0, 3, 0x7f, 1
+        };
+        List<Import> imports = ModuleReader.readImportSection(new BinaryReader(payload));
+        if (imports.size() != 4) {
+            throw new AssertionError("Import count " + imports.size());
+        }
+        Import function = imports.get(0);
+        if (!"env".equals(function.getModule()) || !"f".equals(function.getName())
+                || function.getKind() != Import.FUNCTION || function.getTypeIndex() != 0) {
+            throw new AssertionError("Function import");
+        }
+        Import table = imports.get(1);
+        if (table.getKind() != Import.TABLE || table.getTableType().getElementType() != ValueType.FUNCREF
+                || table.getTableType().getLimits().getMin() != 1 || table.getTableType().getLimits().hasMax()) {
+            throw new AssertionError("Table import");
+        }
+        Import memory = imports.get(2);
+        if (memory.getKind() != Import.MEMORY || memory.getMemoryType().getLimits().getMin() != 1
+                || memory.getMemoryType().getLimits().getMax() != 2) {
+            throw new AssertionError("Memory import");
+        }
+        Import global = imports.get(3);
+        if (global.getKind() != Import.GLOBAL || global.getGlobalType().getValueType() != ValueType.I32
+                || !global.getGlobalType().isMutable()) {
+            throw new AssertionError("Global import");
+        }
+        expectBadImportSection(new byte[] { 1, 0, 0, 4 });
+        expectBadImportSection(new byte[] { 1, 0, 0, 3, 0x7f, 2 });
+        expectBadImportSection(new byte[] { 1, 0, 0, 2, 2, 0 });
+        expectBadImportSection(new byte[] { 1, 0, 0, 1, 0x7f, 0, 0 });
+        expectBadImportSection(new byte[] { 1, 0, 0, 2 });
+        expectBadImportSection(new byte[] { 0, 0 });
+    }
+
+    /** Asserts that an import section payload is rejected. / 가져오기 섹션 본문이 거부되는지 확인한다. */
+    private static void expectBadImportSection(byte[] payload) {
+        try {
+            ModuleReader.readImportSection(new BinaryReader(payload));
+            throw new AssertionError("Bad import section accepted");
         } catch (WasmMalformedException expected) {
             return;
         }

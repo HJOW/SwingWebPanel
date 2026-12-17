@@ -4,6 +4,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.Import;
+import org.duckdns.hjow.swingwebpanel.wasm.model.Limits;
+import org.duckdns.hjow.swingwebpanel.wasm.model.MemoryType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.TableType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
 
 /**
@@ -88,6 +93,132 @@ public final class ModuleReader {
     }
 
     /**
+     * Decodes an import section (Core §5.3.7–10, §5.5.5) preserving declaration
+     * order across the four kinds.
+     * <p>
+     * 가져오기 섹션(Core §5.3.7–10, §5.5.5)을 네 종류가 섞인 선언 순서대로 해석한다.
+     *
+     * @param payload bounded section payload / 범위가 제한된 섹션 본문
+     * @return imports in declaration order / 선언 순서의 가져오기 목록
+     */
+    public static List<Import> readImportSection(BinaryReader payload) {
+        int count = readBoundedCount(payload, 4);
+        List<Import> imports = new ArrayList<Import>(count);
+        for (int index = 0; index < count; index++) {
+            String module = payload.readName();
+            String name = payload.readName();
+            int kind = payload.readU8();
+            if (kind == Import.FUNCTION) {
+                imports.add(Import.function(module, name, payload.readU32()));
+            } else if (kind == Import.TABLE) {
+                imports.add(Import.table(module, name, readTableType(payload)));
+            } else if (kind == Import.MEMORY) {
+                imports.add(Import.memory(module, name, readMemoryType(payload)));
+            } else if (kind == Import.GLOBAL) {
+                imports.add(Import.global(module, name, readGlobalType(payload)));
+            } else {
+                throw new WasmMalformedException("Unknown import kind " + kind, payload.position() - 1);
+            }
+        }
+        requireConsumed(payload);
+        return imports;
+    }
+
+    /**
+     * Reads limits (Core §5.3.6): a flags byte and one or two u32 sizes.
+     * Only flags 0 (minimum only) and 1 (minimum and maximum) exist in this
+     * version; shared and 64-bit flags belong to later proposals.
+     * 한도를 읽는다(Core §5.3.6): 플래그 바이트와 하나 또는 두 개의 u32 크기다.
+     * 이 판본에는 플래그 0(최솟값만)과 1(최솟값·최댓값)만 있으며, 공유·64비트
+     * 플래그는 뒤의 제안에 속한다.
+     *
+     * @param payload section payload / 섹션 본문
+     * @return decoded limits / 해석한 한도
+     */
+    public static Limits readLimits(BinaryReader payload) {
+        int flags = payload.readU8();
+        if (flags == 0) {
+            return new Limits(payload.readU32(), -1);
+        }
+        if (flags == 1) {
+            int min = payload.readU32();
+            int max = payload.readU32();
+            return new Limits(min, max);
+        }
+        throw new WasmMalformedException("Unknown limits flags " + flags, payload.position() - 1);
+    }
+
+    /**
+     * Reads a table type (Core §5.3.7): a reference type and limits.
+     * 테이블 타입을 읽는다(Core §5.3.7): 참조 타입과 한도다.
+     *
+     * @param payload section payload / 섹션 본문
+     * @return table type / 테이블 타입
+     */
+    public static TableType readTableType(BinaryReader payload) {
+        ValueType element = readReferenceType(payload);
+        return new TableType(element, readLimits(payload));
+    }
+
+    /**
+     * Reads a memory type (Core §5.3.8): limits in pages.
+     * 메모리 타입을 읽는다(Core §5.3.8): 페이지 단위 한도다.
+     *
+     * @param payload section payload / 섹션 본문
+     * @return memory type / 메모리 타입
+     */
+    public static MemoryType readMemoryType(BinaryReader payload) {
+        return new MemoryType(readLimits(payload));
+    }
+
+    /**
+     * Reads a global type (Core §5.3.9): a value type and a mutability byte.
+     * 전역 타입을 읽는다(Core §5.3.9): 값 타입과 가변성 바이트다.
+     *
+     * @param payload section payload / 섹션 본문
+     * @return global type / 전역 타입
+     */
+    public static GlobalType readGlobalType(BinaryReader payload) {
+        ValueType type = readValueType(payload);
+        int mutability = payload.readU8();
+        if (mutability > 1) {
+            throw new WasmMalformedException("Unknown mutability " + mutability, payload.position() - 1);
+        }
+        return new GlobalType(type, mutability == 1);
+    }
+
+    /**
+     * Reads a reference type (Core §5.3.5): funcref or externref.
+     * 참조 타입을 읽는다(Core §5.3.5): funcref 또는 externref.
+     *
+     * @param payload section payload / 섹션 본문
+     * @return reference value type / 참조 값 타입
+     */
+    private static ValueType readReferenceType(BinaryReader payload) {
+        ValueType type = readValueType(payload);
+        if (!type.isReference()) {
+            throw new WasmMalformedException("Expected a reference type: " + type, payload.position() - 1);
+        }
+        return type;
+    }
+
+    /**
+     * Reads one value type (Core §5.3.2).
+     * 값 타입 하나를 읽는다(Core §5.3.2).
+     *
+     * @param payload section payload / 섹션 본문
+     * @return value type / 값 타입
+     */
+    private static ValueType readValueType(BinaryReader payload) {
+        int code = payload.readU8();
+        ValueType type = ValueType.forCode(code);
+        if (type == null) {
+            throw new WasmMalformedException("Unknown value type 0x" + Integer.toHexString(code), payload.position() - 1);
+        }
+        return type;
+    }
+
+    /**
      * Decodes a type section (Core §5.3.1, §5.5.4) into function types.
      * The vector count is bounded by the remaining bytes before any list is
      * allocated, and the payload must be consumed exactly.
@@ -125,12 +256,7 @@ public final class ModuleReader {
         int count = readBoundedCount(payload, 1);
         ValueType[] types = new ValueType[count];
         for (int index = 0; index < count; index++) {
-            int code = payload.readU8();
-            ValueType type = ValueType.forCode(code);
-            if (type == null) {
-                throw new WasmMalformedException("Unknown value type 0x" + Integer.toHexString(code), payload.position() - 1);
-            }
-            types[index] = type;
+            types[index] = readValueType(payload);
         }
         return types;
     }

@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P65-02-b03 가져오기 섹션 (2026-12-17) ===
+현재 작업 번호: P65-02-b03 완료.
+완료한 내용: Limits·MemoryType·TableType·GlobalType·Import 모델과 ModuleReader의 readImportSection·readLimits·readTableType·readMemoryType·readGlobalType·readReferenceType을 추가했다. 네 종류가 섞인 가져오기의 선언 순서와 설명자를 보존하고, 잘못된 종류·가변성·한도 플래그·참조 타입과 잘린 본문·여분 바이트를 거부한다.
+변경 파일: wasm/.../model/{Limits,MemoryType,TableType,GlobalType,Import}.java, wasm/.../binary/ModuleReader.java, wasm/.../wasm/WasmSelfTest.java, docs/progress/webassembly-plan.md와 이 문서.
+검증 결과: JDK 6u45에서 함수 env.f 타입 0, funcref 테이블 최소 1, 메모리 1..2, 가변 i32 전역을 순서대로 확인했다. 알 수 없는 종류 4, 가변성 2, 한도 플래그 2, i32 테이블 원소, 잘린 설명자, 여분 바이트가 모두 WasmMalformedException으로 실패했다. mvn -B -pl wasm -am "-Dtest.filter=Module" verify BUILD SUCCESS.
+미해결 사항: 없음.
+다음 작업 번호: P65-02-b04.
+
 === P65-02-b02 타입 섹션 (2026-12-17) ===
 현재 작업 번호: P65-02-b02 완료.
 완료한 내용: ValueType(숫자·벡터·참조 타입 상수)과 구조적 동등성을 갖는 FunctionType을 만들고, ModuleReader.readTypeSection이 함수 타입 벡터를 해석하도록 했다. 벡터 개수는 할당 전에 남은 바이트로 제한하고 섹션 끝에 남는 바이트를 거부한다.
