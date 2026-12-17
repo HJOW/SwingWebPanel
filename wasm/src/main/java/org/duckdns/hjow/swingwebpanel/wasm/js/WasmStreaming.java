@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.wasm.js;
 
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
+import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 
@@ -21,6 +22,120 @@ public final class WasmStreaming {
 
     /** Prevents construction of the stateless utility. / 상태 없는 유틸리티의 인스턴스 생성을 막는다. */
     private WasmStreaming() {
+    }
+
+    /**
+     * Implements {@code WebAssembly.compileStreaming(source)} (WebAssembly Web
+     * API §2): waits for the source, checks the Response, consumes its body
+     * once and compiles the bytes. Every failure rejects the returned promise.
+     * {@code WebAssembly.compileStreaming(source)}(WebAssembly Web API §2)를
+     * 구현한다: 원본을 기다리고, 응답을 검사하고, 본문을 한 번 소비하고, 바이트를
+     * 컴파일한다. 모든 실패는 반환한 promise 를 거부한다.
+     *
+     * @param realm     realm / realm
+     * @param source    Response or Promise of one / Response 또는 그 Promise
+     * @param prototype Module.prototype for the result
+     * @return promise of a Module / Module 의 promise
+     */
+    public static JsValue compileStreaming(final JsRealm realm, JsValue source, final JsObject prototype) {
+        final org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseCapability capability =
+                org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseInterop.newCapability(realm);
+        if (isThenable(realm, source)) {
+            org.duckdns.hjow.swingwebpanel.js.NativeFunction fulfilled =
+                    new org.duckdns.hjow.swingwebpanel.js.NativeFunction(realm, "", 1,
+                            new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {
+                        public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                            start(r, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0), capability, prototype);
+                            return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
+                        }
+                    });
+            org.duckdns.hjow.swingwebpanel.js.NativeFunction rejected =
+                    new org.duckdns.hjow.swingwebpanel.js.NativeFunction(realm, "", 1,
+                            new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {
+                        public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                            reject(r, capability, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
+                            return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
+                        }
+                    });
+            Ops.invoke(realm, source, "then", new JsValue[] { fulfilled, rejected });
+        } else {
+            start(realm, source, capability, prototype);
+        }
+        return capability.getPromise();
+    }
+
+    /**
+     * Checks the response and starts consuming its body.
+     * 응답을 검사하고 본문 소비를 시작한다.
+     *
+     * @param realm      realm / realm
+     * @param source     Response value / Response 값
+     * @param capability result promise
+     * @param prototype  Module.prototype for the result
+     */
+    private static void start(final JsRealm realm, JsValue source,
+            final org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseCapability capability,
+            final JsObject prototype) {
+        try {
+            JsObject response = checkResponse(source);
+            JsValue body = Ops.invoke(realm, response, "arrayBuffer", new JsValue[0]);
+            org.duckdns.hjow.swingwebpanel.js.NativeFunction fulfilled =
+                    new org.duckdns.hjow.swingwebpanel.js.NativeFunction(realm, "", 1,
+                            new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {
+                        public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                            try {
+                                byte[] bytes = WasmBufferSource.copy(org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
+                                JsValue module = WasmNamespace.compileModule(r, bytes, prototype);
+                                Ops.call(capability.getResolveFunction(),
+                                        org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED, new JsValue[] { module });
+                            } catch (org.duckdns.hjow.swingwebpanel.js.JsException failure) {
+                                reject(r, capability, failure.getValue(r));
+                            }
+                            return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
+                        }
+                    });
+            org.duckdns.hjow.swingwebpanel.js.NativeFunction rejected =
+                    new org.duckdns.hjow.swingwebpanel.js.NativeFunction(realm, "", 1,
+                            new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {
+                        public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                            reject(r, capability, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
+                            return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
+                        }
+                    });
+            Ops.invoke(realm, body, "then", new JsValue[] { fulfilled, rejected });
+        } catch (org.duckdns.hjow.swingwebpanel.js.JsException failure) {
+            reject(realm, capability, failure.getValue(realm));
+        }
+    }
+
+    /**
+     * Rejects the result promise with one reason.
+     * 결과 promise 를 이유와 함께 거부한다.
+     *
+     * @param realm      realm / realm
+     * @param capability result promise
+     * @param reason     rejection reason / 거부 이유
+     */
+    private static void reject(JsRealm realm,
+            org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseCapability capability, JsValue reason) {
+        Ops.call(capability.getRejectFunction(), org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED,
+                new JsValue[] { reason });
+    }
+
+    /**
+     * Tells whether a value is a thenable.
+     * 값이 thenable 인지 알려 준다.
+     *
+     * @param realm realm / realm
+     * @param value value / 값
+     * @return true when it has a callable then
+     */
+    private static boolean isThenable(JsRealm realm, JsValue value) {
+        if (!(value instanceof JsObject)) {
+            return false;
+        }
+        JsObject object = (JsObject) value;
+        return object.get("then", object).isCallable();
     }
 
     /**

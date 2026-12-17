@@ -29,7 +29,47 @@ public final class WasmStreamingTest {
         rejected(realm, "({ type: 'opaque', status: 200, headers: { 'content-type': 'application/wasm' } })");
         // Response 가 아닌 값
         rejected(realm, "1");
+        // compileStreaming: 본문을 한 번 소비해 컴파일한다.
+        realm.evaluateScript("var bodyCalls = 0;"
+                + "var okResponse = { status: 200, headers: { 'content-type': 'application/wasm' },"
+                + "  arrayBuffer: function() { bodyCalls++; return Promise.resolve(new Uint8Array([0,97,115,109,1,0,0,0]).buffer); } };"
+                + "var compiled = null; var compiledError = null;"
+                + "WebAssembly.compileStreaming(okResponse).then(function(m){ compiled = m; }, function(e){ compiledError = e; });",
+                "stream.js");
+        org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(realm);
+        expect(realm, "compiled instanceof WebAssembly.Module", "true");
+        expect(realm, "bodyCalls", "1");
+        // Promise<Response> 입력
+        realm.evaluateScript("var promised = null;"
+                + "WebAssembly.compileStreaming(Promise.resolve(okResponse)).then(function(m){ promised = m; });",
+                "stream.js");
+        org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(realm);
+        expect(realm, "promised instanceof WebAssembly.Module", "true");
+        // MIME 오류는 TypeError, 잘못된 바이트는 CompileError, 본문 거부는 그 이유를 전달한다.
+        realm.evaluateScript("var failures = [];"
+                + "var badMime = { status: 200, headers: { 'content-type': 'text/plain' }, arrayBuffer: function() { return Promise.resolve(new ArrayBuffer(0)); } };"
+                + "var badBytes = { status: 200, headers: { 'content-type': 'application/wasm' }, arrayBuffer: function() { return Promise.resolve(new Uint8Array([0,97,115]).buffer); } };"
+                + "var reason = { why: 'body' };"
+                + "var badBody = { status: 200, headers: { 'content-type': 'application/wasm' }, arrayBuffer: function() { return Promise.reject(reason); } };"
+                + "var seenReason = null;"
+                + "WebAssembly.compileStreaming(badMime).then(null, function(e){ failures.push(e.name); });"
+                + "WebAssembly.compileStreaming(badBytes).then(null, function(e){ failures.push(e.name); });"
+                + "WebAssembly.compileStreaming(badBody).then(null, function(e){ failures.push(e === reason ? 'reason' : 'other'); });",
+                "stream.js");
+        org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(realm);
+        expect(realm, "failures.join(',')", "TypeError,CompileError,reason");
         System.out.println("WebAssembly streaming pre-check OK");
+    }
+
+    /** Evaluates an expression and compares its string result. / 식을 실행해 문자열 결과를 비교한다.
+     * @param realm realm / realm
+     * @param source expression / 식
+     * @param expected expected text / 기대 텍스트 */
+    private static void expect(JsRealm realm, String source, String expected) {
+        String actual = Ops.toString(realm.evaluateScript(source, "stream.js"));
+        if (!expected.equals(actual)) {
+            throw new AssertionError(source + " was " + actual);
+        }
     }
 
     /** Asserts that the response passes the pre-check. / 응답이 선검사를 통과하는지 확인한다.

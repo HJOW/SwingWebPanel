@@ -81,6 +81,12 @@ public final class WasmNamespace {
             }
         });
         // WebAssembly.compile(bytes) 는 Promise 를 돌려준다 (JS §5).
+        realm.method(namespace, "compileStreaming", 1, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                return WasmStreaming.compileStreaming(r, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0),
+                        prototypes.get("Module"));
+            }
+        });
         realm.method(namespace, "compile", 1, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
                 org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseCapability capability =
@@ -154,7 +160,7 @@ public final class WasmNamespace {
      * @param prototype prototype of the wrapper / 래퍼의 프로토타입
      * @return module wrapper / 모듈 래퍼
      */
-    private static WasmModuleObject compileModule(JsRealm realm, byte[] bytes, JsObject prototype) {
+    static WasmModuleObject compileModule(JsRealm realm, byte[] bytes, JsObject prototype) {
         checkCompilationPolicy(realm);
         org.duckdns.hjow.swingwebpanel.wasm.model.ValidatedModule validated;
         try {
