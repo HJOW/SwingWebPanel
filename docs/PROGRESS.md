@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P65-02-b05·b06 테이블·메모리 선언과 내보내기·시작 (2026-12-17) ===
+현재 작업 번호: P65-02-b05, P65-02-b06 완료.
+완료한 내용: ModuleReader.readTableSection·readMemorySection이 기존 기술자 판독을 재사용하고, Export 모델과 readExportSection·readStartSection을 추가했다. 최소·최대 관계는 해석 단계에서 거부하지 않는다.
+변경 파일: wasm/.../model/Export.java, wasm/.../binary/ModuleReader.java, wasm/.../wasm/WasmSelfTest.java, docs/progress/webassembly-plan.md와 이 문서.
+검증 결과: JDK 6u45에서 funcref·externref 두 테이블, 최대값 없는 메모리와 128..1 메모리(관계는 검증 단계로 위임), 네 종류의 내보내기, 시작 인덱스를 확인했다. 잘못된 limits 태그, i32 테이블 원소, 여분 바이트, 알 수 없는 내보내기 종류, 잘린 내보내기, 시작 섹션 여분 바이트가 WasmMalformedException으로 실패했다. mvn -B -pl wasm -am "-Dtest.filter=Module" verify BUILD SUCCESS.
+미해결 사항: 없음.
+다음 작업 번호: P65-02-c01.
+
 === P65-02-b04 함수 선언과 몸체 외곽 (2026-12-17) ===
 현재 작업 번호: P65-02-b04 완료.
 완료한 내용: FunctionBody 모델과 ModuleReader.readFunctionSection·readCodeSection·checkFunctionBodyCount를 추가했다. 코드 몸체마다 크기로 범위를 제한하고 지역 변수 그룹을 압축 보관하며 합계를 long으로 누적해 int 범위를 확인한다.

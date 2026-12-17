@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.wasm.binary;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.duckdns.hjow.swingwebpanel.wasm.model.Export;
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionBody;
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType;
@@ -91,6 +92,78 @@ public final class ModuleReader {
             sections.add(new Section(id, payload));
         }
         return sections;
+    }
+
+    /**
+     * Decodes an export section (Core §5.5.10) preserving declaration order.
+     * Duplicate names are rejected later by validation; this reader keeps every
+     * entry.
+     * 내보내기 섹션(Core §5.5.10)을 선언 순서대로 해석한다. 이름 중복은 뒤의 검증
+     * 단계에서 거부하며, 이 판독기는 모든 항목을 보존한다.
+     *
+     * @param payload bounded section payload / 범위가 제한된 섹션 본문
+     * @return exports in declaration order / 선언 순서의 내보내기 목록
+     */
+    public static List<Export> readExportSection(BinaryReader payload) {
+        int count = readBoundedCount(payload, 3);
+        List<Export> exports = new ArrayList<Export>(count);
+        for (int index = 0; index < count; index++) {
+            String name = payload.readName();
+            int kind = payload.readU8();
+            if (kind > Export.GLOBAL) {
+                throw new WasmMalformedException("Unknown export kind " + kind, payload.position() - 1);
+            }
+            exports.add(new Export(name, kind, payload.readU32()));
+        }
+        requireConsumed(payload);
+        return exports;
+    }
+
+    /**
+     * Decodes a start section (Core §5.5.11): the index of the start function.
+     * 시작 섹션(Core §5.5.11)을 해석한다: 시작 함수의 인덱스다.
+     *
+     * @param payload bounded section payload / 범위가 제한된 섹션 본문
+     * @return start function index / 시작 함수 인덱스
+     */
+    public static int readStartSection(BinaryReader payload) {
+        int functionIndex = payload.readU32();
+        requireConsumed(payload);
+        return functionIndex;
+    }
+
+    /**
+     * Decodes a table section (Core §5.5.7): a vector of table types.
+     * 테이블 섹션(Core §5.5.7)을 해석한다: 테이블 타입 벡터다.
+     *
+     * @param payload bounded section payload / 범위가 제한된 섹션 본문
+     * @return table types / 테이블 타입 목록
+     */
+    public static List<TableType> readTableSection(BinaryReader payload) {
+        int count = readBoundedCount(payload, 3);
+        List<TableType> tables = new ArrayList<TableType>(count);
+        for (int index = 0; index < count; index++) {
+            tables.add(readTableType(payload));
+        }
+        requireConsumed(payload);
+        return tables;
+    }
+
+    /**
+     * Decodes a memory section (Core §5.5.8): a vector of memory types.
+     * 메모리 섹션(Core §5.5.8)을 해석한다: 메모리 타입 벡터다.
+     *
+     * @param payload bounded section payload / 범위가 제한된 섹션 본문
+     * @return memory types / 메모리 타입 목록
+     */
+    public static List<MemoryType> readMemorySection(BinaryReader payload) {
+        int count = readBoundedCount(payload, 2);
+        List<MemoryType> memories = new ArrayList<MemoryType>(count);
+        for (int index = 0; index < count; index++) {
+            memories.add(readMemoryType(payload));
+        }
+        requireConsumed(payload);
+        return memories;
     }
 
     /**

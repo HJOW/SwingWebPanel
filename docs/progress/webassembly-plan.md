@@ -56,8 +56,8 @@ mvn -B -pl wasm -am '-Dtest.filter=Module' verify
 | [x] P65-02-b02 타입 섹션 | P65-02-b01 | `binary/ModuleReader`, `model/FunctionType`. Core §5.3.1–6·5.5.4 | 숫자·벡터·참조 값 타입과 함수 인수·결과 벡터를 디코딩한다. 빈 결과, 다중 결과, `v128`·`externref`, 알 수 없는 타입과 잘린 시그니처를 검사한다. |
 | [x] P65-02-b03 가져오기 섹션 | P65-02-b02 | `binary/ModuleReader`, `model/Import`. Core §5.3.7–10·5.5.5 | 모듈명과 필드명, 함수·테이블·메모리·전역 기술자를 읽는다. 네 종류가 섞인 입력 순서를 유지하며 잘못된 태그·mutability 바이트·limits 태그는 거부한다. |
 | [x] P65-02-b04 함수 선언과 몸체 외곽 | P65-02-b02 | `binary/ModuleReader`, `model/FunctionBody`. Core §5.5.6·5.5.13·5.5.16 | 함수 타입 인덱스와 제한된 Code 몸체 범위의 개수를 연결한다. 개수 불일치, 선언한 몸체가 섹션을 넘는 입력, locals 그룹 수·개수 합계의 오버플로를 확인한다. |
-| [ ] P65-02-b05 메모리·테이블 선언 | P65-02-b03 | `binary/ModuleReader`, `model/MemoryType`, `model/TableType`. Core §5.3.7–9·5.5.7–8 | 가져오기에서 사용한 기술자 판독을 재사용한다. 없는 최대값과 명시된 0, 두 테이블 기술자, 비참조 테이블 타입과 잘못된 limits 형식을 확인한다. 최소·최대 관계는 검증 단계에 넘긴다. |
-| [ ] P65-02-b06 내보내기와 시작 선언 | P65-02-b01 | `binary/ModuleReader`, `model/Export`. Core §5.5.10–11 | 이름·네 종류의 인덱스와 선택적 시작 함수 인덱스를 보존한다. UTF-8 이름과 같은 인덱스의 서로 다른 이름은 읽고, 알 수 없는 종류와 시작 섹션의 여분 바이트는 거부한다. |
+| [x] P65-02-b05 메모리·테이블 선언 | P65-02-b03 | `binary/ModuleReader`, `model/MemoryType`, `model/TableType`. Core §5.3.7–9·5.5.7–8 | 가져오기에서 사용한 기술자 판독을 재사용한다. 없는 최대값과 명시된 0, 두 테이블 기술자, 비참조 테이블 타입과 잘못된 limits 형식을 확인한다. 최소·최대 관계는 검증 단계에 넘긴다. |
+| [x] P65-02-b06 내보내기와 시작 선언 | P65-02-b01 | `binary/ModuleReader`, `model/Export`. Core §5.5.10–11 | 이름·네 종류의 인덱스와 선택적 시작 함수 인덱스를 보존한다. UTF-8 이름과 같은 인덱스의 서로 다른 이름은 읽고, 알 수 없는 종류와 시작 섹션의 여분 바이트는 거부한다. |
 
 ### 명령어 디코딩과 모듈 결합
 

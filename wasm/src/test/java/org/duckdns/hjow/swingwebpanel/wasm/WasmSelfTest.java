@@ -4,9 +4,12 @@ import org.duckdns.hjow.swingwebpanel.wasm.binary.BinaryReader;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.ModuleReader;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmMalformedException;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmModuleHeader;
+import org.duckdns.hjow.swingwebpanel.wasm.model.Export;
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionBody;
 import org.duckdns.hjow.swingwebpanel.wasm.model.FunctionType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.Import;
+import org.duckdns.hjow.swingwebpanel.wasm.model.MemoryType;
+import org.duckdns.hjow.swingwebpanel.wasm.model.TableType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
 
 import java.util.List;
@@ -43,6 +46,8 @@ public final class WasmSelfTest {
         checkTypeSection();
         checkImportSection();
         checkFunctionAndCodeSections();
+        checkTableAndMemorySections();
+        checkExportAndStartSections();
         System.out.println("Wasm self tests OK");
     }
 
@@ -301,6 +306,85 @@ public final class WasmSelfTest {
         try {
             new BinaryReader(bytes).readName();
             throw new AssertionError("Bad name accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Checks table and memory declaration vectors and limits forms. / 테이블·메모리 선언 벡터와 한도 형식을 확인한다. */
+    static void checkTableAndMemorySections() {
+        List<TableType> tables = ModuleReader.readTableSection(new BinaryReader(
+                new byte[] { 2, 0x70, 0, 1, 0x6f, 1, 2, 3 }));
+        if (tables.size() != 2 || tables.get(0).getElementType() != ValueType.FUNCREF
+                || tables.get(0).getLimits().hasMax() || tables.get(0).getLimits().getMin() != 1
+                || tables.get(1).getElementType() != ValueType.EXTERNREF
+                || tables.get(1).getLimits().getMin() != 2 || tables.get(1).getLimits().getMax() != 3) {
+            throw new AssertionError("Table section");
+        }
+        List<MemoryType> memories = ModuleReader.readMemorySection(new BinaryReader(
+                new byte[] { 2, 0, 0, 1, (byte) 0x80, 1, 1 }));
+        if (memories.size() != 2 || memories.get(0).getLimits().hasMax()
+                || memories.get(1).getLimits().getMin() != 128 || memories.get(1).getLimits().getMax() != 1) {
+            throw new AssertionError("Memory section");
+        }
+        // 최소·최대 관계는 해석 단계에서 거부하지 않고 검증 단계로 넘긴다.
+        expectBadTableSection(new byte[] { 1, 0x70, 2, 0 });
+        expectBadMemorySection(new byte[] { 1, 0, 0, 0 });
+        expectBadTableSection(new byte[] { 1, 0x7f, 0, 0 });
+    }
+
+    /** Asserts that a table section payload is rejected. / 테이블 섹션 본문이 거부되는지 확인한다. */
+    private static void expectBadTableSection(byte[] payload) {
+        try {
+            ModuleReader.readTableSection(new BinaryReader(payload));
+            throw new AssertionError("Bad table section accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Asserts that a memory section payload is rejected. / 메모리 섹션 본문이 거부되는지 확인한다. */
+    private static void expectBadMemorySection(byte[] payload) {
+        try {
+            ModuleReader.readMemorySection(new BinaryReader(payload));
+            throw new AssertionError("Bad memory section accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Checks export kinds and start section framing. / 내보내기 종류와 시작 섹션 경계를 확인한다. */
+    static void checkExportAndStartSections() {
+        List<Export> exports = ModuleReader.readExportSection(new BinaryReader(new byte[] {
+            4,
+            1, 'f', 0, 0,
+            1, 't', 1, 0,
+            1, 'm', 2, 1,
+            1, 'g', 3, 2
+        }));
+        if (exports.size() != 4 || !"f".equals(exports.get(0).getName()) || exports.get(0).getKind() != Export.FUNCTION
+                || exports.get(1).getKind() != Export.TABLE || exports.get(2).getKind() != Export.MEMORY
+                || exports.get(2).getIndex() != 1 || exports.get(3).getKind() != Export.GLOBAL) {
+            throw new AssertionError("Export section");
+        }
+        if (ModuleReader.readStartSection(new BinaryReader(new byte[] { 7 })) != 7) {
+            throw new AssertionError("Start section");
+        }
+        expectBadExportSection(new byte[] { 1, 0, 4, 0 });
+        expectBadExportSection(new byte[] { 1, 0, 0 });
+        try {
+            ModuleReader.readStartSection(new BinaryReader(new byte[] { 7, 0 }));
+            throw new AssertionError("Start section trailing byte accepted");
+        } catch (WasmMalformedException expected) {
+            // 시작 섹션의 여분 바이트는 해석 실패다.
+        }
+    }
+
+    /** Asserts that an export section payload is rejected. / 내보내기 섹션 본문이 거부되는지 확인한다. */
+    private static void expectBadExportSection(byte[] payload) {
+        try {
+            ModuleReader.readExportSection(new BinaryReader(payload));
+            throw new AssertionError("Bad export section accepted");
         } catch (WasmMalformedException expected) {
             return;
         }
