@@ -455,7 +455,22 @@ public final class StructuredClone {
      * @throws StructuredCloneException if the value cannot be cloned or a transfer is invalid / 값을 복제할 수 없거나 전달이 잘못되었으면
      */
     public static ClonedValue serialize(JsRealm realm, JsValue value, long maxBytes, List<? extends JsObject> transfer, TransferHandler handler) {
-        return serialize(value, maxBytes, transfer, handler, null);
+        return serialize(value, maxBytes, transfer, handler, null, realm, false);
+    }
+
+    /**
+     * Serializes a value for persistent storage (IndexedDB). Host objects that
+     * cannot be stored, such as WebAssembly.Module, are rejected.
+     * 저장소(IndexedDB)용으로 값을 직렬화한다. WebAssembly.Module 처럼 저장할 수 없는
+     * 호스트 객체는 거부한다.
+     *
+     * @param realm    the realm / realm
+     * @param value    value to serialize / 직렬화할 값
+     * @param maxBytes size limit / 크기 한도
+     * @return the serialized form / 직렬화한 형식
+     */
+    public static ClonedValue serializeForStorage(JsRealm realm, JsValue value, long maxBytes) {
+        return serialize(value, maxBytes, null, null, null, realm, true);
     }
 
     /**
@@ -472,7 +487,7 @@ public final class StructuredClone {
      */
     public static ClonedValue serializeForMessaging(JsRealm realm, JsValue value, long maxBytes, List<? extends JsObject> transfer,
             TransferHandler handler) {
-        return serialize(value, maxBytes, transfer, handler, SharedMemoryScope.of(realm));
+        return serialize(value, maxBytes, transfer, handler, SharedMemoryScope.of(realm), realm, false);
     }
 
     /**
@@ -488,8 +503,8 @@ public final class StructuredClone {
      * @return serialized graph / 직렬화 그래프
      */
     private static ClonedValue serialize(JsValue value, long maxBytes, List<? extends JsObject> transfer, TransferHandler handler,
-            SharedMemoryScope sharedScope) {
-        Serializer s = new Serializer(maxBytes, transfer, handler, sharedScope);
+            SharedMemoryScope sharedScope, JsRealm realm, boolean storage) {
+        Serializer s = new Serializer(maxBytes, transfer, handler, sharedScope, storage, realm);
         Object root = s.value(value);
         s.run();
         s.prepareTransfers();
@@ -507,7 +522,7 @@ public final class StructuredClone {
      * @return copied host data / 복사한 호스트 데이터
      */
     static HostMessageValues.JavaMessage serializeToHost(JsValue value, List<? extends JsObject> transfer) {
-        Serializer s = new Serializer(128L * HostMessageValues.MAX_MESSAGE_UNITS, transfer, null, null);
+        Serializer s = new Serializer(128L * HostMessageValues.MAX_MESSAGE_UNITS, transfer, null, null, false, null);
         Object root = s.value(value);
         s.run();
         s.prepareTransfers();
@@ -716,6 +731,12 @@ public final class StructuredClone {
         /** Source scope permitted to share buffers. / 버퍼를 공유할 수 있는 원본 범위. */
         private final SharedMemoryScope sharedScope;
 
+        /** Whether the clone is for persistent storage. / 저장소용 복제인지 여부. */
+        private final boolean storage;
+
+        /** Source realm, or null when there is none. / 원본 realm, 없으면 null. */
+        private final JsRealm realm;
+
         /** Whether a shared buffer has been serialized in the graph. / 그래프에 공유 버퍼를 직렬화했는지 여부. */
         private boolean containsShared;
 
@@ -743,10 +764,13 @@ public final class StructuredClone {
          * @param handler  the handler of entries that are not ArrayBuffers, or null / ArrayBuffer 가 아닌 항목의 처리기. 없으면 null
          * @param sharedScope the source scope if sharing is allowed / 공유를 허용하는 원본 범위
          */
-        Serializer(long maxBytes, List<? extends JsObject> list, TransferHandler handler, SharedMemoryScope sharedScope) {
+        Serializer(long maxBytes, List<? extends JsObject> list, TransferHandler handler, SharedMemoryScope sharedScope,
+                boolean storage, JsRealm realm) {
             this.maxBytes = maxBytes;
             this.handler = handler;
             this.sharedScope = sharedScope;
+            this.storage = storage;
+            this.realm = realm;
             if (list == null) {
                 return;
             }
@@ -977,8 +1001,11 @@ public final class StructuredClone {
             }
             if (o instanceof org.duckdns.hjow.swingwebpanel.js.CloneableHostObject) {
                 // 선택 모듈의 호스트 객체는 스냅샷으로 직렬화한다.
+                if (storage) {
+                    throw new StructuredCloneException("WebAssembly.Module cannot be cloned for storage.");
+                }
                 Cell c = new Cell(HOST_CLONE);
-                c.payload = ((org.duckdns.hjow.swingwebpanel.js.CloneableHostObject) o).createCloneSnapshot();
+                c.payload = ((org.duckdns.hjow.swingwebpanel.js.CloneableHostObject) o).createCloneSnapshot(realm);
                 return c;
             }
             if (o instanceof DomExceptionObjects.Value) {
@@ -1578,8 +1605,12 @@ public final class StructuredClone {
             case DOM_EXCEPTION:
                 return DomExceptionObjects.create(realm, c.text, c.text2);
             case HOST_CLONE:
-                // 호스트 스냅샷은 항상 객체를 복원한다.
-                return (JsObject) ((org.duckdns.hjow.swingwebpanel.js.CloneSnapshot) c.payload).restore(realm);
+                try {
+                    // 호스트 스냅샷은 항상 객체를 복원한다.
+                    return (JsObject) ((org.duckdns.hjow.swingwebpanel.js.CloneSnapshot) c.payload).restore(realm);
+                } catch (org.duckdns.hjow.swingwebpanel.js.HostCloneException forbidden) {
+                    throw new StructuredCloneException(forbidden.getMessage());
+                }
             case CRYPTO_KEY:
                 return ((CryptoKeyObject.Snapshot) c.payload).restore(realm);
             case RTC_CERTIFICATE:

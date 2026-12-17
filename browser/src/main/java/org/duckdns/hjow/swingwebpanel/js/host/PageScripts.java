@@ -593,6 +593,8 @@ public final class PageScripts {
             document.setContentSecurityPolicy(contentSecurityPolicy);
         }
         this.realm = JsRealm.create(WindowProxy.forContext(env.getBrowsingContext()));
+        // 같은 브라우징 문맥 그룹의 realm 은 에이전트 클러스터를 공유한다.
+        this.realm.setAgentCluster(env.getSharedMemoryCluster());
         this.securityViolations = new PageSecurityViolations(this);
         this.document.setStyleViolationListener(securityViolations);
         this.realm.setStringCompilationPolicy(new JsRealm.StringCompilationPolicy() {

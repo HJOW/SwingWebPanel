@@ -60,6 +60,12 @@ public class JsRealm {
     private volatile boolean discarded;
 
     /**
+     * Host identity of the agent cluster, shared by realms that may exchange agent-shared values.
+     * 에이전트 공유 값을 주고받을 수 있는 realm 들이 공유하는 에이전트 클러스터의 호스트 식별자.
+     */
+    private Object agentCluster;
+
+    /**
      * The global this binding, which can be supplied by a host.
      * <p>
      * 호스트가 지정할 수 있는 전역 this 바인딩.
@@ -799,6 +805,26 @@ public class JsRealm {
      */
     public boolean isDiscarded() {
         return discarded;
+    }
+
+    /**
+     * Sets the agent cluster identity.
+     * 에이전트 클러스터 식별자를 지정한다.
+     *
+     * @param cluster shared identity object or null / 공유 식별자 객체 또는 null
+     */
+    public void setAgentCluster(Object cluster) {
+        this.agentCluster = cluster;
+    }
+
+    /**
+     * Returns the agent cluster identity.
+     * 에이전트 클러스터 식별자를 반환한다.
+     *
+     * @return identity object or null / 식별자 객체 또는 null
+     */
+    public Object getAgentCluster() {
+        return agentCluster;
     }
 
     /**

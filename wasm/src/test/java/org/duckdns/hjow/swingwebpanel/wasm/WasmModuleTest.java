@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.wasm;
 
+import java.util.Arrays;
+
 import org.duckdns.hjow.swingwebpanel.js.ErrorKind;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -108,6 +110,41 @@ public final class WasmModuleTest {
         expect(targetRealm, "restoredModule instanceof WebAssembly.Module", "true");
         expect(targetRealm, "Object.getPrototypeOf(restoredModule) === WebAssembly.Module.prototype", "true");
         expect(targetRealm, "new WebAssembly.Instance(restoredModule, {}).exports.answer()", "42");
+        // 저장소용 복제와 전달 목록은 Module 을 금지한다.
+        try {
+            org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredClone.serializeForStorage(
+                    sourceRealm, original, org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredClone.DEFAULT_MAX_BYTES);
+            throw new AssertionError("Module was stored");
+        } catch (org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredCloneException expected) {
+            // DataCloneError 로 이어진다.
+        }
+        try {
+            org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredClone.serialize(sourceRealm, original,
+                    org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredClone.DEFAULT_MAX_BYTES,
+                    Arrays.asList(new JsObject[] { (JsObject) original }));
+            throw new AssertionError("Module was transferred");
+        } catch (org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredCloneException expected) {
+            // 전달할 수 없다.
+        }
+        // 다른 에이전트 클러스터로는 받을 수 없고 같은 클러스터는 허용된다.
+        sourceRealm.setAgentCluster(new Object());
+        targetRealm.setAgentCluster(new Object());
+        org.duckdns.hjow.swingwebpanel.js.host.structured.ClonedValue clusterClone =
+                org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredClone.serialize(sourceRealm, original);
+        try {
+            org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredClone.deserialize(targetRealm, clusterClone);
+            throw new AssertionError("Module crossed agent clusters");
+        } catch (org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredCloneException expected) {
+            // 다른 클러스터는 거부한다.
+        }
+        Object cluster = new Object();
+        sourceRealm.setAgentCluster(cluster);
+        targetRealm.setAgentCluster(cluster);
+        if (!(org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredClone.deserialize(targetRealm,
+                org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredClone.serialize(sourceRealm, original))
+                instanceof WasmModuleObject)) {
+            throw new AssertionError("Same cluster was rejected");
+        }
         System.out.println("WebAssembly module OK");
     }
 

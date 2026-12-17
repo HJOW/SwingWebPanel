@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.wasm.js;
 
 import org.duckdns.hjow.swingwebpanel.js.CloneSnapshot;
+import org.duckdns.hjow.swingwebpanel.js.HostCloneException;
 import org.duckdns.hjow.swingwebpanel.js.CloneableHostObject;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
@@ -66,10 +67,11 @@ public final class WasmModuleObject extends JsObject implements CloneableHostObj
      * 대상 realm 에서 보관한 바이트를 다시 해석하는 스냅샷을 만든다
      * (WebAssembly Web API §3).
      *
+     * @param realm source realm or null / 원본 realm 또는 null
      * @return the snapshot / 스냅샷
      */
-    public CloneSnapshot createCloneSnapshot() {
-        return new ModuleSnapshot(bytes.clone());
+    public CloneSnapshot createCloneSnapshot(JsRealm realm) {
+        return new ModuleSnapshot(bytes.clone(), realm == null ? null : realm.getAgentCluster());
     }
 
     /**
@@ -80,14 +82,19 @@ public final class WasmModuleObject extends JsObject implements CloneableHostObj
         /** Internal module bytes. / 내부 모듈 바이트. */
         private final byte[] bytes;
 
+        /** Agent cluster of the source realm or null. / 원본 realm 의 에이전트 클러스터 또는 null. */
+        private final Object agentCluster;
+
         /**
          * Creates the snapshot.
          * 스냅샷을 만든다.
          *
          * @param bytes module bytes / 모듈 바이트
+         * @param agentCluster source agent cluster or null / 원본 에이전트 클러스터 또는 null
          */
-        ModuleSnapshot(byte[] bytes) {
+        ModuleSnapshot(byte[] bytes, Object agentCluster) {
             this.bytes = bytes;
+            this.agentCluster = agentCluster;
         }
 
         /**
@@ -98,6 +105,10 @@ public final class WasmModuleObject extends JsObject implements CloneableHostObj
          * @return the new Module object / 새 Module 객체
          */
         public JsValue restore(JsRealm realm) {
+            if (agentCluster != null && realm.getAgentCluster() != agentCluster) {
+                // 모듈은 같은 에이전트 클러스터 안에서만 주고받을 수 있다.
+                throw new HostCloneException("WebAssembly.Module cannot be received in another agent cluster");
+            }
             JsObject global = realm.getGlobalObject();
             JsObject namespace = (JsObject) global.get(WasmNamespace.NAME, global);
             JsObject constructor = (JsObject) namespace.get("Module", namespace);

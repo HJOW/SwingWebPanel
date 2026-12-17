@@ -344,7 +344,7 @@ final class IndexedDbRecords {
     /** Clones a value for storage without transferring anything. / 어떤 자료도 전송하지 않고 저장용 값을 복제한다. */
     private ClonedValue snapshot(JsValue value) {
         try {
-            return StructuredClone.serialize(realm, value);
+            return StructuredClone.serializeForStorage(realm, value, StructuredClone.DEFAULT_MAX_BYTES);
         } catch (StructuredCloneException failure) {
             throw api.web.domError("DataCloneError", failure.getMessage());
         }
