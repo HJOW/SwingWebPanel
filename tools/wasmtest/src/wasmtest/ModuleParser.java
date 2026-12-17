@@ -529,7 +529,11 @@ public final class ModuleParser {
             cursor.expectLparen();
             cursor.expectAtom("elem");
             while (!cursor.atRparen()) {
-                field.inlineElem.add(cursor.expectAtomValue());
+                if (cursor.atLparen()) {
+                    field.inlineElemExpressions.add(parseFoldedItem(cursor));
+                } else {
+                    field.inlineElem.add(cursor.expectAtomValue());
+                }
             }
             cursor.expectRparen();
         } else {
@@ -675,6 +679,10 @@ public final class ModuleParser {
             }
         } else {
             field.type = 0x70;
+            if (cursor.atRparen() && field.mode != 0) {
+                // passive·declarative 요소는 elemlist 가 필요하다. active 는 빈 목록을 허용한다.
+                throw new WastParseException("unexpected token in element segment");
+            }
             while (!cursor.atRparen()) {
                 field.funcRefs.add(cursor.expectAtomValue());
             }
@@ -690,11 +698,23 @@ public final class ModuleParser {
      * @return expression instructions / 식 명령
      */
     private static List<Instr> parseFoldedItem(TokenCursor cursor) {
+        if (cursor.atLparenAtom("item")) {
+            // (item instr*) 안에는 평면·접힌 명령이 모두 올 수 있다.
+            cursor.expectLparen();
+            cursor.expectAtom("item");
+            List<Instr> body = new ArrayList<Instr>();
+            while (!cursor.atRparen()) {
+                if (cursor.atLparen()) {
+                    parseFolded(cursor, body);
+                } else {
+                    parseFlat(cursor, body);
+                }
+            }
+            cursor.expectRparen();
+            return body;
+        }
         List<Instr> parsed = new ArrayList<Instr>();
         parseFolded(cursor, parsed);
-        if (parsed.size() == 1 && "item".equals(parsed.get(0).getOp())) {
-            return parsed.get(0).getBody();
-        }
         return parsed;
     }
 
@@ -833,11 +853,13 @@ public final class ModuleParser {
      * @return element type code and limits / 원소 타입 코드와 한도
      */
     private static TableTypeText parseTableType(TokenCursor cursor) {
+        rejectReferenceType(cursor);
         int first = Numbers.parseI32(cursor.expectAtomValue());
         int second = -1;
         if (cursor.atOtherAtom() && isNumber(cursor.peek().getText())) {
             second = Numbers.parseI32(cursor.next().getText());
         }
+        rejectReferenceType(cursor);
         int element = valueTypeCode(cursor.expectAtomValue());
         return new TableTypeText(element, first, second);
     }
@@ -1483,6 +1505,7 @@ public final class ModuleParser {
                     segment.offset.get(0).getImmediates().add("0");
                     segment.type = table.elementType;
                     segment.funcRefs.addAll(table.inlineElem);
+                    segment.expressions.addAll(table.inlineElemExpressions);
                     segments.add(encodeElement(segment, names));
                 }
             }
@@ -1519,8 +1542,8 @@ public final class ModuleParser {
                     out.u32(6);
                     out.u32(table);
                     encodeExpression(out, segment.offset, names);
+                    out.u8(segment.type);
                 }
-                out.u8(segment.type);
                 writeExpressionVector(out, segment.expressions, names);
             } else {
                 if (table == 0) {
@@ -1925,7 +1948,16 @@ public final class ModuleParser {
     private static int resolveTypeIndex(String typeRef, List<Integer> params, List<Integer> results,
             EncodingContext context) {
         if (typeRef != null) {
-            return context.names.typeNames.resolve(typeRef);
+            int index = context.names.typeNames.resolve(typeRef);
+            if (index < 0 || index >= context.names.types.size()) {
+                throw new WastParseException("Unknown type index: " + typeRef);
+            }
+            if ((!params.isEmpty() || !results.isEmpty())
+                    && !context.names.types.get(index).equals(FunctionSignature.fromCodes(params, results))) {
+                // 인라인 선언은 참조한 타입과 문법적으로 같아야 한다.
+                throw new WastParseException("inline function type does not match " + typeRef);
+            }
+            return index;
         }
         List<Param> paramList = new ArrayList<Param>();
         for (int index = 0; index < params.size(); index++) {
@@ -2834,6 +2866,9 @@ public final class ModuleParser {
         /** Inline element function identifiers. / 인라인 요소 함수 이름. */
         private final List<String> inlineElem = new ArrayList<String>();
 
+        /** Inline element expressions. / 인라인 요소 식. */
+        private final List<List<Instr>> inlineElemExpressions = new ArrayList<List<Instr>>();
+
         /** Assigned index used by the inline element segment. / 인라인 요소 세그먼트가 쓰는 확정 인덱스. */
         private int index;
 
@@ -3104,6 +3139,20 @@ public final class ModuleParser {
         }
 
         /**
+         * Creates a signature from raw type codes.
+         * 타입 코드로 시그니처를 만든다.
+         *
+         * @param params parameter codes / 매개변수 코드
+         * @param results result codes / 결과 코드
+         * @return signature / 시그니처
+         */
+        static FunctionSignature fromCodes(List<Integer> params, List<Integer> results) {
+            FunctionSignature signature = new FunctionSignature(new ArrayList<Param>(), results);
+            signature.params.addAll(params);
+            return signature;
+        }
+
+        /**
          * Compares parameter and result codes.
          * 매개변수와 결과 코드를 비교한다.
          *
@@ -3274,7 +3323,8 @@ public final class ModuleParser {
             if (table.tableType != null) {
                 return new int[] { table.tableType.minimum, table.tableType.maximum };
             }
-            return new int[] { table.inlineElem.size(), table.inlineElem.size() };
+            int inlineCount = table.inlineElem.size() + table.inlineElemExpressions.size();
+            return new int[] { inlineCount, inlineCount };
         }
 
         /**

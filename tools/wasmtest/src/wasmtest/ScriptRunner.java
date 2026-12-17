@@ -378,6 +378,10 @@ public final class ScriptRunner {
                 passed++;
                 return null;
             }
+            // 고정 2.0 판본 밖의 제안에서만 유효한 모듈은 건너뛴다.
+            if (expectedStage == null && isPostVersionValidation(invalid.getMessage())) {
+                throw new WastOutOfVersionException(invalid.getMessage());
+            }
             throw invalid;
         }
         try {
@@ -397,6 +401,22 @@ public final class ScriptRunner {
             }
             throw unlinkable;
         }
+    }
+
+    /**
+     * Classifies validation failures that only a later proposal would accept.
+     * 뒤의 제안에서만 받아들이는 검증 실패를 분류한다.
+     *
+     * @param message validation message / 검증 메시지
+     * @return true for a post-2.0 feature / 2.0 이후 기능이면 true
+     */
+    private static boolean isPostVersionValidation(String message) {
+        if (message == null) {
+            return false;
+        }
+        return message.indexOf("Constant expression") >= 0
+                || message.indexOf("Multiple memories") >= 0
+                || message.indexOf("Multiple tables") >= 0;
     }
 
     /**
