@@ -51,6 +51,7 @@ public final class WasmSelfTest {
         checkTableAndMemorySections();
         checkExportAndStartSections();
         checkInstructionBlocks();
+        checkInstructionImmediates();
         System.out.println("Wasm self tests OK");
     }
 
@@ -314,6 +315,52 @@ public final class WasmSelfTest {
         }
     }
 
+    /** Checks scalar, reference, branch, call, memory and table immediates. / 스칼라·참조·분기·호출·메모리·테이블 즉시값을 확인한다. */
+    static void checkInstructionImmediates() {
+        List<Instruction> numeric = readExpression(new byte[] { 0x6a, 0x0b });
+        if (numeric.size() != 2 || numeric.get(0).getOpcode() != 0x6a) {
+            throw new AssertionError("Numeric opcode");
+        }
+        expectImmediate(new byte[] { 0x41, 42, 0x0b }, 42, 0);
+        expectImmediate(new byte[] { 0x42, 0x7f, 0x0b }, -1, 0);
+        expectImmediate(new byte[] { 0x43, 0, 0, (byte) 0x80, 0x3f, 0x0b }, 0x3f800000, 0);
+        expectImmediate(new byte[] { 0x20, (byte) 0xac, 0x02, 0x0b }, 300, 0);
+        expectImmediate(new byte[] { 0x24, 0, 0x0b }, 0, 0);
+        expectImmediate(new byte[] { 0x10, 1, 0x0b }, 1, 0);
+        expectImmediate(new byte[] { 0x11, 2, 1, 0x0b }, 2, 1);
+        expectImmediate(new byte[] { 0x0c, 2, 0x0b }, 2, 0);
+        expectImmediate(new byte[] { 0x28, 2, 100, 0x0b }, 2, 100);
+        expectImmediate(new byte[] { 0x3f, 0, 0x0b }, 0, 0);
+        expectImmediate(new byte[] { (byte) 0xd0, 0x70, 0x0b }, 0x70, 0);
+        expectImmediate(new byte[] { (byte) 0xd2, 5, 0x0b }, 5, 0);
+        expectImmediate(new byte[] { (byte) 0xfc, 10, 0, 0, 0x0b }, 0, 0);
+        expectImmediate(new byte[] { (byte) 0xfc, 12, 1, 2, 0x0b }, 1, 2);
+
+        List<Instruction> branchTable = readExpression(new byte[] { 0x0e, 2, 1, 3, 0, 0x0b });
+        int[] labels = branchTable.get(0).getLabels();
+        if (labels.length != 2 || labels[0] != 1 || labels[1] != 3 || branchTable.get(0).getA() != 0) {
+            throw new AssertionError("br_table immediates");
+        }
+        List<Instruction> typedSelect = readExpression(new byte[] { 0x1c, 1, 0x7f, 0x0b });
+        if (typedSelect.get(0).getValueTypes().length != 1
+                || typedSelect.get(0).getValueTypes()[0] != ValueType.I32) {
+            throw new AssertionError("Typed select");
+        }
+        expectBadExpression(new byte[] { 0x06, 0x0b });
+        expectBadExpression(new byte[] { 0x41 });
+        expectBadExpression(new byte[] { (byte) 0xfc, 18, 0x0b });
+        expectBadExpression(new byte[] { (byte) 0xfd, 0, 0x0b });
+        expectBadExpression(new byte[] { 0x1c, 1, 0x7a, 0x0b });
+    }
+
+    /** Reads a one-instruction expression and compares its two immediates. / 명령 하나짜리 식을 읽어 두 즉시값을 비교한다. */
+    private static void expectImmediate(byte[] bytes, long a, long b) {
+        List<Instruction> instructions = readExpression(bytes);
+        if (instructions.size() != 2 || instructions.get(0).getA() != a || instructions.get(0).getB() != b) {
+            throw new AssertionError("Immediates of 0x" + Integer.toHexString(instructions.get(0).getOpcode()));
+        }
+    }
+
     /** Checks block, loop, if/else and end linking and boundary errors. / block·loop·if/else·end 연결과 경계 오류를 확인한다. */
     static void checkInstructionBlocks() {
         List<Instruction> empty = readExpression(new byte[] { 0x0b });
@@ -338,7 +385,6 @@ public final class WasmSelfTest {
         expectBadExpression(new byte[] { 0x04, 0x40, 0x05, 0x05, 0x0b, 0x0b });
         expectBadExpression(new byte[] { 0x02, 0x40, 0x0b });
         expectBadExpression(new byte[] { 0x02 });
-        expectBadExpression(new byte[] { 0x6a, 0x0b });
     }
 
     /** Reads one expression from test bytes. / 시험 바이트에서 식 하나를 읽는다. */

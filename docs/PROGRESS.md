@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P65-02-c02~c04 스칼라·참조·분기·호출·메모리·테이블 opcode (2026-12-17) ===
+현재 작업 번호: P65-02-c02, P65-02-c03, P65-02-c04 완료.
+완료한 내용: InstructionReader가 모든 2.0 기본 opcode의 즉시값을 해석한다. 숫자 연산 0x45~0xC4, 상수, local/global/table 인덱스, typed select 타입 벡터, ref.null 참조 타입과 ref.func, br/br_if/br_table, call/call_indirect, 메모리 load/store memarg, memory.size/grow 예약 인덱스, 0xFC 보조 opcode(포화 변환·bulk memory·table)를 처리한다. Instruction에 하위 opcode와 값 타입 필드를 추가했다.
+변경 파일: wasm/.../model/Instruction.java, wasm/.../binary/InstructionReader.java, ModuleReader.java, wasm/.../wasm/WasmSelfTest.java, docs/progress/webassembly-plan.md와 이 문서.
+검증 결과: JDK 6u45에서 숫자 opcode, i32/i64/f32 상수, 다중 바이트 local 인덱스, global, call, call_indirect의 두 인덱스, br, br_table의 레이블·기본값, memarg 정렬·오프셋, memory.size, ref.null·ref.func, 0xFC memory.copy·table.init, typed select를 확인했다. 알 수 없는 opcode, 잘린 상수, 알 수 없는 0xFC 하위 번호, 아직 지원 전인 0xFD, 잘못된 select 타입이 WasmMalformedException으로 실패했다. mvn -B -pl wasm -am "-Dtest.filter=Module" verify BUILD SUCCESS.
+미해결 사항: SIMD(0xFD) 즉시값은 P65-02-c05 에서 추가한다.
+다음 작업 번호: P65-02-c05.
+
 === P65-02-c01 블록과 식 경계 (2026-12-17) ===
 현재 작업 번호: P65-02-c01 완료.
 완료한 내용: Instruction 모델(제어 opcode 상수, 블록 타입·즉시값·분기 레이블·원시 바이트·짝 위치)과 InstructionReader.readExpression을 추가했다. block·loop·if의 s33 타입을 읽고 else·end를 중첩 스택으로 연결하며 최종 end에서 식을 끝낸다.

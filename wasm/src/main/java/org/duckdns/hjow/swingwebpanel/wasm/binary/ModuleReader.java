@@ -338,7 +338,7 @@ public final class ModuleReader {
      * @param payload section payload / 섹션 본문
      * @return reference value type / 참조 값 타입
      */
-    private static ValueType readReferenceType(BinaryReader payload) {
+    public static ValueType readReferenceType(BinaryReader payload) {
         ValueType type = readValueType(payload);
         if (!type.isReference()) {
             throw new WasmMalformedException("Expected a reference type: " + type, payload.position() - 1);
@@ -353,7 +353,7 @@ public final class ModuleReader {
      * @param payload section payload / 섹션 본문
      * @return value type / 값 타입
      */
-    private static ValueType readValueType(BinaryReader payload) {
+    public static ValueType readValueType(BinaryReader payload) {
         int code = payload.readU8();
         ValueType type = ValueType.forCode(code);
         if (type == null) {
