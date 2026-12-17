@@ -86,9 +86,13 @@ public final class Lexer {
                 advance();
             } else if (current == ';' && position + 1 < input.length && input[position + 1] == ';') {
                 // 줄 주석: LF 또는 CR 까지
+                int start = position;
                 while (position < input.length && (input[position] & 0xff) != '\n' && (input[position] & 0xff) != '\r') {
                     advance();
                 }
+                validateComment(start, position);
+            } else if (current == '(' && position + 1 < input.length && input[position + 1] == '@') {
+                skipAnnotation();
             } else if (current == '(' && position + 1 < input.length && input[position + 1] == ';') {
                 skipBlockComment();
             } else {
@@ -104,6 +108,7 @@ public final class Lexer {
     private void skipBlockComment() {
         int startLine = line;
         int startColumn = column;
+        int start = position;
         advance();
         advance();
         int depth = 1;
@@ -123,6 +128,59 @@ public final class Lexer {
             } else {
                 advance();
             }
+        }
+        validateComment(start, position);
+    }
+
+    /**
+     * Skips an annotation {@code (@ ... )}, which is lexically treated like a
+     * comment, including nested parentheses, strings and comments.
+     * 주석처럼 다루는 어노테이션 {@code (@ ... )} 을 건너뛴다. 중첩 괄호, 문자열,
+     * 주석을 포함한다.
+     */
+    private void skipAnnotation() {
+        int start = position;
+        advance();
+        advance();
+        int depth = 1;
+        while (depth > 0) {
+            if (position >= input.length) {
+                throw new WastParseException("Unterminated annotation", line, column);
+            }
+            int current = input[position] & 0xff;
+            if (current == '(' && position + 1 < input.length && input[position + 1] == ';') {
+                skipBlockComment();
+            } else if (current == '(') {
+                depth++;
+                advance();
+            } else if (current == ')') {
+                depth--;
+                advance();
+            } else if (current == '"') {
+                readString();
+            } else if (current == ';' && position + 1 < input.length && input[position + 1] == ';') {
+                while (position < input.length && (input[position] & 0xff) != '\n' && (input[position] & 0xff) != '\r') {
+                    advance();
+                }
+            } else {
+                advance();
+            }
+        }
+        validateComment(start, position);
+    }
+
+    /**
+     * Validates that a comment or annotation range is UTF-8.
+     * 주석·어노테이션 범위가 UTF-8 인지 확인한다.
+     *
+     * @param start first byte / 첫 바이트
+     * @param end exclusive end / 끝(미포함)
+     */
+    private void validateComment(int start, int end) {
+        try {
+            Utf8.decode(input, start, end - start);
+        } catch (WastParseException invalid) {
+            throw new WastParseException("malformed UTF-8 encoding in comment", line, column);
         }
     }
 
@@ -145,10 +203,14 @@ public final class Lexer {
         if (position == start) {
             throw new WastParseException("Unexpected character", line, column);
         }
+        // '$' 바로 뒤에 붙은 문자열은 하나의 이름 토큰이다.
+        if (position == start + 1 && input[start] == '$' && position < input.length
+                && (input[position] & 0xff) == '"') {
+            byte[] name = readString();
+            return "$" + Utf8.decode(name, 0, name.length);
+        }
         // 원자 바로 뒤에 공백 없이 문자열이 이어지는 것은 허용하지 않는다.
-        // 단 '$' 뒤의 문자열은 이름 식별자($"...")로 허용된다.
-        if (position < input.length && (input[position] & 0xff) == '"'
-                && !(position == start + 1 && input[start] == '$')) {
+        if (position < input.length && (input[position] & 0xff) == '"') {
             throw new WastParseException("Missing space before string", line, column);
         }
         return decodeUtf8(input, start, position - start);

@@ -156,16 +156,9 @@ public final class TokenCursor {
      */
     public String expectAtomOrQuotedId() {
         String atom = expectAtomValue();
-        if (atom.startsWith("$")) {
-            String name = atom;
-            if ("$".equals(atom) && peek().getKind() == Token.Kind.STRING) {
-                byte[] bytes = expectString();
-                name = "$" + Utf8.decode(bytes, 0, bytes.length);
-            }
-            if ("$".equals(name)) {
-                throw new WastParseException("empty identifier", peek().getLine(), peek().getColumn());
-            }
-            return name;
+        if ("$".equals(atom)) {
+            // 따옴표 이름은 렉서가 이미 하나의 원자로 합친다. 남은 ''$'' 는 빈 이름이다.
+            throw new WastParseException("empty identifier", peek().getLine(), peek().getColumn());
         }
         return atom;
     }
