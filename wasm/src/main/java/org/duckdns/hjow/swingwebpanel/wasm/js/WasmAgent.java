@@ -41,6 +41,9 @@ public final class WasmAgent {
     /** Kind and address to the cached wrapper. / 종류와 주소에서 캐시한 래퍼로. */
     private final Map<String, JsObject> wrappers = new HashMap<String, JsObject>();
 
+    /** Function wrapper back to its runtime function. / 함수 래퍼에서 실행 함수로. */
+    private final Map<JsObject, FunctionInstance> wrappedFunctions = new IdentityHashMap<JsObject, FunctionInstance>();
+
     /**
      * Creates an agent for one realm.
      * realm 하나의 에이전트를 만든다.
@@ -82,7 +85,20 @@ public final class WasmAgent {
      * @return cached wrapper / 캐시한 래퍼
      */
     public JsObject wrapFunction(FunctionInstance function) {
-        return wrap(function, "Function");
+        JsObject wrapper = wrap(function, "Function");
+        wrappedFunctions.put(wrapper, function);
+        return wrapper;
+    }
+
+    /**
+     * Returns the runtime function behind a wrapper.
+     * 래퍼 뒤의 실행 함수를 반환한다.
+     *
+     * @param wrapper JS wrapper object / JS 래퍼 객체
+     * @return function instance or null / 함수 인스턴스 또는 null
+     */
+    public FunctionInstance functionOf(JsObject wrapper) {
+        return wrappedFunctions.get(wrapper);
     }
 
     /**

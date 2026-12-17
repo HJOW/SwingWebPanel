@@ -6,8 +6,10 @@ import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsBigInt;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsNumber;
+import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
+import org.duckdns.hjow.swingwebpanel.wasm.runtime.FunctionInstance;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmValue;
 
 /**
@@ -34,9 +36,10 @@ public final class WasmValueConversions {
      *
      * @param value JS value / JS 값
      * @param type  target type / 대상 타입
+     * @param agent agent owning the reference wrappers, or null / 참조 래퍼를 소유한 에이전트 또는 null
      * @return WebAssembly value / WebAssembly 값
      */
-    public static WasmValue toWasm(JsValue value, ValueType type) {
+    public static WasmValue toWasm(JsValue value, ValueType type, WasmAgent agent) {
         if (type == ValueType.I32) {
             return WasmValue.i32(org.duckdns.hjow.swingwebpanel.js.Ops.toInt32(value));
         }
@@ -61,7 +64,12 @@ public final class WasmValueConversions {
             if (value.isNull()) {
                 return WasmValue.funcref(null);
             }
-            throw JsException.typeError("A function reference can only be converted from a WebAssembly function");
+            FunctionInstance function = value instanceof JsObject && agent != null
+                    ? agent.functionOf((JsObject) value) : null;
+            if (function == null) {
+                throw JsException.typeError("A function reference can only be converted from a WebAssembly function");
+            }
+            return WasmValue.funcref(function);
         }
         throw JsException.typeError("Unsupported value type " + type);
     }
@@ -71,9 +79,10 @@ public final class WasmValueConversions {
      * WebAssembly 값을 JS 값으로 되돌린다.
      *
      * @param value WebAssembly value / WebAssembly 값
+     * @param agent agent owning the reference wrappers, or null / 참조 래퍼를 소유한 에이전트 또는 null
      * @return JS value / JS 값
      */
-    public static JsValue toJs(WasmValue value) {
+    public static JsValue toJs(WasmValue value, WasmAgent agent) {
         ValueType type = value.getType();
         if (type == ValueType.I32) {
             return JsNumber.of(value.asI32());
@@ -87,9 +96,19 @@ public final class WasmValueConversions {
         if (type == ValueType.F64) {
             return JsNumber.of(value.asF64());
         }
-        if (type.isReference()) {
+        if (type == ValueType.EXTERNREF) {
             Object reference = value.getReference();
             return reference == null ? Js.NULL : (JsValue) reference;
+        }
+        if (type == ValueType.FUNCREF) {
+            Object reference = value.getReference();
+            if (reference == null) {
+                return Js.NULL;
+            }
+            if (agent == null) {
+                throw JsException.typeError("No agent for function reference wrappers");
+            }
+            return agent.wrapFunction((FunctionInstance) reference);
         }
         throw JsException.typeError("Unsupported value type " + type);
     }
