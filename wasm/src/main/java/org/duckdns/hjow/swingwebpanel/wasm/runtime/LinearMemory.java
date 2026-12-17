@@ -78,6 +78,16 @@ public final class LinearMemory {
     }
 
     /**
+     * Returns the maximum size in pages.
+     * 최대 페이지 수를 반환한다.
+     *
+     * @return maximum / 최댓값
+     */
+    public int maximum() {
+        return maximum;
+    }
+
+    /**
      * Grows the memory by a page count (Core §4.4.7 memory.grow).
      * If the count is zero or the growth would exceed the maximum or memory,
      * the previous size is returned for success and -1 for failure.

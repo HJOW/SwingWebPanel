@@ -166,6 +166,50 @@ public final class ModuleInstance {
     }
 
     /**
+     * Returns the store address of a function.
+     * 함수 하나의 저장소 주소를 반환한다.
+     *
+     * @param index function index / 함수 인덱스
+     * @return store address / 저장소 주소
+     */
+    public int getFunctionAddress(int index) {
+        return functionAddresses.get(index).intValue();
+    }
+
+    /**
+     * Returns the store address of a table.
+     * 테이블 하나의 저장소 주소를 반환한다.
+     *
+     * @param index table index / 테이블 인덱스
+     * @return store address / 저장소 주소
+     */
+    public int getTableAddress(int index) {
+        return tableAddresses.get(index).intValue();
+    }
+
+    /**
+     * Returns the store address of a memory.
+     * 메모리 하나의 저장소 주소를 반환한다.
+     *
+     * @param index memory index / 메모리 인덱스
+     * @return store address / 저장소 주소
+     */
+    public int getMemoryAddress(int index) {
+        return memoryAddresses.get(index).intValue();
+    }
+
+    /**
+     * Returns the store address of a global.
+     * 전역 하나의 저장소 주소를 반환한다.
+     *
+     * @param index global index / 전역 인덱스
+     * @return store address / 저장소 주소
+     */
+    public int getGlobalAddress(int index) {
+        return globalAddresses.get(index).intValue();
+    }
+
+    /**
      * Returns a function by index.
      * 인덱스로 함수를 반환한다.
      *

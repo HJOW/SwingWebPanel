@@ -62,6 +62,16 @@ public final class TableInstance {
     }
 
     /**
+     * Returns the maximum size.
+     * 최대 크기를 반환한다.
+     *
+     * @return maximum page count / 최대 페이지 수
+     */
+    public int maximum() {
+        return maximum;
+    }
+
+    /**
      * Returns one element.
      * 원소 하나를 반환한다.
      *
