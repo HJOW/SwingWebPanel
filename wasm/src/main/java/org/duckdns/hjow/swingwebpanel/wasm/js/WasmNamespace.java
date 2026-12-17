@@ -308,6 +308,23 @@ public final class WasmNamespace {
                 return ((WasmMemoryObject) thisValue).getBuffer();
             }
         });
+        // 고정 길이와 가변 길이 버퍼 전환 (JS §5.3)
+        realm.method(memory, "toFixedLengthBuffer", 0, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                if (!(thisValue instanceof WasmMemoryObject)) {
+                    throw JsException.typeError("Receiver is not a WebAssembly.Memory");
+                }
+                return ((WasmMemoryObject) thisValue).toFixedLengthBuffer();
+            }
+        });
+        realm.method(memory, "toResizableBuffer", 0, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                if (!(thisValue instanceof WasmMemoryObject)) {
+                    throw JsException.typeError("Receiver is not a WebAssembly.Memory");
+                }
+                return ((WasmMemoryObject) thisValue).toResizableBuffer();
+            }
+        });
         realm.method(memory, "grow", 1, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
                 if (!(thisValue instanceof WasmMemoryObject)) {

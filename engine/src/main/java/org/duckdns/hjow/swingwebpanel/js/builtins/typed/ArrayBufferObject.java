@@ -51,7 +51,7 @@ public class ArrayBufferObject extends JsObject {
      * @param data the backing bytes / 저장 바이트
      * @param maximum maximum length or -1 for fixed length / 최대 길이. 고정 길이이면 -1
      */
-    ArrayBufferObject(JsObject prototype, byte[] data, int maximum) {
+    public ArrayBufferObject(JsObject prototype, byte[] data, int maximum) {
         super(prototype);
         this.data = data;
         this.maximum = maximum;

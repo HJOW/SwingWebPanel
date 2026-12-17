@@ -54,6 +54,18 @@ public final class WasmMemoryTest {
         expect(realm, "growInstance.exports.grow()", "1");
         expect(realm, "growBuffer.byteLength", "0");
         expect(realm, "growMem.buffer.byteLength", "131072");
+        // 모드별 버퍼 캐시, 전환 시 분리와 데이터 보존
+        realm.evaluateScript("var modeMem = new WebAssembly.Memory({ initial: 1, maximum: 2 });"
+                + "new Uint8Array(modeMem.buffer)[3] = 9;", "memory.js");
+        expect(realm, "modeMem.toFixedLengthBuffer() === modeMem.toFixedLengthBuffer()", "true");
+        expect(realm, "modeMem.toResizableBuffer() === modeMem.toResizableBuffer()", "true");
+        expect(realm, "modeMem.toFixedLengthBuffer() === modeMem.toResizableBuffer()", "false");
+        expect(realm, "modeMem.toResizableBuffer().maxByteLength", "131072");
+        realm.evaluateScript("var modeResizable = modeMem.toResizableBuffer();"
+                + "var modeFixed = modeMem.toFixedLengthBuffer();", "memory.js");
+        expect(realm, "modeResizable.byteLength", "0");
+        expect(realm, "new Uint8Array(modeFixed)[3]", "9");
+        expectThrown(realm, "WebAssembly.Memory.prototype.toResizableBuffer.call({})", "TypeError");
         // 설명자 오류
         expectThrown(realm, "new WebAssembly.Memory({})", "TypeError");
         expectThrown(realm, "new WebAssembly.Memory({ initial: 65537 })", "RangeError");

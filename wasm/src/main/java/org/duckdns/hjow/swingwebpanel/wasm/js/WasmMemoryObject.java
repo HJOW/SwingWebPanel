@@ -7,14 +7,15 @@ import org.duckdns.hjow.swingwebpanel.wasm.runtime.LinearMemory;
 
 /**
  * JS wrapper of {@code WebAssembly.Memory} (WebAssembly JS Interface §5.3):
- * the Core memory and the cached fixed-length {@code ArrayBuffer} that shares
- * its storage. Growing the Core memory detaches the old buffer and the next
- * getter call creates a buffer over the new storage.
+ * the Core memory and the cached fixed-length and resizable {@code ArrayBuffer}
+ * views that share its storage. Each mode caches one buffer; switching mode
+ * detaches the other buffer while the bytes stay in the shared storage.
+ * Growing the Core memory detaches both buffers.
  * <p>
  * {@code WebAssembly.Memory} 의 JS 래퍼(WebAssembly JS Interface §5.3)이다. Core
- * 메모리와 그 저장소를 공유하는 캐시한 고정 길이 {@code ArrayBuffer} 를 가진다.
- * Core 메모리가 늘어나면 이전 버퍼를 분리하고 다음 getter 호출이 새 저장소 위의
- * 버퍼를 만든다.
+ * 메모리와 그 저장소를 공유하는 캐시한 고정 길이·가변 길이 {@code ArrayBuffer} 뷰를
+ * 가진다. 모드마다 버퍼 하나를 캐시하며 모드를 바꾸면 다른 버퍼를 분리하지만 바이트는
+ * 공유 저장소에 남는다. Core 메모리가 늘어나면 두 버퍼를 모두 분리한다.
  */
 public final class WasmMemoryObject extends JsObject {
 
@@ -24,8 +25,11 @@ public final class WasmMemoryObject extends JsObject {
     /** Core memory. / Core 메모리. */
     private final LinearMemory memory;
 
-    /** Cached fixed-length buffer over the current storage. / 현재 저장소 위의 캐시한 고정 길이 버퍼. */
-    private ArrayBufferObject buffer;
+    /** Cached fixed-length buffer or null. / 캐시한 고정 길이 버퍼 또는 null. */
+    private ArrayBufferObject fixedBuffer;
+
+    /** Cached resizable buffer or null. / 캐시한 가변 길이 버퍼 또는 null. */
+    private ArrayBufferObject resizableBuffer;
 
     /**
      * Creates a memory wrapper.
@@ -42,10 +46,7 @@ public final class WasmMemoryObject extends JsObject {
         // Core 쪽 증가도 캐시한 버퍼를 무효화한다.
         memory.addGrowListener(new Runnable() {
             public void run() {
-                if (buffer != null) {
-                    buffer.detach();
-                }
-                buffer = null;
+                detachAll();
             }
         });
     }
@@ -61,31 +62,91 @@ public final class WasmMemoryObject extends JsObject {
     }
 
     /**
-     * Returns the cached buffer, creating it when the storage changed.
-     * 저장소가 바뀌었으면 새로 만들어 캐시한 버퍼를 반환한다.
+     * Returns the fixed-length buffer, creating it when the storage changed.
+     * 저장소가 바뀌었으면 새로 만들어 고정 길이 버퍼를 반환한다.
      *
      * @return fixed-length ArrayBuffer sharing the memory / 메모리를 공유하는 고정 길이 ArrayBuffer
      */
     public ArrayBufferObject getBuffer() {
-        if (buffer == null || buffer.getByteLength() != memory.byteSize()) {
-            JsRealm realm = agent.getRealm();
-            JsObject global = realm.getGlobalObject();
-            JsObject constructor = (JsObject) global.get("ArrayBuffer", global);
-            JsObject prototype = (JsObject) constructor.get("prototype", constructor);
-            buffer = new ArrayBufferObject(prototype, memory.getBufferData());
-        }
-        return buffer;
+        return toFixedLengthBuffer();
     }
 
     /**
-     * Grows the Core memory and detaches the old buffer on success.
-     * Core 메모리를 늘리고 성공하면 이전 버퍼를 분리한다.
+     * Returns the cached fixed-length buffer, detaching a cached resizable one.
+     * 캐시한 고정 길이 버퍼를 반환하고 캐시한 가변 길이 버퍼를 분리한다.
+     *
+     * @return fixed-length buffer / 고정 길이 버퍼
+     */
+    public ArrayBufferObject toFixedLengthBuffer() {
+        if (resizableBuffer != null) {
+            resizableBuffer.detach();
+            resizableBuffer = null;
+        }
+        if (fixedBuffer == null || fixedBuffer.getByteLength() != memory.byteSize()) {
+            fixedBuffer = new ArrayBufferObject(arrayBufferPrototype(), memory.getBufferData());
+        }
+        return fixedBuffer;
+    }
+
+    /**
+     * Returns the cached resizable buffer, detaching a cached fixed one.
+     * 캐시한 가변 길이 버퍼를 반환하고 캐시한 고정 길이 버퍼를 분리한다.
+     *
+     * @return resizable buffer with the maximum byte length / 최대 바이트 길이를 가진 가변 버퍼
+     */
+    public ArrayBufferObject toResizableBuffer() {
+        if (fixedBuffer != null) {
+            fixedBuffer.detach();
+            fixedBuffer = null;
+        }
+        int maximumBytes = ArrayBufferObject.MAX_BYTE_LENGTH;
+        long declared = ((long) memory.maximum()) * LinearMemory.PAGE_SIZE;
+        if (declared < maximumBytes) {
+            maximumBytes = (int) declared;
+        }
+        if (resizableBuffer == null || resizableBuffer.getByteLength() != memory.byteSize()
+                || resizableBuffer.getMaxByteLength() != maximumBytes) {
+            resizableBuffer = new ArrayBufferObject(arrayBufferPrototype(), memory.getBufferData(), maximumBytes);
+        }
+        return resizableBuffer;
+    }
+
+    /**
+     * Grows the Core memory; the buffer callbacks detach the cached views.
+     * Core 메모리를 늘린다. 버퍼 콜백이 캐시한 뷰를 분리한다.
      *
      * @param delta unsigned page count / 부호 없는 페이지 수
      * @return previous page count or -1 / 이전 페이지 수 또는 -1
      */
     public int grow(int delta) {
-        // 버퍼 교체는 메모리의 증가 콜백이 처리한다.
         return memory.grow(delta);
+    }
+
+    /**
+     * Detaches and forgets both cached buffers.
+     * 캐시한 두 버퍼를 분리하고 잊는다.
+     */
+    private void detachAll() {
+        if (fixedBuffer != null) {
+            fixedBuffer.detach();
+            fixedBuffer = null;
+        }
+        if (resizableBuffer != null) {
+            resizableBuffer.detach();
+            resizableBuffer = null;
+        }
+    }
+
+    /**
+     * Returns the realm's ArrayBuffer.prototype.
+     * realm 의 ArrayBuffer.prototype 을 반환한다.
+     *
+     * @return prototype object / 프로토타입 객체
+     */
+    private JsObject arrayBufferPrototype() {
+        JsRealm realm = agent.getRealm();
+        JsObject global = realm.getGlobalObject();
+        JsObject constructor = (JsObject) global.get("ArrayBuffer", global);
+        return (JsObject) constructor.get("prototype", constructor);
     }
 }
