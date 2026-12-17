@@ -20,7 +20,86 @@ public final class SelfTest {
      */
     public static void run() {
         checkLexer();
+        checkNumbers();
+        checkNames();
         System.out.println("wasmtest self tests OK");
+    }
+
+    /** Checks numeric literal parsing and range errors. / 숫자 리터럴 해석과 범위 오류를 확인한다. */
+    private static void checkNumbers() {
+        expectI32("42", 42);
+        expectI32("-1", -1);
+        expectI32("0xffffffff", -1);
+        expectI32("4294967295", -1);
+        expectI32("1_000", 1000);
+        expectI32("+7", 7);
+        expectI32Error("0x100000000");
+        expectI32Error("-2147483649");
+        expectI32Error("");
+        expectI64("0xffffffffffffffff", -1L);
+        expectI64("-9223372036854775808", Long.MIN_VALUE);
+        expectI64Error("18446744073709551616");
+        expectF32("0", 0);
+        expectF32("-0", 0x80000000);
+        expectF32("inf", 0x7f800000);
+        expectF32("-inf", 0xff800000);
+        expectF32("nan", 0x7fc00000);
+        expectF32("-nan", 0xffc00000);
+        expectF32("nan:0x1", 0x7f800001);
+        expectF32("1.5", Float.floatToRawIntBits(1.5f));
+        expectF32("0x1.8p3", Float.floatToRawIntBits(12.0f));
+        expectF32Error("nan:0x800000");
+        expectF32Error("1e300");
+        expectF32Error("1f");
+        expectF64("-nan", 0xfff8000000000000L);
+        expectF64("nan:0x1", 0x7ff0000000000001L);
+        expectF64("0x1.8p3", Double.doubleToRawLongBits(12.0d));
+        if (Numbers.parseValueTypeCode("externref") != 0x6f || Numbers.parseValueTypeCode("nope") != -1) {
+            throw new AssertionError("Value type codes");
+        }
+        if (Numbers.parseIndex("0xffffffff") != -1) {
+            throw new AssertionError("Index bits");
+        }
+        expectIndexError("-1");
+    }
+
+    /** Checks name registration, numeric indices and unknown or duplicate names. / 이름 등록, 숫자 인덱스, 미정의·중복 이름을 확인한다. */
+    private static void checkNames() {
+        NameSpace space = new NameSpace();
+        if (space.define("$a") != 0 || space.define(null) != 1 || space.define("$c") != 2 || space.define("$later") != 3) {
+            throw new AssertionError("Name definition");
+        }
+        if (space.resolve("$a") != 0 || space.resolve("$c") != 2 || space.resolve("1") != 1
+                || space.resolve("$later") != 3 || space.resolve("0x3") != 3) {
+            throw new AssertionError("Name resolution");
+        }
+        expectNameError(space, "$missing");
+        try {
+            space.define("$a");
+            throw new AssertionError("Duplicate name accepted");
+        } catch (WastParseException expected) {
+            // 중복 이름은 등록 단계에서 실패한다.
+        }
+    }
+
+    /** Asserts that a name lookup fails. / 이름 조회가 실패하는지 확인한다. */
+    private static void expectNameError(NameSpace space, String token) {
+        try {
+            space.resolve(token);
+            throw new AssertionError("Name accepted: " + token);
+        } catch (WastParseException expected) {
+            return;
+        }
+    }
+
+    /** Asserts that an i32 literal is rejected. / i32 리터럴이 거부되는지 확인한다. */
+    private static void expectI32Error(String text) {
+        try {
+            Numbers.parseI32(text);
+            throw new AssertionError("i32 accepted: " + text);
+        } catch (WastParseException expected) {
+            return;
+        }
     }
 
     /** Checks tokens, comments, strings and error cases. / 토큰, 주석, 문자열, 오류 사례를 확인한다. */
@@ -93,6 +172,64 @@ public final class SelfTest {
         try {
             tokens(source);
             throw new AssertionError("Bad source accepted: " + source);
+        } catch (WastParseException expected) {
+            return;
+        }
+    }
+
+    /** Compares an i32 literal. / i32 리터럴을 비교한다. */
+    private static void expectI32(String text, int expected) {
+        if (Numbers.parseI32(text) != expected) {
+            throw new AssertionError("i32 " + text);
+        }
+    }
+
+    /** Asserts that an i64 literal is rejected. / i64 리터럴이 거부되는지 확인한다. */
+    private static void expectI64Error(String text) {
+        try {
+            Numbers.parseI64(text);
+            throw new AssertionError("i64 accepted: " + text);
+        } catch (WastParseException expected) {
+            return;
+        }
+    }
+
+    /** Compares an i64 literal. / i64 리터럴을 비교한다. */
+    private static void expectI64(String text, long expected) {
+        if (Numbers.parseI64(text) != expected) {
+            throw new AssertionError("i64 " + text);
+        }
+    }
+
+    /** Asserts that an f32 literal is rejected. / f32 리터럴이 거부되는지 확인한다. */
+    private static void expectF32Error(String text) {
+        try {
+            Numbers.parseF32Bits(text);
+            throw new AssertionError("f32 accepted: " + text);
+        } catch (WastParseException expected) {
+            return;
+        }
+    }
+
+    /** Compares f32 raw bits. / f32 원시 비트를 비교한다. */
+    private static void expectF32(String text, int expected) {
+        if (Numbers.parseF32Bits(text) != expected) {
+            throw new AssertionError("f32 " + text + " = 0x" + Integer.toHexString(Numbers.parseF32Bits(text)));
+        }
+    }
+
+    /** Compares f64 raw bits. / f64 원시 비트를 비교한다. */
+    private static void expectF64(String text, long expected) {
+        if (Numbers.parseF64Bits(text) != expected) {
+            throw new AssertionError("f64 " + text);
+        }
+    }
+
+    /** Asserts that an index literal is rejected. / 인덱스 리터럴이 거부되는지 확인한다. */
+    private static void expectIndexError(String text) {
+        try {
+            Numbers.parseIndex(text);
+            throw new AssertionError("Index accepted: " + text);
         } catch (WastParseException expected) {
             return;
         }
