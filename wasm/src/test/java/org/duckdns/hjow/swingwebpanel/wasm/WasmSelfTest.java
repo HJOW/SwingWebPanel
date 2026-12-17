@@ -29,6 +29,7 @@ public final class WasmSelfTest {
         checkSampleModules();
         checkBinaryReaderRanges();
         checkUnsignedLeb128();
+        checkSignedLeb128();
         System.out.println("Wasm self tests OK");
     }
 
@@ -118,6 +119,88 @@ public final class WasmSelfTest {
         try {
             new BinaryReader(bytes).readU32();
             throw new AssertionError("Bad u32 accepted: " + bytes.length + " bytes");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Checks signed LEB128 sign extension, boundaries and malformed encodings. / signed LEB128 의 부호 확장, 경계, 잘못된 인코딩을 확인한다. */
+    static void checkSignedLeb128() {
+        expectS32(new byte[] { 0 }, 0);
+        expectS32(new byte[] { 0x7f }, -1);
+        expectS32(new byte[] { 0x3f }, 63);
+        expectS32(new byte[] { 0x40 }, -64);
+        expectS32(new byte[] { (byte) 0xc0, 0 }, 64);
+        expectS32(new byte[] { (byte) 0xbf, 0x7f }, -65);
+        expectS32(new byte[] { (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x07 }, Integer.MAX_VALUE);
+        expectS32(new byte[] { (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, 0x78 }, Integer.MIN_VALUE);
+        // 최대 길이에서 부호 확장 패딩은 허용된다.
+        expectS32(new byte[] { (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x7f }, -1);
+        expectBadS32(new byte[] { (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, 0x70 });
+        expectBadS32(new byte[] { (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, 0 });
+        expectBadS32(new byte[] { (byte) 0x80 });
+
+        expectS64(new byte[] { 0x7f }, -1L);
+        expectS64(new byte[] { (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, 0x7f }, Long.MIN_VALUE);
+        expectS64(new byte[] { (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x00 }, Long.MAX_VALUE);
+        expectBadS64(new byte[] { (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x01 });
+
+        // s33 은 양수 타입 인덱스 2^32-1 을 int 로 자르지 않는다.
+        expectS33(new byte[] { (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x0f }, 4294967295L);
+        expectS33(new byte[] { 0x7f }, -1L);
+        expectS33(new byte[] { 0 }, 0L);
+        expectBadS33(new byte[] { (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x1f });
+    }
+
+    /** Reads one s32 and compares it. / s32 하나를 읽어 비교한다. */
+    private static void expectS32(byte[] bytes, int expected) {
+        int actual = new BinaryReader(bytes).readS32();
+        if (actual != expected) {
+            throw new AssertionError("s32 " + actual + " expected " + expected);
+        }
+    }
+
+    /** Reads one s64 and compares it. / s64 하나를 읽어 비교한다. */
+    private static void expectS64(byte[] bytes, long expected) {
+        long actual = new BinaryReader(bytes).readS64();
+        if (actual != expected) {
+            throw new AssertionError("s64 " + actual + " expected " + expected);
+        }
+    }
+
+    /** Reads one s33 and compares it. / s33 하나를 읽어 비교한다. */
+    private static void expectS33(byte[] bytes, long expected) {
+        long actual = new BinaryReader(bytes).readS33();
+        if (actual != expected) {
+            throw new AssertionError("s33 " + actual + " expected " + expected);
+        }
+    }
+
+    /** Asserts that an s32 encoding is rejected. / s32 인코딩이 거부되는지 확인한다. */
+    private static void expectBadS32(byte[] bytes) {
+        try {
+            new BinaryReader(bytes).readS32();
+            throw new AssertionError("Bad s32 accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Asserts that an s64 encoding is rejected. / s64 인코딩이 거부되는지 확인한다. */
+    private static void expectBadS64(byte[] bytes) {
+        try {
+            new BinaryReader(bytes).readS64();
+            throw new AssertionError("Bad s64 accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Asserts that an s33 encoding is rejected. / s33 인코딩이 거부되는지 확인한다. */
+    private static void expectBadS33(byte[] bytes) {
+        try {
+            new BinaryReader(bytes).readS33();
+            throw new AssertionError("Bad s33 accepted");
         } catch (WasmMalformedException expected) {
             return;
         }

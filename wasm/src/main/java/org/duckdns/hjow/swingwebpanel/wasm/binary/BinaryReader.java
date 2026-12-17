@@ -169,6 +169,84 @@ public final class BinaryReader {
     }
 
     /**
+     * Reads a signed 32-bit integer in LEB128 encoding (Core §5.2.2).
+     * The unused bits of the last byte must be a sign extension.
+     * <p>
+     * LEB128 로 부호화된 부호 있는 32비트 정수를 읽는다(Core §5.2.2).
+     * 마지막 바이트의 남는 비트는 부호 확장과 같아야 한다.
+     *
+     * @return signed value / 부호 있는 값
+     */
+    public int readS32() {
+        return (int) readSigned(32, 5);
+    }
+
+    /**
+     * Reads a signed 64-bit integer in LEB128 encoding (Core §5.2.2).
+     * <p>
+     * LEB128 로 부호화된 부호 있는 64비트 정수를 읽는다(Core §5.2.2).
+     *
+     * @return signed value / 부호 있는 값
+     */
+    public long readS64() {
+        return readSigned(64, 10);
+    }
+
+    /**
+     * Reads the signed 33-bit block type immediate (Core §5.2.2).
+     * It is returned as a long so a positive type index up to 2^32-1 does not
+     * lose its high bit in a Java int.
+     * <p>
+     * 블록 타입 즉시값인 부호 있는 33비트 정수를 읽는다(Core §5.2.2).
+     * 최대 2^32-1 의 양수 타입 인덱스가 Java int 에서 높은 비트를 잃지 않도록
+     * long 으로 반환한다.
+     *
+     * @return signed 33-bit value / 부호 있는 33비트 값
+     */
+    public long readS33() {
+        return readSigned(33, 5);
+    }
+
+    /**
+     * Reads a signed LEB128 integer of a fixed bit width and maximum length.
+     * 부호 있는 LEB128 정수를 정해진 비트 폭과 최대 길이로 읽는다.
+     *
+     * @param bits value width in bits / 비트 단위 값 폭
+     * @param maxBytes maximum encoded length / 최대 인코딩 길이
+     * @return sign-extended long / 부호 확장된 long
+     */
+    private long readSigned(int bits, int maxBytes) {
+        long result = 0;
+        int shift = 0;
+        for (int index = 0; ; index++) {
+            int b = readU8();
+            if (index == maxBytes) {
+                throw new WasmMalformedException("Integer representation too long", position - 1);
+            }
+            result |= (long) (b & 0x7f) << shift;
+            shift += 7;
+            if ((b & 0x80) == 0) {
+                // 마지막 바이트에 남는 비트가 부호 확장인지 확인한다.
+                int usedBits = bits - (shift - 7);
+                if (usedBits < 7) {
+                    int mask = (0x7f << usedBits) & 0x7f;
+                    int signBit = 1 << (usedBits - 1);
+                    int rest = b & mask;
+                    boolean negative = (b & signBit) != 0;
+                    if (negative ? rest != mask : rest != 0) {
+                        throw new WasmMalformedException("Integer too large", position - 1);
+                    }
+                }
+                // 64비트를 채운 뒤에는 부호 확장할 자리가 없다.
+                if (shift < 64 && (b & 0x40) != 0) {
+                    result |= -1L << shift;
+                }
+                return result;
+            }
+        }
+    }
+
+    /**
      * Cuts a bounded child reader out of the remaining bytes and advances this
      * reader past the child range. The child has an independent cursor, so
      * reading it does not move this reader and leaving bytes unread in it does

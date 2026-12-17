@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P65-02-a03 signed LEB128 (2026-12-17) ===
+현재 작업 번호: P65-02-a03 완료.
+완료한 내용: BinaryReader.readS32·readS64·readS33과 공통 부호 확장 판독을 추가했다. 마지막 바이트의 남는 비트가 부호와 일치하는지 검사하고, 길이 초과·잘림·범위 위반을 거부한다. readS33은 long을 반환한다.
+변경 파일: wasm/.../binary/BinaryReader.java, wasm/.../wasm/WasmSelfTest.java, docs/progress/webassembly-plan.md와 이 문서.
+검증 결과: JDK 6u45에서 s32의 0·63·64·-64·-65·최대·최소·부호 패딩, s64의 최대·최소·-1, s33의 2^32-1·-1·0을 확인했다. 6바이트 s32, 남는 비트 위반 s32/s64/s33, 잘린 입력이 WasmMalformedException으로 실패했다. mvn -B -pl wasm -am "-Dtest.filter=Module" verify BUILD SUCCESS.
+미해결 사항: 없음.
+다음 작업 번호: P65-02-a04.
+
 === P65-02-a02 unsigned LEB128 (2026-12-17) ===
 현재 작업 번호: P65-02-a02 완료.
 완료한 내용: BinaryReader.readU32를 추가했다. 최대 5바이트, 0 패딩 허용, 다섯째 바이트의 상위 4비트 초과와 여섯째 바이트·잘린 계속 비트를 구분해 거부한다.
