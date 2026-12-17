@@ -172,6 +172,19 @@ public final class ModuleReader {
             }
         }
         checkFunctionBodyCount(functions, codes);
+        if (dataCount == -1) {
+            // memory.init/data.drop 은 데이터 개수 섹션을 요구한다.
+            for (int index = 0; index < codes.size(); index++) {
+                List<Instruction> body = codes.get(index).getInstructions();
+                for (int item = 0; item < body.size(); item++) {
+                    Instruction instruction = body.get(item);
+                    if (instruction.getOpcode() == Instruction.PREFIX_FC
+                            && (instruction.getSubOpcode() == 8 || instruction.getSubOpcode() == 9)) {
+                        throw new WasmMalformedException("data count section required");
+                    }
+                }
+            }
+        }
         if (dataCount != -1 && dataCount != data.size()) {
             throw new WasmMalformedException("Data count and data section length mismatch");
         }

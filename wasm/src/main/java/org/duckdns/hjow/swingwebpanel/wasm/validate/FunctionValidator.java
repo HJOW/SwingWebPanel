@@ -468,9 +468,10 @@ public final class FunctionValidator {
             throw new WasmValidationException("select operands have different types");
         }
         ValueType chosen = first != null ? first : second;
-        if (chosen != null && (chosen.isReference())) {
+        if (chosen != null && chosen.isReference()) {
             throw new WasmValidationException("select requires a numeric or vector type");
         }
+        // 미지 타입도 스택 높이를 차지해야 끝 검사가 맞는다.
         push(chosen);
     }
 
@@ -1106,9 +1107,8 @@ public final class FunctionValidator {
      * @param type type or null / 타입 또는 null
      */
     private void push(ValueType type) {
-        if (type != null) {
-            stack.add(type);
-        }
+        // 미지 타입(null)도 항목으로 넣어 스택 높이를 유지한다.
+        stack.add(type);
     }
 
     /**

@@ -869,6 +869,10 @@ public final class ModuleParser {
                 pendingName = null;
             }
         }
+        if (pendingName != null) {
+            // 타입 없는 이름 선언은 잘못된 입력이다.
+            throw new WastParseException("unexpected token: missing type for " + pendingName);
+        }
     }
 
     /**
@@ -1738,13 +1742,54 @@ public final class ModuleParser {
                 count++;
             }
         }
-        if (count == 0) {
+        if (count == 0 && !usesBulkDataOps(fields)) {
             return;
         }
         // memory.init/data.drop 이 없어도 DataCount 는 데이터 섹션과 함께 유효하다.
         BinaryWriter section = new BinaryWriter();
         section.u32(count);
         writeSection(module, 12, section);
+    }
+
+    /**
+     * Tells whether any defined function uses memory.init or data.drop.
+     * 정의 함수가 memory.init 또는 data.drop 을 쓰는지 알려 준다.
+     *
+     * @param fields module fields / 모듈 필드
+     * @return true when a data index instruction exists / 데이터 인덱스 명령이 있으면 true
+     */
+    private static boolean usesBulkDataOps(List<Field> fields) {
+        for (int index = 0; index < fields.size(); index++) {
+            if (fields.get(index) instanceof FuncField) {
+                if (mentionsDataOp(((FuncField) fields.get(index)).body)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Recursively checks an instruction list for memory.init or data.drop.
+     * 명령 목록에서 memory.init·data.drop 을 재귀적으로 찾는다.
+     *
+     * @param instructions instructions / 명령
+     * @return true when found / 찾으면 true
+     */
+    private static boolean mentionsDataOp(List<Instr> instructions) {
+        for (int index = 0; index < instructions.size(); index++) {
+            Instr instruction = instructions.get(index);
+            if ("memory.init".equals(instruction.getOp()) || "data.drop".equals(instruction.getOp())) {
+                return true;
+            }
+            if (mentionsDataOp(instruction.getOperands()) || mentionsDataOp(instruction.getBody())) {
+                return true;
+            }
+            if (instruction.getElseBody() != null && mentionsDataOp(instruction.getElseBody())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

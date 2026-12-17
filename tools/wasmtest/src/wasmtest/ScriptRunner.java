@@ -379,6 +379,11 @@ public final class ScriptRunner {
                 passed++;
                 return null;
             }
+            if (expectedStage == null && malformed.getMessage() != null
+                    && malformed.getMessage().indexOf("Unknown value type") >= 0) {
+                // 2.0 판본에 없는 참조 타입을 쓰는 바이너리다.
+                throw new WastOutOfVersionException(malformed.getMessage());
+            }
             throw malformed;
         }
         ValidatedModule validated;
