@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.duckdns.hjow.swingwebpanel.wasm.binary.ModuleReader;
+import org.duckdns.hjow.swingwebpanel.wasm.model.ValueType;
 import org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule;
 
 /**
@@ -66,6 +67,56 @@ public final class SelfTest {
         }
         expectModuleError("(module (func (param nope)))");
         expectModuleError("(module (func (type 5)))");
+        // 메모리·테이블·전역·요소·데이터 필드
+        WasmModule memory = decodeModule("(module (memory 1 2))");
+        if (memory.getMemories().size() != 1 || memory.getMemories().get(0).getLimits().getMin() != 1
+                || memory.getMemories().get(0).getLimits().getMax() != 2) {
+            throw new AssertionError("Memory field");
+        }
+        WasmModule inlineData = decodeModule("(module (memory (data \"abc\")))");
+        if (inlineData.getMemories().get(0).getLimits().getMin() != 1
+                || inlineData.getData().size() != 1 || inlineData.getData().get(0).length() != 3
+                || inlineData.getDataCount() != 1) {
+            throw new AssertionError("Inline memory data");
+        }
+        WasmModule table = decodeModule("(module (table 1 2 funcref))");
+        if (table.getTables().size() != 1 || table.getTables().get(0).getElementType() != ValueType.FUNCREF) {
+            throw new AssertionError("Table field");
+        }
+        WasmModule inlineElement = decodeModule("(module (table funcref (elem $f)) (func $f))");
+        if (inlineElement.getTables().get(0).getLimits().getMin() != 1
+                || inlineElement.getElements().size() != 1
+                || inlineElement.getElements().get(0).getFunctionIndices()[0] != 0) {
+            throw new AssertionError("Inline table element");
+        }
+        WasmModule global = decodeModule("(module (global $g (mut i32) (i32.const 7)))");
+        if (global.getGlobals().size() != 1 || !global.getGlobals().get(0).getType().isMutable()
+                || global.getGlobals().get(0).getType().getValueType() != ValueType.I32) {
+            throw new AssertionError("Global field");
+        }
+        WasmModule itemImports = decodeModule("(module (import \"m\" \"t\" (table 1 funcref)) (import \"m\" \"g\" (global i32)))");
+        if (itemImports.getImports().size() != 2 || itemImports.getImports().get(0).getKind() != 1
+                || itemImports.getImports().get(1).getKind() != 3) {
+            throw new AssertionError("Item imports");
+        }
+        WasmModule activeElement = decodeModule("(module (func $f) (elem (i32.const 0) $f))");
+        if (activeElement.getElements().size() != 1 || activeElement.getElements().get(0).getMode() != 0
+                || activeElement.getElements().get(0).getFunctionIndices()[0] != 0) {
+            throw new AssertionError("Active element");
+        }
+        WasmModule declarative = decodeModule("(module (func $f) (elem declare func $f))");
+        if (declarative.getElements().get(0).getMode() != 2) {
+            throw new AssertionError("Declarative element");
+        }
+        WasmModule passive = decodeModule("(module (func $f) (elem func $f))");
+        if (passive.getElements().get(0).getMode() != 1) {
+            throw new AssertionError("Passive element");
+        }
+        WasmModule activeData = decodeModule("(module (memory 1) (data (i32.const 0) \"hi\"))");
+        if (activeData.getData().size() != 1 || activeData.getData().get(0).getMode() != 0
+                || activeData.getData().get(0).length() != 2) {
+            throw new AssertionError("Active data");
+        }
     }
 
     /** Parses and binary-decodes one module source. / 모듈 원본 하나를 해석하고 바이너리로 재해석한다. */
