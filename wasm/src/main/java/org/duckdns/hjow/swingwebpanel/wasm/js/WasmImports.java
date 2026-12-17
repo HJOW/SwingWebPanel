@@ -170,8 +170,18 @@ public final class WasmImports {
             if (getType().getResultCount() == 1) {
                 return new WasmValue[] { WasmValueConversions.toWasm(result, getType().getResult(0), agent) };
             }
-            throw new JsException(org.duckdns.hjow.swingwebpanel.js.JsString.of(
-                    "Multi-value results of imported functions are not supported yet"));
+            // 다중 결과: JS 반환값은 iterable 이어야 하고 개수가 맞아야 한다.
+            JsObject iterator = org.duckdns.hjow.swingwebpanel.js.IteratorHelper.getIterator(realm, result);
+            WasmValue[] values = new WasmValue[getType().getResultCount()];
+            for (int index = 0; index < values.length; index++) {
+                JsObject next = (JsObject) Ops.invoke(realm, iterator, "next", new JsValue[0]);
+                if (Ops.toBoolean(next.get("done", next))) {
+                    throw JsException.typeError("Imported function returned too few results");
+                }
+                values[index] = WasmValueConversions.toWasm(next.get("value", next),
+                        getType().getResult(index), agent);
+            }
+            return values;
         }
     }
 }
