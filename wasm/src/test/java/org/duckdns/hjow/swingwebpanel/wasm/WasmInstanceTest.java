@@ -42,6 +42,29 @@ public final class WasmInstanceTest {
         expectThrown(realm,
                 "Object.getOwnPropertyDescriptor(WebAssembly.Instance.prototype, 'exports').get.call({})",
                 "TypeError");
+        // instantiate(bytes) 는 {module, instance} 로 resolve 한다.
+        realm.evaluateScript("var pair = null;"
+                + "WebAssembly.instantiate(addBytes, {}).then(function(v){ pair = v; });", "instance.js");
+        org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(realm);
+        expect(realm, "pair.module instanceof WebAssembly.Module", "true");
+        expect(realm, "pair.instance instanceof WebAssembly.Instance", "true");
+        expect(realm, "pair.instance.exports.a(2, 3)", "5");
+        // instantiate(Module) 은 Instance 로 resolve 한다.
+        realm.evaluateScript("var direct = null;"
+                + "WebAssembly.instantiate(new WebAssembly.Module(addBytes), {}).then(function(v){ direct = v; });",
+                "instance.js");
+        org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(realm);
+        expect(realm, "direct instanceof WebAssembly.Instance", "true");
+        expect(realm, "direct.exports.a(2, 3)", "5");
+        // 거부: 잘못된 바이트 CompileError, 없는 가져오기 TypeError, 시작 트랩 RuntimeError
+        realm.evaluateScript("var rejected = [];"
+                + "function record(fail) { return function(e) { rejected.push(e.name); }; }"
+                + "WebAssembly.instantiate(new Uint8Array([0,97,115])).then(null, record());"
+                + "WebAssembly.instantiate(new WebAssembly.Module(importBytes), {}).then(null, record());"
+                + "WebAssembly.instantiate(new WebAssembly.Module(startBytes), {}).then(null, record());",
+                "instance.js");
+        org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(realm);
+        expect(realm, "rejected.join(',')", "CompileError,TypeError,RuntimeError");
         System.out.println("WebAssembly instance OK");
     }
 

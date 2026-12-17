@@ -94,6 +94,37 @@ public final class WasmNamespace {
                 return capability.getPromise();
             }
         });
+        // WebAssembly.instantiate(bytes) 는 {module, instance} 로, Module 은 Instance 로 resolve 한다 (JS §5).
+        realm.method(namespace, "instantiate", 1, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseCapability capability =
+                        org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseInterop.newCapability(r);
+                try {
+                    JsValue source = org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0);
+                    JsValue importObject = org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 1);
+                    if (source instanceof WasmModuleObject) {
+                        JsValue instance = instantiateModule(r, (WasmModuleObject) source, importObject,
+                                prototypes.get("Instance"));
+                        org.duckdns.hjow.swingwebpanel.js.Ops.call(capability.getResolveFunction(),
+                                org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED, new JsValue[] { instance });
+                    } else {
+                        byte[] bytes = WasmBufferSource.copy(source);
+                        WasmModuleObject module = compileModule(r, bytes, prototypes.get("Module"));
+                        JsValue instance = instantiateModule(r, module, importObject, prototypes.get("Instance"));
+                        JsObject result = r.newObject();
+                        result.defineOwnProperty("module", PropertyDescriptor.data(module, true, true, true));
+                        result.defineOwnProperty("instance", PropertyDescriptor.data(instance, true, true, true));
+                        org.duckdns.hjow.swingwebpanel.js.Ops.call(capability.getResolveFunction(),
+                                org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED, new JsValue[] { result });
+                    }
+                } catch (JsException failure) {
+                    org.duckdns.hjow.swingwebpanel.js.Ops.call(capability.getRejectFunction(),
+                            org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED,
+                            new JsValue[] { failure.getValue(r) });
+                }
+                return capability.getPromise();
+            }
+        });
     }
 
     /**
@@ -228,23 +259,9 @@ public final class WasmNamespace {
                     throw JsException.typeError("Argument is not a WebAssembly.Module");
                 }
                 WasmModuleObject moduleObject = (WasmModuleObject) moduleValue;
-                org.duckdns.hjow.swingwebpanel.wasm.runtime.ModuleLinker linker = WasmImports.read(
-                        r, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 1),
-                        moduleObject.getValidatedModule().getModule(), agent);
-                org.duckdns.hjow.swingwebpanel.wasm.runtime.ModuleInstance instance;
-                try {
-                    instance = org.duckdns.hjow.swingwebpanel.wasm.runtime.Instantiation.instantiate(
-                            moduleObject.getValidatedModule(), agent.getStore(), linker,
-                            org.duckdns.hjow.swingwebpanel.wasm.runtime.ExecutionLimits.DEFAULT);
-                } catch (org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmInstantiationException failure) {
-                    throw WasmErrors.linkError(r, failure.getMessage());
-                } catch (org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmTrapException trap) {
-                    throw WasmErrors.runtimeError(r, trap.getMessage());
-                }
-                JsObject exports = buildExports(r, instance, moduleObject.getValidatedModule().getModule());
                 JsObject prototype = org.duckdns.hjow.swingwebpanel.js.Ops.getPrototypeFromConstructor(
                         r, newTarget, instancePrototype);
-                return new WasmInstanceObject(prototype, instance, exports, agent);
+                return instantiateModule(r, moduleObject, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 1), prototype);
             }
         });
         instanceConstructor.defineOwnProperty("prototype", PropertyDescriptor.data(instancePrototype, false, false, false));
@@ -307,6 +324,34 @@ public final class WasmNamespace {
         prototypes.put("Memory", memory);
         prototypes.put("Table", table);
         prototypes.put("Global", global);
+    }
+
+    /**
+     * Links and instantiates one compiled module.
+     * 컴파일한 모듈 하나를 연결·인스턴스화한다.
+     *
+     * @param realm        realm / realm
+     * @param moduleObject compiled module / 컴파일한 모듈
+     * @param importObject JS import object / JS 가져오기 객체
+     * @param prototype    prototype of the instance wrapper / 인스턴스 래퍼의 프로토타입
+     * @return instance wrapper / 인스턴스 래퍼
+     */
+    private WasmInstanceObject instantiateModule(JsRealm realm, WasmModuleObject moduleObject,
+            JsValue importObject, JsObject prototype) {
+        org.duckdns.hjow.swingwebpanel.wasm.runtime.ModuleLinker linker = WasmImports.read(
+                realm, importObject, moduleObject.getValidatedModule().getModule(), agent);
+        org.duckdns.hjow.swingwebpanel.wasm.runtime.ModuleInstance instance;
+        try {
+            instance = org.duckdns.hjow.swingwebpanel.wasm.runtime.Instantiation.instantiate(
+                    moduleObject.getValidatedModule(), agent.getStore(), linker,
+                    org.duckdns.hjow.swingwebpanel.wasm.runtime.ExecutionLimits.DEFAULT);
+        } catch (org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmInstantiationException failure) {
+            throw WasmErrors.linkError(realm, failure.getMessage());
+        } catch (org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmTrapException trap) {
+            throw WasmErrors.runtimeError(realm, trap.getMessage());
+        }
+        JsObject exports = buildExports(realm, instance, moduleObject.getValidatedModule().getModule());
+        return new WasmInstanceObject(prototype, instance, exports, agent);
     }
 
     /**
