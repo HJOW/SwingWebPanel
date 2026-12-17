@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P65-01-b01 공식 시험 리비전 고정 (2026-12-17) ===
+현재 작업 번호: P65-01-b01 완료.
+완료한 내용: WebAssembly 명세 저장소와 WPT의 리비전을 고정하고, Core·JS·Web 시험 자료의 목록과 적용/판본 대조/판본 밖 구분을 기록했다.
+변경 파일: docs/progress/webassembly.md, docs/progress/webassembly-plan.md와 이 문서.
+검증 결과: 2026-12-17 GitHub API로 두 저장소의 커밋 SHA와 디렉터리 목록을 조회했다. Core는 c92c47aa986f7e88a1bf355a17aaeeaa401f23ca, WPT는 2a998d5b8492f33e7e01e0a0f673f48b888c2e3a이다. Core 루트 100개 중 적용 .wast 85개·판본 대조 12개·문서 3개, simd 59개(적용 58), bulk-memory 8개, 판본 밖 multi-memory 41·memory64 26·gc 17·exceptions 5·relaxed-simd 7개를 확인했다. WPT는 jsapi 155, webapi 94, serialization 66개이다. 라이선스는 test/ Apache 2.0, WPT 3-Clause BSD이다.
+미해결 사항: 판본 대조 12개 파일의 최종 적용 여부는 Core §A.8 명령 색인 대조(P65-02-j08)에서 확정한다.
+다음 작업 번호: P65-01-b02.
+
 === Windows JRE 6 전체 회귀와 배포 재검증 (2026-12-16) ===
 현재 작업 번호: 이번 Windows 작업 범위의 완료 검증.
 완료한 내용: P64-05 PDF 글꼴과 P10-03-d 그리드 수정을 포함해 전체 Windows 회귀 및 배포를 확인했다. 기본 회귀에서 선택 구성이나 화면 조건 때문에 건너뛴 시험은 해당 설정으로 실행했다.

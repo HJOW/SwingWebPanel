@@ -1,6 +1,6 @@
 # P65 선택형 WebAssembly 모듈
 
-다음 구현 항목은 [P65 세부 작업표](webassembly-plan.md)의 P65-01-b01이다. 단계별 선행 작업과 검증은 작업표에서 관리한다.
+다음 구현 항목은 [P65 세부 작업표](webassembly-plan.md)의 P65-02-a01이다(P65-01-b01 고정 완료). 단계별 선행 작업과 검증은 작업표에서 관리한다.
 
 ## 적용 기준
 
@@ -34,3 +34,57 @@ Core 2.0과 함께 발표된 2024-12-17 W3C Candidate Recommendation Snapshot �
 2026-12-16 JDK·JRE 6u45 검증에서 부모와 코어 모듈만으로 패키징했다. 독립 JAR의 클래스 버전은 50이며 제품 클래스에 브라우저·엔진·시험 코드가 포함되지 않았다. 엔진·브라우저 집중 회귀 79건 및 위의 새 JVM 검사 네 건이 모두 통과했다. 기본 데스크톱도 `mvn -pl desktopapp -am '-Dtest.filter=BrowserApp' verify`에서 회귀 2건과 실행 JAR 시작 검사를 통과했다. 로그는 `build/p65-wasm-core-package.log`, `build/p65-wasm-bootstrap.log`, `build/p65-wasm-desktop-baseline.log`에 있다.
 
 해석기 공식 시험과 JavaScript·Web API 적합성 결과는 구현 단계에서 기록한다.
+
+## P65-01-b01 공식 시험 고정 (2026-12-17)
+
+공식 시험과 대조 기준 문서의 리비전을 다음으로 고정한다. 조회는 2026-12-17에 GitHub API와 `webfetch` 도구로 수행했다.
+
+| 자료 | 고정 리비전 | 원본 주소 | 라이선스 |
+| --- | --- | --- | --- |
+| WebAssembly 명세 저장소의 `test/core`, `document/core` | `c92c47aa986f7e88a1bf355a17aaeeaa401f23ca` (2026-12-11 커밋) | https://github.com/WebAssembly/spec/tree/c92c47aa986f7e88a1bf355a17aaeeaa401f23ca | `test/` Apache License 2.0, `document/` W3C Software and Document Notice and License |
+| Web Platform Tests의 `wasm/jsapi`·`wasm/webapi`·`wasm/serialization` | `2a998d5b8492f33e7e01e0a0f673f48b888c2e3a` (2026-12-17 커밋) | https://github.com/web-platform-tests/wpt/tree/2a998d5b8492f33e7e01e0a0f673f48b888c2e3a/wasm | 3-Clause BSD License |
+
+파일 원문 주소는 다음 규칙으로 만든다.
+
+- Core: `https://raw.githubusercontent.com/WebAssembly/spec/c92c47aa986f7e88a1bf355a17aaeeaa401f23ca/test/core/<경로>`
+- WPT: `https://raw.githubusercontent.com/web-platform-tests/wpt/2a998d5b8492f33e7e01e0a0f673f48b888c2e3a/wasm/<경로>`
+- 목록 재확인: `https://api.github.com/repos/WebAssembly/spec/contents/test/core?ref=c92c47aa...` 및 `https://api.github.com/repos/web-platform-tests/wpt/contents/wasm?ref=2a998d5b...` (디렉터리 SHA로 `git/trees/<sha>?recursive=1` 조회)
+
+고정 판본은 [적용 기준](#적용-기준)의 Core 2.0·JS 2.0·Web 2.0 세 CR 스냅샷이다. 시험 저장소는 고정 판본보다 최신 제안을 함께 담고 있으므로, 적용 여부를 다음처럼 나눈다.
+
+- **적용**: 고정 판본의 문법·명령 색인(Core §A.8)에 있는 기능.
+- **판본 대조**: 파일은 있으나 함수 참조·꼬리 호출·annotations 같은 3.0 계열 제안에 기대므로 명령 색인 대조 뒤 적용 여부를 확정한다. 확정 전에는 실행하지 않은 사례로 기록한다.
+- **판본 밖**: 고정 판본에 없는 제안 전용 디렉터리. 실행하지 않고 판본 밖으로 기록하며, 시험 통과로 세지 않는다.
+
+### Core 시험 목록 (100개 루트 파일, 하위 디렉터리 포함)
+
+| 묶음 | 파일 수 | 적용 여부 | 근거 |
+| --- | --- | --- | --- |
+| `test/core/*.wast` 루트 | 아래 목록에서 판본 대조 12개를 뺀 나머지 | 적용 | Core §1–7, 각 파일명이 가리키는 기능 |
+| `test/core/simd/` | 59 | 적용 (`simd_memory-multi.wast`는 다중 메모리라 판본 밖) | Core §5.4.8, §4.4.3 |
+| `test/core/bulk-memory/` | 8 | 적용 | Core §4.4.7, §4.4.6 |
+| `test/core/multi-memory/` | 41 | 판본 밖 (다중 메모리) | 이 스냅샷은 모듈 전체 메모리 하나 |
+| `test/core/memory64/` | 26 | 판본 밖 (memory64) | Core §2.5.1의 i32 메모리 |
+| `test/core/gc/` | 17 | 판본 밖 (GC) | 고정 판본의 타입 문법에 GC 형 없음 |
+| `test/core/exceptions/` | 5 | 판본 밖 (예외 처리) | 고정 판본의 명령 색인에 try_table 없음 |
+| `test/core/relaxed-simd/` | 7 | 판본 밖 (Relaxed SIMD) | 고정 판본은 SIMD만 포함 |
+
+판본 대조 대상 루트 파일: `annotations.wast`, `br_on_non_null.wast`, `br_on_null.wast`, `call_ref.wast`, `local_init.wast`, `ref_as_non_null.wast`, `return_call.wast`, `return_call_indirect.wast`, `return_call_ref.wast`, `type-canon.wast`, `type-equivalence.wast`, `type-rec.wast`. 나머지 88개 중 `.gitignore`, `README.md`, `run.py`를 뺀 85개 `.wast`는 적용 대상이다.
+
+적용 대상 루트 파일 전체: `address.wast align.wast binary-leb128.wast binary.wast block.wast br.wast br_if.wast br_table.wast call.wast call_indirect.wast comments.wast const.wast conversions.wast custom.wast data.wast elem.wast endianness.wast exports.wast f32.wast f32_bitwise.wast f32_cmp.wast f64.wast f64_bitwise.wast f64_cmp.wast fac.wast float_exprs.wast float_literals.wast float_memory.wast float_misc.wast forward.wast func.wast func_ptrs.wast global.wast i32.wast i64.wast id.wast if.wast imports.wast inline-module.wast instance.wast int_exprs.wast int_literals.wast labels.wast left-to-right.wast linking.wast load.wast local_get.wast local_set.wast local_tee.wast loop.wast memory.wast memory_grow.wast memory_redundancy.wast memory_size.wast memory_trap.wast names.wast nop.wast obsolete-keywords.wast ref.wast ref_func.wast ref_is_null.wast ref_null.wast return.wast select.wast skip-stack-guard-page.wast stack.wast start.wast store.wast switch.wast table.wast table_get.wast table_grow.wast table_set.wast table_size.wast token.wast traps.wast unreachable.wast unreached-invalid.wast unreached-valid.wast unwind.wast utf8-custom-section-id.wast utf8-import-field.wast utf8-import-module.wast utf8-invalid-encoding.wast`
+
+`simd/` 적용 58개: `simd_address.wast simd_align.wast simd_bit_shift.wast simd_bitwise.wast simd_boolean.wast simd_const.wast simd_conversions.wast simd_f32x4.wast simd_f32x4_arith.wast simd_f32x4_cmp.wast simd_f32x4_pmin_pmax.wast simd_f32x4_rounding.wast simd_f64x2.wast simd_f64x2_arith.wast simd_f64x2_cmp.wast simd_f64x2_pmin_pmax.wast simd_f64x2_rounding.wast simd_i16x8_arith.wast simd_i16x8_arith2.wast simd_i16x8_cmp.wast simd_i16x8_extadd_pairwise_i8x16.wast simd_i16x8_extmul_i8x16.wast simd_i16x8_q15mulr_sat_s.wast simd_i16x8_sat_arith.wast simd_i32x4_arith.wast simd_i32x4_arith2.wast simd_i32x4_cmp.wast simd_i32x4_dot_i16x8.wast simd_i32x4_extadd_pairwise_i16x8.wast simd_i32x4_extmul_i16x8.wast simd_i32x4_trunc_sat_f32x4.wast simd_i32x4_trunc_sat_f64x2.wast simd_i64x2_arith.wast simd_i64x2_arith2.wast simd_i64x2_cmp.wast simd_i64x2_extmul_i32x4.wast simd_i8x16_arith.wast simd_i8x16_arith2.wast simd_i8x16_cmp.wast simd_i8x16_sat_arith.wast simd_int_to_int_extend.wast simd_lane.wast simd_linking.wast simd_load.wast simd_load16_lane.wast simd_load32_lane.wast simd_load64_lane.wast simd_load8_lane.wast simd_load_extend.wast simd_load_splat.wast simd_load_zero.wast simd_select.wast simd_splat.wast simd_store.wast simd_store16_lane.wast simd_store32_lane.wast simd_store64_lane.wast simd_store8_lane.wast`
+
+`bulk-memory/` 적용 8개: `bulk.wast memory_copy.wast memory_fill.wast memory_init.wast table-sub.wast table_copy.wast table_fill.wast table_init.wast`
+
+### WPT 시험 목록
+
+`wasm/jsapi`는 155개 파일이다: `META.yml`, `WEB_FEATURES.yml`, `assertions.js`, `bad-imports.js`, `error-interfaces-no-symbol-tostringtag.js`, `idlharness.any.js`, `instanceTestFactory.js`, `interface.any.js`, `proto-from-ctor-realm.html`, `prototypes.any.js`, `wasm-module-builder.js`와 디렉터리 `constructor/`(7), `custom-descriptors/`(2), `exception/`(7), `function/`(4), `functions/`(16), `gc/`(3), `global/`(6), `instance/`(6), `js-string/`(5), `jspi/`(5), `memory/`(13), `module/`(7), `table/`(9), `tag/`(5), `esm-integration/`(49).
+
+`wasm/webapi`는 94개 파일이다: `META.yml`, `WEB_FEATURES.yml`, `abort.any.js`, `body.any.js`, `contenttype.any.js`, `empty-body.any.js`, `historical.any.js`, `idlharness.any.js`, `instantiateStreaming-bad-imports.any.js`, `instantiateStreaming-omitted-imports.any.js`, `instantiateStreaming.any.js`, `invalid-args.any.js`, `invalid-code.any.js`, `modified-contenttype.any.js`, `origin.sub.any.js`, `rejected-arg.any.js`, `status.any.js`, `status.py`, `wasm_stream_compile_test.any.js`, `wasm_stream_instantiate_test.any.js`, `resources/`(5), `esm-integration/`(69).
+
+`wasm/serialization`은 66개 파일이다: `arraybuffer/`(1), `memory/`(25), `module/`(40).
+
+WPT 적용 판정: `wasm/jsapi`의 `constructor/`, `function/`, `functions/`, `global/`, `instance/`, `memory/`, `module/`, `table/`, 루트의 공용 스크립트와 IDL 시험, `wasm/webapi`의 루트 시험·`resources/`, `wasm/serialization`은 적용 대상이다. `custom-descriptors/`, `exception/`, `gc/`, `js-string/`, `jspi/`, `tag/`, `esm-integration/`은 고정 판본 밖 제안(각각 custom descriptors, 예외 처리, GC, JS string builtins, JS Promise Integration, 예외 태그, ESM integration)이므로 판본 밖으로 기록하고 통과로 세지 않는다. `wasm/serialization/memory/`와 `arraybuffer/`는 Module 직렬화(Web §3)와 별개로 이 엔진의 구조적 복제 지원 범위에 따라 결과를 기록한다.
+
+같은 리비전에서 파일 수는 Core 루트 100(적용 `.wast` 85 + 판본 대조 12 + 문서 3), `simd` 59, `bulk-memory` 8, `multi-memory` 41, `memory64` 26, `gc` 17, `exceptions` 5, `relaxed-simd` 7이며, WPT는 jsapi 155, webapi 94, serialization 66이다. 리비전을 바꾸면 이 수와 위 목록을 함께 갱신한다.

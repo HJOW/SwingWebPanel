@@ -33,7 +33,7 @@ mvn -B -pl wasm -am '-Dtest.filter=Module' verify
 
 | 작업 | 선행 | 위치와 기준 | 구현 범위와 완료 시험 |
 | --- | --- | --- | --- |
-| [ ] P65-01-b01 공식 시험 고정 | P65-01-a | `docs/progress/webassembly.md`. Core §A.6·A.8, JS §9, Web §7 | Core `test/core`와 WPT `wasm/jsapi`·`wasm/webapi`·`wasm/serialization`의 커밋 SHA와 조회 URL·날짜·라이선스를 기록한다. 파일별로 기능, 적용 여부, 근거 절을 적는다. 같은 리비전에서 같은 개수가 나오며, 규격에 적용되는 미실행 사례와 판본 밖 사례가 서로 다른 상태로 남는지 검토한다. |
+| [x] P65-01-b01 공식 시험 고정 | P65-01-a | `docs/progress/webassembly.md`. Core §A.6·A.8, JS §9, Web §7 | Core `test/core`와 WPT `wasm/jsapi`·`wasm/webapi`·`wasm/serialization`의 커밋 SHA와 조회 URL·날짜·라이선스를 기록한다. 파일별로 기능, 적용 여부, 근거 절을 적는다. 같은 리비전에서 같은 개수가 나오며, 규격에 적용되는 미실행 사례와 판본 밖 사례가 서로 다른 상태로 남는지 검토한다. |
 | [ ] P65-01-b02 바이너리 시험 입력 | P65-01-b01 | `wasm/src/test/`. Core §5.1·5.5.16 | 빈 모듈, `i32.const 42`를 내보내는 모듈, 헤더가 잘린 모듈의 바이트와 기대 단계를 관리한다. 작은 바이트 입력 제작 도우미를 추가하되 모듈 작성기와 파서를 제품 코드에서 공유하지 않는다. 결과는 각각 해석 성공·해석 성공·해석 실패다. |
 | [ ] P65-01-b03 공급자 진입점 | P65-01-a | `engine/…/js/JsRealm`, `StandardBuiltins`, `wasm`. JS §4·5 | 엔진이 선택 JAR의 공급자를 찾는 최소 접점을 정의한다. 공개 전역을 등록할 수 있는 공급자를 설치했을 때에만 사용한다. 시험 공급자, JAR 부재, 공급자 클래스 로딩 실패에서 기본 realm 시작을 각각 확인한다. |
 | [ ] P65-01-b04 호스트 문맥 전달 | P65-01-b03 | `browser/…/js/host/WindowGlobals`, `js/worker/WorkerGlobals`. JS §4, Web §2 | Window와 Worker가 같은 코어 공급자 계약을 통해 현재 realm·실행 큐·응답 어댑터를 전달하도록 한다. 실제 API 등록 이전에 호출되는 범위를 시험 공급자로 검증한다. 페이지 이동 뒤 폐기 realm을 다시 호출하지 않는다. |
