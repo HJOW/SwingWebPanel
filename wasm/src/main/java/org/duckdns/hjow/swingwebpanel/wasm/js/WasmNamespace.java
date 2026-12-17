@@ -75,6 +75,47 @@ public final class WasmNamespace {
                         WasmValidate.validate(org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0)));
             }
         });
+        // WebAssembly.compile(bytes) 는 Promise 를 돌려준다 (JS §5).
+        realm.method(namespace, "compile", 1, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseCapability capability =
+                        org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseInterop.newCapability(r);
+                try {
+                    // 원본을 먼저 복사하므로 호출 뒤 원본 변경은 결과에 영향이 없다.
+                    byte[] bytes = WasmBufferSource.copy(org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
+                    JsValue module = compileModule(r, bytes, prototypes.get("Module"));
+                    org.duckdns.hjow.swingwebpanel.js.Ops.call(capability.getResolveFunction(),
+                            org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED, new JsValue[] { module });
+                } catch (JsException failure) {
+                    org.duckdns.hjow.swingwebpanel.js.Ops.call(capability.getRejectFunction(),
+                            org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED,
+                            new JsValue[] { failure.getValue(r) });
+                }
+                return capability.getPromise();
+            }
+        });
+    }
+
+    /**
+     * Decodes and validates a binary into a Module wrapper.
+     * 바이너리를 해석·검증해 Module 래퍼로 만든다.
+     *
+     * @param realm     realm / realm
+     * @param bytes     binary / 바이너리
+     * @param prototype prototype of the wrapper / 래퍼의 프로토타입
+     * @return module wrapper / 모듈 래퍼
+     */
+    private static WasmModuleObject compileModule(JsRealm realm, byte[] bytes, JsObject prototype) {
+        org.duckdns.hjow.swingwebpanel.wasm.model.ValidatedModule validated;
+        try {
+            validated = org.duckdns.hjow.swingwebpanel.wasm.validate.ModuleValidator.validate(
+                    new org.duckdns.hjow.swingwebpanel.wasm.binary.ModuleReader(bytes).readModule());
+        } catch (org.duckdns.hjow.swingwebpanel.wasm.binary.WasmMalformedException malformed) {
+            throw WasmErrors.compileError(realm, malformed.getMessage());
+        } catch (org.duckdns.hjow.swingwebpanel.wasm.validate.WasmValidationException invalid) {
+            throw WasmErrors.compileError(realm, invalid.getMessage());
+        }
+        return new WasmModuleObject(prototype, bytes, validated);
     }
 
     /**
@@ -105,18 +146,9 @@ public final class WasmNamespace {
             public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
                 // 인수를 사본으로 만들고 해석·검증한다.
                 byte[] bytes = WasmBufferSource.copy(org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
-                org.duckdns.hjow.swingwebpanel.wasm.model.ValidatedModule validated;
-                try {
-                    validated = org.duckdns.hjow.swingwebpanel.wasm.validate.ModuleValidator.validate(
-                            new org.duckdns.hjow.swingwebpanel.wasm.binary.ModuleReader(bytes).readModule());
-                } catch (org.duckdns.hjow.swingwebpanel.wasm.binary.WasmMalformedException malformed) {
-                    throw WasmErrors.compileError(r, malformed.getMessage());
-                } catch (org.duckdns.hjow.swingwebpanel.wasm.validate.WasmValidationException invalid) {
-                    throw WasmErrors.compileError(r, invalid.getMessage());
-                }
                 JsObject prototype = org.duckdns.hjow.swingwebpanel.js.Ops.getPrototypeFromConstructor(
                         r, newTarget, modulePrototype);
-                return new WasmModuleObject(prototype, bytes, validated);
+                return compileModule(r, bytes, prototype);
             }
         });
         moduleConstructor.defineOwnProperty("prototype", PropertyDescriptor.data(modulePrototype, false, false, false));

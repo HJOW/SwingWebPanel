@@ -81,6 +81,20 @@ public final class WasmModuleTest {
         if (expectFailure(realm, "WebAssembly.Module.imports(1)").getKind() != ErrorKind.TYPE_ERROR) {
             throw new AssertionError("Metadata without a Module is not a TypeError");
         }
+        // compile 은 Promise 를 돌려주고 then 콜백은 마이크로태스크로 실행된다.
+        defineBytes(realm, "freshBytes", WasmSampleModules.CONST42_EXPORT_MODULE);
+        realm.evaluateScript("var compiled = []; var order = [];"
+                + "WebAssembly.compile(freshBytes).then(function(m){ order.push('then');"
+                + " compiled.push('ok:' + (m instanceof WebAssembly.Module)); },"
+                + " function(e){ compiled.push('error:' + e.name); });"
+                + "order.push('sync');"
+                + "WebAssembly.compile(new Uint8Array([0,97,115])).then(function(){ compiled.push('bad'); },"
+                + " function(e){ compiled.push('bad:' + e.name); });"
+                + "WebAssembly.compile(1).then(function(){ compiled.push('num'); },"
+                + " function(e){ compiled.push('num:' + e.name); });", "module.js");
+        org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(realm);
+        expect(realm, "order.join(',')", "sync,then");
+        expect(realm, "compiled.join(',')", "ok:true,bad:CompileError,num:TypeError");
         System.out.println("WebAssembly module OK");
     }
 
@@ -131,6 +145,15 @@ public final class WasmModuleTest {
         }
         source.append("])");
         return realm.evaluateScript(source.toString(), "module.js");
+    }
+
+    /** Defines a global Uint8Array with bytes. / 바이트로 전역 Uint8Array 를 정의한다.
+     * @param realm realm / realm
+     * @param name global name / 전역 이름
+     * @param bytes bytes / 바이트 */
+    private static void defineBytes(JsRealm realm, String name, byte[] bytes) {
+        realm.getGlobalObject().defineOwnProperty(name,
+                PropertyDescriptor.data(buffer(realm, bytes), true, false, true));
     }
 
     /** Evaluates an expression and compares its string result. / 식을 실행해 문자열 결과를 비교한다.
