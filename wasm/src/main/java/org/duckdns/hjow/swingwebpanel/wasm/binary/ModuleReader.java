@@ -257,7 +257,8 @@ public final class ModuleReader {
      * @return data segments in declaration order / 선언 순서의 데이터 세그먼트
      */
     public static List<DataSegment> readDataSection(BinaryReader payload) {
-        int count = readBoundedCount(payload, 3);
+        // 수동 세그먼트는 flags 와 길이 두 바이트로 최소다.
+        int count = readBoundedCount(payload, 2);
         List<DataSegment> segments = new ArrayList<DataSegment>(count);
         for (int index = 0; index < count; index++) {
             int flags = payload.readU32();

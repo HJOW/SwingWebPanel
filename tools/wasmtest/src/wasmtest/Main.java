@@ -112,7 +112,9 @@ public final class Main {
                 File file = new File(directory, entries.get(index).getPath());
                 ScriptRunner.Result result = runScriptResult(file);
                 totalPassed += result.getPassed();
-                if (result.getFailures().isEmpty()) {
+                if (result.getFailures().isEmpty() && result.getPassed() == 0 && result.getSkipped() > 0) {
+                    System.out.println("SKIP " + entries.get(index).getPath() + " (" + result.getSkipped() + " skipped)");
+                } else if (result.getFailures().isEmpty()) {
                     System.out.println("PASS " + entries.get(index).getPath() + " (" + result.getPassed()
                             + " assertions, " + result.getSkipped() + " skipped)");
                 } else {

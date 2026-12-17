@@ -145,6 +145,10 @@ public final class Lexer {
         if (position == start) {
             throw new WastParseException("Unexpected character", line, column);
         }
+        // 원자 바로 뒤에 공백 없이 문자열이 이어지는 것은 허용하지 않는다.
+        if (position < input.length && (input[position] & 0xff) == '"') {
+            throw new WastParseException("Missing space before string", line, column);
+        }
         return decodeUtf8(input, start, position - start);
     }
 

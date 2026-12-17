@@ -376,8 +376,8 @@ public final class ModuleParser {
             return;
         }
         if ("call_indirect".equals(op)) {
-            // 선택적 테이블 인덱스는 타입 사용 앞의 원자 하나다.
-            if (cursor.atOtherAtom()) {
+            // 선택적 테이블 인덱스는 타입 사용 앞의 인덱스 원자 하나다.
+            if (cursor.atOtherAtom() && isIndexToken(cursor.peek().getText())) {
                 immediates.add("table=" + cursor.next().getText());
             }
             parseBlockType(cursor, instruction);
@@ -916,7 +916,7 @@ public final class ModuleParser {
             }
             parseBlockType(cursor, instruction);
         } else if ("call_indirect".equals(op)) {
-            if (cursor.atOtherAtom()) {
+            if (cursor.atOtherAtom() && isIndexToken(cursor.peek().getText())) {
                 instruction.getImmediates().add("table=" + cursor.next().getText());
             }
             parseBlockType(cursor, instruction);
@@ -945,8 +945,12 @@ public final class ModuleParser {
                 } else if (cursor.atLparenAtom("else")) {
                     cursor.expectLparen();
                     cursor.expectAtom("else");
-                    while (cursor.atLparen()) {
-                        parseFolded(cursor, elseBody);
+                    while (!cursor.atRparen()) {
+                        if (cursor.atLparen()) {
+                            parseFolded(cursor, elseBody);
+                        } else {
+                            parseFlat(cursor, elseBody);
+                        }
                     }
                     cursor.expectRparen();
                 } else {
@@ -2165,7 +2169,29 @@ public final class ModuleParser {
             out.u32(offset);
             return;
         }
+        if (isPostVersionInstruction(op)) {
+            throw new WastOutOfVersionException("instruction " + op);
+        }
         throw new WastParseException("Instruction not supported yet: " + op);
+    }
+
+    /**
+     * Tells whether a name belongs to a post-2.0 instruction proposal
+     * (function references, GC, exceptions or tail calls).
+     * 이름이 2.0 이후 명령 제안(함수 참조, GC, 예외 처리, 꼬리 호출)에 속하는지
+     * 알려 준다.
+     *
+     * @param op opcode name / opcode 이름
+     * @return true for a later-proposal instruction / 뒤 제안의 명령이면 true
+     */
+    private static boolean isPostVersionInstruction(String op) {
+        return "call_ref".equals(op) || "return_call".equals(op) || "return_call_indirect".equals(op)
+                || "return_call_ref".equals(op) || "ref.as_non_null".equals(op)
+                || op.startsWith("br_on_") || op.startsWith("struct.") || op.startsWith("array.")
+                || op.startsWith("i31.") || "ref.eq".equals(op) || "ref.test".equals(op)
+                || "ref.cast".equals(op) || "throw".equals(op) || "throw_ref".equals(op)
+                || "try_table".equals(op) || "ref.i31".equals(op)
+                || "any.convert_extern".equals(op) || "extern.convert_any".equals(op);
     }
 
     /**
@@ -2399,7 +2425,7 @@ public final class ModuleParser {
             out.u32(offset);
         }
         if (hasLaneImmediate(op)) {
-            out.u8(Numbers.parseIndex(immediates.get(immediates.size() - 1)));
+            out.u8(parseLane(immediates.get(immediates.size() - 1)));
         }
         if (sub == 12) {
             out.raw(packVector(immediates));
@@ -2408,6 +2434,21 @@ public final class ModuleParser {
                 out.u8(Numbers.parseIndex(immediates.get(index)) & 0xff);
             }
         }
+    }
+
+    /**
+     * Parses a lane index, which the text format restricts to a u8.
+     * lane 인덱스를 해석한다. 텍스트 형식에서는 u8 범위다.
+     *
+     * @param text lane literal / lane 리터럴
+     * @return lane 0..255 / lane 0..255
+     */
+    private static int parseLane(String text) {
+        int lane = Numbers.parseIndex(text);
+        if (lane < 0 || lane > 0xff) {
+            throw new WastParseException("i8 constant out of range: " + text);
+        }
+        return lane;
     }
 
     /**

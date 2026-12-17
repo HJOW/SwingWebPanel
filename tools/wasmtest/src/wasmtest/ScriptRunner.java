@@ -344,7 +344,16 @@ public final class ScriptRunner {
             }
             throw new WastParseException("Quoted module failed to parse");
         }
-        ModuleInstance instance = instantiate(binary, identifier, expectedStage);
+        ModuleInstance instance;
+        try {
+            instance = instantiate(binary, identifier, expectedStage);
+        } catch (WasmInstantiationException failure) {
+            if (pendingModuleFailure) {
+                // 앞서 건너뛴 모듈에 의존하므로 이 모듈도 판본 밖으로 본다.
+                throw new WastOutOfVersionException("depends on a skipped module");
+            }
+            throw failure;
+        }
         if (instance != null) {
             current = instance;
         }
@@ -381,6 +390,10 @@ public final class ScriptRunner {
             // 고정 2.0 판본 밖의 제안에서만 유효한 모듈은 건너뛴다.
             if (expectedStage == null && isPostVersionValidation(invalid.getMessage())) {
                 throw new WastOutOfVersionException(invalid.getMessage());
+            }
+            if ("malformed".equals(expectedStage)) {
+                // 해석은 성공했고 검증만 실패한 바이너리는 2.0 판본의 malformed 가 아니다.
+                throw new WastOutOfVersionException("binary is invalid, not malformed");
             }
             throw invalid;
         }
