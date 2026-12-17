@@ -1021,11 +1021,8 @@ public final class ModuleParser {
      * @return text / 문자열
      */
     private static String decodeName(byte[] bytes) {
-        try {
-            return new String(bytes, "UTF-8");
-        } catch (java.io.UnsupportedEncodingException impossible) {
-            throw new IllegalStateException("UTF-8 is unavailable");
-        }
+        // 이름은 유효한 UTF-8 스칼라 값이어야 한다.
+        return Utf8.decode(bytes, 0, bytes.length);
     }
 
     /**
@@ -2003,7 +2000,8 @@ public final class ModuleParser {
         }
         if ("table.get".equals(op) || "table.set".equals(op)) {
             out.u8("table.get".equals(op) ? 0x25 : 0x26);
-            out.u32(context.names.tables.resolve(immediates.get(0)));
+            // 테이블 인덱스를 생략하면 0 이다.
+            out.u32(immediates.isEmpty() ? 0 : context.names.tables.resolve(immediates.get(0)));
             return;
         }
         if ("ref.func".equals(op)) {

@@ -351,6 +351,7 @@ public final class Numbers {
      * @return numeric value / 수 값
      */
     private static BigInteger parseInteger(String text) {
+        checkUnderscores(text);
         String body = text.replace("_", "");
         boolean negative = false;
         if (body.startsWith("+")) {
@@ -360,20 +361,51 @@ public final class Numbers {
             body = body.substring(1);
         }
         int radix = 10;
+        String digits = body;
         if (body.startsWith("0x") || body.startsWith("0X")) {
             radix = 16;
-            body = body.substring(2);
+            digits = body.substring(2);
         }
-        if (body.length() == 0) {
-            throw new WastParseException("Malformed integer: " + text);
-        }
-        BigInteger value;
-        try {
-            value = new BigInteger(body, radix);
-        } catch (NumberFormatException invalid) {
-            throw new WastParseException("Malformed integer: " + text);
-        }
+        validateDigits(digits, radix, text);
+        BigInteger value = new BigInteger(digits, radix);
         return negative ? value.negate() : value;
+    }
+
+    /**
+     * Checks that every underscore sits between two hexadecimal digits.
+     * 모든 밑줄이 두 16진수 사이에 있는지 확인한다.
+     *
+     * @param text literal / 리터럴
+     */
+    private static void checkUnderscores(String text) {
+        for (int index = 0; index < text.length(); index++) {
+            if (text.charAt(index) == '_') {
+                if (index == 0 || index + 1 >= text.length()
+                        || Character.digit(text.charAt(index - 1), 16) < 0
+                        || Character.digit(text.charAt(index + 1), 16) < 0) {
+                    throw new WastParseException("Misplaced underscore: " + text);
+                }
+            }
+        }
+    }
+
+    /**
+     * Validates a digit run of the given radix.
+     * 주어진 진법의 숫자 열을 검증한다.
+     *
+     * @param digits digits without underscores / 밑줄을 뺀 숫자
+     * @param radix 10 or 16 / 10 또는 16
+     * @param original original literal for messages / 메시지용 원본
+     */
+    private static void validateDigits(String digits, int radix, String original) {
+        if (digits.length() == 0) {
+            throw new WastParseException("Malformed integer: " + original);
+        }
+        for (int index = 0; index < digits.length(); index++) {
+            if (Character.digit(digits.charAt(index), radix) < 0) {
+                throw new WastParseException("Malformed integer: " + original);
+            }
+        }
     }
 
     /**

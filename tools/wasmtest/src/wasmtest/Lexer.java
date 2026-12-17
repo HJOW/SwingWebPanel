@@ -215,7 +215,10 @@ public final class Lexer {
             while (position < input.length && (input[position] & 0xff) != '}') {
                 int digit = input[position] & 0xff;
                 if (digit == '_') {
-                    // 밑줄은 숫자 사이 구분자로만 허용된다.
+                    // 밑줄은 16진수 사이 구분자로만 허용된다.
+                    if (digits == 0 || position + 1 >= input.length || !isHex(input[position + 1] & 0xff)) {
+                        throw new WastParseException("Invalid \\u escape", line, column);
+                    }
                     advance();
                     continue;
                 }
@@ -329,14 +332,6 @@ public final class Lexer {
      * @return decoded text / 해독한 문자열
      */
     private static String decodeUtf8(byte[] bytes, int offset, int length) {
-        CharsetDecoder decoder = Charset.forName("UTF-8").newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT);
-        try {
-            CharBuffer decoded = decoder.decode(ByteBuffer.wrap(bytes, offset, length));
-            return decoded.toString();
-        } catch (java.nio.charset.CharacterCodingException invalid) {
-            throw new WastParseException("Invalid UTF-8 in source text");
-        }
+        return Utf8.decode(bytes, offset, length);
     }
 }

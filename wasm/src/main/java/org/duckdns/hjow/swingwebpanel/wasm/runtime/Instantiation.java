@@ -282,6 +282,8 @@ public final class Instantiation {
                 stack.add(WasmValue.funcref(instance.function((int) instruction.getA())));
             } else if (opcode == Instruction.GLOBAL_GET) {
                 stack.add(instance.global((int) instruction.getA()).get());
+            } else if (opcode == Instruction.PREFIX_FD && instruction.getSubOpcode() == 12) {
+                stack.add(Vector128.fromBytes(instruction.getBytes()));
             } else {
                 throw new WasmInstantiationException("Unsupported constant instruction");
             }

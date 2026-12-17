@@ -73,6 +73,9 @@ public final class ScriptRunner {
     /** Commands skipped as out of the pinned version. / 고정 판본 밖이라 건너뛴 명령 수. */
     private int skipped;
 
+    /** True while commands depend on a module that could not be built. / 만들지 못한 모듈에 의존하는 동안 true. */
+    private boolean pendingModuleFailure;
+
     /**
      * Creates a runner for one script source.
      * 스크립트 원본 하나의 실행기를 만든다.
@@ -211,12 +214,18 @@ public final class ScriptRunner {
         try {
             if ("module".equals(keyword)) {
                 defineModule(null, null);
+                pendingModuleFailure = false;
             } else if (ModuleParser.isModuleField(keyword)) {
                 // 모듈 껍데기 없는 인라인 모듈
                 ModuleInstance instance = instantiate(ModuleParser.parseInlineField(keyword, cursor), null, null);
                 if (instance != null) {
                     current = instance;
+                    pendingModuleFailure = false;
                 }
+            } else if (pendingModuleFailure) {
+                // 만들지 못한 모듈에 의존하는 명령은 판본 밖으로 건너뛴다.
+                skipped++;
+                cursor.recover(start);
             } else if ("register".equals(keyword)) {
                 register();
             } else if ("invoke".equals(keyword) || "get".equals(keyword)) {
@@ -237,6 +246,9 @@ public final class ScriptRunner {
             }
         } catch (WastOutOfVersionException unsupported) {
             skipped++;
+            if ("module".equals(keyword) || ModuleParser.isModuleField(keyword)) {
+                pendingModuleFailure = true;
+            }
             cursor.recover(start);
             System.err.println(fileName + ":" + line + ": skipped: " + unsupported.getMessage());
         } catch (RuntimeException failure) {
@@ -301,7 +313,23 @@ public final class ScriptRunner {
                         break;
                     }
                 }
-                binary = ModuleParser.parse(new TokenCursor(quotedTokens));
+                // (module ...) 이 아닌 필드 나열은 인라인 모듈이므로 (module ...) 로 감싼다.
+                boolean wrapped = !(quotedTokens.size() >= 2
+                        && quotedTokens.get(0).getKind() == Token.Kind.LPAREN
+                        && quotedTokens.get(1).getKind() == Token.Kind.ATOM
+                        && "module".equals(quotedTokens.get(1).getText()));
+                List<Token> effective = quotedTokens;
+                if (wrapped) {
+                    effective = new ArrayList<Token>();
+                    effective.add(new Token(Token.Kind.LPAREN, null, null, 1, 1));
+                    effective.add(new Token(Token.Kind.ATOM, "module", null, 1, 1));
+                    for (int index = 0; index < quotedTokens.size() - 1; index++) {
+                        effective.add(quotedTokens.get(index));
+                    }
+                    effective.add(new Token(Token.Kind.RPAREN, null, null, 1, 1));
+                    effective.add(quotedTokens.get(quotedTokens.size() - 1));
+                }
+                binary = ModuleParser.parse(new TokenCursor(effective));
             } catch (RuntimeException textError) {
                 textFailure = true;
                 binary = null;
@@ -654,11 +682,8 @@ public final class ScriptRunner {
      * @return text / 문자열
      */
     private static String decodeName(byte[] bytes) {
-        try {
-            return new String(bytes, "UTF-8");
-        } catch (java.io.UnsupportedEncodingException impossible) {
-            throw new IllegalStateException("UTF-8 is unavailable");
-        }
+        // 이름은 유효한 UTF-8 스칼라 값이어야 한다.
+        return Utf8.decode(bytes, 0, bytes.length);
     }
 
     /**

@@ -134,9 +134,9 @@ public final class LinearMemory {
      * @param width access width in bytes / 바이트 단위 접근 폭
      */
     private void checkRange(long address, int width) {
-        long offset = address & 0xffffffffL;
-        if (offset + width > byteSize()) {
-            throw new WasmTrapException("out of bounds memory access: address " + offset
+        // 유효 주소는 64비트 수학 정수이다. 2^32 경계에서 되감지 않는다.
+        if (address < 0 || address + width > byteSize()) {
+            throw new WasmTrapException("out of bounds memory access: address " + address
                     + " width " + width + " size " + byteSize());
         }
     }

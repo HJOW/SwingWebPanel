@@ -216,13 +216,13 @@ final class SimdOps {
             interpreter.push(WasmValue.v128(low, high));
             return;
         }
-        if (sub == 82) { // bitselect
+        if (sub == 82) { // bitselect: 마스크 비트가 1이면 첫 벡터, 0이면 둘째 벡터
             long[] mask = Vector128.fromValue(interpreter.pop());
             long[] second = Vector128.fromValue(interpreter.pop());
             long[] first = Vector128.fromValue(interpreter.pop());
             interpreter.push(WasmValue.v128(
-                    (first[0] & ~mask[0]) | (second[0] & mask[0]),
-                    (first[1] & ~mask[1]) | (second[1] & mask[1])));
+                    (first[0] & mask[0]) | (second[0] & ~mask[0]),
+                    (first[1] & mask[1]) | (second[1] & ~mask[1])));
             return;
         }
         if (sub == 83) { // v128.any_true

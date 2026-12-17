@@ -64,6 +64,13 @@ public final class ConstantExpressionValidator {
                 result = ValueType.F64;
                 produced = true;
                 break;
+            case Instruction.PREFIX_FD:
+                if (instruction.getSubOpcode() != 12) {
+                    throw new WasmValidationException("Only v128.const is allowed in a constant expression");
+                }
+                result = ValueType.V128;
+                produced = true;
+                break;
             case Instruction.REF_NULL: {
                 ValueType type = ValueType.forCode((int) instruction.getA());
                 if (type == null || !type.isReference()) {

@@ -124,7 +124,7 @@ public final class WasmSimdTest {
         }
         WasmValue mask = WasmValue.v128(-1L, 0L);
         if (!run(82, new ValueType[] { ValueType.V128, ValueType.V128, ValueType.V128 }, ValueType.V128, a, b, mask)
-                .equals(WasmValue.v128(b.getLow(), a.getHigh()))) {
+                .equals(WasmValue.v128(a.getLow(), b.getHigh()))) {
             throw new AssertionError("v128.bitselect");
         }
         if (run(83, new ValueType[] { ValueType.V128 }, ValueType.I32, WasmValue.v128(0, 0)).asI32() != 0
