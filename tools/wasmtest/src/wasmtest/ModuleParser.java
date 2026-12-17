@@ -934,8 +934,12 @@ public final class ModuleParser {
                 if (cursor.atLparenAtom("then")) {
                     cursor.expectLparen();
                     cursor.expectAtom("then");
-                    while (cursor.atLparen()) {
-                        parseFolded(cursor, thenBody);
+                    while (!cursor.atRparen()) {
+                        if (cursor.atLparen()) {
+                            parseFolded(cursor, thenBody);
+                        } else {
+                            parseFlat(cursor, thenBody);
+                        }
                     }
                     cursor.expectRparen();
                 } else if (cursor.atLparenAtom("else")) {
@@ -1009,6 +1013,7 @@ public final class ModuleParser {
         }
     }
 
+
     /**
      * Parses a value type keyword or fails.
      * 값 타입 키워드를 해석하거나 실패한다.
@@ -1042,6 +1047,7 @@ public final class ModuleParser {
         return code;
     }
 
+
     /**
      * Parses a value type keyword or fails.
      * 값 타입 키워드를 해석하거나 실패한다.
@@ -1049,6 +1055,21 @@ public final class ModuleParser {
      * @param atom keyword / 키워드
      * @return binary code / 바이너리 코드
      */
+    /**
+     * Parses a memory offset, classifying 64-bit values as out of version.
+     * 메모리 오프셋을 해석하며 64비트 값은 판본 밖으로 분류한다.
+     *
+     * @param text offset literal / 오프셋 리터럴
+     * @return u32 offset / u32 오프셋
+     */
+    private static int parseOffset(String text) {
+        try {
+            return Numbers.parseIndex(text);
+        } catch (WastParseException tooLarge) {
+            throw new WastOutOfVersionException("64-bit memory offset");
+        }
+    }
+
     private static int valueTypeCode(String atom) {
         int code = Numbers.parseValueTypeCode(atom);
         if (code < 0) {
@@ -2130,7 +2151,7 @@ public final class ModuleParser {
             for (int index = 0; index < immediates.size(); index++) {
                 String immediate = immediates.get(index);
                 if (immediate.startsWith("offset=")) {
-                    offset = Numbers.parseI32(immediate.substring(7));
+                    offset = parseOffset(immediate.substring(7));
                 } else if (immediate.startsWith("align=")) {
                     int alignment = Numbers.parseI32(immediate.substring(6));
                     // 텍스트의 align 은 2의 거듭제곱 바이트 수이고 바이너리는 log2 이다.
@@ -2365,7 +2386,7 @@ public final class ModuleParser {
             for (int index = 0; index < immediates.size(); index++) {
                 String immediate = immediates.get(index);
                 if (immediate.startsWith("offset=")) {
-                    offset = Numbers.parseI32(immediate.substring(7));
+                    offset = parseOffset(immediate.substring(7));
                 } else if (immediate.startsWith("align=")) {
                     int alignment = Numbers.parseI32(immediate.substring(6));
                     if (alignment <= 0 || (alignment & (alignment - 1)) != 0) {
@@ -2690,11 +2711,10 @@ public final class ModuleParser {
     private static int resolveTypeUse(TypeUse use, NameSpace typeNames, List<FunctionSignature> types) {
         FunctionSignature inline = new FunctionSignature(use.params, use.results);
         if (use.typeRef != null) {
+            // 숫자 인덱스는 범위를 검사하지 않고 내보내 검증 단계가 거부하게 한다.
             int index = typeNames.resolve(use.typeRef);
-            if (index < 0 || index >= types.size()) {
-                throw new WastParseException("Unknown type index: " + use.typeRef);
-            }
-            if ((!use.params.isEmpty() || !use.results.isEmpty()) && !types.get(index).equals(inline)) {
+            if ((!use.params.isEmpty() || !use.results.isEmpty()) && index >= 0 && index < types.size()
+                    && !types.get(index).equals(inline)) {
                 throw new WastParseException("Inline function type does not match type " + use.typeRef);
             }
             return index;
