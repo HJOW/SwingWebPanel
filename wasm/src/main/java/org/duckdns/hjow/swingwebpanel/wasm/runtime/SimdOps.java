@@ -174,7 +174,7 @@ final class SimdOps {
         }
         if (sub == 110 || sub == 113 || sub == 142 || sub == 145 || sub == 149
                 || sub == 174 || sub == 177 || sub == 181 || sub == 206 || sub == 209 || sub == 212) {
-            int width = sub >= 206 ? 64 : (sub >= 174 ? 32 : 16);
+            int width = sub >= 206 ? 64 : (sub >= 174 ? 32 : (sub >= 142 ? 16 : 8));
             int op;
             if (sub == 110 || sub == 142 || sub == 174 || sub == 206) {
                 op = 0; // add

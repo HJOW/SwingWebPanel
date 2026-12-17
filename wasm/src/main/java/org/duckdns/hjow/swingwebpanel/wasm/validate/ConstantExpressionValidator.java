@@ -29,8 +29,10 @@ public final class ConstantExpressionValidator {
      * @param context module context / 모듈 문맥
      * @param expression decoded expression ending with end / end 로 끝나는 해석한 식
      * @param expected expected result type / 기대 결과 타입
+     * @param allowedGlobals number of globals the expression may read / 식이 읽을 수 있는 전역 수
      */
-    public static void validate(ValidationContext context, List<Instruction> expression, ValueType expected) {
+    public static void validate(ValidationContext context, List<Instruction> expression, ValueType expected,
+            int allowedGlobals) {
         ValueType result = null;
         boolean produced = false;
         for (int index = 0; index < expression.size(); index++) {
@@ -85,7 +87,7 @@ public final class ConstantExpressionValidator {
             }
             case Instruction.GLOBAL_GET: {
                 int global = (int) instruction.getA();
-                if (global < 0 || global >= context.getImportedGlobalCount()) {
+                if (global < 0 || global >= allowedGlobals) {
                     throw new WasmValidationException("Constant expression may only read imported globals");
                 }
                 GlobalType type = context.getGlobals().get(global);

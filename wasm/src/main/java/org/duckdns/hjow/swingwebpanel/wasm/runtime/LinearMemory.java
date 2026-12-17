@@ -52,7 +52,12 @@ public final class LinearMemory {
             throw new WasmTrapException("Memory minimum exceeds maximum");
         }
         for (int page = 0; page < min; page++) {
-            pages.add(new byte[PAGE_SIZE]);
+            try {
+                pages.add(new byte[PAGE_SIZE]);
+            } catch (OutOfMemoryError exhausted) {
+                // 호스트가 요청한 최소 크기를 할당할 수 없으면 인스턴스화가 실패한다.
+                throw new WasmTrapException("Memory allocation failed");
+            }
         }
         this.size = (int) min;
     }

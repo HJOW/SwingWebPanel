@@ -53,6 +53,10 @@ public final class ModuleParser {
         if (cursor.atOtherAtom() && cursor.peek().getText().startsWith("$")) {
             cursor.next(); // 모듈 이름은 바이너리에 들어가지 않는다.
         }
+        if (cursor.atOtherAtom() && ("definition".equals(cursor.peek().getText())
+                || "instance".equals(cursor.peek().getText()))) {
+            throw new WastOutOfVersionException("module " + cursor.peek().getText());
+        }
         List<Field> fields = new ArrayList<Field>();
         while (!cursor.atRparen()) {
             fields.add(parseField(cursor));
@@ -71,6 +75,51 @@ public final class ModuleParser {
     private static Field parseField(TokenCursor cursor) {
         cursor.expectLparen();
         String keyword = cursor.expectAtomValue();
+        Field field = parseFieldContent(keyword, cursor);
+        cursor.expectRparen();
+        return field;
+    }
+
+    /**
+     * Parses an inline module: a field command without a module wrapper, as
+     * allowed by the script grammar, and encodes it as a one-field module.
+     * 모듈 껍데기 없이 나오는 필드 명령(스크립트 문법의 인라인 모듈)을 해석해
+     * 필드 하나짜리 모듈로 인코딩한다.
+     *
+     * @param keyword field keyword already consumed / 이미 소비한 필드 키워드
+     * @param cursor token cursor / 토큰 커서
+     * @return encoded binary module / 인코딩한 바이너리 모듈
+     */
+    public static byte[] parseInlineField(String keyword, TokenCursor cursor) {
+        List<Field> fields = new ArrayList<Field>();
+        fields.add(parseFieldContent(keyword, cursor));
+        cursor.expectRparen();
+        return encode(fields);
+    }
+
+    /**
+     * Tells whether a keyword starts a module field.
+     * 키워드가 모듈 필드를 시작하는지 알려 준다.
+     *
+     * @param keyword token text / 토큰 텍스트
+     * @return true for a module field
+     */
+    public static boolean isModuleField(String keyword) {
+        return "type".equals(keyword) || "import".equals(keyword) || "func".equals(keyword)
+                || "table".equals(keyword) || "memory".equals(keyword) || "global".equals(keyword)
+                || "export".equals(keyword) || "start".equals(keyword) || "elem".equals(keyword)
+                || "data".equals(keyword);
+    }
+
+    /**
+     * Parses one field after its keyword.
+     * 키워드 뒤의 필드 하나를 해석한다.
+     *
+     * @param keyword field keyword / 필드 키워드
+     * @param cursor token cursor / 토큰 커서
+     * @return parsed field / 해석한 필드
+     */
+    private static Field parseFieldContent(String keyword, TokenCursor cursor) {
         Field field;
         if ("type".equals(keyword)) {
             field = parseTypeField(cursor);
@@ -94,10 +143,11 @@ public final class ModuleParser {
             field = parseElemField(cursor);
         } else if ("data".equals(keyword)) {
             field = parseDataField(cursor);
+        } else if ("tag".equals(keyword)) {
+            throw new WastOutOfVersionException("tag field");
         } else {
             throw new WastParseException("Unsupported module field: " + keyword);
         }
-        cursor.expectRparen();
         return field;
     }
 
@@ -112,7 +162,10 @@ public final class ModuleParser {
         TypeField field = new TypeField();
         field.name = optionalName(cursor);
         cursor.expectLparen();
-        cursor.expectAtom("func");
+        String form = cursor.expectAtomValue();
+        if (!"func".equals(form)) {
+            throw new WastOutOfVersionException("type form " + form);
+        }
         TypeUse use = parseTypeUse(cursor);
         cursor.expectRparen();
         field.params = use.params;
@@ -299,6 +352,13 @@ public final class ModuleParser {
             }
             return;
         }
+        if (isBulkOp(op)) {
+            // 벌크 명령의 인덱스는 이어지는 인덱스 토큰 전부다.
+            while (cursor.atOtherAtom() && isIndexToken(cursor.peek().getText())) {
+                immediates.add(cursor.next().getText());
+            }
+            return;
+        }
         if (takesOneIndex(op)) {
             immediates.add(cursor.expectAtomValue());
             return;
@@ -365,6 +425,20 @@ public final class ModuleParser {
                 immediates.add(cursor.next().getText());
             }
         }
+    }
+
+    /**
+     * Tells whether an opcode belongs to the 0xFC bulk family with index immediates.
+     * opcode 가 인덱스 즉시값을 갖는 0xFC 벌크 계열인지 알려 준다.
+     *
+     * @param op opcode name / opcode 이름
+     * @return true for bulk operations / 벌크 연산이면 true
+     */
+    private static boolean isBulkOp(String op) {
+        return "memory.init".equals(op) || "data.drop".equals(op) || "memory.copy".equals(op)
+                || "memory.fill".equals(op) || "table.init".equals(op) || "elem.drop".equals(op)
+                || "table.copy".equals(op) || "table.grow".equals(op) || "table.size".equals(op)
+                || "table.fill".equals(op);
     }
 
     /**
@@ -706,6 +780,7 @@ public final class ModuleParser {
             cursor.expectLparen();
             cursor.expectAtom("result");
             while (!cursor.atRparen()) {
+                rejectReferenceType(cursor);
                 use.results.add(Integer.valueOf(valueTypeCode(cursor.expectAtomValue())));
             }
             cursor.expectRparen();
@@ -724,6 +799,7 @@ public final class ModuleParser {
     private static void parseParams(TokenCursor cursor, List<Param> into) {
         String pendingName = null;
         while (!cursor.atRparen()) {
+            rejectReferenceType(cursor);
             String atom = cursor.expectAtomValue();
             if (atom.startsWith("$")) {
                 pendingName = atom;
@@ -775,6 +851,7 @@ public final class ModuleParser {
      * @return type code and mutability / 타입 코드와 가변성
      */
     private static GlobalTypeText parseGlobalType(TokenCursor cursor) {
+        rejectReferenceType(cursor);
         if (cursor.atLparenAtom("mut")) {
             cursor.expectLparen();
             cursor.expectAtom("mut");
@@ -880,6 +957,48 @@ public final class ModuleParser {
     }
 
     /**
+     * Rejects GC reference type syntax, which is outside the pinned version.
+     * 고정 판본 밖인 GC 참조 타입 문법을 거부한다.
+     *
+     * @param cursor token cursor / 토큰 커서
+     */
+    private static void rejectReferenceType(TokenCursor cursor) {
+        if (cursor.atLparenAtom("ref")) {
+            throw new WastOutOfVersionException("reference type");
+        }
+    }
+
+    /**
+     * Parses a value type keyword or fails.
+     * 값 타입 키워드를 해석하거나 실패한다.
+     *
+     * @param atom keyword / 키워드
+     * @return binary code / 바이너리 코드
+     */
+    /**
+     * Parses a reference type keyword: funcref or externref, or the heap type
+     * shorthand func or extern used by ref.null.
+     * 참조 타입 키워드를 해석한다: funcref·externref 또는 ref.null 이 쓰는 힙 타입
+     * 축약 func·extern.
+     *
+     * @param atom keyword / 키워드
+     * @return binary code / 바이너리 코드
+     */
+    private static int referenceTypeCode(String atom) {
+        if ("func".equals(atom)) {
+            return 0x70;
+        }
+        if ("extern".equals(atom)) {
+            return 0x6f;
+        }
+        int code = valueTypeCode(atom);
+        if (code != 0x70 && code != 0x6f) {
+            throw new WastParseException("Not a reference type: " + atom);
+        }
+        return code;
+    }
+
+    /**
      * Parses a value type keyword or fails.
      * 값 타입 키워드를 해석하거나 실패한다.
      *
@@ -932,6 +1051,7 @@ public final class ModuleParser {
         }
         // 각 인덱스 공간은 가져오기가 먼저, 정의가 뒤에 온다.
         List<FuncEntry> functions = new ArrayList<FuncEntry>();
+        Map<Field, FuncEntry> entryByField = new HashMap<Field, FuncEntry>();
         List<ItemEntry> tables = new ArrayList<ItemEntry>();
         List<ItemEntry> memories = new ArrayList<ItemEntry>();
         List<ItemEntry> globals = new ArrayList<ItemEntry>();
@@ -940,7 +1060,9 @@ public final class ModuleParser {
             if (field instanceof ImportField) {
                 ImportField entry = (ImportField) field;
                 if (entry.kind == 0) {
-                    functions.add(new FuncEntry(functionNames.define(entry.targetName), entry, null));
+                    FuncEntry functionEntry = new FuncEntry(functionNames.define(entry.targetName), entry, null);
+                    functions.add(functionEntry);
+                    entryByField.put(field, functionEntry);
                 } else if (entry.kind == 1) {
                     entry.index = tableNames.define(entry.targetName);
                 tables.add(new ItemEntry(entry.index, entry, null));
@@ -951,7 +1073,9 @@ public final class ModuleParser {
                 }
             } else if (field instanceof FuncField && ((FuncField) field).importModule != null) {
                 FuncField entry = (FuncField) field;
-                functions.add(new FuncEntry(functionNames.define(entry.name), null, entry));
+                FuncEntry functionEntry = new FuncEntry(functionNames.define(entry.name), null, entry);
+                functions.add(functionEntry);
+                entryByField.put(field, functionEntry);
             } else if (field instanceof TableField && ((TableField) field).importModule != null) {
                 TableField entry = (TableField) field;
                 entry.index = tableNames.define(entry.name);
@@ -968,7 +1092,9 @@ public final class ModuleParser {
             Field field = fields.get(index);
             if (field instanceof FuncField && ((FuncField) field).importModule == null) {
                 FuncField entry = (FuncField) field;
-                functions.add(new FuncEntry(functionNames.define(entry.name), null, entry));
+                FuncEntry functionEntry = new FuncEntry(functionNames.define(entry.name), null, entry);
+                functions.add(functionEntry);
+                entryByField.put(field, functionEntry);
             } else if (field instanceof TableField && ((TableField) field).importModule == null) {
                 TableField entry = (TableField) field;
                 entry.index = tableNames.define(entry.name);
@@ -981,15 +1107,39 @@ public final class ModuleParser {
                 globals.add(new ItemEntry(globalNames.define(entry.name), null, entry));
             }
         }
-        ModuleNames names = new ModuleNames(typeNames, functionNames, tableNames, memoryNames, globalNames, types);
-        // 함수 타입을 확정하며 인라인 타입을 뒤에 삽입한다.
+        NameSpace elementNames = new NameSpace();
+        NameSpace dataNames = new NameSpace();
+        for (int index = 0; index < fields.size(); index++) {
+            if (fields.get(index) instanceof ElemField) {
+                elementNames.define(((ElemField) fields.get(index)).name);
+            } else if (fields.get(index) instanceof DataField) {
+                dataNames.define(((DataField) fields.get(index)).name);
+            }
+        }
+        ModuleNames names = new ModuleNames(typeNames, functionNames, tableNames, memoryNames, globalNames,
+                elementNames, dataNames, types);
+        // 함수 타입을 확정하며 인라인 타입을 뒤에 삽입한다. 필드 원본 순서로 처리해야
+        // (type N) 참조가 앞선 함수의 인라인 타입을 볼 수 있다.
         List<Integer> definedTypeIndices = new ArrayList<Integer>();
-        for (int index = 0; index < functions.size(); index++) {
-            FuncEntry entry = functions.get(index);
+        for (int index = 0; index < fields.size(); index++) {
+            Field field = fields.get(index);
+            FuncEntry entry = entryByField.get(field);
+            if (entry == null) {
+                continue;
+            }
             TypeUse use = entry.importEntry != null ? entry.importEntry.typeUse : entry.definition.typeUse;
             entry.typeIndex = resolveTypeUse(use, typeNames, types);
             if (entry.definition != null && entry.definition.importModule == null) {
                 definedTypeIndices.add(Integer.valueOf(entry.typeIndex));
+            }
+        }
+        // 타입 섹션을 쓰기 전에 본문의 블록·간접 호출 타입도 확정해 두어야
+        // 코드 인코딩 중에 새 타입이 뒤늦게 추가되지 않는다.
+        EncodingContext prepareContext = new EncodingContext(names, new NameSpace());
+        for (int index = 0; index < functions.size(); index++) {
+            FuncEntry entry = functions.get(index);
+            if (entry.definition != null && entry.definition.importModule == null) {
+                prepareTypes(entry.definition.body, prepareContext);
             }
         }
         // 내보내기를 함수·테이블·메모리·전역 인덱스와 함께 모은다.
@@ -1048,8 +1198,9 @@ public final class ModuleParser {
             writeSection(module, 8, section);
         }
         writeElementSection(module, fields, names);
-        writeDataSection(module, fields, names);
+        writeDataCountSection(module, fields, names);
         writeCodeSection(module, functions, names);
+        writeDataSection(module, fields, names);
         return module.toByteArray();
     }
 
@@ -1448,16 +1599,39 @@ public final class ModuleParser {
         if (segments.isEmpty()) {
             return;
         }
-        // memory.init/data.drop 이 없어도 DataCount 는 데이터 섹션과 함께 유효하다.
-        BinaryWriter countSection = new BinaryWriter();
-        countSection.u32(segments.size());
-        writeSection(module, 12, countSection);
         BinaryWriter section = new BinaryWriter();
         section.u32(segments.size());
         for (int index = 0; index < segments.size(); index++) {
             section.raw(segments.get(index));
         }
         writeSection(module, 11, section);
+    }
+
+    /**
+     * Writes the data count section before the code section when data exists.
+     * 데이터가 있으면 코드 섹션 앞에 데이터 개수 섹션을 쓴다.
+     *
+     * @param module module writer / 모듈 기록기
+     * @param fields module fields / 모듈 필드
+     * @param names resolved name spaces / 해석된 이름 공간
+     */
+    private static void writeDataCountSection(BinaryWriter module, List<Field> fields, ModuleNames names) {
+        int count = 0;
+        for (int index = 0; index < fields.size(); index++) {
+            if (fields.get(index) instanceof DataField) {
+                count++;
+            } else if (fields.get(index) instanceof MemoryField
+                    && ((MemoryField) fields.get(index)).inlineData != null) {
+                count++;
+            }
+        }
+        if (count == 0) {
+            return;
+        }
+        // memory.init/data.drop 이 없어도 DataCount 는 데이터 섹션과 함께 유효하다.
+        BinaryWriter section = new BinaryWriter();
+        section.u32(count);
+        writeSection(module, 12, section);
     }
 
     /**
@@ -1512,6 +1686,44 @@ public final class ModuleParser {
      */
     private static void encodeExpression(BinaryWriter out, List<Instr> instructions, ModuleNames names) {
         encodeExpression(out, instructions, new EncodingContext(names, new NameSpace()));
+    }
+
+    /**
+     * Resolves block and call_indirect type uses in a body tree so the type
+     * section is final before it is written.
+     * 타입 섹션을 쓰기 전에 본문 트리의 블록·간접 호출 타입 사용을 확정한다.
+     *
+     * @param instructions instructions to walk / 순회할 명령
+     * @param context encoding context / 인코딩 문맥
+     */
+    private static void prepareTypes(List<Instr> instructions, EncodingContext context) {
+        for (int index = 0; index < instructions.size(); index++) {
+            Instr instruction = instructions.get(index);
+            String op = instruction.getOp();
+            List<Integer> params = new ArrayList<Integer>();
+            List<Integer> results = new ArrayList<Integer>();
+            String typeRef = null;
+            for (int item = 0; item < instruction.getImmediates().size(); item++) {
+                String immediate = instruction.getImmediates().get(item);
+                if (immediate.startsWith("type=")) {
+                    typeRef = immediate.substring(5);
+                } else if (immediate.startsWith("param=")) {
+                    params.add(Integer.valueOf(Integer.parseInt(immediate.substring(6))));
+                } else if (immediate.startsWith("result=")) {
+                    results.add(Integer.valueOf(Integer.parseInt(immediate.substring(7))));
+                }
+            }
+            if ("call_indirect".equals(op)
+                    || (("block".equals(op) || "loop".equals(op) || "if".equals(op))
+                        && (typeRef != null || !params.isEmpty() || !results.isEmpty()))) {
+                resolveTypeIndex(typeRef, params, results, context);
+            }
+            prepareTypes(instruction.getOperands(), context);
+            prepareTypes(instruction.getBody(), context);
+            if (instruction.getElseBody() != null) {
+                prepareTypes(instruction.getElseBody(), context);
+            }
+        }
     }
 
     /**
@@ -1617,6 +1829,53 @@ public final class ModuleParser {
             return;
         }
         out.s64(resolveTypeIndex(typeRef, params, results, context));
+    }
+
+    /**
+     * Encodes a 0xFC bulk memory or table instruction.
+     * 0xFC 벌크 메모리·테이블 명령을 인코딩한다.
+     *
+     * @param out destination / 대상
+     * @param op opcode name / opcode 이름
+     * @param immediates index immediates / 인덱스 즉시값
+     * @param context encoding context / 인코딩 문맥
+     */
+    private static void encodeBulk(BinaryWriter out, String op, List<String> immediates, EncodingContext context) {
+        if ("memory.init".equals(op)) {
+            out.u8(0xfc).u32(8).u32(context.names.datas.resolve(immediates.get(0))).u32(0);
+            return;
+        }
+        if ("data.drop".equals(op)) {
+            out.u8(0xfc).u32(9).u32(context.names.datas.resolve(immediates.get(0)));
+            return;
+        }
+        if ("memory.copy".equals(op)) {
+            out.u8(0xfc).u32(10).u32(0).u32(0);
+            return;
+        }
+        if ("memory.fill".equals(op)) {
+            out.u8(0xfc).u32(11).u32(0);
+            return;
+        }
+        if ("table.init".equals(op)) {
+            int table = immediates.size() == 2 ? context.names.tables.resolve(immediates.get(0)) : 0;
+            int element = context.names.elements.resolve(immediates.get(immediates.size() - 1));
+            out.u8(0xfc).u32(12).u32(element).u32(table);
+            return;
+        }
+        if ("elem.drop".equals(op)) {
+            out.u8(0xfc).u32(13).u32(context.names.elements.resolve(immediates.get(0)));
+            return;
+        }
+        if ("table.copy".equals(op)) {
+            int destination = immediates.size() == 2 ? context.names.tables.resolve(immediates.get(0)) : 0;
+            int source = immediates.size() == 2 ? context.names.tables.resolve(immediates.get(1)) : 0;
+            out.u8(0xfc).u32(14).u32(destination).u32(source);
+            return;
+        }
+        int table = immediates.isEmpty() ? 0 : context.names.tables.resolve(immediates.get(0));
+        int sub = "table.grow".equals(op) ? 15 : ("table.size".equals(op) ? 16 : 17);
+        out.u8(0xfc).u32(sub).u32(table);
     }
 
     /**
@@ -1754,17 +2013,33 @@ public final class ModuleParser {
         }
         if ("ref.null".equals(op)) {
             out.u8(0xd0);
-            out.u8(valueTypeCode(immediates.get(0)));
+            out.u8(referenceTypeCode(immediates.get(0)));
             return;
         }
         if (isConstant(op)) {
             encodeConstant(out, op, immediates.get(0));
             return;
         }
+        if (op.startsWith("i32.trunc_sat_") || op.startsWith("i64.trunc_sat_")) {
+            // 0xFC 0..7 포화 변환
+            String[] names = { "i32.trunc_sat_f32_s", "i32.trunc_sat_f32_u", "i32.trunc_sat_f64_s",
+                "i32.trunc_sat_f64_u", "i64.trunc_sat_f32_s", "i64.trunc_sat_f32_u",
+                "i64.trunc_sat_f64_s", "i64.trunc_sat_f64_u" };
+            for (int index = 0; index < names.length; index++) {
+                if (names[index].equals(op)) {
+                    out.u8(0xfc).u32(index);
+                    return;
+                }
+            }
+        }
         if (isSimdOp(op)) {
             out.u8(0xfd);
             out.u32(simdSubopcode(op));
             encodeSimdImmediates(out, op, immediates);
+            return;
+        }
+        if (isBulkOp(op)) {
+            encodeBulk(out, op, immediates, context);
             return;
         }
         if (isMemoryAccess(op) || op.startsWith("memory.")) {
@@ -1786,7 +2061,10 @@ public final class ModuleParser {
                     offset = Numbers.parseI32(immediate.substring(7));
                 } else if (immediate.startsWith("align=")) {
                     int alignment = Numbers.parseI32(immediate.substring(6));
-                    // 텍스트의 align 은 바이트 수이고 바이너리는 log2 이다.
+                    // 텍스트의 align 은 2의 거듭제곱 바이트 수이고 바이너리는 log2 이다.
+                    if (alignment <= 0 || (alignment & (alignment - 1)) != 0) {
+                        throw new WastParseException("Alignment must be a positive power of two");
+                    }
                     align = Integer.numberOfTrailingZeros(alignment);
                 }
             }
@@ -3077,6 +3355,12 @@ public final class ModuleParser {
         /** Global names. / 전역 이름. */
         private final NameSpace globals;
 
+        /** Element segment names. / 요소 세그먼트 이름. */
+        private final NameSpace elements;
+
+        /** Data segment names. / 데이터 세그먼트 이름. */
+        private final NameSpace datas;
+
         /** Mutable function type list shared with the encoder. / 인코더와 공유하는 가변 함수 타입 목록. */
         private final List<FunctionSignature> types;
 
@@ -3089,15 +3373,19 @@ public final class ModuleParser {
          * @param tables table names / 테이블 이름
          * @param memories memory names / 메모리 이름
          * @param globals global names / 전역 이름
+         * @param elementNames element segment names / 요소 세그먼트 이름
+         * @param dataNames data segment names / 데이터 세그먼트 이름
          * @param typeList mutable function type list / 가변 함수 타입 목록
          */
         ModuleNames(NameSpace typeNames, NameSpace functions, NameSpace tables, NameSpace memories,
-                NameSpace globals, List<FunctionSignature> typeList) {
+                NameSpace globals, NameSpace elementNames, NameSpace dataNames, List<FunctionSignature> typeList) {
             this.typeNames = typeNames;
             this.functions = functions;
             this.tables = tables;
             this.memories = memories;
             this.globals = globals;
+            this.elements = elementNames;
+            this.datas = dataNames;
             this.types = typeList;
         }
 

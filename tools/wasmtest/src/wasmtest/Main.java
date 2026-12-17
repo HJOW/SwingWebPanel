@@ -113,11 +113,13 @@ public final class Main {
                 ScriptRunner.Result result = runScriptResult(file);
                 totalPassed += result.getPassed();
                 if (result.getFailures().isEmpty()) {
-                    System.out.println("PASS " + entries.get(index).getPath() + " (" + result.getPassed() + " assertions)");
+                    System.out.println("PASS " + entries.get(index).getPath() + " (" + result.getPassed()
+                            + " assertions, " + result.getSkipped() + " skipped)");
                 } else {
                     failedFiles++;
                     System.out.println("FAIL " + entries.get(index).getPath() + " (" + result.getPassed()
-                            + " passed, " + result.getFailures().size() + " failures)");
+                            + " passed, " + result.getFailures().size() + " failures, "
+                            + result.getSkipped() + " skipped)");
                     for (int item = 0; item < result.getFailures().size() && item < 5; item++) {
                         System.out.println("  " + result.getFailures().get(item));
                     }
@@ -142,7 +144,7 @@ public final class Main {
     private static boolean runScript(File file) {
         ScriptRunner.Result result = runScriptResult(file);
         System.out.println(result.getFileName() + ": " + result.getPassed() + " assertions passed, "
-                + result.getFailures().size() + " failures");
+                + result.getFailures().size() + " failures, " + result.getSkipped() + " skipped");
         for (int index = 0; index < result.getFailures().size(); index++) {
             System.out.println("  " + result.getFailures().get(index));
         }
@@ -166,7 +168,7 @@ public final class Main {
             // 한 파일의 실패가 나머지 파일 실행을 막지 않게 한다.
             List<String> failures = new java.util.ArrayList<String>();
             failures.add(String.valueOf(failure));
-            return new ScriptRunner.Result(file.getPath(), 0, 0, failures);
+            return new ScriptRunner.Result(file.getPath(), 0, 0, failures, 0);
         }
     }
 

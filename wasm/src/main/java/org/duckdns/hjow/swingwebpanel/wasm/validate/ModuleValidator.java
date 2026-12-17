@@ -63,8 +63,9 @@ public final class ModuleValidator {
     private static void checkGlobals(WasmModule module, ValidationContext context) {
         for (int index = 0; index < module.getGlobals().size(); index++) {
             GlobalType type = module.getGlobals().get(index).getType();
+            // 전역 초기화는 가져온 전역과 앞서 정의한 전역을 읽을 수 있다.
             ConstantExpressionValidator.validate(context, module.getGlobals().get(index).getInit(),
-                    type.getValueType());
+                    type.getValueType(), context.getImportedGlobalCount() + index);
         }
     }
 
@@ -86,7 +87,8 @@ public final class ModuleValidator {
                 if (context.getTables().get(segment.getTableIndex()).getElementType() != segment.getElementType()) {
                     throw new WasmValidationException("Element segment type does not match table");
                 }
-                ConstantExpressionValidator.validate(context, segment.getOffset(), ValueType.I32);
+                ConstantExpressionValidator.validate(context, segment.getOffset(), ValueType.I32,
+                        context.getImportedGlobalCount());
             }
             if (segment.getFunctionIndices() != null) {
                 int[] functionIndices = segment.getFunctionIndices();
@@ -99,7 +101,7 @@ public final class ModuleValidator {
             if (segment.getExpressions() != null) {
                 for (int item = 0; item < segment.getExpressions().size(); item++) {
                     ConstantExpressionValidator.validate(context, Arrays.asList(segment.getExpressions().get(item)),
-                            segment.getElementType());
+                            segment.getElementType(), context.getImportedGlobalCount());
                 }
             }
         }
@@ -119,7 +121,8 @@ public final class ModuleValidator {
                 if (segment.getMemoryIndex() != 0 || context.getMemories().isEmpty()) {
                     throw new WasmValidationException("Unknown memory index in data segment");
                 }
-                ConstantExpressionValidator.validate(context, segment.getOffset(), ValueType.I32);
+                ConstantExpressionValidator.validate(context, segment.getOffset(), ValueType.I32,
+                        context.getImportedGlobalCount());
             }
         }
     }

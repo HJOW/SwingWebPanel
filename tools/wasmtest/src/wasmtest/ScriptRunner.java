@@ -70,6 +70,9 @@ public final class ScriptRunner {
     /** Failure descriptions. / 실패 설명. */
     private final List<String> failures = new ArrayList<String>();
 
+    /** Commands skipped as out of the pinned version. / 고정 판본 밖이라 건너뛴 명령 수. */
+    private int skipped;
+
     /**
      * Creates a runner for one script source.
      * 스크립트 원본 하나의 실행기를 만든다.
@@ -110,6 +113,9 @@ public final class ScriptRunner {
         /** Failure descriptions. / 실패 설명. */
         private final List<String> failures;
 
+        /** Out-of-version command count. / 판본 밖 명령 수. */
+        private final int skipped;
+
         /**
          * Creates a result.
          * 결과를 만든다.
@@ -118,12 +124,24 @@ public final class ScriptRunner {
          * @param commands command count / 명령 수
          * @param passed passed count / 통과 수
          * @param failures failures / 실패
+         * @param skipped out-of-version commands / 판본 밖 명령
          */
-        Result(String fileName, int commands, int passed, List<String> failures) {
+        Result(String fileName, int commands, int passed, List<String> failures, int skipped) {
             this.fileName = fileName;
             this.commands = commands;
             this.passed = passed;
             this.failures = failures;
+            this.skipped = skipped;
+        }
+
+        /**
+         * Returns the out-of-version command count.
+         * 판본 밖 명령 수를 반환한다.
+         *
+         * @return skipped / 건너뜀
+         */
+        public int getSkipped() {
+            return skipped;
         }
 
         /**
@@ -177,7 +195,7 @@ public final class ScriptRunner {
         while (!cursor.peek().isEof()) {
             runCommand();
         }
-        return new Result(fileName, commands, passed, failures);
+        return new Result(fileName, commands, passed, failures, skipped);
     }
 
     /**
@@ -186,12 +204,19 @@ public final class ScriptRunner {
      */
     private void runCommand() {
         int line = cursor.peek().getLine();
+        int start = cursor.position();
         cursor.expectLparen();
         String keyword = cursor.expectAtomValue();
         commands++;
         try {
             if ("module".equals(keyword)) {
                 defineModule(null, null);
+            } else if (ModuleParser.isModuleField(keyword)) {
+                // 모듈 껍데기 없는 인라인 모듈
+                ModuleInstance instance = instantiate(ModuleParser.parseInlineField(keyword, cursor), null, null);
+                if (instance != null) {
+                    current = instance;
+                }
             } else if ("register".equals(keyword)) {
                 register();
             } else if ("invoke".equals(keyword) || "get".equals(keyword)) {
@@ -210,9 +235,14 @@ public final class ScriptRunner {
             } else {
                 throw new WastParseException("Unknown script command: " + keyword);
             }
+        } catch (WastOutOfVersionException unsupported) {
+            skipped++;
+            cursor.recover(start);
+            System.err.println(fileName + ":" + line + ": skipped: " + unsupported.getMessage());
         } catch (RuntimeException failure) {
             failures.add(fileName + ":" + line + ": " + failure.getMessage());
             System.err.println(fileName + ":" + line + ": " + failure);
+            cursor.recover(start);
         }
     }
 

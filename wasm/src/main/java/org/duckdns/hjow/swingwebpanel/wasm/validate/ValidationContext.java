@@ -145,7 +145,8 @@ public final class ValidationContext {
      */
     private static FunctionType resolveType(List<FunctionType> types, int index) {
         if (index < 0 || index >= types.size()) {
-            throw new WasmValidationException("Unknown type index " + (index & 0xffffffffL));
+            throw new WasmValidationException("Unknown type index " + (index & 0xffffffffL)
+                    + " (have " + types.size() + " types)");
         }
         return types.get(index);
     }

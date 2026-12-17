@@ -408,6 +408,14 @@ public final class WasmSimdTest {
         if (Vector128.getI8(added, 0) != 0x80) {
             throw new AssertionError("i8x16.add wraps");
         }
+        // 1 + (-1) 은 모든 lane 이 0 이어야 한다(i8 폭 선택 회귀).
+        long[] cancelled = Vector128.fromValue(run(110, new ValueType[] { ValueType.V128, ValueType.V128 },
+                ValueType.V128, Vector128.fromBytes(filled((byte) 1)), Vector128.fromBytes(filled((byte) 0xff))));
+        for (int lane = 0; lane < 16; lane++) {
+            if (Vector128.getI8(cancelled, lane) != 0) {
+                throw new AssertionError("i8x16.add lane width");
+            }
+        }
         long[] subtracted = Vector128.fromValue(run(113, new ValueType[] { ValueType.V128, ValueType.V128 },
                 ValueType.V128, bytes1, bytes1));
         if (Vector128.getI8(subtracted, 0) != 0) {

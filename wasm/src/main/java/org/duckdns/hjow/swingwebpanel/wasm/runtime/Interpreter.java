@@ -266,6 +266,17 @@ public final class Interpreter {
         case Instruction.GLOBAL_SET:
             frame.getFunction().getModule().global((int) instruction.getA()).set(pop());
             return null;
+        case Instruction.REF_NULL:
+            push(WasmValue.nullReference(ValueType.forCode((int) instruction.getA())));
+            return null;
+        case Instruction.REF_FUNC:
+            push(WasmValue.funcref(frame.getFunction().getModule().function((int) instruction.getA())));
+            return null;
+        case Instruction.REF_IS_NULL: {
+            WasmValue reference = pop();
+            push(WasmValue.i32(reference.isNullReference() ? 1 : 0));
+            return null;
+        }
         case Instruction.DROP:
             pop();
             return null;
@@ -589,7 +600,11 @@ public final class Interpreter {
         long address = (pop().asI32() & 0xffffffffL) + offset;
         int width = loadWidth(opcode);
         if (width == 8) {
-            push(WasmValue.i64(memory.loadLong(address)));
+            if (opcode == Instruction.F64_LOAD) {
+                push(WasmValue.f64(memory.loadLong(address)));
+            } else {
+                push(WasmValue.i64(memory.loadLong(address)));
+            }
             return;
         }
         int loaded = memory.loadInt(address, width);

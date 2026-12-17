@@ -214,6 +214,11 @@ public final class Lexer {
             int digits = 0;
             while (position < input.length && (input[position] & 0xff) != '}') {
                 int digit = input[position] & 0xff;
+                if (digit == '_') {
+                    // 밑줄은 숫자 사이 구분자로만 허용된다.
+                    advance();
+                    continue;
+                }
                 if (!isHex(digit) || digits >= 6) {
                     throw new WastParseException("Invalid \\u escape", line, column);
                 }
@@ -221,7 +226,8 @@ public final class Lexer {
                 digits++;
                 advance();
             }
-            if (position >= input.length || digits == 0) {
+            if (position >= input.length || digits == 0
+                    || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
                 throw new WastParseException("Invalid \\u escape", line, column);
             }
             advance();

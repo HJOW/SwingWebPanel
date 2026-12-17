@@ -193,6 +193,35 @@ public final class TokenCursor {
     }
 
     /**
+     * Returns the current token position.
+     * 현재 토큰 위치를 반환한다.
+     *
+     * @return position index / 위치 인덱스
+     */
+    public int position() {
+        return position;
+    }
+
+    /**
+     * Resets the cursor and skips one balanced parenthesized command.
+     * 커서를 되돌리고 괄호가 맞는 명령 하나를 건너뛴다.
+     *
+     * @param start position of the command's opening parenthesis / 명령 여는 괄호의 위치
+     */
+    public void recover(int start) {
+        position = start;
+        int depth = 0;
+        do {
+            Token token = next();
+            if (token.getKind() == Token.Kind.LPAREN) {
+                depth++;
+            } else if (token.getKind() == Token.Kind.RPAREN) {
+                depth--;
+            }
+        } while (depth > 0 && !peek().isEof());
+    }
+
+    /**
      * Reports a parse failure at a token.
      * 토큰 위치에서 해석 실패를 보고한다.
      *
