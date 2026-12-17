@@ -1,8 +1,11 @@
 package org.duckdns.hjow.swingwebpanel.wasm;
 
 import org.duckdns.hjow.swingwebpanel.wasm.binary.BinaryReader;
+import org.duckdns.hjow.swingwebpanel.wasm.binary.ModuleReader;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmMalformedException;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmModuleHeader;
+
+import java.util.List;
 
 /**
  * Runs the WebAssembly module's self-contained unit tests under JRE 6.
@@ -32,6 +35,7 @@ public final class WasmSelfTest {
         checkSignedLeb128();
         checkFloatBits();
         checkNamesAndVectors();
+        checkModuleFraming();
         System.out.println("Wasm self tests OK");
     }
 
@@ -293,6 +297,66 @@ public final class WasmSelfTest {
         } catch (WasmMalformedException expected) {
             return;
         }
+    }
+
+    /** Checks section framing, order, custom placement and malformed sizes. / 섹션 경계, 순서, 사용자 정의 섹션 위치, 잘못된 크기를 확인한다. */
+    static void checkModuleFraming() {
+        expectSectionIds(WasmSampleModules.EMPTY_MODULE, new int[] {});
+        expectSectionIds(WasmSampleModules.CONST42_EXPORT_MODULE, new int[] { 1, 3, 7, 10 });
+        // 사용자 정의 섹션은 앞·중간·뒤 어디에든 여러 번 올 수 있다.
+        byte[] custom = { 0, 3, 1, 'x', 0 };
+        expectSectionIds(concat(WasmSampleModules.EMPTY_MODULE, custom, new byte[] { 1, 1, 0 }, custom),
+                new int[] { 0, 1, 0 });
+        // DataCount(12)는 Code(10)보다 앞에 와야 한다.
+        expectSectionIds(concat(WasmSampleModules.EMPTY_MODULE, new byte[] { 12, 1, 0, 10, 1, 0 }),
+                new int[] { 12, 10 });
+        expectBadModule(concat(WasmSampleModules.EMPTY_MODULE, new byte[] { 10, 1, 0, 12, 1, 0 }));
+        // 중복과 역순은 거부한다.
+        expectBadModule(concat(WasmSampleModules.EMPTY_MODULE, new byte[] { 1, 1, 0, 1, 1, 0 }));
+        expectBadModule(concat(WasmSampleModules.EMPTY_MODULE, new byte[] { 3, 1, 0, 1, 1, 0 }));
+        // 잘린 본문, 넘치는 크기, 알 수 없는 번호는 거부한다.
+        expectBadModule(concat(WasmSampleModules.EMPTY_MODULE, new byte[] { 1, 5, 0, 0 }));
+        expectBadModule(concat(WasmSampleModules.EMPTY_MODULE, new byte[] { 1, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x0f }));
+        expectBadModule(concat(WasmSampleModules.EMPTY_MODULE, new byte[] { 13, 1, 0 }));
+        expectBadModule(new byte[] { 0, 'a', 's', 'm', 1, 0, 0 });
+    }
+
+    /** Reads a module's section ids and compares them. / 모듈의 섹션 번호를 읽어 비교한다. */
+    private static void expectSectionIds(byte[] module, int[] expected) {
+        List<ModuleReader.Section> sections = new ModuleReader(module).readSections();
+        if (sections.size() != expected.length) {
+            throw new AssertionError("Section count " + sections.size() + " expected " + expected.length);
+        }
+        for (int index = 0; index < expected.length; index++) {
+            if (sections.get(index).getId() != expected[index]) {
+                throw new AssertionError("Section " + index + " id " + sections.get(index).getId());
+            }
+        }
+    }
+
+    /** Asserts that module framing is rejected. / 모듈 경계 해석이 거부되는지 확인한다. */
+    private static void expectBadModule(byte[] module) {
+        try {
+            new ModuleReader(module).readSections();
+            throw new AssertionError("Bad module accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Concatenates byte arrays for test inputs. / 시험 입력을 위해 바이트 배열을 이어 붙인다. */
+    private static byte[] concat(byte[]... parts) {
+        int length = 0;
+        for (int index = 0; index < parts.length; index++) {
+            length += parts[index].length;
+        }
+        byte[] result = new byte[length];
+        int position = 0;
+        for (int index = 0; index < parts.length; index++) {
+            System.arraycopy(parts[index], 0, result, position, parts[index].length);
+            position += parts[index].length;
+        }
+        return result;
     }
 
     /** Checks the shared sample bytes against their expected stages. / 공용 표본 바이트를 기대 단계와 대조한다. */

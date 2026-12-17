@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P65-02-b01 섹션 경계와 순서 (2026-12-17) ===
+현재 작업 번호: P65-02-b01 완료.
+완료한 내용: ModuleReader가 헤더를 확인하고 섹션 번호와 크기를 읽어 독립 본문 판독기로 나눈다. 알려진 섹션의 중복·역순·미지 번호와 크기 넘침·잘림을 거부하며, 사용자 정의 섹션은 위치와 중복에 제약을 두지 않는다. DataCount(12)를 Code(10) 앞에 요구하는 문법 순서를 명시했다.
+변경 파일: wasm/.../binary/ModuleReader.java, wasm/.../wasm/WasmSelfTest.java, docs/progress/webassembly-plan.md와 이 문서.
+검증 결과: JDK 6u45에서 빈 모듈 0개, 상수 42 모듈 1·3·7·10, 사용자 정의 섹션 0·1·0, DataCount·Code 순서를 확인했다. Code 뒤 DataCount, 중복 타입, 역순 함수, 잘린 본문, 크기 넘침, 미지 번호 13, 잘린 헤더가 모두 WasmMalformedException으로 실패했다. mvn -B -pl wasm -am "-Dtest.filter=Module" verify BUILD SUCCESS.
+미해결 사항: 섹션 본문을 다 읽지 않고 남긴 바이트의 거부는 각 섹션 해석기가 생기는 P65-02-b02 이후에 확인한다.
+다음 작업 번호: P65-02-b02.
+
 === P65-02-a04·a05 float 비트와 UTF-8 이름 (2026-12-17) ===
 현재 작업 번호: P65-02-a04, P65-02-a05 완료.
 완료한 내용: BinaryReader.readF32Bits·readF64Bits로 리틀 엔디언 원시 비트를 보존해 읽고, readVectorCount와 readName을 추가했다. readName은 수동 UTF-8 해독으로 과잉 인코딩·서로게이트·U+10FFFF 초과·잘림·잘못된 연속 바이트를 거부한다.
