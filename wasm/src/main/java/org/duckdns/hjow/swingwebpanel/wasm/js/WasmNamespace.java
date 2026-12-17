@@ -314,7 +314,22 @@ public final class WasmNamespace {
         constructors.put("Table", tableConstructor);
         agent.setTablePrototype(tablePrototype);
         JsObject table = tablePrototype;
-        JsObject global = constructor("Global", 1);
+        final JsObject globalPrototype = new JsObject(realm.getObjectPrototype());
+        NativeFunction globalConstructor = new NativeFunction(realm, "Global", 1, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                throw JsException.typeError("WebAssembly.Global is a constructor and must be called with new");
+            }
+        }, new NativeFunction.Construct() {
+            public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
+                return createGlobal(r, args);
+            }
+        });
+        globalConstructor.defineOwnProperty("prototype", PropertyDescriptor.data(globalPrototype, false, false, false));
+        globalPrototype.defineOwnProperty("constructor", PropertyDescriptor.data(globalConstructor, true, false, true));
+        namespace.defineOwnProperty("Global", PropertyDescriptor.data(globalConstructor, true, false, true));
+        constructors.put("Global", globalConstructor);
+        agent.setGlobalPrototype(globalPrototype);
+        JsObject global = globalPrototype;
 
         // Memory.prototype.buffer, grow (JS §5.3)
         realm.getter(memory, "buffer", new NativeFunction.Call() {
@@ -363,11 +378,27 @@ public final class WasmNamespace {
             }
         });
         // Global.prototype.value (JS §5.5)
-        realm.getter(global, "value", new NativeFunction.Call() {
+        NativeFunction valueGetter = new NativeFunction(realm, "get value", 0, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                throw JsException.typeError("WebAssembly.Global.value is not available yet");
+                WasmGlobalObject object = globalObject(thisValue);
+                return WasmValueConversions.toJs(object.getGlobal().get(), object.getAgent());
             }
         });
+        NativeFunction valueSetter = new NativeFunction(realm, "set value", 1, new NativeFunction.Call() {
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                WasmGlobalObject object = globalObject(thisValue);
+                if (!object.getGlobal().getType().isMutable()) {
+                    throw JsException.typeError("Global is immutable");
+                }
+                WasmValue converted = WasmValueConversions.toWasm(
+                        org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0),
+                        object.getGlobal().getType().getValueType(), object.getAgent());
+                object.getGlobal().set(converted);
+                return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
+            }
+        });
+        globalPrototype.defineOwnProperty("value",
+                PropertyDescriptor.accessor(valueGetter, valueSetter, false, true));
         // Table.prototype.get/set/grow (JS §5.4)
         realm.method(table, "get", 1, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
@@ -413,7 +444,8 @@ public final class WasmNamespace {
         // Global.prototype.valueOf (JS §5.5)
         realm.method(global, "valueOf", 0, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                throw JsException.typeError("WebAssembly.Global.valueOf is not available yet");
+                WasmGlobalObject object = globalObject(thisValue);
+                return WasmValueConversions.toJs(object.getGlobal().get(), object.getAgent());
             }
         });
         prototypes.put("Module", module);
@@ -421,6 +453,102 @@ public final class WasmNamespace {
         prototypes.put("Memory", memory);
         prototypes.put("Table", table);
         prototypes.put("Global", global);
+    }
+
+    /**
+     * Creates a Global from a descriptor dictionary (JS §5.5): value is required, mutable defaults to false and a missing initial value is the type default.
+     * Global 을 설명자 사전(JS §5.5)에서 만든다: value 는 필수, mutable 기본 false, 초기값이 없으면 타입 기본값이다.
+     *
+     * @param realm realm / realm
+     * @param args  constructor arguments / 생성자 인수
+     * @return global wrapper / 전역 래퍼
+     */
+    private WasmGlobalObject createGlobal(JsRealm realm, JsValue[] args) {
+        JsValue descriptorValue = org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0);
+        if (!(descriptorValue instanceof JsObject)) {
+            throw JsException.typeError("Global descriptor is not an object");
+        }
+        JsObject descriptor = (JsObject) descriptorValue;
+        JsValue valueTypeValue = descriptor.get("value", descriptor);
+        if (valueTypeValue.isUndefined()) {
+            throw JsException.typeError("Global descriptor value is required");
+        }
+        String name = org.duckdns.hjow.swingwebpanel.js.Ops.toString(valueTypeValue);
+        ValueType type = valueTypeByName(name);
+        if (type == null) {
+            throw JsException.typeError("Unknown global value type " + name);
+        }
+        boolean mutable = org.duckdns.hjow.swingwebpanel.js.Ops.toBoolean(descriptor.get("mutable", descriptor));
+        JsValue initial = args.length > 1 ? args[1] : defaultValue(type, realm);
+        WasmValue converted = WasmValueConversions.toWasm(initial, type, agent);
+        org.duckdns.hjow.swingwebpanel.wasm.runtime.GlobalInstance instance =
+                new org.duckdns.hjow.swingwebpanel.wasm.runtime.GlobalInstance(
+                        new org.duckdns.hjow.swingwebpanel.wasm.model.GlobalType(type, mutable), converted);
+        return (WasmGlobalObject) agent.wrapGlobal(instance);
+    }
+
+    /**
+     * Maps a JS value type name to the Core type.
+     * JS 값 타입 이름을 Core 타입으로 대응한다.
+     *
+     * @param name value type name / 값 타입 이름
+     * @return the type or null / 타입 또는 null
+     */
+    private static ValueType valueTypeByName(String name) {
+        if ("i32".equals(name)) {
+            return ValueType.I32;
+        }
+        if ("i64".equals(name)) {
+            return ValueType.I64;
+        }
+        if ("f32".equals(name)) {
+            return ValueType.F32;
+        }
+        if ("f64".equals(name)) {
+            return ValueType.F64;
+        }
+        if ("v128".equals(name)) {
+            return ValueType.V128;
+        }
+        if ("externref".equals(name)) {
+            return ValueType.EXTERNREF;
+        }
+        if ("anyfunc".equals(name) || "funcref".equals(name)) {
+            return ValueType.FUNCREF;
+        }
+        return null;
+    }
+
+    /**
+     * Returns the default JS value of a value type (0 for numbers, null for references).
+     * 값 타입의 기본 JS 값(숫자는 0, 참조는 null)을 반환한다.
+     *
+     * @param type value type / 값 타입
+     * @param realm realm / realm
+     * @return default JS value / 기본 JS 값
+     */
+    private static JsValue defaultValue(ValueType type, JsRealm realm) {
+        if (type == ValueType.I32 || type == ValueType.F32 || type == ValueType.F64) {
+            return org.duckdns.hjow.swingwebpanel.js.JsNumber.of(0);
+        }
+        if (type == ValueType.I64 || type == ValueType.V128) {
+            return org.duckdns.hjow.swingwebpanel.js.JsBigInt.ZERO;
+        }
+        return org.duckdns.hjow.swingwebpanel.js.Js.NULL;
+    }
+
+    /**
+     * Checks the Global receiver.
+     * Global 수신자를 확인한다.
+     *
+     * @param thisValue receiver
+     * @return the global wrapper / 전역 래퍼
+     */
+    private static WasmGlobalObject globalObject(JsValue thisValue) {
+        if (!(thisValue instanceof WasmGlobalObject)) {
+            throw JsException.typeError("Receiver is not a WebAssembly.Global");
+        }
+        return (WasmGlobalObject) thisValue;
     }
 
     /**

@@ -247,9 +247,26 @@ public final class WasmAgent {
      * @return cached wrapper / 캐시한 래퍼
      */
     public JsObject wrapGlobal(GlobalInstance global) {
-        JsObject wrapper = wrap(global, "Global");
-        wrappedGlobals.put(wrapper, global);
+        int address = addressOf(global);
+        String key = "Global:" + address;
+        JsObject wrapper = wrappers.get(key);
+        if (wrapper == null) {
+            wrapper = globalPrototype != null ? new WasmGlobalObject(globalPrototype, this, global)
+                    : plainWrapper("Global");
+            wrappers.put(key, wrapper);
+            wrappedGlobals.put(wrapper, global);
+        }
         return wrapper;
+    }
+
+    /**
+     * Sets the Global.prototype used by new global wrappers.
+     * 새 전역 래퍼가 쓰는 Global.prototype 을 지정한다.
+     *
+     * @param prototype prototype object / 프로토타입 객체
+     */
+    public void setGlobalPrototype(JsObject prototype) {
+        this.globalPrototype = prototype;
     }
 
     /**

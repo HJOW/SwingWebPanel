@@ -49,6 +49,13 @@ public final class WasmValueConversions {
             }
             return WasmValue.i64(((JsBigInt) value).getValue().longValue());
         }
+        if (type == ValueType.V128) {
+            if (!(value instanceof JsBigInt)) {
+                throw JsException.typeError("Cannot convert a value to v128 without a BigInt");
+            }
+            java.math.BigInteger bits = ((JsBigInt) value).getValue();
+            return WasmValue.v128(bits.longValue(), bits.shiftRight(64).longValue());
+        }
         if (type == ValueType.F32) {
             return WasmValue.f32(Float.floatToRawIntBits(
                     (float) org.duckdns.hjow.swingwebpanel.js.Ops.toNumber(value)));
@@ -90,6 +97,10 @@ public final class WasmValueConversions {
         if (type == ValueType.I64) {
             return JsBigInt.of(BigInteger.valueOf(value.asI64()));
         }
+        if (type == ValueType.V128) {
+            java.math.BigInteger bits = unsigned(value.getHigh()).shiftLeft(64).or(unsigned(value.getLow()));
+            return JsBigInt.of(bits);
+        }
         if (type == ValueType.F32) {
             return JsNumber.of(value.asF32());
         }
@@ -111,5 +122,17 @@ public final class WasmValueConversions {
             return agent.wrapFunction((FunctionInstance) reference);
         }
         throw JsException.typeError("Unsupported value type " + type);
+    }
+
+    /**
+     * Converts a long to an unsigned BigInteger.
+     * long 을 부호 없는 BigInteger 로 바꾼다.
+     *
+     * @param value bits / 비트
+     * @return non-negative value / 음이 아닌 값
+     */
+    private static java.math.BigInteger unsigned(long value) {
+        return java.math.BigInteger.valueOf(value >>> 32).shiftLeft(32)
+                .or(java.math.BigInteger.valueOf(value & 0xffffffffL));
     }
 }
