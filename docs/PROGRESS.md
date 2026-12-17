@@ -11,6 +11,14 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 ## 현재 상태
 
 ```text
+=== P65-02-a04·a05 float 비트와 UTF-8 이름 (2026-12-17) ===
+현재 작업 번호: P65-02-a04, P65-02-a05 완료.
+완료한 내용: BinaryReader.readF32Bits·readF64Bits로 리틀 엔디언 원시 비트를 보존해 읽고, readVectorCount와 readName을 추가했다. readName은 수동 UTF-8 해독으로 과잉 인코딩·서로게이트·U+10FFFF 초과·잘림·잘못된 연속 바이트를 거부한다.
+변경 파일: wasm/.../binary/BinaryReader.java, wasm/.../wasm/WasmSelfTest.java, docs/progress/webassembly-plan.md와 이 문서.
+검증 결과: JDK 6u45에서 1.0·-0·무한대·NaN 페이로드의 f32/f64 비트와 3/7바이트 짧은 입력 실패를 확인했다. 이름은 빈 문자열, ASCII, 한글, 보조 평면 U+1F600 이 해독되고 과잉 인코딩·서로게이트·잘림·길이 초과·잘못된 선두가 실패했다. mvn -B -pl wasm -am "-Dtest.filter=Module" verify BUILD SUCCESS.
+미해결 사항: 없음.
+다음 작업 번호: P65-02-b01.
+
 === P65-02-a03 signed LEB128 (2026-12-17) ===
 현재 작업 번호: P65-02-a03 완료.
 완료한 내용: BinaryReader.readS32·readS64·readS33과 공통 부호 확장 판독을 추가했다. 마지막 바이트의 남는 비트가 부호와 일치하는지 검사하고, 길이 초과·잘림·범위 위반을 거부한다. readS33은 long을 반환한다.

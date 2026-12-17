@@ -30,6 +30,8 @@ public final class WasmSelfTest {
         checkBinaryReaderRanges();
         checkUnsignedLeb128();
         checkSignedLeb128();
+        checkFloatBits();
+        checkNamesAndVectors();
         System.out.println("Wasm self tests OK");
     }
 
@@ -201,6 +203,93 @@ public final class WasmSelfTest {
         try {
             new BinaryReader(bytes).readS33();
             throw new AssertionError("Bad s33 accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Checks raw little-endian float bits and short input. / 리틀 엔디언 float 원시 비트와 짧은 입력을 확인한다. */
+    static void checkFloatBits() {
+        expectF32(new byte[] { 0, 0, (byte) 0x80, 0x3f }, Float.floatToRawIntBits(1.0f));
+        expectF32(new byte[] { 0, 0, 0, (byte) 0x80 }, Float.floatToRawIntBits(-0.0f));
+        expectF32(new byte[] { 0, 0, (byte) 0x80, 0x7f }, Float.floatToRawIntBits(Float.POSITIVE_INFINITY));
+        // NaN 페이로드는 변환하지 않고 그대로 보존되어야 한다.
+        expectF32(new byte[] { 1, 0, (byte) 0xc0, 0x7f }, 0x7fc00001);
+        expectF64(new byte[] { 0, 0, 0, 0, 0, 0, (byte) 0xf0, 0x3f }, Double.doubleToRawLongBits(1.0d));
+        expectF64(new byte[] { 0, 0, 0, 0, 0, 0, 0, (byte) 0x80 }, Double.doubleToRawLongBits(-0.0d));
+        expectF64(new byte[] { 1, 0, 0, 0, 0, 0, (byte) 0xf8, 0x7f }, 0x7ff8000000000001L);
+        expectShortF32(new byte[] { 0, 0, 0 });
+        expectShortF64(new byte[] { 0, 0, 0, 0, 0, 0, 0 });
+    }
+
+    /** Reads f32 bits and compares them. / f32 비트를 읽어 비교한다. */
+    private static void expectF32(byte[] bytes, int expected) {
+        int actual = new BinaryReader(bytes).readF32Bits();
+        if (actual != expected) {
+            throw new AssertionError("f32 bits " + Integer.toHexString(actual) + " expected " + Integer.toHexString(expected));
+        }
+    }
+
+    /** Reads f64 bits and compares them. / f64 비트를 읽어 비교한다. */
+    private static void expectF64(byte[] bytes, long expected) {
+        long actual = new BinaryReader(bytes).readF64Bits();
+        if (actual != expected) {
+            throw new AssertionError("f64 bits " + Long.toHexString(actual) + " expected " + Long.toHexString(expected));
+        }
+    }
+
+    /** Asserts that a short f32 input is rejected. / 짧은 f32 입력이 거부되는지 확인한다. */
+    private static void expectShortF32(byte[] bytes) {
+        try {
+            new BinaryReader(bytes).readF32Bits();
+            throw new AssertionError("Short f32 accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Asserts that a short f64 input is rejected. / 짧은 f64 입력이 거부되는지 확인한다. */
+    private static void expectShortF64(byte[] bytes) {
+        try {
+            new BinaryReader(bytes).readF64Bits();
+            throw new AssertionError("Short f64 accepted");
+        } catch (WasmMalformedException expected) {
+            return;
+        }
+    }
+
+    /** Checks vector counts and strict UTF-8 names. / 벡터 개수와 엄격한 UTF-8 이름을 확인한다. */
+    static void checkNamesAndVectors() {
+        if (new BinaryReader(new byte[] { 3 }).readVectorCount() != 3) {
+            throw new AssertionError("Vector count");
+        }
+        expectName(new byte[] { 0 }, "");
+        expectName(new byte[] { 5, 'h', 'e', 'l', 'l', 'o' }, "hello");
+        // "한글"의 UTF-8 바이트
+        expectName(new byte[] { 6, (byte) 0xed, (byte) 0x95, (byte) 0x9c, (byte) 0xea, (byte) 0xb8, (byte) 0x80 }, "\ud55c\uae00");
+        // 보조 평면 U+1F600
+        expectName(new byte[] { 4, (byte) 0xf0, (byte) 0x9f, (byte) 0x98, (byte) 0x80 }, new String(Character.toChars(0x1f600)));
+        // 과잉 인코딩, 서로게이트, 잘린 시퀀스, 입력보다 큰 길이, 잘못된 선두 바이트
+        expectBadName(new byte[] { 2, (byte) 0xc0, (byte) 0x80 });
+        expectBadName(new byte[] { 3, (byte) 0xed, (byte) 0xa0, (byte) 0x80 });
+        expectBadName(new byte[] { 2, (byte) 0xe2, (byte) 0x82 });
+        expectBadName(new byte[] { 5, 'a' });
+        expectBadName(new byte[] { 1, (byte) 0xff });
+    }
+
+    /** Reads one name and compares it. / 이름 하나를 읽어 비교한다. */
+    private static void expectName(byte[] bytes, String expected) {
+        String actual = new BinaryReader(bytes).readName();
+        if (!expected.equals(actual)) {
+            throw new AssertionError("Name '" + actual + "' expected '" + expected + "'");
+        }
+    }
+
+    /** Asserts that a name encoding is rejected. / 이름 인코딩이 거부되는지 확인한다. */
+    private static void expectBadName(byte[] bytes) {
+        try {
+            new BinaryReader(bytes).readName();
+            throw new AssertionError("Bad name accepted");
         } catch (WasmMalformedException expected) {
             return;
         }

@@ -247,6 +247,122 @@ public final class BinaryReader {
     }
 
     /**
+     * Reads the raw little-endian bits of an IEEE 754 binary32 value
+     * (Core §2.2.3, §5.2.3). Returning bits preserves NaN payloads and -0.
+     * <p>
+     * IEEE 754 binary32 값의 리틀 엔디언 원시 비트를 읽는다(Core §2.2.3, §5.2.3).
+     * 비트를 반환하므로 NaN 페이로드와 -0 이 보존된다.
+     *
+     * @return raw binary32 bits / binary32 원시 비트
+     */
+    public int readF32Bits() {
+        require(4);
+        int bits = 0;
+        // 리틀 엔디언 바이트를 낮은 자리부터 채운다.
+        for (int index = 0; index < 4; index++) {
+            bits |= (data[position + index] & 0xff) << (index * 8);
+        }
+        position += 4;
+        return bits;
+    }
+
+    /**
+     * Reads the raw little-endian bits of an IEEE 754 binary64 value
+     * (Core §2.2.3, §5.2.3).
+     * <p>
+     * IEEE 754 binary64 값의 리틀 엔디언 원시 비트를 읽는다(Core §2.2.3, §5.2.3).
+     *
+     * @return raw binary64 bits / binary64 원시 비트
+     */
+    public long readF64Bits() {
+        require(8);
+        long bits = 0;
+        // 리틀 엔디언 바이트를 낮은 자리부터 채운다.
+        for (int index = 0; index < 8; index++) {
+            bits |= ((long) (data[position + index] & 0xff)) << (index * 8);
+        }
+        position += 8;
+        return bits;
+    }
+
+    /**
+     * Reads a vector length (Core §5.1.3). A vector is a count followed by that
+     * many elements; the caller reads the elements. The count is returned as an
+     * unsigned 32-bit value in a Java int and must be bounded by the caller
+     * before allocating.
+     * <p>
+     * 벡터 길이를 읽는다(Core §5.1.3). 벡터는 개수와 그 수만큼의 원소로 이루어지며
+     * 원소는 호출하는 쪽이 읽는다. 개수는 Java int 에 부호 없는 32비트 값으로 담기며,
+     * 호출하는 쪽이 할당 전에 한도를 확인해야 한다.
+     *
+     * @return unsigned element count as Java bits / Java 비트로 표현한 부호 없는 원소 수
+     */
+    public int readVectorCount() {
+        return readU32();
+    }
+
+    /**
+     * Reads a name: a byte length followed by strict UTF-8 (Core §5.2.4).
+     * Overlong forms, surrogate code points, values above U+10FFFF and
+     * truncated sequences are rejected.
+     * <p>
+     * 이름을 읽는다: 바이트 길이 뒤에 엄격한 UTF-8 이 이어진다(Core §5.2.4).
+     * 과잉 인코딩, 서로게이트 코드 포인트, U+10FFFF 초과 값, 잘린 시퀀스는 거부한다.
+     *
+     * @return decoded name / 해독한 이름
+     */
+    public String readName() {
+        int length = readU32();
+        if (length < 0 || length > remaining()) {
+            throw new WasmMalformedException("Name length exceeds input", position);
+        }
+        byte[] bytes = readBytes(length);
+        StringBuilder result = new StringBuilder(length);
+        int index = 0;
+        // 바이트를 하나씩 해독하며 잘못된 선두·연속 바이트를 거부한다.
+        while (index < bytes.length) {
+            int first = bytes[index] & 0xff;
+            int codePoint;
+            int needed;
+            if (first < 0x80) {
+                codePoint = first;
+                needed = 0;
+            } else if (first >= 0xc2 && first <= 0xdf) {
+                codePoint = first & 0x1f;
+                needed = 1;
+            } else if (first >= 0xe0 && first <= 0xef) {
+                codePoint = first & 0x0f;
+                needed = 2;
+            } else if (first >= 0xf0 && first <= 0xf4) {
+                codePoint = first & 0x07;
+                needed = 3;
+            } else {
+                throw new WasmMalformedException("Malformed UTF-8 lead byte", position - length + index);
+            }
+            index++;
+            for (int continuation = 0; continuation < needed; continuation++) {
+                if (index >= bytes.length) {
+                    throw new WasmMalformedException("Truncated UTF-8 sequence", position - length + index);
+                }
+                int b = bytes[index] & 0xff;
+                if ((b & 0xc0) != 0x80) {
+                    throw new WasmMalformedException("Malformed UTF-8 continuation", position - length + index);
+                }
+                codePoint = (codePoint << 6) | (b & 0x3f);
+                index++;
+            }
+            // 최소 인코딩, 서로게이트, 최대 코드 포인트를 검사한다.
+            int minimum = needed == 0 ? 0 : (needed == 1 ? 0x80 : (needed == 2 ? 0x800 : 0x10000));
+            if (codePoint < minimum || codePoint > 0x10ffff
+                    || (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
+                throw new WasmMalformedException("Invalid UTF-8 code point", position - length + index);
+            }
+            result.appendCodePoint(codePoint);
+        }
+        return result.toString();
+    }
+
+    /**
      * Cuts a bounded child reader out of the remaining bytes and advances this
      * reader past the child range. The child has an independent cursor, so
      * reading it does not move this reader and leaving bytes unread in it does
