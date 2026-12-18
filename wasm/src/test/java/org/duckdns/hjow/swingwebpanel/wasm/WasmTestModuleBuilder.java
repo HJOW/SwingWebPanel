@@ -25,7 +25,7 @@ public final class WasmTestModuleBuilder {
     /** Function types. / 함수 타입. */
     private List<FunctionType> types = new ArrayList<FunctionType>();
 
-    /** Imports. / 가져오기. */
+    /** Import entries. / 가져오기 항목. */
     private List<Import> imports = new ArrayList<Import>();
 
     /** Defined function type indices. / 정의 함수 타입 인덱스. */
@@ -40,7 +40,7 @@ public final class WasmTestModuleBuilder {
     /** Defined globals. / 정의 전역. */
     private List<Global> globals = new ArrayList<Global>();
 
-    /** Exports. / 내보내기. */
+    /** Export entries. / 내보내기 항목. */
     private List<Export> exports = new ArrayList<Export>();
 
     /** Start index. / 시작 인덱스. */

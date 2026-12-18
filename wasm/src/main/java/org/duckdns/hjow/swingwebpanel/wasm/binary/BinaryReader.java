@@ -148,6 +148,7 @@ public final class BinaryReader {
     public int readU32() {
         int result = 0;
         int shift = 0;
+        // LEB128 바이트를 연속 비트가 끝날 때까지 읽는다.
         for (int index = 0; ; index++) {
             int b = readU8();
             if (index == 5) {
@@ -218,6 +219,7 @@ public final class BinaryReader {
     private long readSigned(int bits, int maxBytes) {
         long result = 0;
         int shift = 0;
+        // 부호 있는 LEB128 바이트를 연속 비트가 끝날 때까지 읽는다.
         for (int index = 0; ; index++) {
             int b = readU8();
             if (index == maxBytes) {
@@ -340,6 +342,7 @@ public final class BinaryReader {
                 throw new WasmMalformedException("Malformed UTF-8 lead byte", position - length + index);
             }
             index++;
+            // UTF-8 후속 바이트를 필요한 수만큼 검사한다.
             for (int continuation = 0; continuation < needed; continuation++) {
                 if (index >= bytes.length) {
                     throw new WasmMalformedException("Truncated UTF-8 sequence", position - length + index);

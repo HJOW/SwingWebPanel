@@ -43,6 +43,7 @@ public final class Manifest {
         try {
             String line;
             int lineNumber = 0;
+            // 매니페스트를 한 줄씩 읽어 해시와 경로 항목을 만든다.
             while ((line = reader.readLine()) != null) {
                 lineNumber++;
                 String trimmed = line.trim();

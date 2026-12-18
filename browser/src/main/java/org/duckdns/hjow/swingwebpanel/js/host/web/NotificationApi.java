@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.js.host.web;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.NotificationRequest;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
@@ -101,18 +102,16 @@ public final class NotificationApi {
             /** Constructs and displays a notification. / 알림을 만들고 표시한다. */
             public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
                 Natives.requireArgs(args, 1, "constructor", "Notification");
-                if (!page.getEnvironment().isNotificationPermissionGranted()) {
-                    throw JsException.typeError("Failed to construct 'Notification': Permission is not granted.");
-                }
                 String title = Natives.usv(args[0]);
                 JsValue optionValue = Js.arg(args, 1);
                 String[] values = options(optionValue);
                 ClonedValue data;
                 try {
                     JsValue initial = optionValue instanceof JsObject ? ((JsObject) optionValue).get("data") : Js.UNDEFINED;
-                    data = StructuredClone.serialize(r, initial);
+                    // Notifications 표준의 data 는 저장소용 직렬화(StructuredSerializeForStorage)를 쓴다.
+                    data = StructuredClone.serializeForStorage(r, initial, StructuredClone.DEFAULT_MAX_BYTES);
                 } catch (StructuredCloneException e) {
-                    throw JsException.typeError("Notification data could not be cloned");
+                    throw bridge.domError(new DomException(e.getName(), DomException.DATA_CLONE_ERR, e.getMessage()));
                 }
                 final Target target = new Target(title, values[0], values[1], values[2], values[3], values[4], data);
                 final HostObject wrapper = bridge.wrap(target);
@@ -130,6 +129,11 @@ public final class NotificationApi {
                             public void error() { forget(target.request); deliver(target, "error"); }
                         });
                 target.request = request;
+                if (!page.getEnvironment().isNotificationPermissionGranted()) {
+                    // 표시 단계에서 권한이 없으면 생성은 성공하고 error 이벤트를 보낸다.
+                    deliver(target, "error");
+                    return wrapper;
+                }
                 synchronized (open) {
                     open.add(request);
                 }

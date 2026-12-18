@@ -52,6 +52,7 @@ public final class ExecutionFrame {
         }
         this.locals = new WasmValue[parameters.length + declared.length];
         this.localTypes = new ValueType[parameters.length + declared.length];
+        // 인수의 타입이 매개변수와 같은지 확인한다.
         for (int index = 0; index < parameters.length; index++) {
             if (arguments[index].getType() != parameters[index]) {
                 throw new WasmTrapException("Argument type mismatch");

@@ -35,6 +35,7 @@ public final class InstructionReader {
     public static List<Instruction> readExpression(BinaryReader reader) {
         List<Instruction> instructions = new ArrayList<Instruction>();
         List<Integer> open = new ArrayList<Integer>();
+        // 식을 끝내는 end 를 만날 때까지 명령을 읽는다.
         while (true) {
             Instruction instruction = readInstruction(reader);
             int opcode = instruction.getOpcode();
@@ -102,6 +103,7 @@ public final class InstructionReader {
         case Instruction.BR_TABLE: {
             int count = readBoundedCount(reader, 1);
             int[] labels = new int[count];
+            // br_table 의 분기 대상을 읽는다.
             for (int index = 0; index < count; index++) {
                 labels[index] = reader.readU32();
             }
@@ -171,6 +173,7 @@ public final class InstructionReader {
         case Instruction.SELECT_TYPED: {
             int count = readBoundedCount(reader, 1);
             ValueType[] types = new ValueType[count];
+            // 타입 지정 select 의 결과 타입을 읽는다.
             for (int index = 0; index < count; index++) {
                 types[index] = ModuleReader.readValueType(reader);
             }
@@ -290,6 +293,7 @@ public final class InstructionReader {
             return false;
         }
         int[] gaps = { 154, 162, 165, 166, 175, 176, 178, 179, 180, 187, 194, 197, 198, 207, 208, 210, 211, 225, 237 };
+        // 배정되지 않은 하위 opcode 인지 목록에서 찾는다.
         for (int index = 0; index < gaps.length; index++) {
             if (gaps[index] == sub) {
                 return false;

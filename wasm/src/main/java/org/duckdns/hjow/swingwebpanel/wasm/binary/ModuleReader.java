@@ -71,6 +71,7 @@ public final class ModuleReader {
         List<Section> sections = new ArrayList<Section>();
         int[] lastOrder = { -1 };
         boolean[] seen = new boolean[SECTION_ORDER.length];
+        // 남은 바이트가 없을 때까지 섹션을 차례로 읽는다.
         while (reader.hasRemaining()) {
             int id = reader.readU8();
             int size = reader.readU32();
@@ -124,6 +125,7 @@ public final class ModuleReader {
         int dataCount = -1;
         List<CustomSection> customSections = new ArrayList<CustomSection>();
         List<Section> sections = readSections();
+        // 모은 섹션을 순서대로 해석한다.
         for (int index = 0; index < sections.size(); index++) {
             Section section = sections.get(index);
             BinaryReader payload = section.getPayload();
@@ -176,6 +178,7 @@ public final class ModuleReader {
             // memory.init/data.drop 은 데이터 개수 섹션을 요구한다.
             for (int index = 0; index < codes.size(); index++) {
                 List<Instruction> body = codes.get(index).getInstructions();
+                // 함수 본문의 명령에서 데이터 인덱스 사용을 찾는다.
                 for (int item = 0; item < body.size(); item++) {
                     Instruction instruction = body.get(item);
                     if (instruction.getOpcode() == Instruction.PREFIX_FC
@@ -204,6 +207,7 @@ public final class ModuleReader {
         // 전역 하나는 타입·가변성·최소 end 세 바이트다.
         int count = readBoundedCount(payload, 3);
         List<Global> globals = new ArrayList<Global>(count);
+        // 전역의 타입과 초기식을 읽는다.
         for (int index = 0; index < count; index++) {
             GlobalType type = readGlobalType(payload);
             globals.add(new Global(type, InstructionReader.readExpression(payload)));
@@ -222,6 +226,7 @@ public final class ModuleReader {
     public static List<ElementSegment> readElementSection(BinaryReader payload) {
         int count = readBoundedCount(payload, 3);
         List<ElementSegment> segments = new ArrayList<ElementSegment>(count);
+        // 요소 세그먼트를 플래그 형식에 따라 읽는다.
         for (int index = 0; index < count; index++) {
             int flags = payload.readU32();
             if (flags < 0 || flags > 7) {
@@ -274,6 +279,7 @@ public final class ModuleReader {
         // 수동 세그먼트는 flags 와 길이 두 바이트로 최소다.
         int count = readBoundedCount(payload, 2);
         List<DataSegment> segments = new ArrayList<DataSegment>(count);
+        // 데이터 세그먼트를 플래그 형식에 따라 읽는다.
         for (int index = 0; index < count; index++) {
             int flags = payload.readU32();
             if (flags == 0) {
@@ -331,6 +337,7 @@ public final class ModuleReader {
     private static int[] readFunctionIndexVector(BinaryReader payload) {
         int count = readBoundedCount(payload, 1);
         int[] indices = new int[count];
+        // 함수 인덱스 목록을 읽는다.
         for (int index = 0; index < count; index++) {
             indices[index] = payload.readU32();
         }
@@ -347,6 +354,7 @@ public final class ModuleReader {
     private static List<Instruction[]> readExpressionVector(BinaryReader payload) {
         int count = readBoundedCount(payload, 1);
         List<Instruction[]> expressions = new ArrayList<Instruction[]>(count);
+        // 요소의 상수식을 차례로 읽는다.
         for (int index = 0; index < count; index++) {
             List<Instruction> expression = InstructionReader.readExpression(payload);
             expressions.add(expression.toArray(new Instruction[expression.size()]));
@@ -382,6 +390,7 @@ public final class ModuleReader {
     public static List<Export> readExportSection(BinaryReader payload) {
         int count = readBoundedCount(payload, 3);
         List<Export> exports = new ArrayList<Export>(count);
+        // 내보내기 이름과 대상을 읽고 중복을 검사한다.
         for (int index = 0; index < count; index++) {
             String name = payload.readName();
             int kind = payload.readU8();
@@ -417,6 +426,7 @@ public final class ModuleReader {
     public static List<TableType> readTableSection(BinaryReader payload) {
         int count = readBoundedCount(payload, 3);
         List<TableType> tables = new ArrayList<TableType>(count);
+        // 테이블 타입을 차례로 읽는다.
         for (int index = 0; index < count; index++) {
             tables.add(readTableType(payload));
         }
@@ -434,6 +444,7 @@ public final class ModuleReader {
     public static List<MemoryType> readMemorySection(BinaryReader payload) {
         int count = readBoundedCount(payload, 2);
         List<MemoryType> memories = new ArrayList<MemoryType>(count);
+        // 메모리 타입을 차례로 읽는다.
         for (int index = 0; index < count; index++) {
             memories.add(readMemoryType(payload));
         }
@@ -451,6 +462,7 @@ public final class ModuleReader {
     public static int[] readFunctionSection(BinaryReader payload) {
         int count = readBoundedCount(payload, 1);
         int[] typeIndices = new int[count];
+        // 함수마다 타입 인덱스를 읽는다.
         for (int index = 0; index < count; index++) {
             typeIndices[index] = payload.readU32();
         }
@@ -472,6 +484,7 @@ public final class ModuleReader {
     public static List<FunctionBody> readCodeSection(BinaryReader payload) {
         int count = readBoundedCount(payload, 2);
         List<FunctionBody> bodies = new ArrayList<FunctionBody>(count);
+        // 코드 항목마다 선언 크기와 본문을 읽는다.
         for (int index = 0; index < count; index++) {
             int size = payload.readU32();
             if (size < 0) {
@@ -482,6 +495,7 @@ public final class ModuleReader {
             int[] groupCounts = new int[groups];
             ValueType[] groupTypes = new ValueType[groups];
             long localTotal = 0;
+            // 지역 변수 묶음의 개수와 타입을 읽는다.
             for (int group = 0; group < groups; group++) {
                 groupCounts[group] = body.readU32();
                 groupTypes[group] = readValueType(body);
@@ -494,7 +508,7 @@ public final class ModuleReader {
             if (body.hasRemaining()) {
                 throw new WasmMalformedException("Trailing bytes in function body", body.position());
             }
-            bodies.add(new FunctionBody(groupCounts, groupTypes, (int) localTotal, instructions));
+            bodies.add(new FunctionBody(groupCounts, groupTypes, (int) localTotal, instructions, size));
         }
         requireConsumed(payload);
         return bodies;
@@ -526,6 +540,7 @@ public final class ModuleReader {
     public static List<Import> readImportSection(BinaryReader payload) {
         int count = readBoundedCount(payload, 4);
         List<Import> imports = new ArrayList<Import>(count);
+        // 가져오기 항목의 이름과 설명을 읽는다.
         for (int index = 0; index < count; index++) {
             String module = payload.readName();
             String name = payload.readName();
@@ -654,6 +669,7 @@ public final class ModuleReader {
     public static List<FunctionType> readTypeSection(BinaryReader payload) {
         int count = readBoundedCount(payload, 3);
         List<FunctionType> types = new ArrayList<FunctionType>(count);
+        // 함수 타입을 형식 바이트와 함께 읽는다.
         for (int index = 0; index < count; index++) {
             int form = payload.readU8();
             if (form != 0x60) {
@@ -677,6 +693,7 @@ public final class ModuleReader {
     private static ValueType[] readValueTypes(BinaryReader payload) {
         int count = readBoundedCount(payload, 1);
         ValueType[] types = new ValueType[count];
+        // 타입 벡터의 값 타입을 읽는다.
         for (int index = 0; index < count; index++) {
             types[index] = readValueType(payload);
         }
@@ -719,6 +736,7 @@ public final class ModuleReader {
      * @return position or -1 when unknown / 알 수 없으면 -1
      */
     private static int orderOf(int id) {
+        // 섹션 ID 의 규정 순서를 찾는다.
         for (int index = 0; index < SECTION_ORDER.length; index++) {
             if (SECTION_ORDER[index] == id) {
                 return index;

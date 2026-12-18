@@ -36,6 +36,7 @@ public final class TableInstance {
         }
         this.maximum = (int) Math.min(max, Integer.MAX_VALUE);
         this.elements = new WasmValue[(int) min];
+        // 모든 칸을 null 참조로 초기화한다.
         for (int index = 0; index < elements.length; index++) {
             elements[index] = WasmValue.nullReference(elementType);
         }
@@ -122,6 +123,7 @@ public final class TableInstance {
             return -1;
         }
         System.arraycopy(elements, 0, grown, 0, elements.length);
+        // 늘어난 칸을 초기값으로 채운다.
         for (int index = elements.length; index < grown.length; index++) {
             grown[index] = init;
         }
@@ -145,6 +147,7 @@ public final class TableInstance {
         if (start + length > elements.length) {
             throw new WasmTrapException("Table fill out of bounds");
         }
+        // 지정한 범위를 같은 참조로 채운다.
         for (long index = 0; index < length; index++) {
             elements[(int) (start + index)] = value;
         }
@@ -194,6 +197,7 @@ public final class TableInstance {
         if (destination + length > elements.length || from + length > source.size()) {
             throw new WasmTrapException("Table init out of bounds");
         }
+        // 원본 요소를 대상 범위에 복사한다.
         for (long index = 0; index < length; index++) {
             elements[(int) (destination + index)] = source.get((int) (from + index));
         }
@@ -209,5 +213,23 @@ public final class TableInstance {
         if (value == null || value.getType() != elementType) {
             throw new WasmTrapException("Table element type mismatch");
         }
+    }
+
+    /**
+     * The embedder object of this resource (one per agent), such as a JavaScript wrapper.
+     * 이 자원의 임베더 객체(에이전트당 하나)다. 예: JavaScript 래퍼.
+     */
+    private Object embedderObject;
+
+    /** Returns the cached embedder object. / 캐시한 임베더 객체를 반환한다.
+     * @return object or null / 객체 또는 null */
+    public Object getEmbedderObject() {
+        return embedderObject;
+    }
+
+    /** Caches the embedder object. / 임베더 객체를 캐시한다.
+     * @param object embedder object / 임베더 객체 */
+    public void setEmbedderObject(Object object) {
+        embedderObject = object;
     }
 }

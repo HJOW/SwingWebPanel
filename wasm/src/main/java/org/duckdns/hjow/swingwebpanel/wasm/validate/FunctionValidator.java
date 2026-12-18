@@ -55,13 +55,16 @@ public final class FunctionValidator {
         int paramCount = type.getParamCount();
         int localCount = paramCount + body.getLocalCount();
         this.locals = new ValueType[localCount];
+        // 매개변수를 앞쪽 지역 변수로 둔다.
         for (int index = 0; index < paramCount; index++) {
             locals[index] = type.getParam(index);
         }
         int position = paramCount;
+        // 지역 변수 묶음을 차례로 펼친다.
         for (int group = 0; group < body.getGroupCount(); group++) {
             ValueType groupType = body.getGroupType(group);
             int count = body.getGroupCount(group);
+            // 묶음의 개수만큼 같은 타입을 채운다.
             for (int item = 0; item < count; item++) {
                 locals[position++] = groupType;
             }
@@ -89,6 +92,7 @@ public final class FunctionValidator {
     private void run(FunctionBody body) {
         pushFrame(-1, NONE, type.getResults());
         List<Instruction> instructions = body.getInstructions();
+        // 본문의 명령을 차례로 검증한다.
         for (int index = 0; index < instructions.size(); index++) {
             if (frames.isEmpty()) {
                 throw new WasmValidationException("Instructions after the final end");
@@ -412,6 +416,7 @@ public final class FunctionValidator {
         ValueType[] defaultTypes = labelTypes((int) instruction.getA());
         int arity = defaultTypes.length;
         int[] labels = instruction.getLabels();
+        // 분기 대상마다 피연산자 타입을 확인한다.
         for (int index = 0; index < labels.length; index++) {
             ValueType[] types = labelTypes(labels[index]);
             if (types.length != arity) {
@@ -427,6 +432,7 @@ public final class FunctionValidator {
                 }
                 saved[item] = actual;
             }
+            // 확인하려고 꺼낸 값을 원래대로 쌓는다.
             for (int item = 0; item < saved.length; item++) {
                 push(saved[item]);
             }
@@ -723,7 +729,7 @@ public final class FunctionValidator {
         }
         if (sub == 13 || sub == 14) { // shuffle, swizzle
             if (sub == 13) {
-                byte[] mask = instruction.getBytes();
+                byte[] mask = instruction.getImmediateBytes();
                 // 셔플 마스크의 각 값은 두 입력 벡터의 lane 범위(0~31) 안이어야 한다.
                 for (int index = 0; index < mask.length; index++) {
                     if ((mask[index] & 0xff) >= 32) {
@@ -1066,6 +1072,7 @@ public final class FunctionValidator {
      */
     private void markUnreachable() {
         ControlFrame frame = currentFrame();
+        // 도달할 수 없는 구간의 피연산자를 버린다.
         while (stack.size() > frame.height) {
             stack.remove(stack.size() - 1);
         }
@@ -1110,6 +1117,7 @@ public final class FunctionValidator {
      * @param types types to pop / 꺼낼 타입
      */
     private void popTypes(ValueType[] types) {
+        // 기대 타입을 뒤에서부터 꺼낸다.
         for (int index = types.length - 1; index >= 0; index--) {
             popExpect(types[index]);
         }
@@ -1133,6 +1141,7 @@ public final class FunctionValidator {
      * @param types types to push / 넣을 타입
      */
     private void pushTypes(ValueType[] types) {
+        // 타입을 순서대로 쌓는다.
         for (int index = 0; index < types.length; index++) {
             push(types[index]);
         }

@@ -147,6 +147,10 @@ final class ArrayBufferLib {
     private static ArrayBufferObject transfer(JsRealm realm, ArrayBufferObject source, JsValue lengthArg, boolean preserve) {
         double length = lengthArg.isUndefined() ? source.getByteLength() : TypedSupport.toIndex(lengthArg, "new array buffer length");
         // 길이 변환 중 원본이 분리되는 경우도 여기서 검사한다.
+        if (source.getDetachKey() != null) {
+            // 호스트가 소유한 버퍼(WebAssembly 메모리)는 스크립트가 분리할 수 없다.
+            throw JsException.typeError("ArrayBuffer cannot be detached");
+        }
         if (source.isDetached()) {
             throw JsException.typeError("ArrayBuffer is detached");
         }

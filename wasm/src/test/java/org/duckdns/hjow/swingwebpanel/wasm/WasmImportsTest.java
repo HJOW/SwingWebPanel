@@ -21,7 +21,6 @@ import org.duckdns.hjow.swingwebpanel.wasm.model.WasmModule;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.GlobalInstance;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.LinearMemory;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.ModuleLinker;
-import org.duckdns.hjow.swingwebpanel.wasm.runtime.Store;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.TableInstance;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmValue;
 
@@ -36,7 +35,6 @@ public final class WasmImportsTest {
     public static void main(String[] args) {
         JsRealm realm = JsRealm.create();
         WasmAgent agent = new WasmAgent(realm);
-        Store store = agent.getStore();
         TableInstance table = new TableInstance(new TableType(ValueType.FUNCREF, new Limits(1, -1)));
         LinearMemory memory = new LinearMemory(new MemoryType(new Limits(1, -1)));
         GlobalInstance global = new GlobalInstance(new GlobalType(ValueType.I32, false), WasmValue.i32(0));
@@ -59,14 +57,15 @@ public final class WasmImportsTest {
                 + "imports", "imports.js");
         ModuleLinker linker = WasmImports.read(realm, importObject, module, agent);
         expect(realm, "log.join(',')", "m,f,m,t,m,mem,m,g");
-        if (linker.function("m", "f") == null || linker.table("m", "t") != table
-                || linker.memory("m", "mem") != memory || linker.global("m", "g") != global) {
+        // 해석한 값은 import 위치별로 담긴다.
+        if (!(linker.at(0) instanceof org.duckdns.hjow.swingwebpanel.wasm.runtime.FunctionInstance)
+                || linker.at(1) != table || linker.at(2) != memory || linker.at(3) != global) {
             throw new AssertionError("Resolved imports");
         }
         // 없는 네임스페이스는 TypeError
         expectError(realm, "{}", "TypeError");
-        // 필드 타입이 틀리면 TypeError
-        expectError(realm, "({ m: { f: 1, t: tableWrapper, mem: memoryWrapper, g: globalWrapper } })", "TypeError");
+        // 필드 종류가 틀리면 LinkError
+        expectError(realm, "({ m: { f: 1, t: tableWrapper, mem: memoryWrapper, g: globalWrapper } })", "LinkError");
         // getter 예외는 원래 값을 그대로 전파한다
         JsException thrown = expectThrown(realm, "({ get m() { throw 'boom'; } })");
         if (!"boom".equals(Ops.toString(thrown.getValue(realm)))) {

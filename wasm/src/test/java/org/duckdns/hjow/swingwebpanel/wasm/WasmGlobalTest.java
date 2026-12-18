@@ -37,7 +37,7 @@ public final class WasmGlobalTest {
         realm.evaluateScript("var host = { name: 'host' }; var ref = new WebAssembly.Global({ value: 'externref' }, host);",
                 "global.js");
         expect(realm, "ref.valueOf() === host", "true");
-        expect(realm, "new WebAssembly.Global({ value: 'externref' }).valueOf()", "null");
+        expect(realm, "new WebAssembly.Global({ value: 'externref' }).valueOf()", "undefined");
         // 설명자와 수신자 오류
         expectThrown(realm, "new WebAssembly.Global({})", "TypeError");
         expectThrown(realm, "new WebAssembly.Global({ value: 'nope' }, 1)", "TypeError");
@@ -69,6 +69,7 @@ public final class WasmGlobalTest {
      * @return typed array value / 타입 배열 값 */
     private static org.duckdns.hjow.swingwebpanel.js.JsValue sourceBytes(JsRealm realm, byte[] bytes) {
         StringBuilder source = new StringBuilder("new Uint8Array([");
+        // 바이트를 쉼표로 이어 배열 리터럴을 만든다.
         for (int index = 0; index < bytes.length; index++) {
             if (index > 0) {
                 source.append(',');
@@ -84,11 +85,13 @@ public final class WasmGlobalTest {
      * @return joined bytes / 이은 바이트 */
     private static byte[] concat(byte[]... parts) {
         int length = 0;
+        // 조각들의 전체 길이를 구한다.
         for (int index = 0; index < parts.length; index++) {
             length += parts[index].length;
         }
         byte[] result = new byte[length];
         int position = 0;
+        // 조각을 순서대로 이어 붙인다.
         for (int index = 0; index < parts.length; index++) {
             System.arraycopy(parts[index], 0, result, position, parts[index].length);
             position += parts[index].length;

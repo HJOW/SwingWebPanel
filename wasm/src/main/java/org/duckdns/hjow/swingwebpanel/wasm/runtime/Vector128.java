@@ -211,6 +211,7 @@ public final class Vector128 {
         byte[] bytes = new byte[BYTE_LENGTH];
         long low = value.getLow();
         long high = value.getHigh();
+        // 두 64비트 값을 리틀 엔디언 바이트로 나눈다.
         for (int index = 0; index < 8; index++) {
             bytes[index] = (byte) (low >>> (index * 8));
             bytes[8 + index] = (byte) (high >>> (index * 8));
@@ -228,6 +229,7 @@ public final class Vector128 {
     public static WasmValue fromBytes(byte[] bytes) {
         long low = 0;
         long high = 0;
+        // 바이트를 두 64비트 값으로 합친다.
         for (int index = 0; index < 8; index++) {
             low |= ((long) (bytes[index] & 0xff)) << (index * 8);
             high |= ((long) (bytes[8 + index] & 0xff)) << (index * 8);

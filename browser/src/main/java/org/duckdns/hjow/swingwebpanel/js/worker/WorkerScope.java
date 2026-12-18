@@ -635,8 +635,8 @@ final class WorkerScope implements ScriptContext {
         SharedMemoryScope.bind(r, env.getSharedMemoryCluster(), scriptOrigin.isSameOrigin(ownerOrigin) ? ownerOrigin : Origin.opaque(),
                 crossOriginIsolated);
         r.setAtomicsWaitAllowed(true);
-        // 워커는 소유 문맥과 같은 에이전트 클러스터에 속한다.
-        r.setAgentCluster(env.getSharedMemoryCluster());
+        // 전용 워커는 소유 문맥의 에이전트 클러스터에 속하고, 공유 워커는 자신의 클러스터를 가진다(HTML 8.1.2).
+        r.setAgentCluster(shared ? new Object() : env.getSharedMemoryCluster());
         r.setExternalJobExecutor(new Executor() {
             public void execute(Runnable job) {
                 schedule(job, 0);

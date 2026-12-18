@@ -109,6 +109,7 @@ public final class WasmErrorsTest {
      * @return true when found / 찾으면 true */
     private static boolean inheritsFrom(JsObject object, JsObject prototype) {
         JsObject current = object.getPrototypeOf();
+        // 프로토타입 사슬을 따라 찾는다.
         while (current != null) {
             if (current == prototype) {
                 return true;

@@ -15,6 +15,7 @@ public final class WasmStreamingTest {
      * @param args unused command arguments / 사용하지 않는 명령행 인수 */
     public static void main(String[] args) {
         JsRealm realm = JsRealm.create();
+        adapt(realm);
         // 정상 응답과 허용되는 MIME 표기
         accepted(realm, "({ type: 'default', status: 200, headers: { 'content-type': 'application/wasm' } })");
         accepted(realm, "({ status: 200, headers: { 'content-type': 'Application/WASM' } })");
@@ -77,17 +78,62 @@ public final class WasmStreamingTest {
         expect(realm, "linkError", "TypeError");
         // 폐기된 realm 에서는 본문이 도착해도 완료 작업이 실행되지 않는다.
         JsRealm discarded = JsRealm.create();
+        adapt(discarded);
         discarded.evaluateScript("var discResult = 'pending'; var resolveBody;"
                 + "var discResponse = { status: 200, headers: { 'content-type': 'application/wasm' },"
                 + "  arrayBuffer: function() { return new Promise(function(resolve) { resolveBody = resolve; }); } };"
                 + "WebAssembly.compileStreaming(discResponse).then(function(){ discResult = 'resolved'; },"
                 + " function(){ discResult = 'rejected'; });",
                 "stream.js");
+        // 본문 소비가 시작된 뒤에 realm 을 폐기한다.
+        org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(discarded);
         discarded.discard();
         discarded.evaluateScript("resolveBody(new Uint8Array([0,97,115,109,1,0,0,0]).buffer)", "stream.js");
         org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(discarded);
         expect(discarded, "discResult", "pending");
         System.out.println("WebAssembly streaming pre-check OK");
+    }
+
+    /** Installs a test host that treats plain objects with a status as Response objects. / status 가 있는 일반 객체를 Response 로 보는 시험 호스트를 설치한다.
+     * @param realm realm / realm */
+    private static void adapt(final JsRealm realm) {
+        realm.setWasmResponseAdapter(new JsRealm.WasmResponseAdapter() {
+            /** Reads the duck-typed response. / 덕 타이핑한 응답을 읽는다. */
+            public JsRealm.WasmResponse adapt(final org.duckdns.hjow.swingwebpanel.js.JsValue value) {
+                if (!(value instanceof org.duckdns.hjow.swingwebpanel.js.JsObject)) {
+                    return null;
+                }
+                final org.duckdns.hjow.swingwebpanel.js.JsObject object =
+                        (org.duckdns.hjow.swingwebpanel.js.JsObject) value;
+                return new JsRealm.WasmResponse() {
+                    /** Reads headers['content-type']. / headers['content-type'] 를 읽는다. */
+                    public String contentType() {
+                        org.duckdns.hjow.swingwebpanel.js.JsValue headers = object.get("headers", object);
+                        if (!(headers instanceof org.duckdns.hjow.swingwebpanel.js.JsObject)) {
+                            return null;
+                        }
+                        org.duckdns.hjow.swingwebpanel.js.JsValue type =
+                                ((org.duckdns.hjow.swingwebpanel.js.JsObject) headers).get("content-type", headers);
+                        return type.isUndefined() ? null : Ops.toString(type);
+                    }
+
+                    /** Reads type. / type 을 읽는다. */
+                    public boolean isCorsSameOrigin() {
+                        return !"opaque".equals(Ops.toString(object.get("type", object)));
+                    }
+
+                    /** Reads status. / status 를 읽는다. */
+                    public int status() {
+                        return (int) Ops.toNumber(object.get("status", object));
+                    }
+
+                    /** Calls arrayBuffer(). / arrayBuffer() 를 호출한다. */
+                    public org.duckdns.hjow.swingwebpanel.js.JsValue arrayBuffer() {
+                        return Ops.invoke(realm, object, "arrayBuffer", new org.duckdns.hjow.swingwebpanel.js.JsValue[0]);
+                    }
+                };
+            }
+        });
     }
 
     /** Evaluates an expression and compares its string result. / 식을 실행해 문자열 결과를 비교한다.
@@ -105,7 +151,7 @@ public final class WasmStreamingTest {
      * @param realm realm / realm
      * @param source response expression / 응답 식 */
     private static void accepted(JsRealm realm, String source) {
-        WasmStreaming.checkResponse(realm.evaluateScript(source, "stream.js"));
+        WasmStreaming.check(realm, realm.evaluateScript(source, "stream.js"));
     }
 
     /** Asserts that the response is rejected with a TypeError. / 응답이 TypeError 로 거부되는지 확인한다.
@@ -113,7 +159,7 @@ public final class WasmStreamingTest {
      * @param source response expression / 응답 식 */
     private static void rejected(JsRealm realm, String source) {
         try {
-            WasmStreaming.checkResponse(realm.evaluateScript(source, "stream.js"));
+            WasmStreaming.check(realm, realm.evaluateScript(source, "stream.js"));
             throw new AssertionError("Accepted: " + source);
         } catch (JsException failure) {
             if (!"TypeError".equals(Ops.toString(failure.getValue(realm) instanceof org.duckdns.hjow.swingwebpanel.js.JsObject

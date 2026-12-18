@@ -32,13 +32,13 @@ public final class WasmModuleTest {
             throw new AssertionError("Module prototype");
         }
         WasmModuleObject wrapper = (WasmModuleObject) module;
-        if (wrapper.getBytes().length != WasmSampleModules.CONST42_EXPORT_MODULE.length
+        if (wrapper.getModuleBytes().length != WasmSampleModules.CONST42_EXPORT_MODULE.length
                 || wrapper.getValidatedModule() == null) {
             throw new AssertionError("Module content");
         }
         // 원본 버퍼를 바꿔도 모듈은 바뀌지 않는다.
         realm.evaluateScript("moduleBytes[8] = 99", "module.js");
-        if (wrapper.getBytes()[8] != WasmSampleModules.CONST42_EXPORT_MODULE[8]) {
+        if (wrapper.getModuleBytes()[8] != WasmSampleModules.CONST42_EXPORT_MODULE[8]) {
             throw new AssertionError("Module bytes were not copied");
         }
         // new 없이 호출하면 TypeError
@@ -96,7 +96,7 @@ public final class WasmModuleTest {
                 + " function(e){ compiled.push('num:' + e.name); });", "module.js");
         org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(realm);
         expect(realm, "order.join(',')", "sync,then");
-        expect(realm, "compiled.join(',')", "ok:true,bad:CompileError,num:TypeError");
+        expect(realm, "compiled.join(',')", "num:TypeError,ok:true,bad:CompileError");
         // Module 은 구조적 복제로 다른 realm 에 전달되고 그 realm 에서 다시 인스턴스화된다.
         JsRealm sourceRealm = JsRealm.create();
         JsRealm targetRealm = JsRealm.create();
@@ -159,6 +159,7 @@ public final class WasmModuleTest {
         }
         JsObject expected = (JsObject) realm.evaluateScript("WebAssembly." + name + ".prototype", "module.js");
         JsObject current = ((JsObject) value).getPrototypeOf();
+        // 프로토타입 사슬을 따라 찾는다.
         while (current != null) {
             if (current == expected) {
                 return;
@@ -187,6 +188,7 @@ public final class WasmModuleTest {
      * @return typed array value / 타입 배열 값 */
     private static JsValue buffer(JsRealm realm, byte[] bytes) {
         StringBuilder source = new StringBuilder("new Uint8Array([");
+        // 바이트를 쉼표로 이어 배열 리터럴을 만든다.
         for (int index = 0; index < bytes.length; index++) {
             if (index > 0) {
                 source.append(',');
@@ -237,11 +239,13 @@ public final class WasmModuleTest {
      * @return joined bytes / 이은 바이트 */
     private static byte[] concat(byte[]... parts) {
         int length = 0;
+        // 조각들의 전체 길이를 구한다.
         for (int index = 0; index < parts.length; index++) {
             length += parts[index].length;
         }
         byte[] result = new byte[length];
         int position = 0;
+        // 조각을 순서대로 이어 붙인다.
         for (int index = 0; index < parts.length; index++) {
             System.arraycopy(parts[index], 0, result, position, parts[index].length);
             position += parts[index].length;

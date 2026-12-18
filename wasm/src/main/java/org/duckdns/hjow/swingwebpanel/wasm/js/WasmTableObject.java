@@ -30,6 +30,7 @@ public final class WasmTableObject extends JsObject {
         super(prototype);
         this.agent = agent;
         this.table = table;
+        table.setEmbedderObject(this);
     }
 
     /**

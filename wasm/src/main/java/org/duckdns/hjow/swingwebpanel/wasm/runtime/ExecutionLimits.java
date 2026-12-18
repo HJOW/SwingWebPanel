@@ -12,6 +12,9 @@ public final class ExecutionLimits {
     /** Default limits: depth 1000 and ten million instructions. / 기본 한도: 깊이 1000, 명령 천만 개. */
     public static final ExecutionLimits DEFAULT = new ExecutionLimits(1000, 10000000L);
 
+    /** Periodic host check or null. / 주기적인 호스트 검사 또는 null. */
+    private final Monitor monitor;
+
     /** Maximum nested calls. / 최대 중첩 호출 수. */
     private final int maxCallDepth;
 
@@ -26,11 +29,39 @@ public final class ExecutionLimits {
      * @param maxSteps maximum instructions / 최대 명령 수
      */
     public ExecutionLimits(int maxCallDepth, long maxSteps) {
+        this(maxCallDepth, maxSteps, null);
+    }
+
+    /**
+     * Creates limits with a host monitor that can abort long executions.
+     * 오래 걸리는 실행을 중단할 수 있는 호스트 감시자를 가진 한도를 만든다.
+     *
+     * @param maxCallDepth maximum call depth / 최대 호출 깊이
+     * @param maxSteps maximum instructions / 최대 명령 수
+     * @param monitor periodic check, or null / 주기 검사. 없으면 null
+     */
+    public ExecutionLimits(int maxCallDepth, long maxSteps, Monitor monitor) {
         if (maxCallDepth < 1 || maxSteps < 1) {
             throw new IllegalArgumentException("Limits must be positive");
         }
         this.maxCallDepth = maxCallDepth;
         this.maxSteps = maxSteps;
+        this.monitor = monitor;
+    }
+
+    /**
+     * Host check run every few thousand instructions; it throws to abort the execution.
+     * 수천 명령마다 실행하는 호스트 검사다. 실행을 중단하려면 예외를 던진다.
+     */
+    public interface Monitor {
+        /** Throws when the execution must stop. / 실행을 멈춰야 하면 예외를 던진다. */
+        void check();
+    }
+
+    /** Returns the host monitor. / 호스트 감시자를 반환한다.
+     * @return monitor or null / 감시자 또는 null */
+    public Monitor getMonitor() {
+        return monitor;
     }
 
     /**

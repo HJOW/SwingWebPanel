@@ -18,7 +18,7 @@ public final class WasmJsNamespaceTest {
         expect(realm, "WebAssembly.Module.name", "Module");
         expect(realm, "WebAssembly.Module.length", "1");
         expect(realm, "WebAssembly.Instance.length", "1");
-        expect(realm, "WebAssembly.Memory.length", "0");
+        expect(realm, "WebAssembly.Memory.length", "1");
         expect(realm, "WebAssembly.Table.length", "1");
         expect(realm, "WebAssembly.Global.length", "1");
         expect(realm, "WebAssembly.Module.prototype.constructor === WebAssembly.Module", "true");

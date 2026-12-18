@@ -47,7 +47,7 @@ public final class WasmModuleObject extends JsObject implements CloneableHostObj
      *
      * @return module bytes / 모듈 바이트
      */
-    public byte[] getBytes() {
+    public byte[] getModuleBytes() {
         return bytes.clone();
     }
 
@@ -109,10 +109,10 @@ public final class WasmModuleObject extends JsObject implements CloneableHostObj
                 // 모듈은 같은 에이전트 클러스터 안에서만 주고받을 수 있다.
                 throw new HostCloneException("WebAssembly.Module cannot be received in another agent cluster");
             }
-            JsObject global = realm.getGlobalObject();
-            JsObject namespace = (JsObject) global.get(WasmNamespace.NAME, global);
-            JsObject constructor = (JsObject) namespace.get("Module", namespace);
-            JsObject prototype = (JsObject) constructor.get("prototype", constructor);
+            JsObject prototype = realm.getIntrinsic(WebIdl.intrinsicName("Module"));
+            if (prototype == null) {
+                throw new HostCloneException("This realm has no WebAssembly.Module");
+            }
             ValidatedModule restored = ModuleValidator.validate(new ModuleReader(bytes).readModule());
             return new WasmModuleObject(prototype, bytes, restored);
         }

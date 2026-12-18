@@ -47,6 +47,7 @@ public final class WasmSimdTest {
     /** h01: byte order across lane widths. / h01: lane 폭별 바이트 순서. */
     private static void checkLaneLayout() {
         byte[] bytes = new byte[16];
+        // 색인과 같은 값의 바이트를 만든다.
         for (int index = 0; index < 16; index++) {
             bytes[index] = (byte) index;
         }
@@ -64,10 +65,11 @@ public final class WasmSimdTest {
         }
     }
 
-    /** h02: splat and extract/replace. / h02: splat 과 extract/replace. */
+    /** h02: splat and extract/replace. / h02: splat 과 extract/replace 를 확인한다. */
     private static void checkSplatExtractReplace() {
         WasmValue splat = run(15, new ValueType[] { ValueType.I32 }, ValueType.V128, WasmValue.i32(0x81));
         long[] lanes = Vector128.fromValue(splat);
+        // 모든 레인이 같은 값인지 확인한다.
         for (int lane = 0; lane < 16; lane++) {
             if (Vector128.getI8(lanes, lane) != 0x81) {
                 throw new AssertionError("i8x16.splat");
@@ -92,6 +94,7 @@ public final class WasmSimdTest {
         WasmValue first = Vector128.fromBytes(new byte[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 });
         WasmValue second = Vector128.fromBytes(new byte[] { 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 });
         byte[] mask = new byte[16];
+        // 순서를 뒤집는 마스크를 만든다.
         for (int index = 0; index < 16; index++) {
             mask[index] = (byte) (15 - index);
         }
@@ -144,6 +147,7 @@ public final class WasmSimdTest {
     /** h05: full, lane, splat, zero and extending loads plus stores. / h05: 전체·lane·splat·zero·확장 load 와 store. */
     private static void checkSimdMemory() {
         byte[] pattern = new byte[16];
+        // 레인을 구별할 수 있는 무늬를 만든다.
         for (int index = 0; index < 16; index++) {
             pattern[index] = (byte) (0x40 + index);
         }
@@ -266,7 +270,7 @@ public final class WasmSimdTest {
         return Vector128.toValue(lanes);
     }
 
-    /** h09–h10: narrow, extend, extmul, extadd_pairwise and dot. / h09–h10: narrow, extend, extmul, extadd_pairwise, dot. */
+    /** h09–h10: narrow, extend, extmul, extadd_pairwise and dot. / h09–h10: narrow, extend, extmul, extadd_pairwise, dot 연산을 확인한다. */
     private static void checkExtendNarrow() {
         long[] wide = Vector128.zero();
         Vector128.setI16(wide, 0, -200);
@@ -411,6 +415,7 @@ public final class WasmSimdTest {
         // 1 + (-1) 은 모든 lane 이 0 이어야 한다(i8 폭 선택 회귀).
         long[] cancelled = Vector128.fromValue(run(110, new ValueType[] { ValueType.V128, ValueType.V128 },
                 ValueType.V128, Vector128.fromBytes(filled((byte) 1)), Vector128.fromBytes(filled((byte) 0xff))));
+        // 모든 레인이 0인지 확인한다.
         for (int lane = 0; lane < 16; lane++) {
             if (Vector128.getI8(cancelled, lane) != 0) {
                 throw new AssertionError("i8x16.add lane width");
@@ -495,12 +500,14 @@ public final class WasmSimdTest {
     private static byte[] code(int sub, byte[] immediate, int paramCount) {
         byte[] code = new byte[paramCount * 2 + 5 + (immediate == null ? 0 : immediate.length)];
         int position = 0;
+        // 매개변수를 차례로 읽는 명령을 만든다.
         for (int index = 0; index < paramCount; index++) {
             code[position++] = 0x20;
             code[position++] = (byte) index;
         }
         code[position++] = (byte) 0xfd;
         int remaining = sub;
+        // 하위 연산 코드를 LEB128 로 쓴다.
         do {
             int next = remaining & 0x7f;
             remaining = remaining >>> 7;
@@ -577,6 +584,7 @@ public final class WasmSimdTest {
         ModuleInstance module = new ModuleInstance(store, Arrays.asList(new FunctionType[] { type }));
         byte[] code = new byte[params.length * 2 + 5 + (immediate == null ? 0 : immediate.length)];
         int position = 0;
+        // 매개변수를 차례로 읽는 명령을 만든다.
         for (int index = 0; index < params.length; index++) {
             code[position++] = 0x20;
             code[position++] = (byte) index;

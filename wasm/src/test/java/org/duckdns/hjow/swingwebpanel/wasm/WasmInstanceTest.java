@@ -56,7 +56,7 @@ public final class WasmInstanceTest {
         org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(realm);
         expect(realm, "direct instanceof WebAssembly.Instance", "true");
         expect(realm, "direct.exports.a(2, 3)", "5");
-        // 거부: 잘못된 바이트 CompileError, 없는 가져오기 TypeError, 시작 트랩 RuntimeError
+        // 거부: 잘못된 바이트 CompileError, 없는 가져오기 TypeError, 시작 트랩 RuntimeError. 가져오기는 호출 때 읽으므로 먼저 거부된다.
         realm.evaluateScript("var rejected = [];"
                 + "function record(fail) { return function(e) { rejected.push(e.name); }; }"
                 + "WebAssembly.instantiate(new Uint8Array([0,97,115])).then(null, record());"
@@ -64,7 +64,7 @@ public final class WasmInstanceTest {
                 + "WebAssembly.instantiate(new WebAssembly.Module(startBytes), {}).then(null, record());",
                 "instance.js");
         org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseJobs.drain(realm);
-        expect(realm, "rejected.join(',')", "CompileError,TypeError,RuntimeError");
+        expect(realm, "rejected.join(',')", "TypeError,CompileError,RuntimeError");
         System.out.println("WebAssembly instance OK");
     }
 
@@ -74,6 +74,7 @@ public final class WasmInstanceTest {
      * @param bytes bytes / 바이트 */
     private static void define(JsRealm realm, String name, byte[] bytes) {
         StringBuilder source = new StringBuilder("new Uint8Array([");
+        // 바이트를 쉼표로 이어 배열 리터럴을 만든다.
         for (int index = 0; index < bytes.length; index++) {
             if (index > 0) {
                 source.append(',');
@@ -158,11 +159,13 @@ public final class WasmInstanceTest {
      * @return joined bytes / 이은 바이트 */
     private static byte[] concat(byte[]... parts) {
         int length = 0;
+        // 조각들의 전체 길이를 구한다.
         for (int index = 0; index < parts.length; index++) {
             length += parts[index].length;
         }
         byte[] result = new byte[length];
         int position = 0;
+        // 조각을 순서대로 이어 붙인다.
         for (int index = 0; index < parts.length; index++) {
             System.arraycopy(parts[index], 0, result, position, parts[index].length);
             position += parts[index].length;

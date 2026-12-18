@@ -87,6 +87,7 @@ public final class ScriptRunner {
         this.fileName = fileName;
         Lexer lexer = new Lexer(source);
         List<Token> tokens = new ArrayList<Token>();
+        // EOF 토큰까지 스크립트를 모두 토큰화한다.
         while (true) {
             Token token = lexer.next();
             tokens.add(token);
@@ -195,6 +196,7 @@ public final class ScriptRunner {
      * @return result with counts and failures / 개수와 실패를 담은 결과
      */
     public Result run() {
+        // EOF 전까지 최상위 명령을 하나씩 실행한다.
         while (!cursor.peek().isEof()) {
             runCommand();
         }
@@ -289,6 +291,7 @@ public final class ScriptRunner {
         if (cursor.atOtherAtom() && "binary".equals(cursor.peek().getText())) {
             cursor.next();
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            // binary 모듈의 문자열 조각을 바이트열로 잇는다.
             while (!cursor.atRparen()) {
                 byte[] part = cursor.expectString();
                 bytes.write(part, 0, part.length);
@@ -298,6 +301,7 @@ public final class ScriptRunner {
         } else if (cursor.atOtherAtom() && "quote".equals(cursor.peek().getText())) {
             cursor.next();
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            // quote 모듈의 문자열 조각을 텍스트 원본으로 잇는다.
             while (!cursor.atRparen()) {
                 byte[] part = cursor.expectString();
                 bytes.write(part, 0, part.length);
@@ -306,6 +310,7 @@ public final class ScriptRunner {
             try {
                 Lexer quoted = new Lexer(bytes.toByteArray());
                 List<Token> quotedTokens = new ArrayList<Token>();
+                // 인용한 원본을 EOF 까지 토큰화한다.
                 while (true) {
                     Token token = quoted.next();
                     quotedTokens.add(token);
@@ -323,6 +328,7 @@ public final class ScriptRunner {
                     effective = new ArrayList<Token>();
                     effective.add(new Token(Token.Kind.LPAREN, null, null, 1, 1));
                     effective.add(new Token(Token.Kind.ATOM, "module", null, 1, 1));
+                    // EOF 를 뺀 필드 토큰을 (module ...) 안에 옮긴다.
                     for (int index = 0; index < quotedTokens.size() - 1; index++) {
                         effective.add(quotedTokens.get(index));
                     }
@@ -452,6 +458,7 @@ public final class ScriptRunner {
      */
     private ModuleLinker linker(WasmModule module) {
         ModuleLinker linker = new ModuleLinker();
+        // 모듈의 가져오기마다 등록된 인스턴스의 내보내기를 연결한다.
         for (int index = 0; index < module.getImports().size(); index++) {
             org.duckdns.hjow.swingwebpanel.wasm.model.Import entry = module.getImports().get(index);
             ModuleInstance source = modules.get(entry.getModule());
@@ -495,6 +502,7 @@ public final class ScriptRunner {
             return new WasmValue[] { global.get() };
         }
         List<WasmValue> arguments = new ArrayList<WasmValue>();
+        // 호출 인자인 상수 식을 모두 읽는다.
         while (cursor.atLparen()) {
             arguments.add(parseConstant(cursor));
         }
@@ -514,6 +522,7 @@ public final class ScriptRunner {
         cursor.expectLparen();
         String op = cursor.expectAtomValue();
         List<String> immediates = new ArrayList<String>();
+        // 상수 명령의 즉시값을 닫는 괄호까지 모은다.
         while (!cursor.atRparen()) {
             immediates.add(cursor.expectAtomValue());
         }
@@ -544,7 +553,7 @@ public final class ScriptRunner {
     }
 
     /**
-     * Runs {@code (assert_return action expected*)}.
+     * Runs the command {@code (assert_return action expected*)}.
      * {@code (assert_return action expected*)} 를 실행한다.
      */
     private void assertReturn() {
@@ -553,6 +562,7 @@ public final class ScriptRunner {
         WasmValue[] actual = runAction(action);
         cursor.expectRparen();
         List<Expected> expected = new ArrayList<Expected>();
+        // 기대 결과 식을 모두 읽는다.
         while (cursor.atLparen()) {
             expected.add(parseExpected(cursor));
         }
@@ -560,6 +570,7 @@ public final class ScriptRunner {
         if (actual.length != expected.size()) {
             throw new WastParseException("Result count " + actual.length + " expected " + expected.size());
         }
+        // 실제 결과를 같은 순서의 기대값과 비교한다.
         for (int index = 0; index < actual.length; index++) {
             if (!expected.get(index).matches(actual[index])) {
                 throw new WastParseException("Result " + index + " expected " + expected.get(index) + " but was " + actual[index]);
@@ -579,6 +590,7 @@ public final class ScriptRunner {
         cursor.expectLparen();
         String op = cursor.expectAtomValue();
         List<String> immediates = new ArrayList<String>();
+        // 기대 상수의 즉시값을 닫는 괄호까지 모은다.
         while (!cursor.atRparen()) {
             immediates.add(cursor.expectAtomValue());
         }
@@ -591,6 +603,7 @@ public final class ScriptRunner {
             String shape = immediates.get(0);
             List<Expected> lanes = new ArrayList<Expected>();
             int width = shape.startsWith("i8") ? 1 : (shape.startsWith("i16") ? 2 : (shape.startsWith("i32") || shape.startsWith("f32") ? 4 : 8));
+            // 모양 이름 뒤의 lane 값을 각각 기대값으로 바꾼다.
             for (int index = 1; index < immediates.size(); index++) {
                 String text = immediates.get(index);
                 if (text.equals("nan:canonical") || text.equals("nan:arithmetic")) {

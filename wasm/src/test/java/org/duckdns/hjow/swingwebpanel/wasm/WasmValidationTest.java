@@ -168,6 +168,11 @@ public final class WasmValidationTest {
             (byte) 0xa0, 0x1a, 0x0b });
         // 빈 스택의 drop 은 실패한다.
         expectInvalidBody(new byte[] { 0x1a, 0x0b });
+        // 블록 안의 명령은 바깥 프레임의 값을 소비할 수 없다.
+        expectInvalidBody(new byte[] { 0x41, 1, 0x02, 0x40, 0x1a, 0x0b, 0x1a, 0x0b });
+        expectValidBody(new byte[] { 0x41, 1, 0x02, 0x40, 0x0b, 0x1a, 0x0b });
+        // unreachable 뒤의 다형적 스택도 블록을 벗어나면 끝난다.
+        expectInvalidBody(new byte[] { 0x02, 0x40, 0x00, 0x0b, 0x1a, 0x0b });
         // 타입 없는 select: 같은 숫자 타입은 통과, 섞이면 실패.
         expectValidBody(new byte[] { 0x41, 1, 0x41, 2, 0x41, 0, 0x1b, 0x1a, 0x0b });
         expectInvalidBody(new byte[] { 0x41, 1, 0x42, 2, 0x41, 0, 0x1b, 0x1a, 0x0b });
@@ -624,11 +629,13 @@ public final class WasmValidationTest {
     /** Concatenates byte arrays for test inputs. / 시험 입력을 위해 바이트 배열을 이어 붙인다. */
     private static byte[] concat(byte[]... parts) {
         int length = 0;
+        // 조각들의 전체 길이를 구한다.
         for (int index = 0; index < parts.length; index++) {
             length += parts[index].length;
         }
         byte[] result = new byte[length];
         int position = 0;
+        // 조각을 순서대로 이어 붙인다.
         for (int index = 0; index < parts.length; index++) {
             System.arraycopy(parts[index], 0, result, position, parts[index].length);
             position += parts[index].length;

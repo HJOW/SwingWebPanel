@@ -68,6 +68,7 @@ public final class ElementSegment {
             this.expressions = null;
         } else {
             List<Instruction[]> copy = new ArrayList<Instruction[]>(expressions.size());
+            // 바깥에서 바꿀 수 없도록 식을 하나씩 복사한다.
             for (int index = 0; index < expressions.size(); index++) {
                 copy.add(expressions.get(index).clone());
             }

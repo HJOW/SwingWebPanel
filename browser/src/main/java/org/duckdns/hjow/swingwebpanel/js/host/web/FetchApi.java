@@ -636,6 +636,42 @@ final class FetchApi {
         return request;
     }
 
+    /** Creates the Response view used by WebAssembly streaming compilation. / WebAssembly 스트리밍 컴파일이 쓰는 Response 보기를 만든다.
+     * @return adapter / 어댑터 */
+    JsRealm.WasmResponseAdapter wasmResponses() {
+        return new JsRealm.WasmResponseAdapter() {
+            /** Returns a view of a Response of any realm. / 모든 렐름의 Response 보기를 반환한다. */
+            public JsRealm.WasmResponse adapt(JsValue value) {
+                if (!(value instanceof ResponseObject)) {
+                    return null;
+                }
+                final ResponseObject response = (ResponseObject) value;
+                return new JsRealm.WasmResponse() {
+                    /** Returns the combined Content-Type. / 합친 Content-Type 을 반환한다. */
+                    public String contentType() {
+                        return response.headers.get("content-type");
+                    }
+
+                    /** Tells whether the body is readable. / 본문을 읽을 수 있는지 알려 준다. */
+                    public boolean isCorsSameOrigin() {
+                        return !"opaque".equals(response.type) && !"opaqueredirect".equals(response.type)
+                                && !"error".equals(response.type);
+                    }
+
+                    /** Returns the HTTP status. / HTTP 상태를 반환한다. */
+                    public int status() {
+                        return response.status;
+                    }
+
+                    /** Consumes the body with the Fetch rules. / Fetch 규칙으로 본문을 소비한다. */
+                    public JsValue arrayBuffer() {
+                        return bodies.consume(response, 2);
+                    }
+                };
+            }
+        };
+    }
+
     /** Reads a response body byte sequence for Cache.put, preserving Fetch's stream consumption rules. / Fetch 스트림 소비 규칙을 유지하며 Cache.put용 응답 바이트열을 읽는다. */
     JsValue readCacheBody(ResponseObject response) {
         return bodies.consume(response, 2);

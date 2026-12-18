@@ -53,20 +53,24 @@ public final class Instantiation {
         ModuleInstance instance = new ModuleInstance(store, module.getTypes());
         // 1. 가져오기를 선언 순서대로 해석하고 타입을 대조한다.
         for (int index = 0; index < module.getImports().size(); index++) {
-            linkImport(instance, module.getImports().get(index), linker);
+            linkImport(instance, module.getImports().get(index), linker, index);
         }
         // 2. 정의 함수를 먼저 할당해야 상수 식의 ref.func 가 이를 가리킬 수 있다.
-        for (int index = 0; index < module.getFunctions().length; index++) {
-            FunctionType type = instance.getTypes().get(module.getFunctions()[index]);
+        int[] defined = module.getFunctions();
+        for (int index = 0; index < defined.length; index++) {
+            FunctionType type = instance.getTypes().get(defined[index]);
             FunctionBody body = module.getCodes().get(index);
             DefinedFunction function = new DefinedFunction(type, instance, body.getInstructions(),
                     expandLocals(body));
+            // JavaScript 함수 이름은 import 를 포함한 모듈의 함수 인덱스다.
+            function.setOrdinal(instance.getFunctionCount());
             instance.addFunction(store.allocate(function));
         }
         // 3. 테이블과 메모리를 할당한다.
         for (int index = 0; index < module.getTables().size(); index++) {
             instance.addTable(store.allocate(new TableInstance(module.getTables().get(index))));
         }
+        // 모듈이 정의한 메모리를 할당한다.
         for (int index = 0; index < module.getMemories().size(); index++) {
             instance.addMemory(store.allocate(new LinearMemory(module.getMemories().get(index))));
         }
@@ -84,6 +88,7 @@ public final class Instantiation {
             if (segment.getFunctionIndices() != null) {
                 int[] indices = segment.getFunctionIndices();
                 WasmValue[] values = new WasmValue[indices.length];
+                // 함수 인덱스를 funcref 값으로 바꾼다.
                 for (int item = 0; item < indices.length; item++) {
                     values[item] = WasmValue.funcref(instance.function(indices[item]));
                 }
@@ -91,6 +96,7 @@ public final class Instantiation {
             } else {
                 List<Instruction[]> expressions = segment.getExpressions();
                 WasmValue[] values = new WasmValue[expressions.size()];
+                // 요소의 상수식을 평가한다.
                 for (int item = 0; item < expressions.size(); item++) {
                     values[item] = evaluateConstant(expressions.get(item), instance);
                 }
@@ -99,6 +105,7 @@ public final class Instantiation {
             instance.addElement(store.allocate(element));
         }
         List<DataSegment> dataSegments = module.getData();
+        // 데이터 세그먼트 인스턴스를 만든다.
         for (int index = 0; index < dataSegments.size(); index++) {
             instance.addData(store.allocate(new DataInstance(dataSegments.get(index).getData())));
         }
@@ -126,6 +133,7 @@ public final class Instantiation {
                     throw new WasmTrapException("Data segment does not fit");
                 }
                 byte[] bytes = data.get();
+                // 세그먼트 바이트를 메모리에 복사한다.
                 for (int item = 0; item < bytes.length; item++) {
                     memory.store8(destination + item, bytes[item]);
                 }
@@ -162,17 +170,21 @@ public final class Instantiation {
      * @param instance module instance being built / 만드는 중인 모듈 인스턴스
      * @param entry import declaration / 가져오기 선언
      * @param linker host imports / 호스트 가져오기
+     * @param index import position / import 위치
      */
-    private static void linkImport(ModuleInstance instance, Import entry, ModuleLinker linker) {
+    private static void linkImport(ModuleInstance instance, Import entry, ModuleLinker linker, int index) {
+        Object positional = linker.at(index);
         if (entry.getKind() == Import.FUNCTION) {
-            FunctionInstance function = linker.function(entry.getModule(), entry.getName());
+            FunctionInstance function = positional instanceof FunctionInstance ? (FunctionInstance) positional
+                    : linker.function(entry.getModule(), entry.getName());
             if (function == null || !function.getType().equals(instance.getTypes().get(entry.getTypeIndex()))) {
                 throw new WasmInstantiationException("Function import mismatch: "
                         + entry.getModule() + "." + entry.getName());
             }
             instance.addFunction(instance.getStore().allocate(function));
         } else if (entry.getKind() == Import.TABLE) {
-            TableInstance table = linker.table(entry.getModule(), entry.getName());
+            TableInstance table = positional instanceof TableInstance ? (TableInstance) positional
+                    : linker.table(entry.getModule(), entry.getName());
             if (table == null || table.getElementType() != entry.getTableType().getElementType()
                     || !limitsMatch(table.maximum(), table.size(), entry.getTableType().getLimits())) {
                 throw new WasmInstantiationException("Table import mismatch: "
@@ -180,14 +192,16 @@ public final class Instantiation {
             }
             instance.addTable(instance.getStore().allocate(table));
         } else if (entry.getKind() == Import.MEMORY) {
-            LinearMemory memory = linker.memory(entry.getModule(), entry.getName());
+            LinearMemory memory = positional instanceof LinearMemory ? (LinearMemory) positional
+                    : linker.memory(entry.getModule(), entry.getName());
             if (memory == null || !limitsMatch(memory.maximum(), memory.size(), entry.getMemoryType().getLimits())) {
                 throw new WasmInstantiationException("Memory import mismatch: "
                         + entry.getModule() + "." + entry.getName());
             }
             instance.addMemory(instance.getStore().allocate(memory));
         } else {
-            GlobalInstance global = linker.global(entry.getModule(), entry.getName());
+            GlobalInstance global = positional instanceof GlobalInstance ? (GlobalInstance) positional
+                    : linker.global(entry.getModule(), entry.getName());
             if (global == null || global.getType().getValueType() != entry.getGlobalType().getValueType()
                     || global.getType().isMutable() != entry.getGlobalType().isMutable()) {
                 throw new WasmInstantiationException("Global import mismatch: "
@@ -231,8 +245,10 @@ public final class Instantiation {
     private static ValueType[] expandLocals(FunctionBody body) {
         ValueType[] locals = new ValueType[body.getLocalCount()];
         int position = 0;
+        // 지역 변수 묶음을 타입 배열로 펼친다.
         for (int group = 0; group < body.getGroupCount(); group++) {
             ValueType type = body.getGroupType(group);
+            // 묶음의 개수만큼 같은 타입을 채운다.
             for (int item = 0; item < body.getGroupCount(group); item++) {
                 locals[position++] = type;
             }
@@ -262,6 +278,7 @@ public final class Instantiation {
      */
     public static WasmValue evaluateConstant(List<Instruction> expression, ModuleInstance instance) {
         List<WasmValue> stack = new ArrayList<WasmValue>();
+        // 상수식의 명령을 차례로 평가한다.
         for (int index = 0; index < expression.size(); index++) {
             Instruction instruction = expression.get(index);
             int opcode = instruction.getOpcode();
@@ -283,7 +300,7 @@ public final class Instantiation {
             } else if (opcode == Instruction.GLOBAL_GET) {
                 stack.add(instance.global((int) instruction.getA()).get());
             } else if (opcode == Instruction.PREFIX_FD && instruction.getSubOpcode() == 12) {
-                stack.add(Vector128.fromBytes(instruction.getBytes()));
+                stack.add(Vector128.fromBytes(instruction.getImmediateBytes()));
             } else {
                 throw new WasmInstantiationException("Unsupported constant instruction");
             }

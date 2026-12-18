@@ -101,6 +101,7 @@ public final class Lexer {
      * 공백, 줄 주석, 중첩 블록 주석을 건너뛴다.
      */
     private void skipSpaceAndComments() {
+        // 공백이나 주석이 아닌 문자가 나올 때까지 위치를 앞으로 옮긴다.
         while (position < input.length) {
             int current = input[position] & 0xff;
             if (current == ' ' || current == '\t' || current == '\r' || current == '\n') {
@@ -133,6 +134,7 @@ public final class Lexer {
         advance();
         advance();
         int depth = 1;
+        // 중첩 깊이가 0 이 될 때까지 블록 주석의 여닫음을 따라간다.
         while (depth > 0) {
             if (position >= input.length) {
                 throw new WastParseException("Unterminated block comment", startLine, startColumn);
@@ -164,6 +166,7 @@ public final class Lexer {
         advance();
         advance();
         int depth = 1;
+        // 괄호 깊이가 0 이 될 때까지 어노테이션 내용을 건너뛴다.
         while (depth > 0) {
             if (position >= input.length) {
                 throw new WastParseException("Unterminated annotation", line, column);
@@ -180,6 +183,7 @@ public final class Lexer {
             } else if (current == '"') {
                 readString();
             } else if (current == ';' && position + 1 < input.length && input[position + 1] == ';') {
+                // 어노테이션 안의 줄 주석을 줄 끝까지 넘긴다.
                 while (position < input.length && (input[position] & 0xff) != '\n' && (input[position] & 0xff) != '\r') {
                     advance();
                 }
@@ -213,6 +217,7 @@ public final class Lexer {
      */
     private String readAtom() {
         int start = position;
+        // 구분 문자를 만날 때까지 원자의 글자를 모은다.
         while (position < input.length) {
             int current = input[position] & 0xff;
             if (current == ' ' || current == '\t' || current == '\r' || current == '\n'
@@ -248,6 +253,7 @@ public final class Lexer {
         int startColumn = column;
         advance();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
+        // 닫는 따옴표가 나올 때까지 문자열의 바이트를 해독해 모은다.
         while (true) {
             if (position >= input.length) {
                 throw new WastParseException("Unterminated string", startLine, startColumn);
@@ -301,6 +307,7 @@ public final class Lexer {
             advance();
             int codePoint = 0;
             int digits = 0;
+            // 닫는 중괄호까지 16진수 자리를 읽어 코드 포인트를 누적한다.
             while (position < input.length && (input[position] & 0xff) != '}') {
                 int digit = input[position] & 0xff;
                 if (digit == '_') {

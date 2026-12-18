@@ -58,6 +58,7 @@ public final class ModuleParser {
             throw new WastOutOfVersionException("module " + cursor.peek().getText());
         }
         List<Field> fields = new ArrayList<Field>();
+        // 모듈을 닫는 괄호가 나올 때까지 필드를 하나씩 해석한다.
         while (!cursor.atRparen()) {
             Field field = parseField(cursor);
             if (field instanceof StartField) {
@@ -234,12 +235,14 @@ public final class ModuleParser {
         parseInlineExports(cursor, field.inlineExports);
         parseInlineImport(cursor, field);
         field.typeUse = parseTypeUse(cursor);
+        // 이어지는 local 선언을 모두 읽어 지역 변수에 더한다.
         while (cursor.atLparenAtom("local")) {
             cursor.expectLparen();
             cursor.expectAtom("local");
             parseParams(cursor, field.locals);
             cursor.expectRparen();
         }
+        // 함수 본문의 명령을 접힌 형식과 평평한 형식에 맞춰 읽는다.
         while (!cursor.atRparen()) {
             if (cursor.atLparen()) {
                 parseFolded(cursor, field.body);
@@ -321,12 +324,14 @@ public final class ModuleParser {
      * @param stops stop keywords / 정지 키워드
      */
     private static void parseUntil(TokenCursor cursor, List<Instr> out, String... stops) {
+        // 닫는 괄호나 정지 키워드를 만날 때까지 평평한 명령을 읽는다.
         while (true) {
             if (cursor.atRparen()) {
                 return;
             }
             if (cursor.peek().getKind() == Token.Kind.ATOM) {
                 String text = cursor.peek().getText();
+                // 현재 키워드가 정지 키워드 중 하나인지 확인한다.
                 for (int index = 0; index < stops.length; index++) {
                     if (stops[index].equals(text)) {
                         return;
@@ -355,17 +360,21 @@ public final class ModuleParser {
             instruction.getImmediates().add("type=" + cursor.expectAtomValue());
             cursor.expectRparen();
         }
+        // 블록 타입의 param 절을 차례로 읽는다.
         while (cursor.atLparenAtom("param")) {
             cursor.expectLparen();
             cursor.expectAtom("param");
+            // param 절 안의 값 타입을 즉시값으로 모은다.
             while (!cursor.atRparen()) {
                 instruction.getImmediates().add("param=" + valueTypeCode(cursor.expectAtomValue()));
             }
             cursor.expectRparen();
         }
+        // 블록 타입의 result 절을 차례로 읽는다.
         while (cursor.atLparenAtom("result")) {
             cursor.expectLparen();
             cursor.expectAtom("result");
+            // result 절 안의 값 타입을 즉시값으로 모은다.
             while (!cursor.atRparen()) {
                 instruction.getImmediates().add("result=" + valueTypeCode(cursor.expectAtomValue()));
             }
@@ -414,6 +423,7 @@ public final class ModuleParser {
             while (cursor.atLparenAtom("result")) {
                 cursor.expectLparen();
                 cursor.expectAtom("result");
+                // select 의 result 절에 적힌 값 타입을 모두 읽는다.
                 while (!cursor.atRparen()) {
                     immediates.add("result=" + valueTypeCode(cursor.expectAtomValue()));
                 }
@@ -426,12 +436,14 @@ public final class ModuleParser {
             String shape = cursor.expectAtomValue();
             immediates.add(shape);
             int lanes = lanesOfShape(shape);
+            // v128.const 모양의 lane 수만큼 상수를 읽는다.
             for (int index = 0; index < lanes; index++) {
                 immediates.add(cursor.expectAtomValue());
             }
             return;
         }
         if ("i8x16.shuffle".equals(op)) {
+            // i8x16.shuffle 의 lane 번호 16개를 읽는다.
             for (int index = 0; index < 16; index++) {
                 immediates.add(cursor.expectAtomValue());
             }
@@ -554,6 +566,7 @@ public final class ModuleParser {
             field.elementType = valueTypeCode(cursor.next().getText());
             cursor.expectLparen();
             cursor.expectAtom("elem");
+            // 인라인 elem 목록의 식이나 함수 참조를 끝까지 모은다.
             while (!cursor.atRparen()) {
                 if (cursor.atLparen()) {
                     field.inlineElemExpressions.add(parseFoldedItem(cursor));
@@ -589,6 +602,7 @@ public final class ModuleParser {
             cursor.expectLparen();
             cursor.expectAtom("data");
             java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            // 인라인 data 의 문자열 조각을 하나의 바이트열로 잇는다.
             while (!cursor.atRparen()) {
                 byte[] part = cursor.expectString();
                 bytes.write(part, 0, part.length);
@@ -617,6 +631,7 @@ public final class ModuleParser {
         parseInlineImport(cursor, field);
         field.globalType = parseGlobalType(cursor);
         if (field.importModule == null) {
+            // 가져오기가 아닌 전역의 초기화 식 명령을 읽는다.
             while (cursor.atLparen()) {
                 parseFolded(cursor, field.init);
             }
@@ -679,6 +694,7 @@ public final class ModuleParser {
             if (cursor.atLparenAtom("offset")) {
                 cursor.expectLparen();
                 cursor.expectAtom("offset");
+                // offset 절 안의 상수 식 명령을 모두 읽는다.
                 while (cursor.atLparen()) {
                     parseFolded(cursor, field.offset);
                 }
@@ -693,17 +709,20 @@ public final class ModuleParser {
         if (cursor.atOtherAtom() && "func".equals(cursor.peek().getText())) {
             cursor.next();
             field.type = 0x70;
+            // func 키워드 뒤의 함수 참조를 모두 모은다.
             while (!cursor.atRparen()) {
                 field.funcRefs.add(cursor.expectAtomOrQuotedId());
             }
         } else if (cursor.atOtherAtom() && ("funcref".equals(cursor.peek().getText())
                 || "externref".equals(cursor.peek().getText()))) {
             field.type = valueTypeCode(cursor.expectAtomValue());
+            // 참조 타입 뒤의 요소 식을 모두 읽는다.
             while (!cursor.atRparen()) {
                 field.expressions.add(parseFoldedItem(cursor));
             }
         } else if (cursor.atLparen()) {
             field.type = 0x70;
+            // 타입 없이 나열한 요소 식을 모두 읽는다.
             while (!cursor.atRparen()) {
                 field.expressions.add(parseFoldedItem(cursor));
             }
@@ -713,6 +732,7 @@ public final class ModuleParser {
                 // passive·declarative 요소는 elemlist 가 필요하다. active 는 빈 목록을 허용한다.
                 throw new WastParseException("unexpected token in element segment");
             }
+            // 함수 인덱스 목록을 닫는 괄호까지 읽는다.
             while (!cursor.atRparen()) {
                 field.funcRefs.add(cursor.expectAtomValue());
             }
@@ -736,6 +756,7 @@ public final class ModuleParser {
             cursor.expectLparen();
             cursor.expectAtom("item");
             List<Instr> body = new ArrayList<Instr>();
+            // item 절의 명령을 닫는 괄호까지 읽는다.
             while (!cursor.atRparen()) {
                 if (cursor.atLparen()) {
                     parseFolded(cursor, body);
@@ -772,6 +793,7 @@ public final class ModuleParser {
             if (cursor.atLparenAtom("offset")) {
                 cursor.expectLparen();
                 cursor.expectAtom("offset");
+                // data 세그먼트의 offset 식 명령을 모두 읽는다.
                 while (cursor.atLparen()) {
                     parseFolded(cursor, field.offset);
                 }
@@ -783,6 +805,7 @@ public final class ModuleParser {
             field.mode = 1;
         }
         java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        // data 문자열 조각을 이어 세그먼트 내용을 만든다.
         while (!cursor.atRparen()) {
             byte[] part = cursor.expectString();
             bytes.write(part, 0, part.length);
@@ -799,6 +822,7 @@ public final class ModuleParser {
      * @param into destination names / 대상 이름 목록
      */
     private static void parseInlineExports(TokenCursor cursor, List<String> into) {
+        // 연달아 적은 인라인 export 이름을 모두 모은다.
         while (cursor.atLparenAtom("export")) {
             cursor.expectLparen();
             cursor.expectAtom("export");
@@ -838,15 +862,18 @@ public final class ModuleParser {
             use.typeRef = cursor.expectAtomValue();
             cursor.expectRparen();
         }
+        // 타입 사용부의 param 절을 차례로 읽는다.
         while (cursor.atLparenAtom("param")) {
             cursor.expectLparen();
             cursor.expectAtom("param");
             parseParams(cursor, use.params);
             cursor.expectRparen();
         }
+        // 타입 사용부의 result 절을 차례로 읽는다.
         while (cursor.atLparenAtom("result")) {
             cursor.expectLparen();
             cursor.expectAtom("result");
+            // result 절의 값 타입을 결과 목록에 더한다.
             while (!cursor.atRparen()) {
                 rejectReferenceType(cursor);
                 use.results.add(Integer.valueOf(valueTypeCode(cursor.expectAtomValue())));
@@ -866,6 +893,7 @@ public final class ModuleParser {
      */
     private static void parseParams(TokenCursor cursor, List<Param> into) {
         String pendingName = null;
+        // param·local 절의 이름과 타입을 닫는 괄호까지 읽는다.
         while (!cursor.atRparen()) {
             rejectReferenceType(cursor);
             String atom = cursor.expectAtomOrQuotedId();
@@ -980,6 +1008,7 @@ public final class ModuleParser {
         } else if ("select".equals(op)) {
             parseBlockType(cursor, instruction);
         } else {
+            // 뒤따르는 원자를 명령의 즉시값으로 모은다.
             while (cursor.atOtherAtom()) {
                 instruction.getImmediates().add(cursor.expectAtomOrQuotedId());
             }
@@ -989,6 +1018,7 @@ public final class ModuleParser {
             List<Instr> elseBody = new ArrayList<Instr>();
             boolean seenThen = false;
             boolean seenElse = false;
+            // 접힌 if 의 조건 식과 then·else 절을 차례로 처리한다.
             while (cursor.atLparen()) {
                 if (cursor.atLparenAtom("then")) {
                     if (seenThen || seenElse) {
@@ -997,6 +1027,7 @@ public final class ModuleParser {
                     seenThen = true;
                     cursor.expectLparen();
                     cursor.expectAtom("then");
+                    // then 절의 명령을 닫는 괄호까지 읽는다.
                     while (!cursor.atRparen()) {
                         if (cursor.atLparen()) {
                             parseFolded(cursor, thenBody);
@@ -1012,6 +1043,7 @@ public final class ModuleParser {
                     seenElse = true;
                     cursor.expectLparen();
                     cursor.expectAtom("else");
+                    // else 절의 명령을 닫는 괄호까지 읽는다.
                     while (!cursor.atRparen()) {
                         if (cursor.atLparen()) {
                             parseFolded(cursor, elseBody);
@@ -1027,6 +1059,7 @@ public final class ModuleParser {
             instruction.getBody().addAll(thenBody);
             instruction.setElseBody(elseBody);
         } else if ("block".equals(op) || "loop".equals(op)) {
+            // 접힌 block·loop 의 본문 명령을 읽는다.
             while (!cursor.atRparen()) {
                 if (cursor.atLparen()) {
                     parseFolded(cursor, instruction.getBody());
@@ -1035,6 +1068,7 @@ public final class ModuleParser {
                 }
             }
         } else {
+            // 그 밖의 접힌 명령에서 피연산자 식을 읽는다.
             while (cursor.atLparen()) {
                 parseFolded(cursor, instruction.getOperands());
             }
@@ -1141,6 +1175,15 @@ public final class ModuleParser {
         }
     }
 
+    /**
+     * Converts a value type keyword to its binary type code.
+     * 값 타입 키워드를 바이너리 타입 코드로 바꾼다.
+     *
+     * @param atom type keyword / 타입 키워드
+     * @return binary type code / 바이너리 타입 코드
+     * @throws WastOutOfVersionException for a post-2.0 reference type / 2.0 이후의 참조 타입일 때
+     * @throws WastParseException for an unknown keyword / 알 수 없는 키워드일 때
+     */
     private static int valueTypeCode(String atom) {
         int code = Numbers.parseValueTypeCode(atom);
         if (code < 0) {
@@ -1194,6 +1237,7 @@ public final class ModuleParser {
         NameSpace memoryNames = new NameSpace();
         NameSpace globalNames = new NameSpace();
         List<FunctionSignature> types = new ArrayList<FunctionSignature>();
+        // 명시한 type 필드의 이름과 시그니처를 먼저 등록한다.
         for (int index = 0; index < fields.size(); index++) {
             if (fields.get(index) instanceof TypeField) {
                 TypeField type = (TypeField) fields.get(index);
@@ -1207,6 +1251,7 @@ public final class ModuleParser {
         List<ItemEntry> tables = new ArrayList<ItemEntry>();
         List<ItemEntry> memories = new ArrayList<ItemEntry>();
         List<ItemEntry> globals = new ArrayList<ItemEntry>();
+        // 가져오기 필드를 종류별 색인 공간에 먼저 배정한다.
         for (int index = 0; index < fields.size(); index++) {
             Field field = fields.get(index);
             if (field instanceof ImportField) {
@@ -1240,6 +1285,7 @@ public final class ModuleParser {
                 globals.add(new ItemEntry(globalNames.define(entry.name), null, entry));
             }
         }
+        // 모듈 안에 정의한 항목을 가져오기 뒤의 색인에 배정한다.
         for (int index = 0; index < fields.size(); index++) {
             Field field = fields.get(index);
             if (field instanceof FuncField && ((FuncField) field).importModule == null) {
@@ -1261,6 +1307,7 @@ public final class ModuleParser {
         }
         NameSpace elementNames = new NameSpace();
         NameSpace dataNames = new NameSpace();
+        // 요소와 데이터 세그먼트의 이름을 선언 순서로 등록한다.
         for (int index = 0; index < fields.size(); index++) {
             if (fields.get(index) instanceof ElemField) {
                 elementNames.define(((ElemField) fields.get(index)).name);
@@ -1298,6 +1345,7 @@ public final class ModuleParser {
         // 내보내기를 함수·테이블·메모리·전역 인덱스와 함께 모은다.
         List<ExportEntry> exports = new ArrayList<ExportEntry>();
         StartField start = null;
+        // export 필드를 모으고 start 필드를 찾는다.
         for (int index = 0; index < fields.size(); index++) {
             Field field = fields.get(index);
             if (field instanceof ExportField) {
@@ -1307,9 +1355,11 @@ public final class ModuleParser {
                 start = (StartField) field;
             }
         }
+        // 정의한 함수마다 인라인 export 를 확인한다.
         for (int index = 0; index < functions.size(); index++) {
             if (functions.get(index).definition != null) {
                 List<String> inline = functions.get(index).definition.inlineExports;
+                // 함수의 인라인 export 이름을 내보내기 목록에 더한다.
                 for (int item = 0; item < inline.size(); item++) {
                     exports.add(new ExportEntry(inline.get(item), 0, null, Integer.valueOf(functions.get(index).index)));
                 }
@@ -1326,6 +1376,7 @@ public final class ModuleParser {
         if (!definedTypeIndices.isEmpty()) {
             BinaryWriter section = new BinaryWriter();
             section.u32(definedTypeIndices.size());
+            // 정의한 함수의 타입 색인을 함수 섹션에 쓴다.
             for (int index = 0; index < definedTypeIndices.size(); index++) {
                 section.u32(definedTypeIndices.get(index).intValue());
             }
@@ -1337,6 +1388,7 @@ public final class ModuleParser {
         if (!exports.isEmpty()) {
             BinaryWriter section = new BinaryWriter();
             section.u32(exports.size());
+            // 내보내기마다 이름, 종류, 해석한 색인을 쓴다.
             for (int index = 0; index < exports.size(); index++) {
                 ExportEntry entry = exports.get(index);
                 section.name(entry.name);
@@ -1366,8 +1418,10 @@ public final class ModuleParser {
      * @param kind external kind / 외부 종류
      */
     private static void addInlineExports(List<ItemEntry> items, List<ExportEntry> exports, int kind) {
+        // 각 항목의 인라인 export 를 확인한다.
         for (int index = 0; index < items.size(); index++) {
             List<String> inline = items.get(index).inlineExports();
+            // 항목의 export 이름을 해당 색인과 함께 더한다.
             for (int item = 0; item < inline.size(); item++) {
                 exports.add(new ExportEntry(inline.get(item), kind, null, Integer.valueOf(items.get(index).index)));
             }
@@ -1387,14 +1441,17 @@ public final class ModuleParser {
         }
         BinaryWriter section = new BinaryWriter();
         section.u32(types.size());
+        // 함수 타입을 선언 순서대로 타입 섹션에 쓴다.
         for (int index = 0; index < types.size(); index++) {
             FunctionSignature signature = types.get(index);
             section.u8(FUNC_FORM);
             section.u32(signature.params.size());
+            // 타입의 매개변수 값 타입을 쓴다.
             for (int item = 0; item < signature.params.size(); item++) {
                 section.u8(signature.params.get(item).intValue());
             }
             section.u32(signature.results.size());
+            // 타입의 결과 값 타입을 쓴다.
             for (int item = 0; item < signature.results.size(); item++) {
                 section.u8(signature.results.get(item).intValue());
             }
@@ -1416,6 +1473,7 @@ public final class ModuleParser {
     private static void writeImportSection(BinaryWriter module, List<FuncEntry> functions,
             List<ItemEntry> tables, List<ItemEntry> memories, List<ItemEntry> globals, ModuleNames names) {
         List<ImportEntry> imports = new ArrayList<ImportEntry>();
+        // 가져온 함수를 가져오기 목록에 담는다.
         for (int index = 0; index < functions.size(); index++) {
             FuncEntry entry = functions.get(index);
             if (entry.importEntry != null) {
@@ -1432,6 +1490,7 @@ public final class ModuleParser {
         }
         BinaryWriter section = new BinaryWriter();
         section.u32(imports.size());
+        // 가져오기마다 모듈명, 이름, 종류별 설명을 쓴다.
         for (int index = 0; index < imports.size(); index++) {
             ImportEntry entry = imports.get(index);
             section.name(entry.module);
@@ -1459,6 +1518,7 @@ public final class ModuleParser {
      * @param kind external kind / 외부 종류
      */
     private static void collectImports(List<ImportEntry> imports, List<ItemEntry> items, int kind) {
+        // 가져온 테이블·메모리·전역 항목을 목록에 담는다.
         for (int index = 0; index < items.size(); index++) {
             ItemEntry entry = items.get(index);
             if (entry.importEntry != null) {
@@ -1522,6 +1582,7 @@ public final class ModuleParser {
         }
         BinaryWriter section = new BinaryWriter();
         section.u32(defined.size());
+        // 정의한 테이블의 요소 타입과 크기 범위를 쓴다.
         for (int index = 0; index < defined.size(); index++) {
             section.u8(defined.get(index).tableElementType());
             writeLimits(section, defined.get(index).tableType());
@@ -1544,6 +1605,7 @@ public final class ModuleParser {
         }
         BinaryWriter section = new BinaryWriter();
         section.u32(defined.size());
+        // 정의한 메모리의 크기 범위를 쓴다.
         for (int index = 0; index < defined.size(); index++) {
             writeLimits(section, defined.get(index).memoryLimits());
         }
@@ -1565,6 +1627,7 @@ public final class ModuleParser {
         }
         BinaryWriter section = new BinaryWriter();
         section.u32(defined.size());
+        // 정의한 전역의 타입, 가변성, 초기화 식을 쓴다.
         for (int index = 0; index < defined.size(); index++) {
             GlobalField entry = (GlobalField) defined.get(index).definitionField;
             section.u8(entry.globalType.type);
@@ -1585,6 +1648,7 @@ public final class ModuleParser {
      */
     private static void writeElementSection(BinaryWriter module, List<Field> fields, ModuleNames names) {
         List<byte[]> segments = new ArrayList<byte[]>();
+        // elem 필드를 각각 세그먼트 바이트로 부호화한다.
         for (int index = 0; index < fields.size(); index++) {
             if (fields.get(index) instanceof ElemField) {
                 segments.add(encodeElement((ElemField) fields.get(index), names));
@@ -1612,6 +1676,7 @@ public final class ModuleParser {
         }
         BinaryWriter section = new BinaryWriter();
         section.u32(segments.size());
+        // 부호화한 요소 세그먼트를 섹션에 잇는다.
         for (int index = 0; index < segments.size(); index++) {
             section.raw(segments.get(index));
         }
@@ -1690,6 +1755,7 @@ public final class ModuleParser {
      */
     private static void writeFunctionVector(BinaryWriter out, List<String> refs, ModuleNames names) {
         out.u32(refs.size());
+        // 함수 참조를 함수 색인으로 바꿔 쓴다.
         for (int index = 0; index < refs.size(); index++) {
             out.u32(names.functions.resolve(refs.get(index)));
         }
@@ -1705,6 +1771,7 @@ public final class ModuleParser {
      */
     private static void writeExpressionVector(BinaryWriter out, List<List<Instr>> expressions, ModuleNames names) {
         out.u32(expressions.size());
+        // 요소 식을 하나씩 부호화한다.
         for (int index = 0; index < expressions.size(); index++) {
             encodeExpression(out, expressions.get(index), names);
         }
@@ -1720,6 +1787,7 @@ public final class ModuleParser {
      */
     private static void writeDataSection(BinaryWriter module, List<Field> fields, ModuleNames names) {
         List<byte[]> segments = new ArrayList<byte[]>();
+        // data 필드를 각각 데이터 세그먼트로 부호화한다.
         for (int index = 0; index < fields.size(); index++) {
             if (fields.get(index) instanceof DataField) {
                 DataField data = (DataField) fields.get(index);
@@ -1740,6 +1808,7 @@ public final class ModuleParser {
                 segments.add(out.toByteArray());
             }
         }
+        // 메모리의 인라인 데이터를 active 세그먼트로 추가한다.
         for (int index = 0; index < fields.size(); index++) {
             if (fields.get(index) instanceof MemoryField) {
                 MemoryField memory = (MemoryField) fields.get(index);
@@ -1757,6 +1826,7 @@ public final class ModuleParser {
         }
         BinaryWriter section = new BinaryWriter();
         section.u32(segments.size());
+        // 부호화한 데이터 세그먼트를 섹션에 잇는다.
         for (int index = 0; index < segments.size(); index++) {
             section.raw(segments.get(index));
         }
@@ -1773,6 +1843,7 @@ public final class ModuleParser {
      */
     private static void writeDataCountSection(BinaryWriter module, List<Field> fields, ModuleNames names) {
         int count = 0;
+        // 명시 및 인라인 데이터 세그먼트의 개수를 센다.
         for (int index = 0; index < fields.size(); index++) {
             if (fields.get(index) instanceof DataField) {
                 count++;
@@ -1798,6 +1869,7 @@ public final class ModuleParser {
      * @return true when a data index instruction exists / 데이터 인덱스 명령이 있으면 true
      */
     private static boolean usesBulkDataOps(List<Field> fields) {
+        // 함수 본문에 데이터 색인을 쓰는 명령이 있는지 찾는다.
         for (int index = 0; index < fields.size(); index++) {
             if (fields.get(index) instanceof FuncField) {
                 if (mentionsDataOp(((FuncField) fields.get(index)).body)) {
@@ -1816,6 +1888,7 @@ public final class ModuleParser {
      * @return true when found / 찾으면 true
      */
     private static boolean mentionsDataOp(List<Instr> instructions) {
+        // 피연산자와 중첩 본문까지 memory.init·data.drop 을 찾는다.
         for (int index = 0; index < instructions.size(); index++) {
             Instr instruction = instructions.get(index);
             if ("memory.init".equals(instruction.getOp()) || "data.drop".equals(instruction.getOp())) {
@@ -1841,6 +1914,7 @@ public final class ModuleParser {
      */
     private static void writeCodeSection(BinaryWriter module, List<FuncEntry> functions, ModuleNames names) {
         int defined = 0;
+        // 코드 항목이 필요한 정의 함수의 수를 센다.
         for (int index = 0; index < functions.size(); index++) {
             FuncEntry entry = functions.get(index);
             if (entry.definition != null && entry.definition.importModule == null) {
@@ -1852,6 +1926,7 @@ public final class ModuleParser {
         }
         BinaryWriter section = new BinaryWriter();
         section.u32(defined);
+        // 정의 함수마다 지역 변수와 본문을 코드 항목으로 쓴다.
         for (int index = 0; index < functions.size(); index++) {
             FuncEntry entry = functions.get(index);
             if (entry.definition == null || entry.definition.importModule != null) {
@@ -1866,6 +1941,7 @@ public final class ModuleParser {
                         ? entry.definition.typeUse.params.get(item).name : null;
                 localNames.define(paramName);
             }
+            // 선언한 지역 변수 이름을 매개변수 뒤에 등록한다.
             for (int item = 0; item < entry.definition.locals.size(); item++) {
                 localNames.define(entry.definition.locals.get(item).name);
             }
@@ -1897,12 +1973,14 @@ public final class ModuleParser {
      * @param context encoding context / 인코딩 문맥
      */
     private static void prepareTypes(List<Instr> instructions, EncodingContext context) {
+        // 명령 트리를 돌며 블록 타입에 필요한 시그니처를 미리 모은다.
         for (int index = 0; index < instructions.size(); index++) {
             Instr instruction = instructions.get(index);
             String op = instruction.getOp();
             List<Integer> params = new ArrayList<Integer>();
             List<Integer> results = new ArrayList<Integer>();
             String typeRef = null;
+            // 즉시값에서 type·param·result 표기를 분류한다.
             for (int item = 0; item < instruction.getImmediates().size(); item++) {
                 String immediate = instruction.getImmediates().get(item);
                 if (immediate.startsWith("type=")) {
@@ -1935,6 +2013,7 @@ public final class ModuleParser {
      * @param context encoding context / 인코딩 문맥
      */
     private static void encodeExpression(BinaryWriter out, List<Instr> instructions, EncodingContext context) {
+        // 식의 명령을 순서대로 부호화한다.
         for (int index = 0; index < instructions.size(); index++) {
             encodeInstruction(out, instructions.get(index), context);
         }
@@ -1953,6 +2032,7 @@ public final class ModuleParser {
         String op = instruction.getOp();
         List<String> immediates = instruction.getImmediates();
         if ("offset".equals(op) || "item".equals(op)) {
+            // offset·item 래퍼 안의 명령만 부호화한다.
             for (int index = 0; index < instruction.getBody().size(); index++) {
                 encodeInstruction(out, instruction.getBody().get(index), context);
             }
@@ -1960,6 +2040,7 @@ public final class ModuleParser {
         }
         if ("block".equals(op) || "loop".equals(op) || "if".equals(op)) {
             String label = null;
+            // 즉시값에서 블록 레이블을 찾는다.
             for (int index = 0; index < immediates.size(); index++) {
                 if (immediates.get(index).startsWith("label=")) {
                     label = immediates.get(index).substring(6);
@@ -1993,6 +2074,7 @@ public final class ModuleParser {
      * @param context encoding context / 인코딩 문맥
      */
     private static void encodeBlockBody(BinaryWriter out, List<Instr> body, EncodingContext context) {
+        // 블록 본문의 명령을 차례로 부호화한다.
         for (int index = 0; index < body.size(); index++) {
             encodeInstruction(out, body.get(index), context);
         }
@@ -2010,6 +2092,7 @@ public final class ModuleParser {
         List<Integer> params = new ArrayList<Integer>();
         List<Integer> results = new ArrayList<Integer>();
         String typeRef = null;
+        // 블록 타입 즉시값을 타입 참조, 매개변수, 결과로 나눈다.
         for (int index = 0; index < immediates.size(); index++) {
             String immediate = immediates.get(index);
             if (immediate.startsWith("type=")) {
@@ -2100,10 +2183,12 @@ public final class ModuleParser {
             return index;
         }
         List<Param> paramList = new ArrayList<Param>();
+        // 매개변수 타입으로 이름 없는 매개변수 목록을 만든다.
         for (int index = 0; index < params.size(); index++) {
             paramList.add(new Param(null, params.get(index).intValue()));
         }
         FunctionSignature signature = new FunctionSignature(paramList, results);
+        // 같은 시그니처의 타입이 이미 있는지 찾는다.
         for (int index = 0; index < context.names.types.size(); index++) {
             if (context.names.types.get(index).equals(signature)) {
                 return index;
@@ -2126,6 +2211,7 @@ public final class ModuleParser {
         List<String> immediates = instruction.getImmediates();
         if ("select".equals(op)) {
             List<Integer> results = new ArrayList<Integer>();
+            // select 의 result 즉시값에서 타입 코드를 모은다.
             for (int index = 0; index < immediates.size(); index++) {
                 if (immediates.get(index).startsWith("result=")) {
                     results.add(Integer.valueOf(Integer.parseInt(immediates.get(index).substring(7))));
@@ -2136,6 +2222,7 @@ public final class ModuleParser {
             } else {
                 out.u8(0x1c);
                 out.u32(results.size());
+                // 타입 지정 select 의 결과 타입을 쓴다.
                 for (int index = 0; index < results.size(); index++) {
                     out.u8(results.get(index).intValue());
                 }
@@ -2181,6 +2268,7 @@ public final class ModuleParser {
             out.u8(0x11);
             int table = 0;
             List<String> typeImmediates = new ArrayList<String>();
+            // call_indirect 의 테이블 지정과 타입 즉시값을 분리한다.
             for (int index = 0; index < immediates.size(); index++) {
                 if (immediates.get(index).startsWith("table=")) {
                     table = context.names.tables.resolve(immediates.get(index).substring(6));
@@ -2192,6 +2280,7 @@ public final class ModuleParser {
             List<Integer> params = new ArrayList<Integer>();
             List<Integer> results = new ArrayList<Integer>();
             String typeRef = null;
+            // 타입 즉시값을 타입 참조, 매개변수, 결과로 나눈다.
             for (int index = 0; index < typeImmediates.size(); index++) {
                 String immediate = typeImmediates.get(index);
                 if (immediate.startsWith("type=")) {
@@ -2232,6 +2321,7 @@ public final class ModuleParser {
             String[] names = { "i32.trunc_sat_f32_s", "i32.trunc_sat_f32_u", "i32.trunc_sat_f64_s",
                 "i32.trunc_sat_f64_u", "i64.trunc_sat_f32_s", "i64.trunc_sat_f32_u",
                 "i64.trunc_sat_f64_s", "i64.trunc_sat_f64_u" };
+            // 포화 변환 이름을 찾아 0xFC 하위 번호를 쓴다.
             for (int index = 0; index < names.length; index++) {
                 if (names[index].equals(op)) {
                     out.u8(0xfc).u32(index);
@@ -2262,6 +2352,7 @@ public final class ModuleParser {
             }
             int offset = 0;
             int align = naturalAlignment(op);
+            // 메모리 명령의 offset·align 즉시값을 읽는다.
             for (int index = 0; index < immediates.size(); index++) {
                 String immediate = immediates.get(index);
                 if (immediate.startsWith("offset=")) {
@@ -2321,12 +2412,14 @@ public final class ModuleParser {
             // 부동소수 즉시값은 LEB 이 아니라 4바이트 리틀 엔디언 원시 비트다.
             int bits = Numbers.parseF32Bits(literal);
             out.u8(0x43);
+            // f32 비트를 낮은 바이트부터 4번 쓴다.
             for (int index = 0; index < 4; index++) {
                 out.u8((bits >>> (index * 8)) & 0xff);
             }
         } else {
             long bits = Numbers.parseF64Bits(literal);
             out.u8(0x44);
+            // f64 비트를 낮은 바이트부터 8번 쓴다.
             for (int index = 0; index < 8; index++) {
                 out.u8((int) ((bits >>> (index * 8)) & 0xff));
             }
@@ -2345,6 +2438,7 @@ public final class ModuleParser {
         if (!token.startsWith("$")) {
             return Numbers.parseIndex(token);
         }
+        // 안쪽 레이블부터 거슬러 이름이 같은 블록의 깊이를 구한다.
         for (int index = context.labels.size() - 1; index >= 0; index--) {
             if (token.equals(context.labels.get(index))) {
                 return context.labels.size() - 1 - index;
@@ -2370,6 +2464,7 @@ public final class ModuleParser {
                 "i16x8.extract_lane_s", "i16x8.extract_lane_u", "i16x8.replace_lane",
                 "i32x4.extract_lane", "i32x4.replace_lane", "i64x2.extract_lane", "i64x2.replace_lane",
                 "f32x4.extract_lane", "f32x4.replace_lane", "f64x2.extract_lane", "f64x2.replace_lane");
+        // i8x16·i16x8·i32x4 비교 명령을 10 간격 번호로 등록한다.
         for (int group = 0; group < 3; group++) {
             String prefix = group == 0 ? "i8x16." : (group == 1 ? "i16x8." : "i32x4.");
             register(names, 35 + group * 10, prefix + "eq", prefix + "ne", prefix + "lt_s", prefix + "lt_u",
@@ -2444,6 +2539,7 @@ public final class ModuleParser {
      * @param ops names in order / 순서대로의 이름
      */
     private static void register(Map<String, Integer> names, int first, String... ops) {
+        // 이름을 첫 번호부터 연속한 하위 번호에 등록한다.
         for (int index = 0; index < ops.length; index++) {
             names.put(ops[index], Integer.valueOf(first + index));
         }
@@ -2519,6 +2615,7 @@ public final class ModuleParser {
         if (sub <= 11 || (sub >= 84 && sub <= 93)) {
             int offset = 0;
             int align = simdNaturalAlignment(sub);
+            // SIMD 메모리 명령의 offset·align 즉시값을 읽는다.
             for (int index = 0; index < immediates.size(); index++) {
                 String immediate = immediates.get(index);
                 if (immediate.startsWith("offset=")) {
@@ -2543,6 +2640,7 @@ public final class ModuleParser {
             if (immediates.size() != 16) {
                 throw new WastParseException("wrong number of lane indices for i8x16.shuffle");
             }
+            // shuffle 의 lane 번호 16개를 쓴다.
             for (int index = 0; index < 16; index++) {
                 out.u8(parseLane(immediates.get(index)));
             }
@@ -2595,6 +2693,7 @@ public final class ModuleParser {
             throw new WastParseException("Unknown v128.const shape: " + shape);
         }
         byte[] bytes = new byte[16];
+        // lane 마다 상수를 해석해 16바이트에 배치한다.
         for (int lane = 0; lane < lanes; lane++) {
             long value;
             String text = immediates.get(lane + 1);
@@ -2615,6 +2714,7 @@ public final class ModuleParser {
                     throw new WastParseException("constant out of range: " + text);
                 }
             }
+            // lane 값을 리틀 엔디언 바이트로 나눠 담는다.
             for (int byteIndex = 0; byteIndex < width; byteIndex++) {
                 bytes[lane * width + byteIndex] = (byte) (value >>> (byteIndex * 8));
             }
@@ -2764,6 +2864,7 @@ public final class ModuleParser {
      * @return opcode or -1 / opcode 또는 -1
      */
     private static int find(String[] names, String op, int first) {
+        // 목록에서 이름이 같은 명령을 찾아 opcode 를 계산한다.
         for (int index = 0; index < names.length; index++) {
             if (names[index].equals(op)) {
                 return first + index;
@@ -2845,6 +2946,7 @@ public final class ModuleParser {
      */
     private static List<ItemEntry> definedItems(List<ItemEntry> items) {
         List<ItemEntry> defined = new ArrayList<ItemEntry>();
+        // 가져오기가 아닌 항목만 골라 담는다.
         for (int index = 0; index < items.size(); index++) {
             if (!items.get(index).imported()) {
                 defined.add(items.get(index));
@@ -2873,6 +2975,7 @@ public final class ModuleParser {
             }
             return index;
         }
+        // 인라인 시그니처와 같은 기존 타입을 찾는다.
         for (int index = 0; index < types.size(); index++) {
             if (types.get(index).equals(inline)) {
                 return index;
@@ -2891,6 +2994,7 @@ public final class ModuleParser {
      */
     private static void writeLocals(BinaryWriter body, List<Param> locals) {
         List<int[]> groups = new ArrayList<int[]>();
+        // 연속한 같은 타입의 지역 변수를 묶어 센다.
         for (int index = 0; index < locals.size(); index++) {
             int code = locals.get(index).type;
             if (!groups.isEmpty() && groups.get(groups.size() - 1)[1] == code) {
@@ -2900,6 +3004,7 @@ public final class ModuleParser {
             }
         }
         body.u32(groups.size());
+        // 지역 변수 묶음의 개수와 타입을 쓴다.
         for (int index = 0; index < groups.size(); index++) {
             body.u32(groups.get(index)[0]);
             body.u8(groups.get(index)[1]);
@@ -3184,7 +3289,7 @@ public final class ModuleParser {
         /** Optional identifier. / 선택적 이름. */
         private String name;
 
-        /** 0 active, 1 passive, 2 declarative. / 0 active, 1 passive, 2 declarative. */
+        /** 0 active, 1 passive, 2 declarative. / 0 은 활성, 1 은 수동, 2 는 선언 방식. */
         private int mode = 1;
 
         /** Table identifier for active segments. / active 세그먼트의 테이블 이름. */
@@ -3208,7 +3313,7 @@ public final class ModuleParser {
         /** Optional identifier. / 선택적 이름. */
         private String name;
 
-        /** 0 active, 1 passive. / 0 active, 1 passive. */
+        /** 0 active, 1 passive. / 0 은 활성, 1 은 수동 방식. */
         private int mode;
 
         /** Memory identifier for active segments. / active 세그먼트의 메모리 이름. */
@@ -3285,7 +3390,7 @@ public final class ModuleParser {
         /** Value type code. / 값 타입 코드. */
         private final int type;
 
-        /** Mutability. / 가변성. */
+        /** Whether the global is mutable. / 전역의 가변 여부. */
         private final boolean mutable;
 
         /**
@@ -3318,6 +3423,7 @@ public final class ModuleParser {
          */
         FunctionSignature(List<Param> params, List<Integer> results) {
             this.params = new ArrayList<Integer>();
+            // 매개변수에서 타입 코드만 뽑아 담는다.
             for (int index = 0; index < params.size(); index++) {
                 this.params.add(Integer.valueOf(params.get(index).type));
             }

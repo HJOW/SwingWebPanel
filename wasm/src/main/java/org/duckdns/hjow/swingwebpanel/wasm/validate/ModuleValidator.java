@@ -78,6 +78,7 @@ public final class ModuleValidator {
      * @param context validation context / 검증 문맥
      */
     private static void checkElements(WasmModule module, ValidationContext context) {
+        // 요소 세그먼트를 차례로 검사한다.
         for (int index = 0; index < module.getElements().size(); index++) {
             ElementSegment segment = module.getElements().get(index);
             if (segment.getMode() == ElementSegment.ACTIVE) {
@@ -92,6 +93,7 @@ public final class ModuleValidator {
             }
             if (segment.getFunctionIndices() != null) {
                 int[] functionIndices = segment.getFunctionIndices();
+                // 함수 인덱스가 범위 안인지 확인한다.
                 for (int item = 0; item < functionIndices.length; item++) {
                     if (functionIndices[item] < 0 || functionIndices[item] >= context.getFunctions().size()) {
                         throw new WasmValidationException("Unknown function index in element segment");
@@ -99,6 +101,7 @@ public final class ModuleValidator {
                 }
             }
             if (segment.getExpressions() != null) {
+                // 요소의 상수식을 검증한다.
                 for (int item = 0; item < segment.getExpressions().size(); item++) {
                     ConstantExpressionValidator.validate(context, Arrays.asList(segment.getExpressions().get(item)),
                             segment.getElementType(), context.getImportedGlobalCount());
@@ -115,6 +118,7 @@ public final class ModuleValidator {
      * @param context validation context / 검증 문맥
      */
     private static void checkData(WasmModule module, ValidationContext context) {
+        // 데이터 세그먼트를 차례로 검사한다.
         for (int index = 0; index < module.getData().size(); index++) {
             DataSegment segment = module.getData().get(index);
             if (segment.getMode() == DataSegment.ACTIVE) {
@@ -145,6 +149,7 @@ public final class ModuleValidator {
             }
         }
         Set<String> names = new HashSet<String>();
+        // 내보내기 이름의 중복과 대상 범위를 확인한다.
         for (int index = 0; index < module.getExports().size(); index++) {
             Export export = module.getExports().get(index);
             if (!names.add(export.getName())) {
@@ -179,9 +184,11 @@ public final class ModuleValidator {
         if (memories.size() > 1) {
             throw new WasmValidationException("Multiple memories are not allowed");
         }
+        // 테이블의 한계값을 검사한다.
         for (int index = 0; index < tables.size(); index++) {
             checkLimits(tables.get(index).getLimits(), -1);
         }
+        // 메모리의 한계값을 검사한다.
         for (int index = 0; index < memories.size(); index++) {
             checkLimits(memories.get(index).getLimits(), MAX_MEMORY_PAGES);
         }
@@ -213,8 +220,11 @@ public final class ModuleValidator {
      * @param context validation context / 검증 문맥
      */
     private static void checkFunctions(WasmModule module, ValidationContext context) {
-        int imported = context.getFunctions().size() - module.getFunctions().length;
-        for (int index = 0; index < module.getFunctions().length; index++) {
+        // getFunctions() 는 사본을 만들므로 한 번만 부른다.
+        int defined = module.getFunctions().length;
+        int imported = context.getFunctions().size() - defined;
+        // 정의한 함수의 본문을 하나씩 검증한다.
+        for (int index = 0; index < defined; index++) {
             FunctionType type = context.getFunctions().get(imported + index);
             FunctionValidator.validate(context, type, module.getCodes().get(index));
         }

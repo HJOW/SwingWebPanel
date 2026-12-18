@@ -2,10 +2,8 @@ package org.duckdns.hjow.swingwebpanel.wasm.js;
 
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
-import org.duckdns.hjow.swingwebpanel.wasm.binary.ModuleReader;
 import org.duckdns.hjow.swingwebpanel.wasm.binary.WasmMalformedException;
 import org.duckdns.hjow.swingwebpanel.wasm.model.ValidatedModule;
-import org.duckdns.hjow.swingwebpanel.wasm.validate.ModuleValidator;
 import org.duckdns.hjow.swingwebpanel.wasm.validate.WasmValidationException;
 
 /**
@@ -41,7 +39,8 @@ public final class WasmValidate {
         }
         byte[] bytes = WasmBufferSource.copy(argument);
         try {
-            ValidatedModule validated = ModuleValidator.validate(new ModuleReader(bytes).readModule());
+            // 검증 결과는 컴파일과 같은 구현 한도를 따른다(JS API §7).
+            ValidatedModule validated = WasmLimits.compile(bytes);
             return validated != null;
         } catch (WasmMalformedException malformed) {
             return false;

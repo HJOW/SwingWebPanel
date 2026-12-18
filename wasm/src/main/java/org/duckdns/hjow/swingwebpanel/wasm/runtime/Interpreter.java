@@ -116,6 +116,7 @@ public final class Interpreter {
             while (frames.size() > targetDepth) {
                 frames.remove(frames.size() - 1);
             }
+            // 실패한 호출이 남긴 피연산자를 버린다.
             while (stack.size() > stackDepth) {
                 stack.remove(stack.size() - 1);
             }
@@ -135,6 +136,7 @@ public final class Interpreter {
         if (arguments == null || arguments.length != type.getParamCount()) {
             throw new WasmTrapException("Argument count mismatch");
         }
+        // 호출 인수의 타입을 확인한다.
         for (int index = 0; index < arguments.length; index++) {
             if (arguments[index] == null || arguments[index].getType() != type.getParam(index)) {
                 throw new WasmTrapException("Argument type mismatch");
@@ -154,6 +156,7 @@ public final class Interpreter {
         if (results == null || results.length != type.getResultCount()) {
             throw new WasmTrapException("Host function result count mismatch");
         }
+        // 호스트가 돌려준 결과의 타입을 확인한다.
         for (int index = 0; index < results.length; index++) {
             if (results[index] == null || results[index].getType() != type.getResult(index)) {
                 throw new WasmTrapException("Host function result type mismatch");
@@ -170,7 +173,7 @@ public final class Interpreter {
      */
     private void pushFrame(DefinedFunction function, WasmValue[] arguments) {
         if (frames.size() >= limits.getMaxCallDepth()) {
-            throw new WasmTrapException("Call stack exhausted");
+            throw new WasmStackExhaustedException("Call stack exhausted");
         }
         frames.add(new ExecutionFrame(function, arguments, stack.size()));
     }
@@ -183,12 +186,17 @@ public final class Interpreter {
      * @return results of the invocation
      */
     private WasmValue[] run(int targetDepth) {
+        // 호출한 깊이로 돌아올 때까지 명령을 실행한다.
         while (frames.size() > targetDepth) {
             if (cancelled) {
                 throw new WasmTrapException("Execution cancelled");
             }
             if (++steps > limits.getMaxSteps()) {
                 throw new WasmTrapException("Execution limit exceeded");
+            }
+            // 호스트의 시간 제한과 취소는 4096 명령마다 확인한다.
+            if ((steps & 0xfffL) == 0 && limits.getMonitor() != null) {
+                limits.getMonitor().check();
             }
             ExecutionFrame frame = frames.get(frames.size() - 1);
             List<Instruction> code = frame.getFunction().getCode();
@@ -321,6 +329,7 @@ public final class Interpreter {
             WasmValue[] values = popValues(results.length);
             checkResultTypes(results, values);
             int base = frame.getOperandBase();
+            // 분기 대상의 기준 높이까지 피연산자를 버린다.
             while (stack.size() > base) {
                 stack.remove(stack.size() - 1);
             }
@@ -414,6 +423,7 @@ public final class Interpreter {
         WasmValue[] values = popValues(results.length);
         checkResultTypes(results, values);
         int base = frame.getOperandBase();
+        // 함수의 기준 높이까지 피연산자를 버린다.
         while (stack.size() > base) {
             stack.remove(stack.size() - 1);
         }
@@ -430,6 +440,7 @@ public final class Interpreter {
      * @param values returned values / 반환 값
      */
     private void checkResultTypes(ValueType[] results, WasmValue[] values) {
+        // 반환 값의 타입을 확인한다.
         for (int index = 0; index < results.length; index++) {
             if (values[index].getType() != results[index]) {
                 throw new WasmTrapException("Result type mismatch");
@@ -448,6 +459,7 @@ public final class Interpreter {
         int targetIndex = frame.getControls().size() - 1 - depth;
         ExecutionFrame.ControlFrame target = frame.getControls().get(targetIndex);
         WasmValue[] values = popValues(target.getLabelTypes().length);
+        // 레이블의 스택 높이까지 값을 버린다.
         while (stack.size() > target.getStackHeight()) {
             stack.remove(stack.size() - 1);
         }
@@ -527,6 +539,7 @@ public final class Interpreter {
      * @param values values / 값
      */
     private void pushAll(WasmValue[] values) {
+        // 결과를 순서대로 스택에 다시 쌓는다.
         for (int index = 0; index < values.length; index++) {
             stack.add(values[index]);
         }
@@ -564,6 +577,7 @@ public final class Interpreter {
      */
     private WasmValue[] popValues(int count) {
         WasmValue[] values = new WasmValue[count];
+        // 스택에서 꺼낸 값을 원래 순서로 되돌린다.
         for (int index = count - 1; index >= 0; index--) {
             values[index] = pop();
         }
@@ -695,6 +709,7 @@ public final class Interpreter {
                 throw new WasmTrapException("Memory init out of bounds");
             }
             byte[] bytes = data.get();
+            // 데이터 세그먼트의 바이트를 메모리에 복사한다.
             for (long index = 0; index < length; index++) {
                 memory.store8(to + index, bytes[(int) (from + index)]);
             }
@@ -722,6 +737,7 @@ public final class Interpreter {
             if (to + length > memory.byteSize()) {
                 throw new WasmTrapException("Memory fill out of bounds");
             }
+            // 지정한 범위를 같은 바이트로 채운다.
             for (long index = 0; index < length; index++) {
                 memory.store8(to + index, value);
             }
@@ -785,9 +801,11 @@ public final class Interpreter {
             throw new WasmTrapException("Memory copy too large");
         }
         byte[] temporary = new byte[(int) count];
+        // 겹치는 복사를 위해 원본을 임시 배열에 읽는다.
         for (int index = 0; index < temporary.length; index++) {
             temporary[index] = (byte) memory.load8(source + index);
         }
+        // 임시 배열을 대상 위치에 쓴다.
         for (int index = 0; index < temporary.length; index++) {
             memory.store8(destination + index, temporary[index]);
         }

@@ -64,4 +64,22 @@ public final class GlobalInstance {
         }
         this.value = newValue;
     }
+
+    /**
+     * The embedder object of this resource (one per agent), such as a JavaScript wrapper.
+     * 이 자원의 임베더 객체(에이전트당 하나)다. 예: JavaScript 래퍼.
+     */
+    private Object embedderObject;
+
+    /** Returns the cached embedder object. / 캐시한 임베더 객체를 반환한다.
+     * @return object or null / 객체 또는 null */
+    public Object getEmbedderObject() {
+        return embedderObject;
+    }
+
+    /** Caches the embedder object. / 임베더 객체를 캐시한다.
+     * @param object embedder object / 임베더 객체 */
+    public void setEmbedderObject(Object object) {
+        embedderObject = object;
+    }
 }

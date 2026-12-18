@@ -34,7 +34,31 @@ public final class WasmBufferSourceTest {
         } catch (JsException expected) {
             // Web IDL TypeError
         }
+        // 큰 버퍼 안의 뷰는 그 범위만 복사한다.
+        expect(realm, "var big = new Uint8Array(100000); big[70000] = 7; big.subarray(70000, 70002)",
+                new byte[] { 7, 0 });
+        expect(realm, "new Uint8Array(0)", new byte[0]);
+        // 분리한 버퍼와 그 뷰는 TypeError 다.
+        realm.evaluateScript("var moved = new ArrayBuffer(4); var view = new Uint8Array(moved); moved.transfer()",
+                "buffer.js");
+        expectTypeError(realm, "moved");
+        expectTypeError(realm, "view");
+        expectTypeError(realm, "null");
+        expectTypeError(realm, "[1, 2]");
         System.out.println("WebAssembly buffer source OK");
+    }
+
+    /** Checks that copying the value of a source fails with a TypeError. / 원본의 값을 복사하면 TypeError 로 실패하는지 확인한다.
+     * @param realm realm / realm
+     * @param source expression / 식 */
+    private static void expectTypeError(JsRealm realm, String source) {
+        JsValue value = realm.evaluateScript(source, "buffer.js");
+        try {
+            WasmBufferSource.copy(value);
+        } catch (JsException expected) {
+            return;
+        }
+        throw new AssertionError("Accepted " + source);
     }
 
     /** Evaluates a source and compares the copied bytes. / 원본을 실행해 복사 바이트를 비교한다.
@@ -46,6 +70,7 @@ public final class WasmBufferSourceTest {
         if (actual.length != expected.length) {
             throw new AssertionError(source + " length " + actual.length);
         }
+        // 모든 바이트를 기대값과 비교한다.
         for (int index = 0; index < expected.length; index++) {
             if (actual[index] != expected[index]) {
                 throw new AssertionError(source + " byte " + index);

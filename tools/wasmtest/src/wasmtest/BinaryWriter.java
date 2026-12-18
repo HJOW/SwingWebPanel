@@ -35,6 +35,7 @@ public final class BinaryWriter {
      */
     public BinaryWriter u32(int value) {
         int remaining = value;
+        // 하위 7비트씩 내보내며 남은 값이 0 이 될 때까지 부호 없는 LEB128 로 쓴다.
         do {
             int next = remaining & 0x7f;
             remaining = remaining >>> 7;
@@ -52,6 +53,7 @@ public final class BinaryWriter {
      */
     public BinaryWriter u64(long value) {
         long remaining = value;
+        // 64비트 값을 7비트 묶음으로 나눠 상위가 0 이 될 때까지 쓴다.
         do {
             int next = (int) (remaining & 0x7f);
             remaining = remaining >>> 7;
@@ -69,6 +71,7 @@ public final class BinaryWriter {
      */
     public BinaryWriter s32(int value) {
         int remaining = value;
+        // 남은 비트가 부호 확장만 남을 때까지 부호 있는 LEB128 바이트를 쓴다.
         while (true) {
             int next = remaining & 0x7f;
             remaining >>= 7;
@@ -89,6 +92,7 @@ public final class BinaryWriter {
      */
     public BinaryWriter s64(long value) {
         long remaining = value;
+        // 64비트 부호 있는 값을 부호 비트가 확정될 때까지 7비트씩 쓴다.
         while (true) {
             int next = (int) (remaining & 0x7f);
             remaining >>= 7;

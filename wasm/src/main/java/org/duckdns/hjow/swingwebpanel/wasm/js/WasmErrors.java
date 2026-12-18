@@ -1,31 +1,101 @@
 package org.duckdns.hjow.swingwebpanel.wasm.js;
 
 import org.duckdns.hjow.swingwebpanel.js.ErrorKind;
+import org.duckdns.hjow.swingwebpanel.js.Js;
+import org.duckdns.hjow.swingwebpanel.js.JsErrorObject;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsString;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
+import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.PropertyDescriptor;
 
 /**
- * Creates the errors of the WebAssembly JavaScript API at the stage where they
- * occur (JS §5.7): {@code CompileError} for decoding and validation,
- * {@code LinkError} for instantiation, {@code RuntimeError} for traps, and the
- * Web IDL {@code TypeError}/{@code RangeError} for argument errors. The thrown
- * value is the error object of the current realm, so {@code instanceof} works
- * there, and a host-thrown value keeps its identity.
+ * The errors of the WebAssembly JavaScript API (JS §5.7 and §6):
+ * {@code CompileError}, {@code LinkError} and {@code RuntimeError} follow the
+ * ECMAScript NativeError object structure, and are raised at the stage where
+ * the failure occurs. Argument errors use {@code TypeError}/{@code RangeError}.
  * <p>
- * WebAssembly JavaScript API 의 오류를 발생 단계에 맞춰 만든다(JS §5.7):
- * 해석·검증에는 {@code CompileError}, 인스턴스화에는 {@code LinkError}, 트랩에는
- * {@code RuntimeError}, 인수 오류에는 Web IDL {@code TypeError}·
- * {@code RangeError} 다. 던지는 값은 현재 realm 의 오류 객체이므로 그 realm 에서
- * {@code instanceof} 가 성립하고, 호스트가 던진 값은 동일성을 유지한다.
+ * WebAssembly JavaScript API 의 오류(JS §5.7·§6)다. {@code CompileError}·
+ * {@code LinkError}·{@code RuntimeError} 는 ECMAScript NativeError 객체 구조를
+ * 따르며 실패가 일어난 단계에서 발생시킨다. 인수 오류는
+ * {@code TypeError}·{@code RangeError} 를 쓴다.
  */
 public final class WasmErrors {
 
+    /** Names of the WebAssembly error classes. / WebAssembly 오류 클래스 이름. */
+    private static final String[] NAMES = { "CompileError", "LinkError", "RuntimeError" };
+
     /** Prevents construction of the stateless utility. / 상태 없는 유틸리티의 인스턴스 생성을 막는다. */
     private WasmErrors() {
+    }
+
+    /**
+     * Installs the three error constructors on the namespace.
+     * 네임스페이스에 세 오류 생성자를 설치한다.
+     *
+     * @param realm realm / realm
+     * @param namespace WebAssembly namespace / WebAssembly 네임스페이스
+     */
+    static void install(JsRealm realm, JsObject namespace) {
+        JsObject errorConstructor = realm.getIntrinsic("%Error%");
+        // NativeError 마다 %Error% 를 상속하는 생성자와 %Error.prototype% 을 상속하는 프로토타입을 만든다.
+        for (int index = 0; index < NAMES.length; index++) {
+            final String name = NAMES[index];
+            final String intrinsic = intrinsicName(name);
+            JsObject prototype = new JsObject(realm.getErrorPrototype(ErrorKind.ERROR));
+            NativeFunction constructor = new NativeFunction(realm, errorConstructor, name, 1, new NativeFunction.Call() {
+                /** Creates an error when called without new. / new 없이 호출하면 오류 객체를 만든다. */
+                public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                    return create(r.getIntrinsic(intrinsic), args);
+                }
+            }, new NativeFunction.Construct() {
+                /** Creates an error with the prototype of new.target. / new.target 의 프로토타입으로 오류를 만든다. */
+                public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
+                    return create(Ops.getIntrinsicPrototypeFromConstructor(r, newTarget, intrinsic), args);
+                }
+            });
+            constructor.defineOwnProperty("prototype", PropertyDescriptor.data(prototype, false, false, false));
+            prototype.defineOwnProperty("constructor", PropertyDescriptor.data(constructor, true, false, true));
+            prototype.defineOwnProperty("name", PropertyDescriptor.data(JsString.of(name), true, false, true));
+            prototype.defineOwnProperty("message", PropertyDescriptor.data(JsString.EMPTY, true, false, true));
+            namespace.defineOwnProperty(name, PropertyDescriptor.data(constructor, true, false, true));
+            realm.setIntrinsic(intrinsic, prototype);
+        }
+    }
+
+    /** Creates an error instance from constructor arguments. / 생성자 인수로 오류 인스턴스를 만든다.
+     * @param prototype prototype / 프로토타입
+     * @param args message and options / message 와 options
+     * @return error object / 오류 객체 */
+    private static JsObject create(JsObject prototype, JsValue[] args) {
+        JsErrorObject error = new JsErrorObject(prototype);
+        String text = "";
+        if (args.length > 0 && !args[0].isUndefined()) {
+            text = Ops.toString(args[0]);
+            error.defineOwnProperty("message", PropertyDescriptor.data(JsString.of(text), true, false, true));
+        }
+        JsValue options = Js.arg(args, 1);
+        // InstallErrorCause: options 객체에 cause 가 있으면 옮긴다.
+        if (options instanceof JsObject && ((JsObject) options).hasProperty("cause")) {
+            JsValue cause = ((JsObject) options).get("cause", options);
+            error.defineOwnProperty("cause", PropertyDescriptor.data(cause, true, false, true));
+        }
+        addStack(error, prototype, text);
+        return error;
+    }
+
+    /** Adds the non-standard stack text used by this engine. / 이 엔진이 쓰는 비표준 stack 글을 더한다.
+     * @param error error object / 오류 객체
+     * @param prototype prototype giving the name / 이름을 주는 프로토타입
+     * @param message message / 메시지 */
+    private static void addStack(JsObject error, JsObject prototype, String message) {
+        JsValue name = prototype.get("name", prototype);
+        String head = (name.isUndefined() ? "Error" : Ops.toString(name)) + (message.length() == 0 ? "" : ": " + message);
+        error.defineOwnProperty("stack",
+                PropertyDescriptor.data(JsString.of(head + "\n    at <anonymous>"), true, false, true));
     }
 
     /**
@@ -87,9 +157,8 @@ public final class WasmErrors {
     }
 
     /**
-     * Creates one error object with the namespace prototype of the realm and
-     * wraps it as the thrown value.
-     * realm 의 네임스페이스 프로토타입으로 오류 객체를 만들어 던질 값으로 감싼다.
+     * Creates one error object with the intrinsic prototype of the realm.
+     * realm 의 내장 프로토타입으로 오류 객체 하나를 만든다.
      *
      * @param realm    realm of the error / 오류의 realm
      * @param typeName CompileError, LinkError or RuntimeError
@@ -97,19 +166,21 @@ public final class WasmErrors {
      * @return exception carrying the error object / 오류 객체를 담은 예외
      */
     private static JsException webAssemblyError(JsRealm realm, String typeName, String message) {
-        JsObject global = realm.getGlobalObject();
-        JsValue namespace = global.get(WasmNamespace.NAME, global);
-        JsObject error;
-        if (namespace instanceof JsObject) {
-            JsObject object = (JsObject) namespace;
-            JsValue constructor = object.get(typeName, object);
-            JsObject prototype = (JsObject) ((JsObject) constructor).get("prototype", (JsObject) constructor);
-            error = new JsObject(prototype);
-        } else {
-            // 네임스페이스가 없으면 기본 오류로 대체한다.
-            error = new JsObject(realm.getErrorPrototype(ErrorKind.ERROR));
+        JsObject prototype = realm.getIntrinsic(intrinsicName(typeName));
+        if (prototype == null) {
+            // 네임스페이스를 설치하지 않은 realm 은 기본 Error 를 쓴다.
+            prototype = realm.getErrorPrototype(ErrorKind.ERROR);
         }
+        JsErrorObject error = new JsErrorObject(prototype);
         error.defineOwnProperty("message", PropertyDescriptor.data(JsString.of(message), true, false, true));
+        addStack(error, prototype, message);
         return new JsException(error);
+    }
+
+    /** Returns the intrinsic name of an error prototype. / 오류 프로토타입의 내장 이름을 반환한다.
+     * @param name error name / 오류 이름
+     * @return intrinsic name / 내장 이름 */
+    private static String intrinsicName(String name) {
+        return "%WebAssembly." + name + ".prototype%";
     }
 }

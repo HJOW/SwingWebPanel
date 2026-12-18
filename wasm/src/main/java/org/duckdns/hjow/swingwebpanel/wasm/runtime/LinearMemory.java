@@ -209,6 +209,7 @@ public final class LinearMemory {
     public int loadInt(long address, int width) {
         checkRange(address, width);
         int result = 0;
+        // 바이트를 리틀 엔디언 순서로 합친다.
         for (int index = 0; index < width; index++) {
             result |= (data[(int) address + index] & 0xff) << (index * 8);
         }
@@ -225,6 +226,7 @@ public final class LinearMemory {
      */
     public void storeInt(long address, int width, int value) {
         checkRange(address, width);
+        // 값을 낮은 바이트부터 쓴다.
         for (int index = 0; index < width; index++) {
             data[(int) address + index] = (byte) (value >>> (index * 8));
         }
@@ -240,6 +242,7 @@ public final class LinearMemory {
     public long loadLong(long address) {
         checkRange(address, 8);
         long result = 0;
+        // 여덟 바이트를 리틀 엔디언 순서로 합친다.
         for (int index = 0; index < 8; index++) {
             result |= ((long) (data[(int) address + index] & 0xff)) << (index * 8);
         }
@@ -255,8 +258,27 @@ public final class LinearMemory {
      */
     public void storeLong(long address, long value) {
         checkRange(address, 8);
+        // 여덟 바이트를 낮은 바이트부터 쓴다.
         for (int index = 0; index < 8; index++) {
             data[(int) address + index] = (byte) (value >>> (index * 8));
         }
+    }
+
+    /**
+     * The embedder object of this resource (one per agent), such as a JavaScript wrapper.
+     * 이 자원의 임베더 객체(에이전트당 하나)다. 예: JavaScript 래퍼.
+     */
+    private Object embedderObject;
+
+    /** Returns the cached embedder object. / 캐시한 임베더 객체를 반환한다.
+     * @return object or null / 객체 또는 null */
+    public Object getEmbedderObject() {
+        return embedderObject;
+    }
+
+    /** Caches the embedder object. / 임베더 객체를 캐시한다.
+     * @param object embedder object / 임베더 객체 */
+    public void setEmbedderObject(Object object) {
+        embedderObject = object;
     }
 }

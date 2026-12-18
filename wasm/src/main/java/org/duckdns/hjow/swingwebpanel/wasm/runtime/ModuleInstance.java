@@ -94,6 +94,12 @@ public final class ModuleInstance {
         return functionAddresses.size() - 1;
     }
 
+    /** Returns the number of functions allocated so far. / 지금까지 할당한 함수 수를 반환한다.
+     * @return function count / 함수 수 */
+    public int getFunctionCount() {
+        return functionAddresses.size();
+    }
+
     /**
      * Adds a table address and returns its index.
      * 테이블 주소를 추가하고 인덱스를 반환한다.

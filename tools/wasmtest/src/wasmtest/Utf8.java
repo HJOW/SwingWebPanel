@@ -27,6 +27,7 @@ public final class Utf8 {
         StringBuilder text = new StringBuilder(length);
         int index = offset;
         int end = offset + length;
+        // 범위 끝까지 UTF-8 시퀀스를 하나씩 해독한다.
         while (index < end) {
             int first = bytes[index] & 0xff;
             int codePoint;
@@ -47,6 +48,7 @@ public final class Utf8 {
                 throw new WastParseException("Malformed UTF-8 lead byte");
             }
             index++;
+            // 선두 바이트가 요구한 연속 바이트를 검사해 코드 포인트에 합친다.
             for (int continuation = 0; continuation < needed; continuation++) {
                 if (index >= end) {
                     throw new WastParseException("Truncated UTF-8 sequence");

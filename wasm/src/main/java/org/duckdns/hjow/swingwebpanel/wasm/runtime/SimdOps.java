@@ -30,11 +30,11 @@ final class SimdOps {
             return;
         }
         if (sub == 12) { // v128.const
-            interpreter.push(Vector128.fromBytes(instruction.getBytes()));
+            interpreter.push(Vector128.fromBytes(instruction.getImmediateBytes()));
             return;
         }
         if (sub == 13) { // i8x16.shuffle
-            shuffle(interpreter, instruction.getBytes());
+            shuffle(interpreter, instruction.getImmediateBytes());
             return;
         }
         if (sub == 14) { // i8x16.swizzle
@@ -73,6 +73,7 @@ final class SimdOps {
         if (sub == 98) { // i8x16.popcnt
             long[] lanes = Vector128.fromValue(interpreter.pop());
             long[] result = Vector128.zero();
+            // 바이트 레인마다 1인 비트 수를 센다.
             for (int lane = 0; lane < 16; lane++) {
                 Vector128.setI8(result, lane, Integer.bitCount(Vector128.getI8(lanes, lane)));
             }
@@ -258,6 +259,7 @@ final class SimdOps {
             WasmValue value = interpreter.pop();
             long address = (interpreter.pop().asI32() & 0xffffffffL) + offset;
             byte[] bytes = Vector128.toBytes(value);
+            // 벡터 16바이트를 메모리에 쓴다.
             for (int index = 0; index < 16; index++) {
                 memory.store8(address + index, bytes[index]);
             }
@@ -269,6 +271,7 @@ final class SimdOps {
             int width = 1 << (sub - 88);
             byte[] bytes = Vector128.toBytes(value);
             int start = instruction.getLane() * width;
+            // 선택한 레인의 바이트를 메모리에 쓴다.
             for (int index = 0; index < width; index++) {
                 memory.store8(address + index, bytes[start + index]);
             }
@@ -280,6 +283,7 @@ final class SimdOps {
             int width = 1 << (sub - 84);
             byte[] bytes = Vector128.toBytes(value);
             int start = instruction.getLane() * width;
+            // 메모리에서 선택한 레인의 바이트를 읽는다.
             for (int index = 0; index < width; index++) {
                 bytes[start + index] = (byte) memory.load8(address + index);
             }
@@ -294,16 +298,19 @@ final class SimdOps {
         if (sub >= 1 && sub <= 6) { // 8x8/16x4/32x2 extending loads
             long[] lanes = Vector128.zero();
             if (sub == 1 || sub == 2) {
+                // 8비트 값 여덟 개를 16비트 레인으로 확장한다.
                 for (int lane = 0; lane < 8; lane++) {
                     int raw = (int) read(memory, address + lane, 1);
                     Vector128.setI16(lanes, lane, sub == 1 ? (byte) raw : raw);
                 }
             } else if (sub == 3 || sub == 4) {
+                // 16비트 값 네 개를 32비트 레인으로 확장한다.
                 for (int lane = 0; lane < 4; lane++) {
                     int raw = (int) read(memory, address + lane * 2L, 2);
                     Vector128.setI32(lanes, lane, sub == 3 ? (short) raw : raw & 0xffff);
                 }
             } else {
+                // 32비트 값 두 개를 64비트 레인으로 확장한다.
                 for (int lane = 0; lane < 2; lane++) {
                     long raw = read(memory, address + lane * 4L, 4);
                     Vector128.setI64(lanes, lane, sub == 5 ? (int) raw : raw & 0xffffffffL);
@@ -316,6 +323,7 @@ final class SimdOps {
             int width = 1 << (sub - 7);
             long raw = read(memory, address, width);
             long[] lanes = Vector128.zero();
+            // 읽은 값을 모든 레인에 복제한다.
             for (int lane = 0; lane < 16 / width; lane++) {
                 if (width == 1) {
                     Vector128.setI8(lanes, lane, (int) raw);
@@ -349,6 +357,7 @@ final class SimdOps {
      */
     private static long read(LinearMemory memory, long address, int width) {
         long result = 0;
+        // 바이트를 리틀 엔디언 순서로 합친다.
         for (int index = 0; index < width; index++) {
             result |= ((long) memory.load8(address + index)) << (index * 8);
         }
@@ -368,6 +377,7 @@ final class SimdOps {
         long[] first = Vector128.fromValue(interpreter.pop());
         long[] result = Vector128.zero();
         int count = 128 / width;
+        // 레인마다 부호 여부에 맞춰 비교한다.
         for (int lane = 0; lane < count; lane++) {
             boolean signed = mode == 0 || mode == 1 || (mode & 1) == 0;
             boolean outcome;
@@ -401,6 +411,7 @@ final class SimdOps {
         long[] first = Vector128.fromValue(interpreter.pop());
         long[] result = Vector128.zero();
         int count = width == 32 ? 4 : 2;
+        // 부동소수점 레인마다 비교한다.
         for (int lane = 0; lane < count; lane++) {
             double x = width == 32 ? Vector128.getF32(first, lane) : Vector128.getF64(first, lane);
             double y = width == 32 ? Vector128.getF32(second, lane) : Vector128.getF64(second, lane);
@@ -442,6 +453,7 @@ final class SimdOps {
         int count = 128 / width;
         boolean minimum = local <= 1;
         boolean signed = local == 0 || local == 2;
+        // 레인마다 최솟값 또는 최댓값을 고른다.
         for (int lane = 0; lane < count; lane++) {
             long chosen;
             if (signed) {
@@ -497,6 +509,7 @@ final class SimdOps {
         long[] result = Vector128.zero();
         long min = signed ? -(1L << (resultWidth - 1)) : 0;
         long max = signed ? (1L << (resultWidth - 1)) - 1 : (1L << resultWidth) - 1;
+        // 넓은 레인 값을 범위 안으로 잘라 좁은 레인에 담는다.
         for (int lane = 0; lane < resultLanes / 2; lane++) {
             setLane(result, resultWidth, lane, clamp(signedLane(first, sourceWidth, lane), min, max));
             setLane(result, resultWidth, lane + resultLanes / 2,
@@ -519,6 +532,7 @@ final class SimdOps {
         int resultWidth = sourceWidth * 2;
         int lanes = 128 / resultWidth;
         long[] result = Vector128.zero();
+        // 선택한 절반의 레인을 넓은 폭으로 확장한다.
         for (int lane = 0; lane < lanes; lane++) {
             int sourceLane = (high ? lanes : 0) + lane;
             long value = signed ? signedLane(source, sourceWidth, sourceLane)
@@ -543,6 +557,7 @@ final class SimdOps {
         int resultWidth = sourceWidth * 2;
         int lanes = 128 / resultWidth;
         long[] result = Vector128.zero();
+        // 선택한 절반의 레인끼리 곱해 넓은 레인에 담는다.
         for (int lane = 0; lane < lanes; lane++) {
             int sourceLane = (high ? lanes : 0) + lane;
             long x = signed ? signedLane(first, sourceWidth, sourceLane) : rawLane(first, sourceWidth, sourceLane);
@@ -565,6 +580,7 @@ final class SimdOps {
         int resultWidth = sourceWidth * 2;
         int lanes = 128 / resultWidth;
         long[] result = Vector128.zero();
+        // 이웃한 두 레인을 더해 넓은 레인에 담는다.
         for (int lane = 0; lane < lanes; lane++) {
             long x = signed ? signedLane(source, sourceWidth, lane * 2)
                     : rawLane(source, sourceWidth, lane * 2);
@@ -585,6 +601,7 @@ final class SimdOps {
         long[] second = Vector128.fromValue(interpreter.pop());
         long[] first = Vector128.fromValue(interpreter.pop());
         long[] result = Vector128.zero();
+        // 16비트 곱 두 개를 더해 32비트 레인에 담는다.
         for (int lane = 0; lane < 4; lane++) {
             int x0 = (short) Vector128.getI16(first, lane * 2);
             int x1 = (short) Vector128.getI16(first, lane * 2 + 1);
@@ -609,6 +626,7 @@ final class SimdOps {
         long[] first = Vector128.fromValue(interpreter.pop());
         long[] result = Vector128.zero();
         int count = width == 32 ? 4 : 2;
+        // 부동소수점 레인마다 단항 연산을 적용한다.
         for (int lane = 0; lane < count; lane++) {
             if (width == 32) {
                 float x = Vector128.getF32(first, lane);
@@ -708,6 +726,7 @@ final class SimdOps {
         if (sub == 247 || sub == 248) { // i32x4.trunc_sat_f32x4_s/u
             long[] source = Vector128.fromValue(interpreter.pop());
             long[] result = Vector128.zero();
+            // 단정도 레인을 포화 변환한 정수로 바꾼다.
             for (int lane = 0; lane < 4; lane++) {
                 Vector128.setI32(result, lane, truncSat(Vector128.getF32(source, lane), sub == 247));
             }
@@ -717,6 +736,7 @@ final class SimdOps {
         if (sub == 249 || sub == 250) { // f32x4.convert_i32x4_s/u
             long[] source = Vector128.fromValue(interpreter.pop());
             long[] result = Vector128.zero();
+            // 정수 레인을 단정도 값으로 바꾼다.
             for (int lane = 0; lane < 4; lane++) {
                 int value = Vector128.getI32(source, lane);
                 Vector128.setF32(result, lane, sub == 249 ? (float) value : (float) (value & 0xffffffffL));
@@ -727,6 +747,7 @@ final class SimdOps {
         if (sub == 251 || sub == 252) { // i32x4.trunc_sat_f64x2_s_zero
             long[] source = Vector128.fromValue(interpreter.pop());
             long[] result = Vector128.zero();
+            // 배정도 레인을 포화 변환하고 상위 레인은 0으로 둔다.
             for (int lane = 0; lane < 2; lane++) {
                 Vector128.setI32(result, lane, truncSat(Vector128.getF64(source, lane), sub == 251));
             }
@@ -736,6 +757,7 @@ final class SimdOps {
         // f64x2.convert_low_i32x4_s/u
         long[] source = Vector128.fromValue(interpreter.pop());
         long[] result = Vector128.zero();
+        // 하위 정수 레인을 배정도 값으로 바꾼다.
         for (int lane = 0; lane < 2; lane++) {
             int value = Vector128.getI32(source, lane);
             Vector128.setF64(result, lane, sub == 253 ? (double) value : (double) (value & 0xffffffffL));
@@ -800,6 +822,7 @@ final class SimdOps {
         long[] first = Vector128.fromValue(interpreter.pop());
         long[] result = Vector128.zero();
         int count = 128 / width;
+        // 정수 레인마다 단항 연산을 적용한다.
         for (int lane = 0; lane < count; lane++) {
             long r;
             if (signed) {
@@ -839,6 +862,7 @@ final class SimdOps {
         long[] first = Vector128.fromValue(interpreter.pop());
         long[] result = Vector128.zero();
         int count = 128 / width;
+        // 정수 레인마다 이항 연산을 적용한다.
         for (int lane = 0; lane < count; lane++) {
             long x = rawLane(first, width, lane);
             long y = rawLane(second, width, lane);
@@ -857,6 +881,7 @@ final class SimdOps {
         long[] second = Vector128.fromValue(interpreter.pop());
         long[] first = Vector128.fromValue(interpreter.pop());
         long[] result = Vector128.zero();
+        // 16비트 레인마다 Q15 곱셈을 반올림하고 포화시킨다.
         for (int lane = 0; lane < 8; lane++) {
             int x = (short) Vector128.getI16(first, lane);
             int y = (short) Vector128.getI16(second, lane);
@@ -879,6 +904,7 @@ final class SimdOps {
         long[] first = Vector128.fromValue(interpreter.pop());
         long[] result = Vector128.zero();
         int count = 128 / width;
+        // 레인마다 포화 연산을 적용한다.
         for (int lane = 0; lane < count; lane++) {
             long x = signedLane(first, width, lane);
             long r;
@@ -915,6 +941,7 @@ final class SimdOps {
         long[] result = Vector128.zero();
         int count = 128 / width;
         int shift = amount & (width - 1);
+        // 레인마다 지정한 비트만큼 옮긴다.
         for (int lane = 0; lane < count; lane++) {
             long r;
             if (mode == 0) {
@@ -988,14 +1015,17 @@ final class SimdOps {
             int value = interpreter.pop().asI32();
             long[] lanes = Vector128.zero();
             if (sub == 15) {
+                // 8비트 레인을 같은 값으로 채운다.
                 for (int lane = 0; lane < 16; lane++) {
                     Vector128.setI8(lanes, lane, value);
                 }
             } else if (sub == 16) {
+                // 16비트 레인을 같은 값으로 채운다.
                 for (int lane = 0; lane < 8; lane++) {
                     Vector128.setI16(lanes, lane, value);
                 }
             } else {
+                // 32비트 레인을 같은 값으로 채운다.
                 for (int lane = 0; lane < 4; lane++) {
                     Vector128.setI32(lanes, lane, value);
                 }
@@ -1080,6 +1110,7 @@ final class SimdOps {
         long[] second = Vector128.fromValue(interpreter.pop());
         long[] first = Vector128.fromValue(interpreter.pop());
         long[] result = Vector128.zero();
+        // 마스크가 고른 두 벡터의 바이트를 모은다.
         for (int lane = 0; lane < 16; lane++) {
             int source = mask[lane] & 0xff;
             int value = source < 16 ? Vector128.getI8(first, source) : Vector128.getI8(second, source - 16);
@@ -1099,6 +1130,7 @@ final class SimdOps {
         long[] indices = Vector128.fromValue(interpreter.pop());
         long[] source = Vector128.fromValue(interpreter.pop());
         long[] result = Vector128.zero();
+        // 색인 레인이 가리키는 바이트를 모은다.
         for (int lane = 0; lane < 16; lane++) {
             int index = Vector128.getI8(indices, lane);
             Vector128.setI8(result, lane, index < 16 ? Vector128.getI8(source, index) : 0);
@@ -1117,24 +1149,28 @@ final class SimdOps {
     private static boolean allTrue(WasmValue value, int sub) {
         long[] lanes = Vector128.fromValue(value);
         if (sub == 99) {
+            // 8비트 레인에 0이 있는지 확인한다.
             for (int lane = 0; lane < 16; lane++) {
                 if (Vector128.getI8(lanes, lane) == 0) {
                     return false;
                 }
             }
         } else if (sub == 131) {
+            // 16비트 레인에 0이 있는지 확인한다.
             for (int lane = 0; lane < 8; lane++) {
                 if (Vector128.getI16(lanes, lane) == 0) {
                     return false;
                 }
             }
         } else if (sub == 163) {
+            // 32비트 레인에 0이 있는지 확인한다.
             for (int lane = 0; lane < 4; lane++) {
                 if (Vector128.getI32(lanes, lane) == 0) {
                     return false;
                 }
             }
         } else {
+            // 64비트 레인에 0이 있는지 확인한다.
             for (int lane = 0; lane < 2; lane++) {
                 if (Vector128.getI64(lanes, lane) == 0) {
                     return false;
@@ -1156,24 +1192,28 @@ final class SimdOps {
         long[] lanes = Vector128.fromValue(value);
         int result = 0;
         if (sub == 100) {
+            // 8비트 레인의 부호 비트를 모은다.
             for (int lane = 0; lane < 16; lane++) {
                 if ((Vector128.getI8(lanes, lane) & 0x80) != 0) {
                     result |= 1 << lane;
                 }
             }
         } else if (sub == 132) {
+            // 16비트 레인의 부호 비트를 모은다.
             for (int lane = 0; lane < 8; lane++) {
                 if ((Vector128.getI16(lanes, lane) & 0x8000) != 0) {
                     result |= 1 << lane;
                 }
             }
         } else if (sub == 164) {
+            // 32비트 레인의 부호 비트를 모은다.
             for (int lane = 0; lane < 4; lane++) {
                 if (Vector128.getI32(lanes, lane) < 0) {
                     result |= 1 << lane;
                 }
             }
         } else {
+            // 64비트 레인의 부호 비트를 모은다.
             for (int lane = 0; lane < 2; lane++) {
                 if (Vector128.getI64(lanes, lane) < 0) {
                     result |= 1 << lane;

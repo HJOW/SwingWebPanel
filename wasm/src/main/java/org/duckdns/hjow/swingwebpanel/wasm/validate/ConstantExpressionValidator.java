@@ -35,6 +35,7 @@ public final class ConstantExpressionValidator {
             int allowedGlobals) {
         ValueType result = null;
         boolean produced = false;
+        // 상수식의 명령을 차례로 검사한다.
         for (int index = 0; index < expression.size(); index++) {
             Instruction instruction = expression.get(index);
             int opcode = instruction.getOpcode();

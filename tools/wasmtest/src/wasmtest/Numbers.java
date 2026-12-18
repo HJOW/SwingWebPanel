@@ -18,13 +18,13 @@ public final class Numbers {
     /** 2^64-1 as a decimal string. / 10진 문자열 2^64-1. */
     private static final BigInteger U64_MAX = new BigInteger("18446744073709551615");
 
-    /** -2^63. / -2^63. */
+    /** Smallest signed 64-bit value, -2^63. / 부호 있는 64비트 최솟값 -2^63. */
     private static final BigInteger I64_MIN = BigInteger.valueOf(Long.MIN_VALUE);
 
-    /** 2^32-1. / 2^32-1. */
+    /** Largest unsigned 32-bit value, 2^32-1. / 부호 없는 32비트 최댓값 2^32-1. */
     private static final BigInteger U32_MAX = BigInteger.valueOf(0xffffffffL);
 
-    /** -2^31. / -2^31. */
+    /** Smallest signed 32-bit value, -2^31. / 부호 있는 32비트 최솟값 -2^31. */
     private static final BigInteger I32_MIN = BigInteger.valueOf(Integer.MIN_VALUE);
 
     /** Prevents construction of the stateless utility. / 상태 없는 유틸리티의 인스턴스 생성을 막는다. */
@@ -214,6 +214,7 @@ public final class Numbers {
         String digits = body.substring(2);
         int exponent = 0;
         int exponentIndex = -1;
+        // 16진 부동소수에서 지수 표시 p 의 위치를 찾는다.
         for (int index = 0; index < digits.length(); index++) {
             char c = digits.charAt(index);
             if (c == 'p' || c == 'P') {
@@ -304,9 +305,11 @@ public final class Numbers {
             if (exponent > maxExponent) {
                 exponent = maxExponent;
             }
+            // 값이 2^exponent 보다 작으면 최소 지수까지 지수를 낮춘다.
             while (exponent > minExponent && value.compareTo(pow2(exponent)) < 0) {
                 exponent--;
             }
+            // 값이 다음 2의 거듭제곱 이상이면 지수를 올린다.
             while (value.compareTo(pow2(exponent + 1)) >= 0) {
                 exponent++;
             }
@@ -398,6 +401,7 @@ public final class Numbers {
      * @param hex true for hexadecimal literals / 16진 리터럴이면 true
      */
     private static void checkUnderscores(String text, boolean hex) {
+        // 모든 밑줄이 숫자 사이에 있는지 검사한다.
         for (int index = 0; index < text.length(); index++) {
             if (text.charAt(index) == '_') {
                 if (index == 0 || index + 1 >= text.length()
@@ -429,6 +433,7 @@ public final class Numbers {
         if (digits.length() == 0) {
             throw new WastParseException("Malformed integer: " + original);
         }
+        // 모든 글자가 해당 진법의 숫자인지 검사한다.
         for (int index = 0; index < digits.length(); index++) {
             if (Character.digit(digits.charAt(index), radix) < 0) {
                 throw new WastParseException("Malformed integer: " + original);
@@ -452,6 +457,7 @@ public final class Numbers {
             position = 2;
         }
         int digits = 0;
+        // 정수부 숫자를 건너뛰며 자릿수를 센다.
         while (position < body.length() && isHexOrDecimalDigit(body.charAt(position), hex)) {
             position++;
             digits++;
@@ -461,6 +467,7 @@ public final class Numbers {
                 throw new WastParseException("Malformed float: " + body);
             }
             position++;
+            // 소수점 뒤의 숫자를 건너뛰며 자릿수에 더한다.
             while (position < body.length() && isHexOrDecimalDigit(body.charAt(position), hex)) {
                 position++;
                 digits++;
@@ -476,6 +483,7 @@ public final class Numbers {
                 position++;
             }
             int exponentDigits = 0;
+            // 지수부의 10진 숫자를 세어 비어 있는지 확인한다.
             while (position < body.length() && isDecimalDigit(body.charAt(position))) {
                 position++;
                 exponentDigits++;

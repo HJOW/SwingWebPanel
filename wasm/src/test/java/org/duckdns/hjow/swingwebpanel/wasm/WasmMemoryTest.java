@@ -87,7 +87,8 @@ public final class WasmMemoryTest {
         expectThrown(realm, "new WebAssembly.Memory({ initial: 65537 })", "RangeError");
         expectThrown(realm, "new WebAssembly.Memory({ initial: 1, maximum: 65537 })", "RangeError");
         expectThrown(realm, "new WebAssembly.Memory({ initial: 2, maximum: 1 })", "RangeError");
-        expectThrown(realm, "new WebAssembly.Memory({ initial: 1, shared: true, maximum: 2 })", "TypeError");
+        // 2.0 의 MemoryDescriptor 에 shared 는 없으므로 무시한다.
+        expect(realm, "new WebAssembly.Memory({ initial: 1, shared: true, maximum: 2 }).buffer instanceof ArrayBuffer", "true");
         expectThrown(realm, "WebAssembly.Memory({ initial: 1 })", "TypeError");
         expectThrown(realm, "Object.getOwnPropertyDescriptor(WebAssembly.Memory.prototype, 'buffer').get.call({})",
                 "TypeError");
@@ -129,6 +130,7 @@ public final class WasmMemoryTest {
      * @param bytes bytes / 바이트 */
     private static void defineBytes(JsRealm realm, String name, byte[] bytes) {
         StringBuilder source = new StringBuilder("new Uint8Array([");
+        // 바이트를 쉼표로 이어 배열 리터럴을 만든다.
         for (int index = 0; index < bytes.length; index++) {
             if (index > 0) {
                 source.append(',');
@@ -157,11 +159,13 @@ public final class WasmMemoryTest {
      * @return joined bytes / 이은 바이트 */
     private static byte[] concat(byte[]... parts) {
         int length = 0;
+        // 조각들의 전체 길이를 구한다.
         for (int index = 0; index < parts.length; index++) {
             length += parts[index].length;
         }
         byte[] result = new byte[length];
         int position = 0;
+        // 조각을 순서대로 이어 붙인다.
         for (int index = 0; index < parts.length; index++) {
             System.arraycopy(parts[index], 0, result, position, parts[index].length);
             position += parts[index].length;

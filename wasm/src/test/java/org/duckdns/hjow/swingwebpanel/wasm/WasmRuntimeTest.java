@@ -292,6 +292,7 @@ public final class WasmRuntimeTest {
             0x41, 16, 0x41, 42, 0x41, 2, (byte) 0xfc, 11, 0,
             0x0b }, NONE);
         interpreter.invoke(init, new WasmValue[0]);
+        // 두 영역의 복사 결과를 확인한다.
         for (int index = 0; index < 3; index++) {
             if (memory.load8(index) != 9 - index || memory.load8(8 + index) != 9 - index) {
                 throw new AssertionError("Memory init or copy");

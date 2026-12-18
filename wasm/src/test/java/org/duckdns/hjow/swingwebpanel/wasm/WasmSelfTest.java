@@ -474,12 +474,12 @@ public final class WasmSelfTest {
     static void checkSimdImmediates() {
         byte[] constant = { (byte) 0xfd, 12, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0x0b };
         List<Instruction> constVector = readExpression(constant);
-        byte[] bytes = constVector.get(0).getBytes();
+        byte[] bytes = constVector.get(0).getImmediateBytes();
         if (bytes.length != 16 || bytes[0] != 0 || bytes[15] != 15 || constVector.get(0).getSubOpcode() != 12) {
             throw new AssertionError("v128.const bytes");
         }
         List<Instruction> shuffle = readExpression(new byte[] { (byte) 0xfd, 13, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0x0b });
-        if (shuffle.get(0).getBytes().length != 16 || shuffle.get(0).getBytes()[7] != 7) {
+        if (shuffle.get(0).getImmediateBytes().length != 16 || shuffle.get(0).getImmediateBytes()[7] != 7) {
             throw new AssertionError("shuffle mask");
         }
         expectImmediate(new byte[] { (byte) 0xfd, 0, 2, 8, 0x0b }, 2, 8);
@@ -848,6 +848,7 @@ public final class WasmSelfTest {
         if (sections.size() != expected.length) {
             throw new AssertionError("Section count " + sections.size() + " expected " + expected.length);
         }
+        // 섹션 순서를 확인한다.
         for (int index = 0; index < expected.length; index++) {
             if (sections.get(index).getId() != expected[index]) {
                 throw new AssertionError("Section " + index + " id " + sections.get(index).getId());
@@ -868,11 +869,13 @@ public final class WasmSelfTest {
     /** Concatenates byte arrays for test inputs. / 시험 입력을 위해 바이트 배열을 이어 붙인다. */
     private static byte[] concat(byte[]... parts) {
         int length = 0;
+        // 조각들의 전체 길이를 구한다.
         for (int index = 0; index < parts.length; index++) {
             length += parts[index].length;
         }
         byte[] result = new byte[length];
         int position = 0;
+        // 조각을 순서대로 이어 붙인다.
         for (int index = 0; index < parts.length; index++) {
             System.arraycopy(parts[index], 0, result, position, parts[index].length);
             position += parts[index].length;
@@ -919,6 +922,7 @@ public final class WasmSelfTest {
     /** Independent test-only section walker returning the end offset. / 섹션 끝 위치를 돌려주는 시험 전용 독립 순회기. */
     private static int sectionsEnd(byte[] module) {
         int[] cursor = { WasmModuleHeader.LENGTH };
+        // 섹션을 차례로 건너뛴다.
         while (cursor[0] < module.length) {
             readU32(module, cursor);
             int size = readU32(module, cursor);
@@ -935,6 +939,7 @@ public final class WasmSelfTest {
         int[] cursor = { WasmModuleHeader.LENGTH };
         int[] ids = new int[16];
         int count = 0;
+        // 섹션 수를 센다.
         while (cursor[0] < module.length) {
             int id = readU32(module, cursor);
             int size = readU32(module, cursor);
@@ -953,6 +958,7 @@ public final class WasmSelfTest {
     private static int readU32(byte[] bytes, int[] cursor) {
         int result = 0;
         int shift = 0;
+        // LEB128 바이트를 끝까지 읽는다.
         while (true) {
             if (cursor[0] >= bytes.length) {
                 throw new AssertionError("Truncated LEB128");

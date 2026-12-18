@@ -531,6 +531,8 @@ public final class WebApis {
         new EncodingApi(w).install(g);
         w.fetch = new FetchApi(w);
         w.fetch.install(g);
+        // WebAssembly 스트리밍 컴파일은 이 렐름의 Response 객체만 받는다.
+        w.realm.setWasmResponseAdapter(w.fetch.wasmResponses());
         new XhrApi(w).install(g);
         new WebSocketApi(w).install(g);
         new EventSourceApi(w).install(g);

@@ -1,5 +1,6 @@
 package wasmtest;
 
+import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -50,12 +51,15 @@ public final class SelfTest {
             + "(assert_return (invoke \"h\") (i32.const 5))\n"
             + "(module (import \"spectest\" \"print_i32\" (func (param i32))))\n"
             + "(assert_invalid (module (func (result i32))) \"type mismatch\")\n"
-            + "(assert_malformed (module binary \"\\00asm\") \"unexpected end\")\n";
-        ScriptRunner.Result result = new ScriptRunner("inline.wast", script.getBytes()).run();
+            + "(assert_malformed (module binary \"\\00asm\") \"unexpected end\")\n"
+            + "(module quote \"(func (export \\\"q\\\") (result i32) \" \"i32.const 9)\")\n"
+            + "(assert_return (invoke \"q\") (i32.const 9))\n"
+            + "(assert_malformed (module quote \"(func (result i32) i32.const\") \"unexpected token\")\n";
+        ScriptRunner.Result result = new ScriptRunner("inline.wast", script.getBytes(Charset.forName("UTF-8"))).run();
         if (!result.getFailures().isEmpty()) {
             throw new AssertionError("Script failures: " + result.getFailures());
         }
-        if (result.getPassed() < 7) {
+        if (result.getPassed() < 9) {
             throw new AssertionError("Script passed " + result.getPassed());
         }
     }
@@ -115,7 +119,7 @@ public final class SelfTest {
         FunctionBody simd = decodeModule("(module (func (result v128) v128.const i32x4 1 2 3 4))").getCodes().get(0);
         Instruction vector = simd.getInstructions().get(0);
         if (vector.getOpcode() != 0xfd || vector.getSubOpcode() != 12
-                || vector.getBytes()[0] != 1 || vector.getBytes()[4] != 2) {
+                || vector.getImmediateBytes()[0] != 1 || vector.getImmediateBytes()[4] != 2) {
             throw new AssertionError("v128.const text");
         }
         FunctionBody lane = decodeModule("(module (func (param v128) (result i32) local.get 0 i32x4.extract_lane 2))").getCodes().get(0);
@@ -123,7 +127,7 @@ public final class SelfTest {
             throw new AssertionError("SIMD lane text");
         }
         FunctionBody shuffle = decodeModule("(module (func (param v128 v128) (result v128) local.get 0 local.get 1 i8x16.shuffle 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15))").getCodes().get(0);
-        if (shuffle.getInstructions().get(2).getBytes().length != 16) {
+        if (shuffle.getInstructions().get(2).getImmediateBytes().length != 16) {
             throw new AssertionError("SIMD shuffle text");
         }
         FunctionBody simdMemory = decodeModule("(module (memory 1) (func (result v128) i32.const 0 v128.load offset=16 align=8))").getCodes().get(0);
@@ -338,10 +342,11 @@ public final class SelfTest {
         Token string = tokens("\"a\\00\\ff\\t\\n\\\"\\\\\\u{1F600}\"").get(0);
         byte[] expected = { 'a', 0, (byte) 0xff, '\t', '\n', '"', '\\',
             (byte) 0xf0, (byte) 0x9f, (byte) 0x98, (byte) 0x80 };
-        byte[] actual = string.getBytes();
+        byte[] actual = string.getStringBytes();
         if (actual.length != expected.length) {
             throw new AssertionError("String length " + actual.length);
         }
+        // 해독한 문자열 바이트를 하나씩 비교한다.
         for (int index = 0; index < expected.length; index++) {
             if (actual[index] != expected[index]) {
                 throw new AssertionError("String byte " + index);
@@ -360,8 +365,9 @@ public final class SelfTest {
      * @return tokens including EOF / EOF 를 포함한 토큰
      */
     private static List<Token> tokens(String source) {
-        Lexer lexer = new Lexer(source.getBytes());
+        Lexer lexer = new Lexer(source.getBytes(Charset.forName("UTF-8")));
         List<Token> tokens = new ArrayList<Token>();
+        // EOF 토큰을 만날 때까지 토큰을 모은다.
         while (true) {
             Token token = lexer.next();
             tokens.add(token);
@@ -381,6 +387,7 @@ public final class SelfTest {
         if (tokens.size() != expected.length) {
             throw new AssertionError("Token count " + tokens.size());
         }
+        // 토큰 종류를 순서대로 비교한다.
         for (int index = 0; index < expected.length; index++) {
             if (tokens.get(index).getKind() != expected[index]) {
                 throw new AssertionError("Token kind " + index);

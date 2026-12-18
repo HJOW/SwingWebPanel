@@ -99,6 +99,7 @@ public final class ValueType {
      * @return type or null when unknown / 알 수 없으면 null
      */
     public static ValueType forCode(int code) {
+        // 부호가 일치하는 값 타입을 찾는다.
         for (int index = 0; index < ALL.length; index++) {
             if (ALL[index].code == code) {
                 return ALL[index];

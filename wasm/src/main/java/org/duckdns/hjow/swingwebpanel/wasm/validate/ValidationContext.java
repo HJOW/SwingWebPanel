@@ -98,6 +98,7 @@ public final class ValidationContext {
         List<TableType> tables = new ArrayList<TableType>();
         List<MemoryType> memories = new ArrayList<MemoryType>();
         List<GlobalType> globals = new ArrayList<GlobalType>();
+        // 가져오기를 종류별 색인 공간에 더한다.
         for (int index = 0; index < module.getImports().size(); index++) {
             Import entry = module.getImports().get(index);
             if (entry.getKind() == Import.FUNCTION) {
@@ -111,23 +112,27 @@ public final class ValidationContext {
             }
         }
         int[] definedFunctions = module.getFunctions();
+        // 정의한 함수의 타입을 색인 공간에 더한다.
         for (int index = 0; index < definedFunctions.length; index++) {
             functions.add(resolveType(types, definedFunctions[index]));
         }
         tables.addAll(module.getTables());
         memories.addAll(module.getMemories());
+        // 정의한 전역의 타입을 더한다.
         for (int index = 0; index < module.getGlobals().size(); index++) {
             globals.add(module.getGlobals().get(index).getType());
         }
         Set<Integer> declared = new HashSet<Integer>();
         collectDeclared(module, declared);
         int importedGlobalCount = 0;
+        // 가져온 전역의 수를 센다.
         for (int index = 0; index < module.getImports().size(); index++) {
             if (module.getImports().get(index).getKind() == Import.GLOBAL) {
                 importedGlobalCount++;
             }
         }
         List<ValueType> elementTypes = new ArrayList<ValueType>();
+        // 요소 세그먼트의 타입을 모은다.
         for (int index = 0; index < module.getElements().size(); index++) {
             elementTypes.add(module.getElements().get(index).getElementType());
         }
@@ -161,10 +166,12 @@ public final class ValidationContext {
      * @param declared destination set / 대상 집합
      */
     private static void collectDeclared(WasmModule module, Set<Integer> declared) {
+        // 전역 초기식의 ref.func 을 모은다.
         for (int index = 0; index < module.getGlobals().size(); index++) {
             Global global = module.getGlobals().get(index);
             collectRefFunc(global.getInit(), declared);
         }
+        // 요소 세그먼트가 선언한 함수를 모은다.
         for (int index = 0; index < module.getElements().size(); index++) {
             ElementSegment segment = module.getElements().get(index);
             if (segment.getOffset() != null) {
@@ -172,22 +179,26 @@ public final class ValidationContext {
             }
             if (segment.getFunctionIndices() != null) {
                 int[] functionIndices = segment.getFunctionIndices();
+                // 함수 인덱스 목록을 선언에 더한다.
                 for (int item = 0; item < functionIndices.length; item++) {
                     declared.add(Integer.valueOf(functionIndices[item]));
                 }
             }
             if (segment.getExpressions() != null) {
+                // 요소 상수식의 ref.func 을 모은다.
                 for (int item = 0; item < segment.getExpressions().size(); item++) {
                     collectRefFunc(Arrays.asList(segment.getExpressions().get(item)), declared);
                 }
             }
         }
+        // 데이터 세그먼트의 오프셋 식을 확인한다.
         for (int index = 0; index < module.getData().size(); index++) {
             DataSegment segment = module.getData().get(index);
             if (segment.getOffset() != null) {
                 collectRefFunc(segment.getOffset(), declared);
             }
         }
+        // 내보낸 함수를 선언에 더한다.
         for (int index = 0; index < module.getExports().size(); index++) {
             Export export = module.getExports().get(index);
             if (export.getKind() == Export.FUNCTION) {
@@ -204,6 +215,7 @@ public final class ValidationContext {
      * @param declared destination set / 대상 집합
      */
     private static void collectRefFunc(List<Instruction> instructions, Set<Integer> declared) {
+        // 명령 목록에서 ref.func 을 찾는다.
         for (int index = 0; index < instructions.size(); index++) {
             Instruction instruction = instructions.get(index);
             if (instruction.getOpcode() == Instruction.REF_FUNC) {

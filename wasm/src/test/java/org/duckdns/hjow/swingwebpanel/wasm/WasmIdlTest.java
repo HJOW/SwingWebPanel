@@ -17,10 +17,11 @@ public final class WasmIdlTest {
         String[] namespaceMembers = { "Module", "Instance", "Memory", "Table", "Global",
             "CompileError", "LinkError", "RuntimeError",
             "validate", "compile", "instantiate", "compileStreaming", "instantiateStreaming" };
+        // 이름 공간의 모든 연산을 확인한다.
         for (int index = 0; index < namespaceMembers.length; index++) {
             expect(realm, "typeof WebAssembly." + namespaceMembers[index], "function");
             expect(realm, "Object.getOwnPropertyDescriptor(WebAssembly, '" + namespaceMembers[index]
-                    + "').enumerable", "false");
+                    + "').enumerable", namespaceMembers[index].charAt(0) <= 'Z' ? "false" : "true");
             expect(realm, "Object.getOwnPropertyDescriptor(WebAssembly, '" + namespaceMembers[index]
                     + "').writable", "true");
         }
@@ -28,7 +29,7 @@ public final class WasmIdlTest {
         expect(realm, "WebAssembly.Module.name", "Module");
         expect(realm, "WebAssembly.Module.length", "1");
         expect(realm, "WebAssembly.Instance.length", "1");
-        expect(realm, "WebAssembly.Memory.length", "0");
+        expect(realm, "WebAssembly.Memory.length", "1");
         expect(realm, "WebAssembly.Table.length", "1");
         expect(realm, "WebAssembly.Global.length", "1");
         expect(realm, "Object.getOwnPropertyDescriptor(WebAssembly.Module, 'prototype').writable", "false");
@@ -42,7 +43,7 @@ public final class WasmIdlTest {
         expect(realm, "WebAssembly.Memory.prototype.toFixedLengthBuffer.length", "0");
         expect(realm, "WebAssembly.Memory.prototype.toResizableBuffer.length", "0");
         expect(realm, "WebAssembly.Table.prototype.get.length", "1");
-        expect(realm, "WebAssembly.Table.prototype.set.length", "2");
+        expect(realm, "WebAssembly.Table.prototype.set.length", "1");
         expect(realm, "WebAssembly.Table.prototype.grow.length", "1");
         expect(realm, "WebAssembly.Global.prototype.valueOf.length", "0");
         // 접근자 기술자

@@ -54,6 +54,7 @@ public final class Main {
                 File file = new File(args[1]);
                 Lexer lexer = new Lexer(readFile(file));
                 List<Token> tokens = new java.util.ArrayList<Token>();
+                // EOF 토큰까지 원본을 모두 토큰화해 목록에 담는다.
                 while (true) {
                     Token token = lexer.next();
                     tokens.add(token);
@@ -66,6 +67,7 @@ public final class Main {
                 cursor.expectAtom("module");
                 byte[] binary = ModuleParser.parseContent(cursor);
                 StringBuilder hex = new StringBuilder();
+                // 생성한 바이너리의 바이트를 16진수 문자열로 잇는다.
                 for (int index = 0; index < binary.length; index++) {
                     hex.append(Integer.toHexString(binary[index] & 0xff)).append(' ');
                 }
@@ -92,6 +94,7 @@ public final class Main {
         try {
             Manifest manifest = Manifest.read(manifestFile);
             List<Manifest.Entry> entries = manifest.getEntries();
+            // 매니페스트의 파일이 모두 있고 SHA-256 이 맞는지 차례로 확인한다.
             for (int index = 0; index < entries.size(); index++) {
                 Manifest.Entry entry = entries.get(index);
                 File file = new File(directory, entry.getPath());
@@ -110,6 +113,7 @@ public final class Main {
             int failedFiles = 0;
             int skippedFiles = 0;
             int totalPassed = 0;
+            // 고정 파일을 하나씩 실행해 통과·실패·건너뜀을 집계한다.
             for (int index = 0; index < entries.size(); index++) {
                 File file = new File(directory, entries.get(index).getPath());
                 if (outOfVersion.containsKey(entries.get(index).getPath())) {
@@ -130,6 +134,7 @@ public final class Main {
                     System.out.println("FAIL " + entries.get(index).getPath() + " (" + result.getPassed()
                             + " passed, " + result.getFailures().size() + " failures, "
                             + result.getSkipped() + " skipped)");
+                    // 실패 내용은 앞의 5건까지만 출력한다.
                     for (int item = 0; item < result.getFailures().size() && item < 5; item++) {
                         System.out.println("  " + result.getFailures().get(item));
                     }
@@ -161,6 +166,7 @@ public final class Main {
                     new java.io.InputStreamReader(new FileInputStream(file), "UTF-8"));
             try {
                 String line;
+                // 주석과 빈 줄을 뺀 각 줄에서 판본 밖 파일 경로와 이유를 읽는다.
                 while ((line = reader.readLine()) != null) {
                     String trimmed = line.trim();
                     if (trimmed.length() == 0 || trimmed.startsWith("#")) {
@@ -191,6 +197,7 @@ public final class Main {
         ScriptRunner.Result result = runScriptResult(file);
         System.out.println(result.getFileName() + ": " + result.getPassed() + " assertions passed, "
                 + result.getFailures().size() + " failures, " + result.getSkipped() + " skipped");
+        // 실행 결과의 실패 메시지를 모두 출력한다.
         for (int index = 0; index < result.getFailures().size(); index++) {
             System.out.println("  " + result.getFailures().get(index));
         }
@@ -232,6 +239,7 @@ public final class Main {
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
             byte[] buffer = new byte[16384];
             int read;
+            // 스트림 끝까지 읽어 메모리 버퍼에 모은다.
             while ((read = input.read(buffer)) >= 0) {
                 out.write(buffer, 0, read);
             }
@@ -260,6 +268,7 @@ public final class Main {
         try {
             byte[] buffer = new byte[16384];
             int read;
+            // 파일을 블록 단위로 읽으며 해시에 반영한다.
             while ((read = input.read(buffer)) >= 0) {
                 digest.update(buffer, 0, read);
             }
@@ -268,6 +277,7 @@ public final class Main {
         }
         byte[] hash = digest.digest();
         StringBuilder text = new StringBuilder(hash.length * 2);
+        // 해시 바이트를 두 자리 16진수로 바꿔 잇는다.
         for (int index = 0; index < hash.length; index++) {
             int value = hash[index] & 0xff;
             if (value < 0x10) {

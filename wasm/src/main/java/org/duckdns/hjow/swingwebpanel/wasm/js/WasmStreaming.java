@@ -1,22 +1,27 @@
 package org.duckdns.hjow.swingwebpanel.wasm.js;
 
+import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
-import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseCapability;
+import org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseInterop;
 
 /**
- * Streaming compilation entry checks (WebAssembly Web API §2). Before a
- * Response body is consumed, its Content-Type must be exactly
- * {@code application/wasm} (case-insensitive, surrounding HTTP spaces
- * trimmed, no parameters), the response must be CORS-same-origin and its
- * status must be ok. Failures are TypeErrors.
+ * "Compile a potential WebAssembly response" (WebAssembly Web API §2). The
+ * source may be a Response or a promise of one. The host adapter of the realm
+ * recognises Response objects; before the body is consumed its Content-Type must
+ * be exactly {@code application/wasm} (case-insensitive, surrounding HTTP
+ * whitespace removed, no parameters), the response CORS-same-origin and its
+ * status ok. A failure is a TypeError, and a body failure keeps its reason.
  * <p>
- * 스트리밍 컴파일 진입 검사(WebAssembly Web API §2)다. Response 본문을 소비하기
- * 전에 Content-Type 이 정확히 {@code application/wasm}(대소문자 무관, 앞뒤 HTTP
- * 공백 제거, 매개변수 없음)이어야 하고, 응답은 CORS-same-origin 이며 상태가 ok
- * 여야 한다. 실패는 TypeError 다.
+ * "compile a potential WebAssembly response"(WebAssembly Web API §2)다. 원본은
+ * Response 또는 그 프라미스다. realm 의 호스트 어댑터가 Response 객체를 알아보며,
+ * 본문을 소비하기 전에 Content-Type 이 정확히 {@code application/wasm}(대소문자
+ * 무관, 앞뒤 HTTP 공백 제거, 매개변수 없음)이고 응답이 CORS-same-origin 이며 상태가
+ * ok 여야 한다. 실패는 TypeError 이고 본문 실패는 그 이유를 유지한다.
  */
 public final class WasmStreaming {
 
@@ -24,208 +29,149 @@ public final class WasmStreaming {
     private WasmStreaming() {
     }
 
-    /**
-     * Implements {@code WebAssembly.compileStreaming(source)} (WebAssembly Web
-     * API §2): waits for the source, checks the Response, consumes its body
-     * once and compiles the bytes. Every failure rejects the returned promise.
-     * {@code WebAssembly.compileStreaming(source)}(WebAssembly Web API §2)를
-     * 구현한다: 원본을 기다리고, 응답을 검사하고, 본문을 한 번 소비하고, 바이트를
-     * 컴파일한다. 모든 실패는 반환한 promise 를 거부한다.
-     *
-     * @param realm     realm / realm
-     * @param source    Response or Promise of one / Response 또는 그 Promise
-     * @param prototype Module.prototype for the result
-     * @return promise of a Module / Module 의 promise
-     */
-    public static JsValue compileStreaming(final JsRealm realm, JsValue source, final JsObject prototype) {
-        return streaming(realm, source, new StreamCompiler() {
-            public JsValue compile(JsRealm r, byte[] bytes) {
-                return WasmNamespace.compileModule(r, bytes, prototype);
-            }
-        });
-    }
-
-    /**
-     * Turns the bytes of a checked Response into a JS result.
-     * 검사한 Response 의 바이트를 JS 결과로 바꾼다.
-     */
-    public interface StreamCompiler {
+    /** Continues with the bytes of a checked response. / 검사한 응답의 바이트로 계속한다. */
+    interface Consumer {
         /**
-         * Compiles or instantiates the bytes.
-         * 바이트를 컴파일하거나 인스턴스화한다.
+         * Continues the compilation.
+         * 컴파일을 계속한다.
          *
          * @param realm realm / realm
          * @param bytes stable byte copy / 안정된 바이트 사본
-         * @return the JS result / JS 결과
+         * @param result promise to settle / 결정할 프라미스
          */
-        JsValue compile(JsRealm realm, byte[] bytes);
+        void accept(JsRealm realm, byte[] bytes, PromiseCapability result);
     }
 
     /**
-     * Runs the streaming response algorithm with a pluggable byte consumer
-     * (WebAssembly Web API §2). A discarded realm stops the completion.
-     * 바꿀 수 있는 바이트 소비자로 스트리밍 응답 알고리즘을 실행한다
-     * (WebAssembly Web API §2). 폐기된 realm 은 완료 작업을 멈춘다.
+     * Runs the streaming algorithm.
+     * 스트리밍 알고리즘을 실행한다.
      *
      * @param realm    realm / realm
-     * @param source   Response or Promise of one / Response 또는 그 Promise
-     * @param compiler byte consumer / 바이트 소비자
-     * @return promise of the consumer result / 소비자 결과의 promise
+     * @param source   Response or promise of one / Response 또는 그 프라미스
+     * @param consumer byte consumer / 바이트 소비자
+     * @return result promise / 결과 프라미스
      */
-    public static JsValue streaming(final JsRealm realm, JsValue source, final StreamCompiler compiler) {
-        final org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseCapability capability =
-                org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseInterop.newCapability(realm);
-        if (isThenable(realm, source)) {
-            org.duckdns.hjow.swingwebpanel.js.NativeFunction fulfilled =
-                    new org.duckdns.hjow.swingwebpanel.js.NativeFunction(realm, "", 1,
-                            new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {
-                        public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                            start(r, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0), capability, compiler);
-                            return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
-                        }
-                    });
-            org.duckdns.hjow.swingwebpanel.js.NativeFunction rejected =
-                    new org.duckdns.hjow.swingwebpanel.js.NativeFunction(realm, "", 1,
-                            new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {
-                        public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                            if (!r.isDiscarded()) {
-                                reject(r, capability, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
-                            }
-                            return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
-                        }
-                    });
-            Ops.invoke(realm, source, "then", new JsValue[] { fulfilled, rejected });
-        } else {
-            start(realm, source, capability, compiler);
+    static JsValue run(final JsRealm realm, JsValue source, final Consumer consumer) {
+        final PromiseCapability capability = PromiseInterop.newCapability(realm);
+        try {
+            // "a promise resolved with source" 가 이행된 뒤에 검사한다.
+            then(realm, source, new Reaction() {
+                /** Checks the response and consumes its body. / 응답을 검사하고 본문을 소비한다. */
+                public void react(JsRealm r, JsValue value) {
+                    consume(r, value, capability, consumer);
+                }
+            }, capability);
+        } catch (JsException failure) {
+            reject(capability, failure.getValue(realm));
         }
         return capability.getPromise();
     }
 
-    /**
-     * Checks the response and starts consuming its body.
-     * 응답을 검사하고 본문 소비를 시작한다.
-     *
-     * @param realm      realm / realm
-     * @param source     Response value / Response 값
-     * @param capability result promise
-     * @param compiler   byte consumer / 바이트 소비자
-     */
-    private static void start(final JsRealm realm, JsValue source,
-            final org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseCapability capability,
-            final StreamCompiler compiler) {
-        if (realm.isDiscarded()) {
-            // 폐기된 realm 에서는 완료 작업을 시작하지 않는다.
-            return;
-        }
-        try {
-            JsObject response = checkResponse(source);
-            JsValue body = Ops.invoke(realm, response, "arrayBuffer", new JsValue[0]);
-            org.duckdns.hjow.swingwebpanel.js.NativeFunction fulfilled =
-                    new org.duckdns.hjow.swingwebpanel.js.NativeFunction(realm, "", 1,
-                            new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {
-                        public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                            if (r.isDiscarded()) {
-                                return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
-                            }
-                            try {
-                                byte[] bytes = WasmBufferSource.copy(org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
-                                JsValue module = compiler.compile(r, bytes);
-                                Ops.call(capability.getResolveFunction(),
-                                        org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED, new JsValue[] { module });
-                            } catch (org.duckdns.hjow.swingwebpanel.js.JsException failure) {
-                                reject(r, capability, failure.getValue(r));
-                            }
-                            return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
-                        }
-                    });
-            org.duckdns.hjow.swingwebpanel.js.NativeFunction rejected =
-                    new org.duckdns.hjow.swingwebpanel.js.NativeFunction(realm, "", 1,
-                            new org.duckdns.hjow.swingwebpanel.js.NativeFunction.Call() {
-                        public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
-                            if (!r.isDiscarded()) {
-                                reject(r, capability, org.duckdns.hjow.swingwebpanel.js.Js.arg(args, 0));
-                            }
-                            return org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED;
-                        }
-                    });
-            Ops.invoke(realm, body, "then", new JsValue[] { fulfilled, rejected });
-        } catch (org.duckdns.hjow.swingwebpanel.js.JsException failure) {
-            reject(realm, capability, failure.getValue(realm));
-        }
+    /** Reaction to a fulfilled promise. / 이행된 프라미스에 대한 반응. */
+    private interface Reaction {
+        /** Handles the value. / 값을 처리한다.
+         * @param realm realm / realm
+         * @param value fulfillment value / 이행 값 */
+        void react(JsRealm realm, JsValue value);
+    }
+
+    /** Attaches reactions; rejections and exceptions reject the result. / 반응을 연결한다. 거부와 예외는 결과를 거부한다.
+     * @param realm realm / realm
+     * @param promise promise / 프라미스
+     * @param reaction fulfillment handler / 이행 처리기
+     * @param capability result / 결과 */
+    private static void then(final JsRealm realm, JsValue promise, final Reaction reaction,
+            final PromiseCapability capability) {
+        NativeFunction fulfilled = new NativeFunction(realm, "", 1, new NativeFunction.Call() {
+            /** Runs the reaction unless the realm is gone. / realm 이 남아 있으면 반응을 실행한다. */
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                if (!r.isDiscarded()) {
+                    try {
+                        reaction.react(r, Js.arg(args, 0));
+                    } catch (JsException failure) {
+                        reject(capability, failure.getValue(r));
+                    }
+                }
+                return Js.UNDEFINED;
+            }
+        });
+        NativeFunction rejected = new NativeFunction(realm, "", 1, new NativeFunction.Call() {
+            /** Propagates the rejection reason. / 거부 이유를 전달한다. */
+            public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
+                if (!r.isDiscarded()) {
+                    reject(capability, Js.arg(args, 0));
+                }
+                return Js.UNDEFINED;
+            }
+        });
+        PromiseInterop.await(realm, promise, fulfilled, rejected);
+    }
+
+    /** Checks a response and consumes its body once. / 응답을 검사하고 본문을 한 번 소비한다.
+     * @param realm realm / realm
+     * @param value response value / 응답 값
+     * @param capability result / 결과
+     * @param consumer byte consumer / 바이트 소비자 */
+    private static void consume(JsRealm realm, JsValue value, final PromiseCapability capability,
+            final Consumer consumer) {
+        JsRealm.WasmResponse response = check(realm, value);
+        then(realm, response.arrayBuffer(), new Reaction() {
+            /** Compiles the received bytes. / 받은 바이트를 컴파일한다. */
+            public void react(JsRealm r, JsValue body) {
+                consumer.accept(r, WasmBufferSource.copy(body), capability);
+            }
+        }, capability);
     }
 
     /**
-     * Rejects the result promise with one reason.
-     * 결과 promise 를 이유와 함께 거부한다.
-     *
-     * @param realm      realm / realm
-     * @param capability result promise
-     * @param reason     rejection reason / 거부 이유
-     */
-    private static void reject(JsRealm realm,
-            org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseCapability capability, JsValue reason) {
-        Ops.call(capability.getRejectFunction(), org.duckdns.hjow.swingwebpanel.js.Js.UNDEFINED,
-                new JsValue[] { reason });
-    }
-
-    /**
-     * Tells whether a value is a thenable.
-     * 값이 thenable 인지 알려 준다.
+     * Applies the response checks of the algorithm.
+     * 알고리즘의 응답 검사를 적용한다.
      *
      * @param realm realm / realm
-     * @param value value / 값
-     * @return true when it has a callable then
+     * @param value candidate Response / Response 후보
+     * @return host view / 호스트 보기
      */
-    private static boolean isThenable(JsRealm realm, JsValue value) {
-        if (!(value instanceof JsObject)) {
-            return false;
-        }
-        JsObject object = (JsObject) value;
-        return object.get("then", object).isCallable();
-    }
-
-    /**
-     * Checks one Response-like value and returns it as an object.
-     * Response 같은 값 하나를 검사하고 객체로 반환한다.
-     *
-     * @param response candidate Response
-     * @return the checked response object / 검사한 응답 객체
-     */
-    public static JsObject checkResponse(JsValue response) {
-        if (!(response instanceof JsObject)) {
+    public static JsRealm.WasmResponse check(JsRealm realm, JsValue value) {
+        JsRealm.WasmResponseAdapter adapter = realm.getWasmResponseAdapter();
+        JsRealm.WasmResponse response = adapter == null ? null : adapter.adapt(value);
+        if (response == null) {
             throw JsException.typeError("Argument is not a Response");
         }
-        JsObject object = (JsObject) response;
-        // 1. Content-Type 헤더가 정확히 application/wasm 이어야 한다.
-        JsValue headersValue = object.get("headers", object);
-        if (!(headersValue instanceof JsObject)) {
-            throw JsException.typeError("Response has no headers");
-        }
-        JsObject headers = (JsObject) headersValue;
-        // 실제 Headers 객체는 get 메서드로, 단순 객체는 프로퍼티로 헤더를 찾는다.
-        JsValue getter = headers.get("get", headers);
-        JsValue contentType = getter.isCallable()
-                ? Ops.call(getter, headers, new JsValue[] { org.duckdns.hjow.swingwebpanel.js.JsString.of("content-type") })
-                : headers.get("content-type", headers);
-        if (contentType.isUndefined() || contentType.isNull()) {
-            throw JsException.typeError("Response has no Content-Type");
-        }
-        String mime = Ops.toString(contentType).trim();
-        if (!"application/wasm".equalsIgnoreCase(mime)) {
-            // 매개변수가 붙은 MIME 은 허용하지 않는다.
+        String mime = response.contentType();
+        if (mime == null || !"application/wasm".equalsIgnoreCase(stripHttpWhitespace(mime))) {
             throw JsException.typeError("Response Content-Type is not application/wasm");
         }
-        // 2. CORS-same-origin 이어야 한다.
-        JsValue typeValue = object.get("type", object);
-        String type = typeValue.isUndefined() ? "default" : Ops.toString(typeValue);
-        if ("opaque".equals(type) || "error".equals(type) || "opaqueredirect".equals(type)) {
+        if (!response.isCorsSameOrigin()) {
             throw JsException.typeError("Response is not CORS-same-origin");
         }
-        // 3. 상태가 ok 여야 한다.
-        double status = Ops.toNumber(object.get("status", object));
+        int status = response.status();
         if (status < 200 || status > 299) {
             throw JsException.typeError("Response status is not ok");
         }
-        return object;
+        return response;
+    }
+
+    /** Removes leading and trailing HTTP tab or space bytes. / 앞뒤 HTTP 탭·공백을 제거한다.
+     * @param value header value / 헤더 값
+     * @return stripped value / 제거한 값 */
+    private static String stripHttpWhitespace(String value) {
+        int start = 0;
+        int end = value.length();
+        // 앞의 공백을 건너뛴다.
+        while (start < end && (value.charAt(start) == ' ' || value.charAt(start) == '\t')) {
+            start++;
+        }
+        // 뒤의 공백을 건너뛴다.
+        while (end > start && (value.charAt(end - 1) == ' ' || value.charAt(end - 1) == '\t')) {
+            end--;
+        }
+        return value.substring(start, end);
+    }
+
+    /** Rejects the result. / 결과를 거부한다.
+     * @param capability result / 결과
+     * @param reason reason / 이유 */
+    private static void reject(PromiseCapability capability, JsValue reason) {
+        Ops.call(capability.getRejectFunction(), Js.UNDEFINED, new JsValue[] { reason });
     }
 }

@@ -115,6 +115,7 @@ public final class Expected {
             if (actual.getType() != ValueType.V128 || lanes.size() != 128 / (laneWidth * 8)) {
                 return false;
             }
+            // 모든 lane 을 꺼내 대응하는 기대값과 비교한다.
             for (int index = 0; index < lanes.size(); index++) {
                 WasmValue lane = laneValue(actual, index);
                 if (!lanes.get(index).matches(lane)) {

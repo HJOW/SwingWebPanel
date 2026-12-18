@@ -89,6 +89,7 @@ public final class TokenCursor {
         if (token.getKind() != Token.Kind.ATOM) {
             return false;
         }
+        // 원자가 제외할 키워드 중 하나인지 확인한다.
         for (int index = 0; index < keywords.length; index++) {
             if (keywords[index].equals(token.getText())) {
                 return false;
@@ -174,7 +175,7 @@ public final class TokenCursor {
         if (token.getKind() != Token.Kind.STRING) {
             fail(token, "expected a string");
         }
-        return token.getBytes();
+        return token.getStringBytes();
     }
 
     /**
@@ -228,6 +229,7 @@ public final class TokenCursor {
     public void recover(int start) {
         position = start;
         int depth = 0;
+        // 시작 괄호의 짝을 닫을 때까지 토큰을 버려 오류에서 회복한다.
         do {
             Token token = next();
             if (token.getKind() == Token.Kind.LPAREN) {

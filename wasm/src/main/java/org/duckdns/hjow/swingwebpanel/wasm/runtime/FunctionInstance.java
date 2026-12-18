@@ -45,4 +45,37 @@ public abstract class FunctionInstance {
      * @return result values / 결과 값
      */
     public abstract WasmValue[] invoke(Interpreter interpreter, WasmValue[] arguments);
+
+    /**
+     * The embedder object of this resource (one per agent), such as a JavaScript wrapper.
+     * 이 자원의 임베더 객체(에이전트당 하나)다. 예: JavaScript 래퍼.
+     */
+    private Object embedderObject;
+
+    /** Returns the cached embedder object. / 캐시한 임베더 객체를 반환한다.
+     * @return object or null / 객체 또는 null */
+    public Object getEmbedderObject() {
+        return embedderObject;
+    }
+
+    /** Caches the embedder object. / 임베더 객체를 캐시한다.
+     * @param object embedder object / 임베더 객체 */
+    public void setEmbedderObject(Object object) {
+        embedderObject = object;
+    }
+
+    /** Index used as the JavaScript name of the function. / 함수의 JavaScript 이름으로 쓰는 인덱스. */
+    private int ordinal;
+
+    /** Returns the function index within its defining module or import list. / 정의 모듈이나 import 목록 안의 함수 인덱스를 반환한다.
+     * @return index / 인덱스 */
+    public int getOrdinal() {
+        return ordinal;
+    }
+
+    /** Sets the index once when the function is allocated. / 함수를 할당할 때 인덱스를 한 번 지정한다.
+     * @param index function index / 함수 인덱스 */
+    public void setOrdinal(int index) {
+        ordinal = index;
+    }
 }

@@ -1233,6 +1233,13 @@ public final class StructuredClone {
          * 전체 메시지가 검증을 통과한 뒤 원본을 분리한다.
          */
         void commitTransfers() {
+            // DetachArrayBuffer: 분리 키가 있는 버퍼(WebAssembly 메모리)는 TypeError 이며 아무것도 분리하지 않는다.
+            for (int i = 0; i < transferList.size(); i++) {
+                if (transferList.get(i).getDetachKey() != null) {
+                    throw org.duckdns.hjow.swingwebpanel.js.JsException.typeError(
+                            "An ArrayBuffer with a detach key cannot be detached");
+                }
+            }
             // 모든 전달 대상이 유효하면 원본 버퍼를 분리한다.
             for (int i = 0; i < transferList.size(); i++) {
                 transferList.get(i).detach();

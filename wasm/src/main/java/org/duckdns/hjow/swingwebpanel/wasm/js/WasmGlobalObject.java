@@ -30,6 +30,7 @@ public final class WasmGlobalObject extends JsObject {
         super(prototype);
         this.agent = agent;
         this.global = global;
+        global.setEmbedderObject(this);
     }
 
     /**

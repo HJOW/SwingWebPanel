@@ -33,6 +33,9 @@ public class ArrayBufferObject extends JsObject {
     /** Optional host hook that owns resizing, or null. / 크기 변경을 소유하는 선택적 호스트 훅 또는 null. */
     private ResizeHandler resizeHandler;
 
+    /** [[ArrayBufferDetachKey]], or null when scripts may detach. / [[ArrayBufferDetachKey]]. 스크립트가 분리할 수 있으면 null. */
+    private Object detachKey;
+
     /**
      * Creates a buffer that uses the given array as its storage (no copy).
      * <p>
@@ -83,6 +86,41 @@ public class ArrayBufferObject extends JsObject {
      */
     public void setResizeHandler(ResizeHandler handler) {
         this.resizeHandler = handler;
+    }
+
+    /**
+     * Sets the [[ArrayBufferDetachKey]] of a host-owned buffer. A keyed buffer cannot be transferred or detached by
+     * scripts, for example the buffer of a WebAssembly memory.
+     * <p>
+     * 호스트가 소유한 버퍼의 [[ArrayBufferDetachKey]]를 지정한다. 키가 있는 버퍼는 스크립트가 전송하거나 분리할 수
+     * 없다. 예: WebAssembly 메모리의 버퍼.
+     *
+     * @param key the key, or null to allow script detaching / 키. 스크립트 분리를 허용하면 null
+     */
+    public void setDetachKey(Object key) {
+        this.detachKey = key;
+    }
+
+    /** Returns the [[ArrayBufferDetachKey]]. / [[ArrayBufferDetachKey]]를 반환한다.
+     * @return the key or null / 키 또는 null */
+    public Object getDetachKey() {
+        return detachKey;
+    }
+
+    /**
+     * Replaces the storage of a host-owned buffer that stays attached, for example when a WebAssembly memory grows
+     * behind a resizable buffer. Only keyed buffers accept it.
+     * <p>
+     * 분리되지 않고 남는 호스트 소유 버퍼의 저장소를 바꾼다. 예: 가변 버퍼 뒤의 WebAssembly 메모리가 늘어날 때.
+     * 키가 있는 버퍼만 허용한다.
+     *
+     * @param bytes new storage / 새 저장소
+     */
+    public void replaceHostData(byte[] bytes) {
+        if (detachKey == null || data == null || bytes == null) {
+            throw new IllegalStateException("Only an attached host-owned buffer can replace its storage");
+        }
+        data = bytes;
     }
 
     /**

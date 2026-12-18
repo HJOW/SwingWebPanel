@@ -310,7 +310,7 @@ final class HistoryApi {
         String urlText = u.isNullOrUndefined() ? null : Ops.toString(u);
         ClonedValue cloned;
         try {
-            cloned = StructuredClone.serialize(page.getRealm(), args[0], MAX_STATE_BYTES, null);
+            cloned = StructuredClone.serializeForStorage(page.getRealm(), args[0], MAX_STATE_BYTES);
         } catch (StructuredCloneException e) {
             throw page.getBridge().domError(new DomException(e.getName(), DomException.DATA_CLONE_ERR, e.getMessage()));
         }

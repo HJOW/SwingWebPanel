@@ -1,0 +1,36 @@
+# Expected WPT failures: file|scope|test name. Each block states its reason.
+# 예상 WPT 실패: 파일|범위|시험 이름. 묶음마다 이유를 적는다.
+
+# 파서가 만든 iframe 의 브라우징 문맥은 페이지 확정 뒤에 만든다(docs/progress/frames.md). 파싱 중 contentWindow 가 없다.
+# Frame contexts are created after the page is confirmed, so contentWindow is missing during parsing.
+wasm/jsapi/functions/entry-different-function-realm.html|window|(harness)
+wasm/jsapi/functions/entry.html|window|(harness)
+wasm/jsapi/functions/entry.html|window|Sanity check: this all works as expected synchronously
+wasm/jsapi/functions/entry.html|window|Start function
+wasm/jsapi/functions/incumbent.html|window|(harness)
+wasm/jsapi/functions/incumbent.html|window|Sanity check: this all works as expected synchronously
+wasm/jsapi/functions/incumbent.html|window|Start function
+wasm/jsapi/proto-from-ctor-realm.html|window|(harness)
+
+# 공유 메모리는 threads 제안이며 고정 판본(2.0)에 없다.
+# Shared memory belongs to the threads proposal.
+wasm/jsapi/memory/grow.any.js|window|Growing shared memory does not detach old buffer
+wasm/jsapi/memory/grow.any.js|worker|Growing shared memory does not detach old buffer
+
+# 전용 작업자 안의 중첩 Worker 생성자는 구현하지 않았다.
+# Nested workers are not implemented.
+wasm/serialization/module/nested-worker-success.any.js|worker|postMessaging to a dedicated sub-worker allows them to see each others' modifications
+
+# Notification 은 Window 에만 노출한다(P63-07-c 범위).
+# Notification is exposed to Window only.
+wasm/serialization/module/serialization-via-notifications-api.any.js|worker|WebAssembly.Module cloning via the Notifications API's data member: basic case
+wasm/serialization/module/serialization-via-notifications-api.any.js|worker|WebAssembly.Module cloning via the Notifications API's data member: is interleaved correctly
+
+# document.domain 설정자를 구현하지 않았다.
+# The document.domain setter is not implemented.
+wasm/serialization/module/window-domain-success.sub.html|window|(harness)
+wasm/serialization/module/window-similar-but-cross-origin-success.sub.html|window|(harness)
+
+# 팝업의 초기 about:blank Window 를 첫 이동에서 재사용하지 않아, 이동 중 창에 등록한 onload 를 쓸 수 없다.
+# The initial about:blank Window of a popup is not reused by its first navigation.
+wasm/serialization/module/window-simple-success.html|window|postMessaging to a same-origin opened window allows them to instantiate

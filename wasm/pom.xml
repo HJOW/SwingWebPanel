@@ -90,17 +90,16 @@
                         <path refid="wasm.test.addon"/>
                       </classpath>
                     </java>
-                    <java classname="org.duckdns.hjow.swingwebpanel.wasm.WptJsapiRunner"
-                          jvm="${swp.java}" fork="true" failonerror="true" timeout="600000">
+                    <java classname="org.duckdns.hjow.swingwebpanel.wasm.wpt.WptRunner"
+                          jvm="${swp.java}" fork="true" failonerror="true" timeout="900000">
                       <jvmarg value="-Djava.awt.headless=true"/>
                       <classpath>
                         <path refid="wasm.test.classes"/>
                         <path refid="wasm.test.browser"/>
                         <path refid="wasm.test.addon"/>
                       </classpath>
-                      <arg value="../build/wpt"/>
-                      <arg value="wasm/jsapi"/>
-                      <arg value="200"/>
+                      <arg value="${project.basedir}/../build/wpt"/>
+                      <arg value="${project.build.directory}/wpt-results.txt"/>
                     </java>
                     <java classname="org.duckdns.hjow.swingwebpanel.wasm.WasmIdlTest"
                           jvm="${swp.java}" fork="true" failonerror="true" timeout="60000">
@@ -203,6 +202,15 @@
                     </java>
                     <java classname="org.duckdns.hjow.swingwebpanel.wasm.WasmValidateTest"
                           jvm="${swp.java}" fork="true" failonerror="true" timeout="60000">
+                      <jvmarg value="-Djava.awt.headless=true"/>
+                      <classpath>
+                        <path refid="wasm.test.classes"/>
+                        <path refid="wasm.test.browser"/>
+                        <path refid="wasm.test.addon"/>
+                      </classpath>
+                    </java>
+                    <java classname="org.duckdns.hjow.swingwebpanel.wasm.WasmLimitsTest"
+                          jvm="${swp.java}" fork="true" failonerror="true" timeout="120000">
                       <jvmarg value="-Djava.awt.headless=true"/>
                       <classpath>
                         <path refid="wasm.test.classes"/>

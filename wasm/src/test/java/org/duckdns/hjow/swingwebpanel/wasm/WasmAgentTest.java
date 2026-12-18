@@ -15,7 +15,7 @@ import org.duckdns.hjow.swingwebpanel.wasm.runtime.LinearMemory;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.TableInstance;
 import org.duckdns.hjow.swingwebpanel.wasm.runtime.WasmValue;
 
-/** Checks the per-agent store and wrapper cache of the JS binding. / JS 바인딩의 에이전트별 저장소와 래퍼 캐시를 확인한다. */
+/** Checks the per-resource wrapper cache of the JS binding. / JS 바인딩의 자원별 래퍼 캐시를 확인한다. */
 public final class WasmAgentTest {
     /** Prevents construction of the test entry point. / 시험 진입점의 인스턴스 생성을 막는다. */
     private WasmAgentTest() {
@@ -38,21 +38,15 @@ public final class WasmAgentTest {
         if (first.wrapFunction(function) != first.wrapFunction(function)) {
             throw new AssertionError("Repeated wrapper differs");
         }
-        // 별도 agent 는 같은 주소 번호를 다른 자원에 쓰고 래퍼도 공유하지 않는다.
-        if (first.addressOf(function) != 0 || second.addressOf(function) != 0) {
-            throw new AssertionError("First address is not zero");
+        // 같은 에이전트의 다른 realm 도 이미 만든 객체를 돌려주고 새 객체는 그 realm 에 만든다.
+        if (second.wrapFunction(function) != first.wrapFunction(function)) {
+            throw new AssertionError("Realms of one agent do not share the object");
         }
-        if (first.getStore() == second.getStore()) {
-            throw new AssertionError("Agents share the store");
-        }
-        // 한 저장소의 할당이 다른 저장소의 주소 공간에 나타나지 않는다.
-        LinearMemory addressProbe = new LinearMemory(new MemoryType(new Limits(0, -1)));
-        first.wrapMemory(addressProbe);
-        if (first.getStore().size() != 2 || second.getStore().size() != 1) {
-            throw new AssertionError("Store address spaces are not independent");
-        }
-        if (first.wrapFunction(function) == second.wrapFunction(function)) {
-            throw new AssertionError("Agents share a wrapper");
+        LinearMemory otherRealmMemory = new LinearMemory(new MemoryType(new Limits(0, -1)));
+        Object prototype = ((org.duckdns.hjow.swingwebpanel.js.JsObject) second.wrapMemory(otherRealmMemory))
+                .getPrototypeOf();
+        if (prototype != otherRealm.getIntrinsic("%WebAssembly.Memory.prototype%")) {
+            throw new AssertionError("New objects must use the creating realm");
         }
         // 종류가 다르면 같은 주소라도 래퍼가 다르다.
         LinearMemory memory = new LinearMemory(new MemoryType(new Limits(0, -1)));

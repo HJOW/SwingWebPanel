@@ -24,6 +24,31 @@ public final class ModuleLinker {
     /** Imported globals. / 가져온 전역. */
     private final Map<String, GlobalInstance> globals = new HashMap<String, GlobalInstance>();
 
+    /** Externals by import position, used when the embedder reads each import separately. / import 위치별 외부 값. 임베더가 import 를 하나씩 읽을 때 쓴다. */
+    private final Map<Integer, Object> positions = new HashMap<Integer, Object>();
+
+    /**
+     * Registers the external value of one import position. Positional values take precedence over names, so two
+     * imports with the same module and field names keep their own values.
+     * import 위치 하나의 외부 값을 등록한다. 위치 값이 이름보다 우선하므로 모듈·필드 이름이 같은 두 import 도
+     * 각자의 값을 유지한다.
+     *
+     * @param index import position / import 위치
+     * @param external function, table, memory or global instance / 함수·테이블·메모리·전역 인스턴스
+     * @return this linker / 이 연결기
+     */
+    public ModuleLinker addAt(int index, Object external) {
+        positions.put(Integer.valueOf(index), external);
+        return this;
+    }
+
+    /** Returns the positional external of an import. / import 의 위치 외부 값을 반환한다.
+     * @param index import position / import 위치
+     * @return value or null / 값 또는 null */
+    public Object at(int index) {
+        return positions.get(Integer.valueOf(index));
+    }
+
     /**
      * Registers a function import.
      * 함수 가져오기를 등록한다.

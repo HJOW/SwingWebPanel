@@ -10,9 +10,9 @@ package wasmtest;
 public final class Token {
     /** Token kinds of the WebAssembly text format (Core §6.2). / WebAssembly 텍스트 형식의 토큰 종류(Core §6.2). */
     public enum Kind {
-        /** {@code (} / 여는 괄호. */
+        /** {@code (} opening parenthesis / 여는 괄호. */
         LPAREN,
-        /** {@code )} / 닫는 괄호. */
+        /** {@code )} closing parenthesis / 닫는 괄호. */
         RPAREN,
         /** Keyword, number or identifier. / 키워드·숫자·식별자. */
         ATOM,
@@ -81,7 +81,7 @@ public final class Token {
      *
      * @return bytes or null / 바이트 또는 null
      */
-    public byte[] getBytes() {
+    public byte[] getStringBytes() {
         return bytes == null ? null : bytes.clone();
     }
 

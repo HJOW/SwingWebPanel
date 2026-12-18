@@ -33,11 +33,11 @@ public final class WasmTableTest {
         expectThrown(realm, "table.set(1, function(){})", "TypeError");
         // externref 테이블은 아무 값이나 담고 기본값은 null 이다.
         realm.evaluateScript("var externTable = new WebAssembly.Table({ element: 'externref', initial: 1 });", "table.js");
-        expect(realm, "externTable.get(0)", "null");
+        expect(realm, "externTable.get(0)", "undefined");
         realm.evaluateScript("externTable.set(0, 'x')", "table.js");
         expect(realm, "externTable.get(0)", "x");
         realm.evaluateScript("externTable.set(0)", "table.js");
-        expect(realm, "externTable.get(0)", "null");
+        expect(realm, "externTable.get(0)", "undefined");
         // 설명자와 인덱스 오류
         expectThrown(realm, "new WebAssembly.Table({ initial: 1 })", "TypeError");
         expectThrown(realm, "new WebAssembly.Table({ element: 'nope', initial: 1 })", "TypeError");
@@ -63,6 +63,7 @@ public final class WasmTableTest {
     private static org.duckdns.hjow.swingwebpanel.js.JsValue const42(JsRealm realm) {
         StringBuilder source = new StringBuilder("new Uint8Array([");
         byte[] bytes = WasmSampleModules.CONST42_EXPORT_MODULE;
+        // 바이트를 쉼표로 이어 배열 리터럴을 만든다.
         for (int index = 0; index < bytes.length; index++) {
             if (index > 0) {
                 source.append(',');

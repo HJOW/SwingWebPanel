@@ -53,6 +53,9 @@ public class JsRealm {
      */
     private WasmCompilationPolicy wasmCompilationPolicy;
 
+    /** Host adapter for WebAssembly streaming, or null. / WebAssembly 스트리밍용 호스트 어댑터 또는 null. */
+    private WasmResponseAdapter wasmResponseAdapter;
+
     /**
      * Set when the host discards the realm, so asynchronous completions can stop.
      * 호스트가 realm 을 폐기할 때 설정되어 비동기 완료 작업이 멈출 수 있다.
@@ -787,6 +790,55 @@ public class JsRealm {
      */
     public void setWasmCompilationPolicy(WasmCompilationPolicy policy) {
         wasmCompilationPolicy = policy;
+    }
+
+    /**
+     * Host view of a Fetch {@code Response} used by WebAssembly streaming compilation (WebAssembly Web API).
+     * WebAssembly 스트리밍 컴파일이 쓰는 Fetch {@code Response} 의 호스트 보기다(WebAssembly Web API).
+     */
+    public interface WasmResponse {
+        /** Returns the value of the Content-Type header. / Content-Type 헤더 값을 반환한다.
+         * @return header value, or null when absent / 헤더 값. 없으면 null */
+        String contentType();
+
+        /** Tells whether the response is CORS-same-origin. / 응답이 CORS-same-origin 인지 알려 준다.
+         * @return true when readable by the document / 문서가 읽을 수 있으면 true */
+        boolean isCorsSameOrigin();
+
+        /** Returns the HTTP status. / HTTP 상태를 반환한다.
+         * @return status / 상태 */
+        int status();
+
+        /**
+         * Consumes the body as an ArrayBuffer following the Fetch "consume body" rules.
+         * Fetch 의 "consume body" 규칙대로 본문을 ArrayBuffer 로 소비한다.
+         *
+         * @return promise of an ArrayBuffer / ArrayBuffer 의 프라미스
+         */
+        JsValue arrayBuffer();
+    }
+
+    /**
+     * Recognizes host {@code Response} platform objects.
+     * 호스트의 {@code Response} 플랫폼 객체를 알아본다.
+     */
+    public interface WasmResponseAdapter {
+        /** Returns the host view of a Response. / Response 의 호스트 보기를 반환한다.
+         * @param value script value / 스크립트 값
+         * @return view, or null when the value is not a Response / 보기. Response 가 아니면 null */
+        WasmResponse adapt(JsValue value);
+    }
+
+    /** Installs the adapter for streaming compilation. / 스트리밍 컴파일용 어댑터를 설치한다.
+     * @param adapter host adapter or null / 호스트 어댑터 또는 null */
+    public void setWasmResponseAdapter(WasmResponseAdapter adapter) {
+        wasmResponseAdapter = adapter;
+    }
+
+    /** Returns the streaming adapter. / 스트리밍 어댑터를 반환한다.
+     * @return adapter or null / 어댑터 또는 null */
+    public WasmResponseAdapter getWasmResponseAdapter() {
+        return wasmResponseAdapter;
     }
 
     /**

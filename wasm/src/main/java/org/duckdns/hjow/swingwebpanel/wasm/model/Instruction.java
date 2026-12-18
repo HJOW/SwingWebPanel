@@ -12,160 +12,160 @@ package org.duckdns.hjow.swingwebpanel.wasm.model;
  * {@code else}·{@code end} 위치와 연결되어 실행과 검증이 다시 훑지 않고 이동할 수 있다.
  */
 public final class Instruction {
-    /** Opcode of {@code unreachable}. / {@code unreachable} 의 opcode. */
+    /** Opcode of {@code unreachable}. / {@code unreachable} 의 연산 코드. */
     public static final int UNREACHABLE = 0x00;
 
-    /** Opcode of {@code nop}. / {@code nop} 의 opcode. */
+    /** Opcode of {@code nop}. / {@code nop} 의 연산 코드. */
     public static final int NOP = 0x01;
 
-    /** Opcode of {@code block}. / {@code block} 의 opcode. */
+    /** Opcode of {@code block}. / {@code block} 의 연산 코드. */
     public static final int BLOCK = 0x02;
 
-    /** Opcode of {@code loop}. / {@code loop} 의 opcode. */
+    /** Opcode of {@code loop}. / {@code loop} 의 연산 코드. */
     public static final int LOOP = 0x03;
 
-    /** Opcode of {@code if}. / {@code if} 의 opcode. */
+    /** Opcode of {@code if}. / {@code if} 의 연산 코드. */
     public static final int IF = 0x04;
 
-    /** Opcode of {@code else}. / {@code else} 의 opcode. */
+    /** Opcode of {@code else}. / {@code else} 의 연산 코드. */
     public static final int ELSE = 0x05;
 
-    /** Opcode of {@code end}. / {@code end} 의 opcode. */
+    /** Opcode of {@code end}. / {@code end} 의 연산 코드. */
     public static final int END = 0x0b;
 
-    /** Opcode of {@code br}. / {@code br} 의 opcode. */
+    /** Opcode of {@code br}. / {@code br} 의 연산 코드. */
     public static final int BR = 0x0c;
 
-    /** Opcode of {@code br_if}. / {@code br_if} 의 opcode. */
+    /** Opcode of {@code br_if}. / {@code br_if} 의 연산 코드. */
     public static final int BR_IF = 0x0d;
 
-    /** Opcode of {@code br_table}. / {@code br_table} 의 opcode. */
+    /** Opcode of {@code br_table}. / {@code br_table} 의 연산 코드. */
     public static final int BR_TABLE = 0x0e;
 
-    /** Opcode of {@code return}. / {@code return} 의 opcode. */
+    /** Opcode of {@code return}. / {@code return} 의 연산 코드. */
     public static final int RETURN = 0x0f;
 
-    /** Opcode of {@code call}. / {@code call} 의 opcode. */
+    /** Opcode of {@code call}. / {@code call} 의 연산 코드. */
     public static final int CALL = 0x10;
 
-    /** Opcode of {@code call_indirect}. / {@code call_indirect} 의 opcode. */
+    /** Opcode of {@code call_indirect}. / {@code call_indirect} 의 연산 코드. */
     public static final int CALL_INDIRECT = 0x11;
 
-    /** Opcode of {@code drop}. / {@code drop} 의 opcode. */
+    /** Opcode of {@code drop}. / {@code drop} 의 연산 코드. */
     public static final int DROP = 0x1a;
 
-    /** Opcode of {@code select}. / {@code select} 의 opcode. */
+    /** Opcode of {@code select}. / {@code select} 의 연산 코드. */
     public static final int SELECT = 0x1b;
 
-    /** Opcode of typed {@code select}. / 타입 지정 {@code select} 의 opcode. */
+    /** Opcode of typed {@code select}. / 타입 지정 {@code select} 의 연산 코드. */
     public static final int SELECT_TYPED = 0x1c;
 
-    /** Opcode of {@code local.get}. / {@code local.get} 의 opcode. */
+    /** Opcode of {@code local.get}. / {@code local.get} 의 연산 코드. */
     public static final int LOCAL_GET = 0x20;
 
-    /** Opcode of {@code local.set}. / {@code local.set} 의 opcode. */
+    /** Opcode of {@code local.set}. / {@code local.set} 의 연산 코드. */
     public static final int LOCAL_SET = 0x21;
 
-    /** Opcode of {@code local.tee}. / {@code local.tee} 의 opcode. */
+    /** Opcode of {@code local.tee}. / {@code local.tee} 의 연산 코드. */
     public static final int LOCAL_TEE = 0x22;
 
-    /** Opcode of {@code global.get}. / {@code global.get} 의 opcode. */
+    /** Opcode of {@code global.get}. / {@code global.get} 의 연산 코드. */
     public static final int GLOBAL_GET = 0x23;
 
-    /** Opcode of {@code global.set}. / {@code global.set} 의 opcode. */
+    /** Opcode of {@code global.set}. / {@code global.set} 의 연산 코드. */
     public static final int GLOBAL_SET = 0x24;
 
-    /** Opcode of {@code table.get}. / {@code table.get} 의 opcode. */
+    /** Opcode of {@code table.get}. / {@code table.get} 의 연산 코드. */
     public static final int TABLE_GET = 0x25;
 
-    /** Opcode of {@code table.set}. / {@code table.set} 의 opcode. */
+    /** Opcode of {@code table.set}. / {@code table.set} 의 연산 코드. */
     public static final int TABLE_SET = 0x26;
 
     /** First memory load opcode, {@code i32.load}. / 첫 메모리 load opcode, {@code i32.load}. */
     public static final int I32_LOAD = 0x28;
 
-    /** Opcode of {@code i64.load}. / {@code i64.load} 의 opcode. */
+    /** Opcode of {@code i64.load}. / {@code i64.load} 의 연산 코드. */
     public static final int I64_LOAD = 0x29;
 
-    /** Opcode of {@code f32.load}. / {@code f32.load} 의 opcode. */
+    /** Opcode of {@code f32.load}. / {@code f32.load} 의 연산 코드. */
     public static final int F32_LOAD = 0x2a;
 
-    /** Opcode of {@code f64.load}. / {@code f64.load} 의 opcode. */
+    /** Opcode of {@code f64.load}. / {@code f64.load} 의 연산 코드. */
     public static final int F64_LOAD = 0x2b;
 
-    /** Opcode of {@code i32.load8_s}. / {@code i32.load8_s} 의 opcode. */
+    /** Opcode of {@code i32.load8_s}. / {@code i32.load8_s} 의 연산 코드. */
     public static final int I32_LOAD8_S = 0x2c;
 
-    /** Opcode of {@code i32.load8_u}. / {@code i32.load8_u} 의 opcode. */
+    /** Opcode of {@code i32.load8_u}. / {@code i32.load8_u} 의 연산 코드. */
     public static final int I32_LOAD8_U = 0x2d;
 
-    /** Opcode of {@code i32.load16_s}. / {@code i32.load16_s} 의 opcode. */
+    /** Opcode of {@code i32.load16_s}. / {@code i32.load16_s} 의 연산 코드. */
     public static final int I32_LOAD16_S = 0x2e;
 
-    /** Opcode of {@code i32.load16_u}. / {@code i32.load16_u} 의 opcode. */
+    /** Opcode of {@code i32.load16_u}. / {@code i32.load16_u} 의 연산 코드. */
     public static final int I32_LOAD16_U = 0x2f;
 
-    /** Opcode of {@code i64.load8_s}. / {@code i64.load8_s} 의 opcode. */
+    /** Opcode of {@code i64.load8_s}. / {@code i64.load8_s} 의 연산 코드. */
     public static final int I64_LOAD8_S = 0x30;
 
-    /** Opcode of {@code i64.load8_u}. / {@code i64.load8_u} 의 opcode. */
+    /** Opcode of {@code i64.load8_u}. / {@code i64.load8_u} 의 연산 코드. */
     public static final int I64_LOAD8_U = 0x31;
 
-    /** Opcode of {@code i64.load16_s}. / {@code i64.load16_s} 의 opcode. */
+    /** Opcode of {@code i64.load16_s}. / {@code i64.load16_s} 의 연산 코드. */
     public static final int I64_LOAD16_S = 0x32;
 
-    /** Opcode of {@code i64.load16_u}. / {@code i64.load16_u} 의 opcode. */
+    /** Opcode of {@code i64.load16_u}. / {@code i64.load16_u} 의 연산 코드. */
     public static final int I64_LOAD16_U = 0x33;
 
-    /** Opcode of {@code i64.load32_s}. / {@code i64.load32_s} 의 opcode. */
+    /** Opcode of {@code i64.load32_s}. / {@code i64.load32_s} 의 연산 코드. */
     public static final int I64_LOAD32_S = 0x34;
 
-    /** Opcode of {@code i64.load32_u}. / {@code i64.load32_u} 의 opcode. */
+    /** Opcode of {@code i64.load32_u}. / {@code i64.load32_u} 의 연산 코드. */
     public static final int I64_LOAD32_U = 0x35;
 
-    /** Opcode of {@code i32.store}. / {@code i32.store} 의 opcode. */
+    /** Opcode of {@code i32.store}. / {@code i32.store} 의 연산 코드. */
     public static final int I32_STORE = 0x36;
 
-    /** Opcode of {@code i64.store}. / {@code i64.store} 의 opcode. */
+    /** Opcode of {@code i64.store}. / {@code i64.store} 의 연산 코드. */
     public static final int I64_STORE = 0x37;
 
-    /** Opcode of {@code f32.store}. / {@code f32.store} 의 opcode. */
+    /** Opcode of {@code f32.store}. / {@code f32.store} 의 연산 코드. */
     public static final int F32_STORE = 0x38;
 
-    /** Opcode of {@code f64.store}. / {@code f64.store} 의 opcode. */
+    /** Opcode of {@code f64.store}. / {@code f64.store} 의 연산 코드. */
     public static final int F64_STORE = 0x39;
 
-    /** Opcode of {@code i32.store8}. / {@code i32.store8} 의 opcode. */
+    /** Opcode of {@code i32.store8}. / {@code i32.store8} 의 연산 코드. */
     public static final int I32_STORE8 = 0x3a;
 
-    /** Opcode of {@code i32.store16}. / {@code i32.store16} 의 opcode. */
+    /** Opcode of {@code i32.store16}. / {@code i32.store16} 의 연산 코드. */
     public static final int I32_STORE16 = 0x3b;
 
-    /** Opcode of {@code i64.store8}. / {@code i64.store8} 의 opcode. */
+    /** Opcode of {@code i64.store8}. / {@code i64.store8} 의 연산 코드. */
     public static final int I64_STORE8 = 0x3c;
 
-    /** Opcode of {@code i64.store16}. / {@code i64.store16} 의 opcode. */
+    /** Opcode of {@code i64.store16}. / {@code i64.store16} 의 연산 코드. */
     public static final int I64_STORE16 = 0x3d;
 
     /** Last memory store opcode, {@code i64.store32}. / 마지막 메모리 store opcode, {@code i64.store32}. */
     public static final int I64_STORE32 = 0x3e;
 
-    /** Opcode of {@code memory.size}. / {@code memory.size} 의 opcode. */
+    /** Opcode of {@code memory.size}. / {@code memory.size} 의 연산 코드. */
     public static final int MEMORY_SIZE = 0x3f;
 
-    /** Opcode of {@code memory.grow}. / {@code memory.grow} 의 opcode. */
+    /** Opcode of {@code memory.grow}. / {@code memory.grow} 의 연산 코드. */
     public static final int MEMORY_GROW = 0x40;
 
-    /** Opcode of {@code i32.const}. / {@code i32.const} 의 opcode. */
+    /** Opcode of {@code i32.const}. / {@code i32.const} 의 연산 코드. */
     public static final int I32_CONST = 0x41;
 
-    /** Opcode of {@code i64.const}. / {@code i64.const} 의 opcode. */
+    /** Opcode of {@code i64.const}. / {@code i64.const} 의 연산 코드. */
     public static final int I64_CONST = 0x42;
 
-    /** Opcode of {@code f32.const}. / {@code f32.const} 의 opcode. */
+    /** Opcode of {@code f32.const}. / {@code f32.const} 의 연산 코드. */
     public static final int F32_CONST = 0x43;
 
-    /** Opcode of {@code f64.const}. / {@code f64.const} 의 opcode. */
+    /** Opcode of {@code f64.const}. / {@code f64.const} 의 연산 코드. */
     public static final int F64_CONST = 0x44;
 
     /** First plain numeric opcode, {@code i32.eqz}. / 첫 일반 숫자 opcode, {@code i32.eqz}. */
@@ -174,13 +174,13 @@ public final class Instruction {
     /** Last plain numeric opcode, {@code i64.extend32_s}. / 마지막 일반 숫자 opcode, {@code i64.extend32_s}. */
     public static final int LAST_NUMERIC = 0xc4;
 
-    /** Opcode of {@code ref.null}. / {@code ref.null} 의 opcode. */
+    /** Opcode of {@code ref.null}. / {@code ref.null} 의 연산 코드. */
     public static final int REF_NULL = 0xd0;
 
-    /** Opcode of {@code ref.is_null}. / {@code ref.is_null} 의 opcode. */
+    /** Opcode of {@code ref.is_null}. / {@code ref.is_null} 의 연산 코드. */
     public static final int REF_IS_NULL = 0xd1;
 
-    /** Opcode of {@code ref.func}. / {@code ref.func} 의 opcode. */
+    /** Opcode of {@code ref.func}. / {@code ref.func} 의 연산 코드. */
     public static final int REF_FUNC = 0xd2;
 
     /** Prefix of the miscellaneous opcodes, {@code 0xFC}. / 기타 opcode 접두, {@code 0xFC}. */
@@ -387,7 +387,7 @@ public final class Instruction {
      *
      * @return bytes or null / 바이트 또는 null
      */
-    public byte[] getBytes() {
+    public byte[] getImmediateBytes() {
         return bytes;
     }
 

@@ -238,6 +238,7 @@ public final class WasmScalarOpsTest {
         ModuleInstance module = new ModuleInstance(store, Arrays.asList(new FunctionType[] { type }));
         byte[] code = new byte[params.length * 2 + 2];
         int position = 0;
+        // 매개변수를 차례로 읽는 명령을 만든다.
         for (int index = 0; index < params.length; index++) {
             code[position++] = 0x20;
             code[position++] = (byte) index;
