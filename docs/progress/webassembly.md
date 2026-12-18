@@ -146,7 +146,7 @@ WPT 적용 판정: `wasm/jsapi`의 `constructor/`, `function/`, `functions/`, `g
 ## P65-04-c01 전체 Maven 회귀 (2026-12-19)
 
 - 명령: `JAVA6_HOME=C:/Program Files/Java/jdk1.6.0_45 mvn -B -o -ntp clean verify`. Maven 3.8.9를 Azul Zulu 25로 실행하고, 제품과 시험은 JDK 6u45의 `javac`·`java`로 컴파일·실행했다. 결과 `BUILD SUCCESS`, 종료 코드 0, 전체 10분 49초다. 로그는 실행 임시 폴더에만 두었다.
-- 같은 날 `JAVA6_HOME=C:/Program Files/Java/jdk1.6.0_45 mvn -B -o -ntp clean install`도 실행해 `BUILD SUCCESS`(종료 코드 0, 10분 51초)를 얻었다. 시험 집계는 `clean verify`와 같고, 0.5.0 좌표 모듈을 로컬 저장소 `H:\Libraries\Maven`에 설치했다. 설치 중 데스크톱 `java -jar` 기동 검사도 통과했다. 기본·선택 배포 아카이브(zip·tar.gz)는 이 명령이 만들지 않으므로 아직 확인하지 않았다. 그래서 계획 행 P65-04-c01은 체크하지 않았다.
+- 같은 날 `JAVA6_HOME=C:/Program Files/Java/jdk1.6.0_45 mvn -B -o -ntp clean install`도 실행해 `BUILD SUCCESS`(종료 코드 0, 10분 51초)를 얻었다. 시험 집계는 `clean verify`와 같고, 0.5.0 좌표 모듈을 로컬 저장소 `H:\Libraries\Maven`에 설치했다. 설치 중 데스크톱 `java -jar` 기동 검사도 통과했다. 기본·선택 배포 아카이브(zip·tar.gz)는 이 명령이 만들지 않으므로 아래 절에서 따로 확인했다.
 - 모듈별 결과(TestRunner 집계)
   - 엔진(`swingwebpanel-js`): 951 통과, 실패 0, 건너뜀 0.
   - TLS(`swingwebpanel-tls13`): 134 통과, 실패 0, 건너뜀 5. `JsseInteropTest`는 `SWP_TLS_SERVER_JAVA_HOME`(TLS 1.3과 X25519·ChaCha20을 지원하는 JDK 11 이상)이 필요하다.
@@ -158,4 +158,12 @@ WPT 적용 판정: `wasm/jsapi`의 `constructor/`, `function/`, `functions/`, `g
 - 합계: 시험 6,662 통과, 실패 0, 건너뜀 63. 여기에 WPT 파일 건너뜀 90과 예상 실패 16이 별도로 있다.
 - 로그의 `Java Result: 1`과 `Java Result: 3`은 실패 종료 코드를 확인하는 자체 점검이다. 각각 `self-check passed` 또는 `Root window closing exit check passed`가 뒤따랐으므로 실패로 보지 않는다.
 - 이번 실행에서 제품 소스는 바꾸지 않았다. 실패가 없으므로 수정도 없다.
-- 남은 작업: P65-04-c01의 기본·선택 배포 아카이브 확인, 그다음 c02 문서 대조와 P65-03·P65-04 상위 완료 처리.
+- P65-04-c01 완료. 기본·선택 배포 아카이브를 다음과 같이 만들어 확인했다.
+  - 기본 구성은 `-Pdesktop-dist,desktop-image,desktop-audio,desktop-video,desktop-pdf`이고, 선택 구성은 `dist.bat`과 같은 전체 프로필이다. 두 구성 모두 `mvn -B -o -ntp -DskipTests verify`를 실행해 `BUILD SUCCESS`(종료 코드 0)를 얻었다. zip과 tar.gz 크기는 기본 21,309,268·21,299,056바이트, 선택 21,486,981·21,476,714바이트다.
+  - 항목: 기본은 `lib/`에 이미지·오디오·비디오·PDF JAR 네 개만 있다. 선택은 여기에 `swingwebpanel-wasm.jar`(196,233바이트)가 더해진다. LICENSE, `licenses/`(CCADB·CLDR·Unicode 고지 포함), `THIRD-PARTY-NOTICES.txt`, README와 두 런처는 두 구성 모두에 있다. tar.gz의 `swingwebpanel.sh`는 0755다.
+  - 내용: 압축을 푼 `lib/` JAR 다섯 개는 설치 산출물과 항목 단위 내용이 같다. 데스크톱 앱 JAR는 기본·선택 아카이브끼리 같다. 빌드 산출물과는 `META-INF/MANIFEST.MF` 한 항목만 다른데, 배포본에 `Class-Path`(lib 목록)가 추가되기 때문이다.
+  - 주의: 기본 구성의 앱 JAR 매니페스트 `Class-Path`에도 `lib/swingwebpanel-wasm.jar`가 있다. 기본 아카이브에는 그 파일이 없지만, 기동 검사가 종료 0으로 끝나므로 JVM이 없는 항목을 무시한다. 기본 배포 조립에서 이 항목을 뺄지는 c02에서 판단한다.
+  - 실행(JDK 6u45): 압축을 푼 기본·선택 zip에서 `java -jar swingwebpanel-desktopapp.jar --smoke`가 모두 종료 0이고 `TLS=module`, `smoke ok`다. Windows 런처 `swingwebpanel.bat`은 PATH 맨 앞에 JDK 6을 둔 경우와 `JAVA_HOME`만 JDK 6인 경우 종료 0이다. Java가 없으면 안내를 출력하고 종료 1이다. tar.gz의 `swingwebpanel.sh`도 JDK 6에서 종료 0, Java가 없으면 종료 1이다.
+  - 환경 메모: 이 PC는 `NoDefaultCurrentDirectoryInExePath=1`이 설정되어 있어 cmd에서 `swingwebpanel.bat`을 이름만으로 실행하면 찾지 못했다. `.\swingwebpanel.bat`으로 실행하면 된다.
+  - 다시 실행하지 않은 것: 배포본의 Wasm 페이지 동작은 P65-04-b02의 결과를 그대로 쓰고 이번에는 다시 실행하지 않았다. Linux 실행은 LNX-01에 남는다.
+- 다음 작업: c02 최종 문서 대조와 P65-03·P65-04 상위 완료 처리.

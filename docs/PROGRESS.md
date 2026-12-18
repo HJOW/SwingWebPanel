@@ -12,15 +12,15 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 === 전체 Maven 회귀 (2026-12-19) ===
 
-현재 작업 번호: P65-04-c01(clean verify·clean install 통과, 기본·선택 배포 아카이브 확인 대기). 
+현재 작업 번호: P65-04-c02(c01 완료: clean verify·clean install 통과, 기본·선택 배포 아카이브 확인). 
 
-완료한 내용: 저장소 전체를 `clean verify`로 다시 빌드하고 시험했다. 제품 소스는 바꾸지 않았다. 상세 결과는 [WebAssembly 기록](progress/webassembly.md#p65-04-c01-전체-maven-회귀-2026-12-19)에 있다.
+완료한 내용: 저장소 전체를 `clean verify`와 `clean install`로 다시 빌드하고 시험했다. 기본·선택 배포 아카이브를 각각 만들어 압축을 풀고 JDK 6으로 실행 검사했다. 제품 소스는 바꾸지 않았다. 상세 결과는 [WebAssembly 기록](progress/webassembly.md#p65-04-c01-전체-maven-회귀-2026-12-19)에 있다.
 
 검증 결과: `JAVA6_HOME=C:/Program Files/Java/jdk1.6.0_45 mvn -B -o -ntp clean verify`, BUILD SUCCESS, 10분 49초. 시험 6,662 통과, 실패 0, 건너뜀 63(엔진 951, TLS 134, 브라우저 4,960, 비디오 93, PDF 448, 데스크톱 76). WebAssembly 부트스트랩 검사 전부 OK, WPT 2,291 통과·예상 실패 16·예상 밖 실패 0. 데스크톱 `java -jar` 기동 검사 통과. 이어서 `clean install`도 BUILD SUCCESS(10분 51초)로 통과해 0.5.0 좌표를 로컬 저장소 `H:\Libraries\Maven`에 설치했다. 건너뜀은 선택 TLS 모듈, 선택 Opus 벡터, 실제 포인터, TLS 서버 JDK 같은 환경 조건이며 사유는 로그에 있다.
 
-미해결 사항: 계획 행 P65-04-c01은 기본·선택 배포 아카이브(zip·tar.gz)도 확인하도록 요구한다. 이번 명령은 아카이브를 만들지 않아 확인하지 않았다. 그래서 그 행은 체크하지 않았다.
+미해결 사항: 배포 앱 JAR의 매니페스트 `Class-Path`에 기본 구성에서도 `lib/swingwebpanel-wasm.jar` 항목이 남는다. 파일이 없으면 JVM이 무시하며 기동하는 것을 확인했다. 기본 배포 조립에서 이 항목을 뺄지 c02에서 판단한다.
 
-다음 작업 번호: P65-04-c01의 기본·선택 배포 아카이브 확인 → c02 문서 대조와 AGENTS.md의 P65-03·P65-04 완료 처리.
+다음 작업 번호: P65-04-c02 문서 대조와 AGENTS.md의 P65-03·P65-04 완료 처리.
 
 === P65-03 바인딩·WPT·한도와 P65-04 선택 배포 (2026-12-19, 여기서 중단) ===
 
@@ -10644,6 +10644,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-19 | P65-04-c01 배포 아카이브 | 기본(wasm 없음)·선택(wasm 포함) zip·tar.gz 빌드, 항목과 JAR 내용 대조, JDK 6 smoke와 런처 확인, c01 완료
 
 - 2026-12-19 | 전체 Maven 회귀·clean install | `clean verify`와 `clean install` 모두 BUILD SUCCESS, 시험 6,662 통과·실패 0·건너뜀 63, 0.5.0 좌표 설치. 배포 아카이브 확인은 미실행(P65-04-c01 대기)
 
