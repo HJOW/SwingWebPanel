@@ -142,3 +142,20 @@ WPT 적용 판정: `wasm/jsapi`의 `constructor/`, `function/`, `functions/`, `g
 - Core: 150파일 통과, 실패 0, 건너뜀 1, 단정 51,716 통과.
 - 선택 모듈 16조합(`tools/mediamatrix`), 압축을 푼 Windows 배포의 데스크톱 탭·Worker(Wasm JAR 있음/없음), HTML5test(있음 519/588 `native.webassembly` Yes, 없음 518/588 No)를 JRE 6u45에서 확인했다. Linux 실행은 LNX-01에 남는다.
 - 남은 작업: P65-04-c01 전체 Maven 회귀, c02 최종 문서 대조와 P65-03·P65-04 상위 완료 처리.
+
+## P65-04-c01 전체 Maven 회귀 (2026-12-19)
+
+- 명령: `JAVA6_HOME=C:/Program Files/Java/jdk1.6.0_45 mvn -B -o -ntp clean verify`. Maven 3.8.9를 Azul Zulu 25로 실행하고, 제품과 시험은 JDK 6u45의 `javac`·`java`로 컴파일·실행했다. 결과 `BUILD SUCCESS`, 종료 코드 0, 전체 10분 49초다. 로그는 실행 임시 폴더에만 두었다.
+- 이번 실행은 `clean verify`다. 계획 행 P65-04-c01은 `clean install`을 요구하므로 설치 단계를 아직 실행하지 않았고, 그 행은 체크하지 않았다.
+- 모듈별 결과(TestRunner 집계)
+  - 엔진(`swingwebpanel-js`): 951 통과, 실패 0, 건너뜀 0.
+  - TLS(`swingwebpanel-tls13`): 134 통과, 실패 0, 건너뜀 5. `JsseInteropTest`는 `SWP_TLS_SERVER_JAVA_HOME`(TLS 1.3과 X25519·ChaCha20을 지원하는 JDK 11 이상)이 필요하다.
+  - 브라우저(`swingwebpanel`): 4,960 통과, 실패 0, 건너뜀 54. 건너뜀은 선택 TLS 모듈(12), 선택 Opus 벡터(12), 실제 포인터(3), 선택 DTLS·ICE 조건 등 환경 조건이다. 제품 JAR의 창 닫기 검사는 허용 시 종료 코드 0, 미허용 시 3으로 확인했다.
+  - 비디오(`swingwebpanel-video`): 93 통과, 실패 0, 건너뜀 2. 실제 VP8 화면 시험은 `swingwebpanel-tls13.jar`가 필요하다.
+  - PDF(`swingwebpanel-pdf`): 448 통과, 실패 0, 건너뜀 0.
+  - WebAssembly(`swingwebpanel-wasm`): 부트스트랩 검사 전부 OK. WPT는 113변형 중 2,291 통과, 16 실패(모두 `expected-failures.txt`에 있음), 예상 밖 실패 0, 파일 90개 건너뜀. 독립 엔진, 브라우저·Worker(모듈 없음·있음)도 OK.
+  - 데스크톱(`swingwebpanel-desktopapp`): 76 통과, 실패 0, 건너뜀 2(`SWP_TLS_SERVER_JAVA_HOME` 필요). 실행 JAR의 `java -jar` 기동 검사 통과.
+- 합계: 시험 6,662 통과, 실패 0, 건너뜀 63. 여기에 WPT 파일 건너뜀 90과 예상 실패 16이 별도로 있다.
+- 로그의 `Java Result: 1`과 `Java Result: 3`은 실패 종료 코드를 확인하는 자체 점검이다. 각각 `self-check passed` 또는 `Root window closing exit check passed`가 뒤따랐으므로 실패로 보지 않는다.
+- 이번 실행에서 제품 소스는 바꾸지 않았다. 실패가 없으므로 수정도 없다.
+- 남은 작업: P65-04-c01의 `install` 단계, 그다음 c02 문서 대조와 P65-03·P65-04 상위 완료 처리.
