@@ -97,6 +97,7 @@ final class JpegXlFrameGroups {
         int[] order = permuted ? permutation(bits, entries) : null;
         bits.alignZero();
         int[] physicalSizes = new int[entries];
+        // 파일에 저장된 순서대로 그룹별 본문 길이를 읽는다.
         for (int index = 0; index < entries; index++) {
             physicalSizes[index] = (int) bits.readU32(BASES, WIDTHS);
         }
@@ -113,6 +114,7 @@ final class JpegXlFrameGroups {
         if (end - start > bits.remaining() / 8) {
             throw JpegXlFrameHeader.invalid("truncated group payload");
         }
+        // 치환 표를 적용해 논리 그룹 번호에서 실제 오프셋과 길이를 찾게 한다.
         for (int logical = 0; logical < entries; logical++) {
             int physical = order == null ? logical : order[logical];
             offsets[logical] = physicalOffsets[physical];
@@ -146,6 +148,7 @@ final class JpegXlFrameGroups {
             unused[index] = index & -index;
         }
         int rank = 0;
+        // 읽은 순위를 아직 쓰지 않은 위치 중 하나로 바꿔 치환을 복원한다.
         for (int index = 0; index < size; index++) {
             long value = index >= skip && index < length ? entropy.value(context(rank)) : 0;
             if (value >= size - index) {

@@ -18,7 +18,7 @@ public final class TextBoundariesTest {
 
     /** Checks combining marks, Hangul Jamo, Indian linkers, regional flags and chained pictographs. / 결합 문자, 한글 자모, 인도계 연결자, 국기 및 연결 그림 문자를 검증한다. */
     public void testGraphemeBoundaries() {
-        check("á각क्क🇰🇷👩‍🚀", "grapheme", new int[] {0, 2, 5, 8, 12, 17});
+        check("á각क्क🇰🇷👩\u200d🚀", "grapheme", new int[] {0, 2, 5, 8, 12, 17});
     }
 
     /** Checks letters with internal punctuation, grouping punctuation and consecutive words. / 내부 구두점이 있는 문자와 숫자, 연속 단어를 검증한다. */

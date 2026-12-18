@@ -70,6 +70,7 @@ public final class KeywordFeatures {
         for (int i = 0; i < energy.length; i++) { // 10 밀리초 구간의 RMS를 비교해 단어의 시간 범위를 찾는다.
             int end = Math.min((i + 1) * chunk, pcm.length);
             long power = 0;
+            // 구간 안 표본의 제곱을 더해 에너지를 구한다.
             for (int j = i * chunk; j < end; j++) {
                 power += (long) pcm[j] * pcm[j];
             }

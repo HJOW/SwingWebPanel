@@ -34,6 +34,7 @@ final class JpegXlSplines {
         }
         splines = new Spline[(int) count];
         int x = 0, y = 0;
+        // 스플라인의 시작점을 직전 시작점과의 차이로 복원한다.
         for (int i = 0; i < splines.length; i++) {
             long sx = entropy.value(START), sy = entropy.value(START);
             x = position(i == 0 ? sx : x + signed(sx));
@@ -43,6 +44,7 @@ final class JpegXlSplines {
         long adjustment = signed(entropy.value(QUANT));
         quant = adjustment >= 0 ? 1 / (1 + 0.125 * adjustment) : 1 - 0.125 * adjustment;
         int used = splines.length;
+        // 스플라인마다 제어점과 DCT 계수를 읽으며 제어점 총수를 제한한다.
         for (Spline spline : splines) {
             long more = entropy.value(POINTS);
             if (more > limit - used) {
@@ -57,6 +59,7 @@ final class JpegXlSplines {
     /** Draws each spline in file order using the frame's luma correlations. / 프레임 휘도 상관을 적용해 각 스플라인을 파일 순서대로 그린다. */
     void apply(float[][] result, int width, int height, float fromYToX, float fromYToB) throws MediaException {
         long budget = Math.min(1L << 30, 128L * width * height + (1 << 24));
+        // 스플라인을 차례로 그리며 남은 작업 예산을 넘겨준다.
         for (Spline spline : splines) {
             budget = spline.draw(result, width, height, fromYToX, fromYToB, quant, budget);
         }
@@ -82,6 +85,7 @@ final class JpegXlSplines {
             points = new Point[more + 1];
             points[0] = new Point(startX, startY);
             int x = startX, y = startY, dx = 0, dy = 0;
+            // 이중 차분으로 부호화된 제어점 좌표를 누적해 복원한다.
             for (int i = 1; i < points.length; i++) {
                 dx = position(dx + signed(entropy.value(DELTA)));
                 dy = position(dy + signed(entropy.value(DELTA)));
@@ -92,6 +96,7 @@ final class JpegXlSplines {
                 y = position(y + (long) dy);
                 points[i] = new Point(x, y);
             }
+            // 세 색 성분과 굵기의 DCT 계수를 차례로 읽는다.
             for (int[] channel : coefficients) {
                 for (int i = 0; i < channel.length; i++) {
                     long encoded = signed(entropy.value(DCT));
@@ -108,6 +113,7 @@ final class JpegXlSplines {
                 throws MediaException {
             Point[] curve = interpolate(points, budget);
             double length = 0;
+            // 보간 곡선의 선분 길이를 더해 전체 호 길이를 구한다.
             for (int i = 1; i < curve.length; i++) {
                 length += curve[i - 1].distance(curve[i]);
             }
@@ -120,12 +126,14 @@ final class JpegXlSplines {
             double[][] frequency = dequantize(quant, fromYToX, fromYToB);
             int step = 0;
             double before = 0;
+            // 곡선의 선분을 따라가며 등간격 위치에 점을 찍는다.
             for (int i = 1; i < curve.length; i++) {
                 Point left = curve[i - 1], right = curve[i];
                 double segment = left.distance(right);
                 if (segment == 0) {
                     continue;
                 }
+                // 현재 선분 안에 놓이는 표본 위치를 모두 그린다.
                 while (step <= before + segment) {
                     if (Thread.currentThread().isInterrupted()) {
                         throw new MediaException(MediaException.Kind.CANCELLED, "JPEG XL spline rendering cancelled");
@@ -143,11 +151,13 @@ final class JpegXlSplines {
         /** Scales the four inverse DCTs and restores correlated X and B. / 네 역 DCT의 배율과 상관된 X 및 B를 복원한다. */
         private double[][] dequantize(double quant, double fromYToX, double fromYToB) {
             double[][] result = new double[4][32];
+            // 색 성분과 굵기 계수에 채널 가중치와 양자화 배율을 적용한다.
             for (int c = 0; c < result.length; c++) {
                 for (int i = 0; i < result[c].length; i++) {
                     result[c][i] = coefficients[c][i] * WEIGHT[c] * quant * (i == 0 ? 1 : Math.sqrt(2));
                 }
             }
+            // Y 계수의 상관 비율만큼을 X와 B 계수에 더한다.
             for (int i = 0; i < result[0].length; i++) {
                 result[0][i] += fromYToX * result[1][i];
                 result[2][i] += fromYToB * result[1][i];
@@ -186,12 +196,14 @@ final class JpegXlSplines {
         }
         Point[] curve = new Point[count];
         int at = 0;
+        // 인접한 제어점 쌍마다 양옆 점을 사용해 곡선 구간을 만든다.
         for (int i = 0; i + 1 < points.length; i++) {
             Point a = points[i], b = points[i + 1];
             Point previous = i == 0 ? a.toward(b, -1) : points[i - 1];
             Point following = i + 2 == points.length ? b.toward(a, -1) : points[i + 2];
             double d0 = Math.sqrt(previous.distance(a)), d1 = Math.sqrt(a.distance(b)), d2 = Math.sqrt(b.distance(following));
             curve[at++] = a;
+            // 구간 안쪽의 매개변수 위치를 계층적 선형 보간으로 표본화한다.
             for (int j = 1; j < INTERVALS; j++) {
                 double t = j * d1 / INTERVALS;
                 Point p = previous.toward(a, (d0 + t) / d0), q = a.toward(b, t / d1), r = b.toward(following, (t - d1) / d2);
@@ -220,14 +232,17 @@ final class JpegXlSplines {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "JPEG XL spline rendering budget exceeded");
         }
         double diagonal = Math.sqrt(0.125);
+        // 표본점의 영향 범위에 있는 화소에 가우스 분포의 가중치를 구한다.
         for (int y = y0; y < y1; y++) {
             double dy = y - center.y;
+            // 행 안의 화소마다 중심까지 거리에 따라 기여분을 더한다.
             for (int x = x0; x < x1; x++) {
                 double dx = x - center.x;
                 double half = 0.5 * Math.sqrt(dx * dx + dy * dy);
                 double shape = erf((half + diagonal) / sigma) - erf((half - diagonal) / sigma);
                 double weight = 0.25 * intensity * sigma * shape * shape;
                 int index = y * width + x;
+                // 가중치를 곱한 스플라인 색을 세 평면에 더한다.
                 for (int c = 0; c < 3; c++) {
                     output[c][index] += (float) (weight * color[c]);
                 }
@@ -239,6 +254,7 @@ final class JpegXlSplines {
     /** Evaluates scaled inverse DCT-III at a continuous position. / 연속 위치에서 배율을 적용한 역 DCT-III를 계산한다. */
     private static double continuous(double[] coefficients, double at) {
         double result = coefficients[0], angle = Math.PI * (at + 0.5) / 32;
+        // 고정된 DCT 계수의 코사인 항을 더해 임의 위치의 값을 구한다.
         for (int i = 1; i < coefficients.length; i++) {
             result += coefficients[i] * Math.cos(i * angle);
         }

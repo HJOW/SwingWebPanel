@@ -71,6 +71,7 @@ final class JpegXlVarDctSpecial {
     /** Reconstructs the four independent 4×4 quadrants. / 독립적인 4×4 사분면 네 개를 복원한다. */
     private static void fourQuarters(float[] input, float[] output, int offset, int stride, boolean identity) {
         float[] local = new float[16];
+        // 8×8 블록의 네 4×4 사분면을 따로 역변환한다.
         for (int y = 0; y < 2; y++) {
             for (int x = 0; x < 2; x++) {
                 int at = offset + 4 * (y * stride + x);
@@ -90,10 +91,12 @@ final class JpegXlVarDctSpecial {
     /** Reconstructs one residual quadrant around its average. / 한 사분면의 잔차를 평균값을 기준으로 복원한다. */
     private static void identity(float[] local, float[] output, int offset, int stride) {
         float sum = 0;
+        // 첫 값 이외의 잔차 합을 구해 평균 보정에 쓴다.
         for (int i = 1; i < local.length; i++) {
             sum += local[i];
         }
         float anchor = local[0] - sum / 16;
+        // 기준값에 잔차를 더해 4×4 영역을 채운다.
         for (int y = 0; y < 4; y++) {
             for (int x = 0; x < 4; x++) {
                 output[offset + y * stride + x] = anchor + local[y * 4 + x];
@@ -107,8 +110,10 @@ final class JpegXlVarDctSpecial {
     private static void hierarchical(float[] input, float[] output, int offset, int stride) {
         float[] block = input.clone();
         float[] next = new float[64];
+        // 계수 영역을 두 배씩 넓혀 2×2 역 DCT를 계층적으로 적용한다.
         for (int half = 1; half < 8; half *= 2) {
             for (int y = 0; y < half; y++) {
+                // 현재 단계 영역의 네 계수를 묶어 2×2 표본 블록으로 바꾼다.
                 for (int x = 0; x < half; x++) {
                     int source = y * 8 + x, target = 2 * y * 8 + 2 * x;
                     float dc = block[source], a = block[source + half];
@@ -119,10 +124,12 @@ final class JpegXlVarDctSpecial {
                     next[target + 9] = dc - a - b + c;
                 }
             }
+            // 이번 단계의 결과를 다음 단계의 입력으로 옮긴다.
             for (int row = 0; row < 2 * half; row++) {
                 System.arraycopy(next, row * 8, block, row * 8, 2 * half);
             }
         }
+        // 완성한 8×8 표본을 출력 위치에 복사한다.
         for (int row = 0; row < 8; row++) {
             System.arraycopy(block, row * 8, output, offset + row * stride, 8);
         }
@@ -131,6 +138,7 @@ final class JpegXlVarDctSpecial {
     /** Reconstructs the two 8×4 or 4×8 sub-transforms. / 두 개의 8×4 또는 4×8 하위 변환을 복원한다. */
     private static void twoHalves(float[] input, float[] output, int offset, int stride, boolean sideBySide) {
         float[] local = new float[32];
+        // 블록을 두 절반으로 나눠 직사각형 역 DCT를 적용한다.
         for (int half = 0; half < 2; half++) {
             local[0] = input[0] + (half == 0 ? input[8] : -input[8]);
             extract(input, local, 8, half, 0, 2, 1);
@@ -151,6 +159,7 @@ final class JpegXlVarDctSpecial {
                 // 네 AFV 방식은 같은 기저를 지정한 모서리로 대칭 이동한다.
                 int sample = (y == 0 ? j : 3 - j) * 4 + (x == 0 ? i : 3 - i);
                 float value = 0;
+                // AFV 기저 벡터를 계수로 가중 합산해 표본 하나를 만든다.
                 for (int k = 0; k < local.length; k++) {
                     value += local[k] * AFV[k][sample];
                 }
@@ -168,6 +177,7 @@ final class JpegXlVarDctSpecial {
 
     /** Extracts interleaved coefficients while retaining the caller's computed DC. / 호출자가 계산한 DC는 유지하며 맞물린 계수를 추출한다. */
     private static void extract(float[] input, float[] local, int width, int y, int x, int rowStep, int columnStep) {
+        // 교차 배치된 8×8 계수에서 지정한 부분 행렬의 AC 계수를 뽑는다.
         for (int k = 1; k < local.length; k++) {
             local[k] = input[(y + k / width * rowStep) * 8 + x + k % width * columnStep];
         }

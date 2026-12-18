@@ -60,6 +60,7 @@ public final class JpegXlEntropyTest {
     /** Converts fixture hex pairs into codestream bytes. / 검증 자료의 16진 두 자리씩을 코드스트림 바이트로 바꾼다. */
     private static JpegXlBits bits(String hex) {
         byte[] bytes = new byte[hex.length() / 2];
+        // 16진수 두 자리를 한 바이트로 바꾼다.
         for (int index = 0; index < bytes.length; index++) {
             bytes[index] = (byte) Integer.parseInt(hex.substring(2 * index, 2 * index + 2), 16);
         }

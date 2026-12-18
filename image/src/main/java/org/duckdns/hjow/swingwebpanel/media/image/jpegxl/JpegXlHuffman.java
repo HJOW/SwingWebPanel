@@ -68,6 +68,7 @@ final class JpegXlHuffman {
         }
         symbols = new int[used];
         int[] next = start.clone();
+        // 기호 번호 순으로 훑어 부호 길이별 구간에 채워 정준 순서를 만든다.
         for (int symbol = 0; symbol < lengths.length; symbol++) {
             int length = lengths[symbol];
             if (length != 0) {
@@ -130,6 +131,7 @@ final class JpegXlHuffman {
         int remaining = 32;
         int defined = 0;
         int only = -1;
+        // 정해진 전송 순서로 길이 부호의 길이를 읽으며 남은 부호 공간을 줄인다.
         for (int index = skip; index < LENGTH_ORDER.length && remaining > 0; index++) {
             int length = readDescriptorLength(bits);
             int symbol = LENGTH_ORDER[index];
@@ -150,6 +152,7 @@ final class JpegXlHuffman {
         int previousNonzero = 8;
         int lastRunLength = -1;
         int previousRun = 0;
+        // 부호 공간이 다 찰 때까지 반복 지시를 포함한 기호별 부호 길이를 해석한다.
         while (index < alphabetSize && capacity > 0) {
             int symbol = lengthCode.symbol(bits);
             int length = symbol;

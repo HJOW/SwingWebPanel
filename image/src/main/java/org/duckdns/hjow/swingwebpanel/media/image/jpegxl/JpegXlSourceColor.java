@@ -49,10 +49,12 @@ final class JpegXlSourceColor {
             matrix = DEFAULT_MATRIX;
         } else {
             matrix = new double[9];
+            // 사용자 지정 역옵신 행렬의 아홉 계수를 복사한다.
             for (int index = 0; index < matrix.length; index++) {
                 matrix[index] = custom[index];
             }
         }
+        // 성분별 옵신 바이어스와 그 세제곱근을 미리 계산한다.
         for (int index = 0; index < bias.length; index++) {
             bias[index] = custom == null ? DEFAULT_BIAS : custom[9 + index];
             root[index] = Math.cbrt(bias[index]);
@@ -63,6 +65,7 @@ final class JpegXlSourceColor {
 
     /** Converts Modular Y, X, B-minus-Y samples to the unfiltered XYB planes. / Modular의 Y, X, B-Y 표본을 필터 적용 전 XYB 평면으로 바꾼다. */
     static void modularPlanes(int[][] samples, float[][] output, float[] dc) {
+        // Modular의 Y, X, B-Y 정수 평면을 역양자화해 X, Y, B 순서로 바꾼다.
         for (int index = 0; index < output[0].length; index++) {
             output[0][index] = samples[1][index] * dc[0];
             output[1][index] = samples[0][index] * dc[1];
@@ -72,6 +75,7 @@ final class JpegXlSourceColor {
 
     /** Converts complete XYB planes in place to nominal encoded sRGB. / 전체 XYB 평면을 제자리에서 명목 부호화 sRGB로 변환한다. */
     void xyb(float[][] planes) {
+        // 모든 화소의 XYB 값을 제자리에서 출력 색으로 변환한다.
         for (int index = 0; index < planes[0].length; index++) {
             xyb(planes[0][index], planes[1][index], planes[2][index], planes, index);
         }
@@ -82,6 +86,7 @@ final class JpegXlSourceColor {
         double mixed0 = cube(y + x - root[0]) + bias[0];
         double mixed1 = cube(y - x - root[1]) + bias[1];
         double mixed2 = cube(b - root[2]) + bias[2];
+        // 세제곱으로 되돌린 혼합 신호에 역옵신 행렬과 밝기 배율을 적용한다.
         for (int channel = 0; channel < 3; channel++) {
             int offset = channel * 3;
             linear[channel] = (matrix[offset] * mixed0 + matrix[offset + 1] * mixed1 + matrix[offset + 2] * mixed2) * intensity;
@@ -89,6 +94,7 @@ final class JpegXlSourceColor {
         if (toneMap != null) {
             toneMap.map(linear);
         }
+        // 선형 성분에 전달 함수를 적용해 출력 평면에 기록한다.
         for (int channel = 0; channel < 3; channel++) {
             output[channel][index] = (float) encode(linear[channel]);
         }
@@ -96,6 +102,7 @@ final class JpegXlSourceColor {
 
     /** Converts full-range centered JFIF YCbCr, in internal Cb, Y, Cr order. / 내부 Cb, Y, Cr 순서의 전체 범위 중심화 JFIF YCbCr을 변환한다. */
     static void ycbcr(float[][] planes) {
+        // 화소마다 중심화된 YCbCr 값을 RGB로 바꾼다.
         for (int index = 0; index < planes[0].length; index++) {
             float luma = planes[1][index] + 128f / 255f;
             float cb = planes[0][index];

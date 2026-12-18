@@ -81,6 +81,7 @@ final class JpegXlVarDctGroups {
         int chromaCount = chromaWidth * ((layout.blocksY + 7) / 8);
         xCorrelation = new byte[chromaCount];
         bCorrelation = new byte[chromaCount];
+        // 색 성분별 가로와 세로 부표본화 이동량을 기록한다.
         for (int channel = 0; channel < 3; channel++) {
             horizontal[channel] = frame.chromaShift(channel, true);
             vertical[channel] = frame.chromaShift(channel, false);
@@ -125,6 +126,7 @@ final class JpegXlVarDctGroups {
         if (useReference) {
             result.setReference(reference);
         }
+        // DC 그룹마다 저해상도 계수와 블록 메타데이터를 읽는다.
         for (int index = 0; index < dcCount; index++) {
             JpegXlBits group = combined ? dcGlobal : JpegXlModularGroup.region(bits, groups, 1 + index);
             int x = index % layout.dcWidth * layout.side;
@@ -156,6 +158,7 @@ final class JpegXlVarDctGroups {
         if (reference == null || reference.length != dc.length || !fullChroma()) {
             throw JpegXlFrameHeader.invalid("missing or incompatible VarDCT DC reference");
         }
+        // 크기를 확인한 뒤 참조 DC 프레임의 평면을 그대로 사용한다.
         for (int channel = 0; channel < dc.length; channel++) {
             if (reference[channel].length != dc[channel].length) {
                 throw JpegXlFrameHeader.invalid("incompatible VarDCT DC reference dimensions");
@@ -172,10 +175,12 @@ final class JpegXlVarDctGroups {
         }
         float[][] smooth = {dc[0].clone(), dc[1].clone(), dc[2].clone()};
         float center = 1 - 4 * (DC_SIDE + DC_CORNER);
+        // 테두리를 제외한 DC 표본을 이웃 값으로 적응 평활화한다.
         for (int y = 1; y < height - 1; y++) {
             for (int x = 1; x < width - 1; x++) {
                 int at = y * width + x, top = at - width, bottom = at + width;
                 float gap = 0.5f;
+                // 세 성분의 평활 결과를 구하며 원래 값과의 최대 차이를 모은다.
                 for (int c = 0; c < 3; c++) {
                     float[] values = dc[c];
                     float sides = values[top] + values[bottom] + values[at - 1] + values[at + 1];
@@ -208,6 +213,7 @@ final class JpegXlVarDctGroups {
         float scale = 1f / (1 << precision);
         boolean correlation = fullChroma();
         int[][] samples = {source.items.get(1).samples, source.items.get(0).samples, source.items.get(2).samples};
+        // DC 표본을 역양자화하고 색차에 휘도 상관을 더한다.
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 int at = (y0 + y) * layout.blocksX + x0 + x;
@@ -244,6 +250,7 @@ final class JpegXlVarDctGroups {
         JpegXlModularGroup.section(bits, planes, depth, id, Integer.MAX_VALUE, limits, model).reverse(planes);
         int[] cx = planes.items.get(0).samples;
         int[] cb = planes.items.get(1).samples;
+        // 8×8 블록 묶음별 X와 B의 색 상관 계수를 전체 배열에 옮긴다.
         for (int row = 0; row < tileHeight; row++) {
             for (int column = 0; column < tileWidth; column++) {
                 int source = row * tileWidth + column;
@@ -255,6 +262,7 @@ final class JpegXlVarDctGroups {
         int[] modes = planes.items.get(2).samples;
         int[] detail = planes.items.get(3).samples;
         int used = 0;
+        // 블록을 래스터 순서로 돌며 선명도, 변환 종류와 양자화 값을 배치한다.
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 int position = (y0 + y) * layout.blocksX + x0 + x;
@@ -288,6 +296,7 @@ final class JpegXlVarDctGroups {
 
     /** Records a block strategy in every covered location, rejecting overlaps. / 모든 적용 위치에 블록 방식을 기록하고 겹침을 거부한다. */
     private void placeStrategy(int start, int mode, int columns, int rows) throws MediaException {
+        // 변환이 덮는 블록이 겹치지 않는지 확인하고 종류와 시작 위치를 표시한다.
         for (int row = 0; row < rows; row++) {
             for (int column = 0; column < columns; column++) {
                 int index = start + row * layout.blocksX + column;
@@ -312,6 +321,7 @@ final class JpegXlVarDctGroups {
     /** Counts thresholds strictly below the coefficient. / 계수보다 작은 임계값의 개수를 센다. */
     private static int thresholdBin(int value, int[] thresholds) {
         int result = 0;
+        // 값보다 작은 임계값의 개수를 세어 구간 번호를 정한다.
         for (int threshold : thresholds) {
             if (value > threshold) {
                 result++;

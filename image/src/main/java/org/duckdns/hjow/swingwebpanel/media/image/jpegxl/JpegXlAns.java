@@ -69,6 +69,7 @@ final class JpegXlAns {
         if (singleton >= 0) {
             return;
         }
+        // 남는 칸을 가진 버킷이 모자란 버킷을 채우도록 짝지어 별칭 표를 만든다.
         while (spareLength > 0) {
             if (needLength == 0) {
                 throw invalid("unbalanced histogram");
@@ -168,6 +169,7 @@ final class JpegXlAns {
         }
         int[] counts = new int[length];
         int total = 0;
+        // 반복 구간은 앞 빈도를 복제하고 나머지는 로그 값과 추가 비트로 실제 빈도를 복원한다.
         for (int index = 0; index < length;) {
             int run = runs[index];
             if (run != 0) {

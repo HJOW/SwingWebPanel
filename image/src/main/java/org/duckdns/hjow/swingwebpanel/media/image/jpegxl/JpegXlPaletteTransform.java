@@ -64,6 +64,7 @@ final class JpegXlPaletteTransform extends JpegXlModularTransform {
         Plane palette = planes.items.remove(0);
         Plane indices = planes.items.remove(begin);
         planes.metadata += begin + 1 >= planes.metadata ? -1 : channels - 2;
+        // 색 채널마다 색인 평면을 팔레트 값으로 바꾼 평면을 만들어 끼워 넣는다.
         for (int channel = 0; channel < channels; channel++) {
             Plane restored = new Plane(indices.width, indices.height, indices.horizontal, indices.vertical);
             restored.allocate();
@@ -80,6 +81,7 @@ final class JpegXlPaletteTransform extends JpegXlModularTransform {
         int[] context = weighted == null ? null : new int[JpegXlModularPrediction.BASE_PROPERTIES];
         boolean singleAbsolute = channels == 1 && deltas == 0 && predictor == 0 && colors > 0;
         int position = 0;
+        // 색인을 래스터 순서로 읽어 팔레트 값과 필요한 예측 차분을 적용한다.
         for (int y = 0; y < plane.height; y++) {
             for (int x = 0; x < plane.width; x++) {
                 int index = indices[position];

@@ -177,7 +177,9 @@ public final class SpeechModel {
                 model.writeUTF(WORDS[i]);
                 float[][] templates = cluster(train.get(i));
                 model.writeShort(templates.length);
+                // 현재 단어의 중심을 하나씩 꺼내 저장한다.
                 for (float[] center : templates) {
+                    // 중심 벡터의 좌표를 차례로 float 로 쓴다.
                     for (float value : center) {
                         model.writeFloat(value);
                     }
@@ -202,6 +204,7 @@ public final class SpeechModel {
             for (float[] sample : training) { // 각 벡터를 제곱 거리가 가장 작은 중심에 배정한다.
                 float distance = Float.POSITIVE_INFINITY;
                 int cluster = 0;
+                // 표본과 각 중심의 거리를 비교해 가장 가까운 중심 번호를 고른다.
                 for (int i = 0; i < CENTERS; i++) {
                     float d = KeywordRecognizer.squaredDistance(sample, centers[i]);
                     if (d < distance) {
@@ -210,6 +213,7 @@ public final class SpeechModel {
                     }
                 }
                 counts[cluster]++;
+                // 배정된 중심의 특징 합계에 표본 값을 더한다.
                 for (int f = 0; f < KeywordFeatures.SIZE; f++) {
                     totals[cluster][f] += sample[f];
                 }
@@ -245,6 +249,7 @@ public final class SpeechModel {
             int labelCorrect = 0;
             int example = -1;
             List<float[]> sounds = validate.get(label);
+            // 현재 레이블의 검증 음성마다 순위를 매겨 일치와 수용 횟수를 센다.
             for (int i = 0; i < sounds.size(); i++) {
                 List<KeywordRecognizer.Result> scores = model.rank(sounds.get(i));
                 boolean match = scores.get(0).word.equals(WORDS[label]);

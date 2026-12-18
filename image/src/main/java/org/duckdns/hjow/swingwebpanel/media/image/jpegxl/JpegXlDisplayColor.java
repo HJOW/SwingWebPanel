@@ -71,6 +71,7 @@ final class JpegXlDisplayColor {
         float red = planes[0][index] / divisor;
         float green = color == 1 ? red : planes[1][index] / divisor;
         float blue = color == 1 ? red : planes[2][index] / divisor;
+        // 보조 채널 중 별색을 찾아 화면 색에 차례로 섞는다.
         for (int extra = 0; extra < image.samples.channels.size(); extra++) {
             float[] spot = image.samples.channels.get(extra).spotColor;
             if (spot != null) {
@@ -107,6 +108,7 @@ final class JpegXlDisplayColor {
 
     /** Finds the black extra channel required by a CMYK profile. / CMYK 프로파일에 필요한 검정 보조 채널을 찾는다. */
     private static int findBlack(JpegXlImageMetadata image, int color) throws MediaException {
+        // CMYK 프로파일에 필요한 검정 평면의 위치를 보조 채널에서 찾는다.
         for (int index = 0; index < image.samples.channels.size(); index++) {
             if (image.samples.channels.get(index).type == JpegXlSampleFormat.BLACK) {
                 return color + index;

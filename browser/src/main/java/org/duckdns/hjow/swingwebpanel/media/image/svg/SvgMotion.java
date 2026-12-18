@@ -109,6 +109,7 @@ final class SvgMotion {
             // 키 시각을 생략하면 작성 경로의 구간마다 시간을 균등 배분한다.
             time = new double[position.length];
             int divisions = Math.max(1, position.length - (discrete ? 0 : 1));
+            // 분할 수에 맞춰 시간 표본을 고르게 배치한다.
             for (int i = 1; i < time.length; i++) {
                 time[i] = (double) i / divisions;
             }

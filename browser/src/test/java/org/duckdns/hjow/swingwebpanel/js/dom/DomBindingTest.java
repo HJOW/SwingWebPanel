@@ -351,8 +351,8 @@ public class DomBindingTest {
     /** Checks that adjusted SVG spacing preserves a modern extended grapheme cluster. / SVG 간격 보정에서 최신 확장 글자 군집을 유지하는지 확인한다. */
     public void testSvgTextLengthEmojiCluster() {
         DomTestEnv e = new DomTestEnv("<!doctype html><svg viewBox='0 0 300 100'>"
-                + "<text id='plain' x='10' y='20'>A👩‍🚀B</text>"
-                + "<text id='spaced' x='10' y='40' textLength='190'>A👩‍🚀B</text></svg>");
+                + "<text id='plain' x='10' y='20'>A👩\u200d🚀B</text>"
+                + "<text id='spaced' x='10' y='40' textLength='190'>A👩\u200d🚀B</text></svg>");
         Check.equal("7,190,true,true,200", e.eval(
                 "var p=document.getElementById('plain'),s=document.getElementById('spaced');"
                 + "function d(t){return t.getStartPositionOfChar(4).x-t.getStartPositionOfChar(1).x;}"

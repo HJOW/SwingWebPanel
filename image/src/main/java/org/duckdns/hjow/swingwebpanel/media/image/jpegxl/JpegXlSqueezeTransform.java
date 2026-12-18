@@ -34,6 +34,7 @@ final class JpegXlSqueezeTransform extends JpegXlModularTransform {
     static JpegXlSqueezeTransform read(JpegXlBits bits) throws MediaException {
         int count = (int) bits.readU32(COUNTS, COUNT_BITS);
         List<Step> steps = new ArrayList<Step>(count);
+        // 명시된 squeeze 단계의 방향, 잔차 배치와 채널 범위를 읽는다.
         for (int index = 0; index < count; index++) {
             boolean horizontal = bits.read(1) != 0;
             boolean inPlace = bits.read(1) != 0;
@@ -56,6 +57,7 @@ final class JpegXlSqueezeTransform extends JpegXlModularTransform {
 
     /** Reconstructs each squeezed pair of planes in reverse order. / 스퀴즈 평면 쌍을 역순으로 복원한다. */
     void reverse(Planes planes, int[] parameters) {
+        // 적용의 역순으로 각 단계를 되돌린다.
         for (int index = steps.size() - 1; index >= 0; index--) {
             steps.get(index).reverse(planes);
         }
@@ -79,6 +81,7 @@ final class JpegXlSqueezeTransform extends JpegXlModularTransform {
             steps.add(new Step(false, true, start, count));
             height = averageSize(height);
         }
+        // 가로와 세로가 목표 크기 이하가 될 때까지 번갈아 절반으로 줄이는 단계를 추가한다.
         while (width > TARGET || height > TARGET) {
             if (width > TARGET) {
                 steps.add(new Step(true, true, start, count));
@@ -153,6 +156,7 @@ final class JpegXlSqueezeTransform extends JpegXlModularTransform {
                 planes.metadata += count;
             }
             originals = new Plane[count];
+            // 대상 평면마다 원래 모양을 보관하고 평균 및 잔차 평면의 크기를 계산한다.
             for (int index = 0; index < count; index++) {
                 Plane plane = planes.items.get(first + index);
                 if (plane.width == 0 || plane.height == 0 || plane.horizontal > 30 || plane.vertical > 30) {
@@ -173,6 +177,7 @@ final class JpegXlSqueezeTransform extends JpegXlModularTransform {
         /** Recombines average and residual planes and removes the residual definitions. / 평균·잔차 평면을 합치고 잔차 정의를 지운다. */
         void reverse(Planes planes) {
             int residuals = inPlace ? first + count : planes.items.size() - count;
+            // 채널마다 평균 평면과 잔차 평면을 합쳐 원래 해상도를 복원한다.
             for (int index = 0; index < count; index++) {
                 Plane average = planes.items.get(first + index);
                 Plane residual = planes.items.get(residuals + index);
@@ -199,11 +204,13 @@ final class JpegXlSqueezeTransform extends JpegXlModularTransform {
             int sampleStride = horizontal ? 1 : output.width;
             int averageStride = horizontal ? 1 : average.width;
             int residualStride = horizontal ? 1 : residual.width;
+            // squeeze 방향에 수직인 줄마다 표본 쌍을 복원한다.
             for (int line = 0; line < lines; line++) {
                 int a = horizontal ? line * average.width : line;
                 int r = horizontal ? line * residual.width : line;
                 int out = horizontal ? line * output.width : line;
                 long previous = average.samples[a];
+                // 평균, 잔차와 주변 경향에서 인접한 두 표본을 되살린다.
                 for (int pair = 0; pair < pairs; pair++) {
                     long middle = average.samples[a];
                     long next = 2 * pair + 2 < lineLength ? average.samples[a + averageStride] : middle;

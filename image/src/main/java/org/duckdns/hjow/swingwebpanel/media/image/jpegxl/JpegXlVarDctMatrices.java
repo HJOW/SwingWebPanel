@@ -76,6 +76,7 @@ final class JpegXlVarDctMatrices {
             int width = 8 * JpegXlVarDctQuantization.WIDTH[table];
             int height = 8 * JpegXlVarDctQuantization.HEIGHT[table];
             float[][] matrix = new float[3][width * height];
+            // 색 성분마다 전송된 원시 행렬을 복사하거나 매개변수로 가중치를 생성한다.
             for (int channel = 0; channel < 3; channel++) {
                 if (value.mode == 7) {
                     System.arraycopy(value.raw[channel], 0, matrix[channel], 0, width * height);
@@ -122,6 +123,7 @@ final class JpegXlVarDctMatrices {
     /** Builds the default parameter set of a large block. / 큰 블록의 기본 매개변수를 만든다. */
     private static float[][] large(int table) {
         float[][] result = new float[3][8];
+        // 큰 변환의 성분별 시작 가중치와 대역 변화값을 조립한다.
         for (int channel = 0; channel < 3; channel++) {
             result[channel][0] = (float) (LARGE_SEEDS[table & 1][channel] * LARGE_SCALES[table]);
             System.arraycopy(LARGE_CHANGES[channel], 0, result[channel], 1, 7);
@@ -135,6 +137,7 @@ final class JpegXlVarDctMatrices {
         switch (value.mode) {
         case 1:
         case 2:
+            // 8×8 위치를 소수의 매개변수 중 하나에 대응시킨다.
             for (int y = 0; y < 8; y++) {
                 for (int x = 0; x < 8; x++) {
                     int index;
@@ -155,6 +158,7 @@ final class JpegXlVarDctMatrices {
         case 4:
             int subWidth = value.mode == 3 ? 4 : 8;
             float[] sub = radial(value.bands[channel], subWidth, 4);
+            // 4×4 또는 4×8 반지름 행렬을 8×8 배치로 펼친다.
             for (int y = 0; y < 8; y++) {
                 for (int x = 0; x < 8; x++) {
                     output[y * 8 + x] = sub[(y / 2) * subWidth + x * subWidth / 8];
@@ -179,10 +183,12 @@ final class JpegXlVarDctMatrices {
     private static void afv(float[] parameters, float[] longBands, float[] shortBands, float[] output) throws MediaException {
         double[] bands = cumulative(parameters, 5);
         float[] tall = radial(longBands, 8, 4), square = radial(shortBands, 4, 4);
+        // 긴 변환과 4×4 변환의 가중치를 AFV의 행과 열에 교차 배치한다.
         for (int y = 0; y < 4; y++) {
             for (int x = 0; x < 8; x++) {
                 output[(2 * y + 1) * 8 + x] = tall[y * 8 + x];
             }
+            // 짝수 행에는 4×4 가중치를 홀수 열부터 놓고 짝수 열은 보간 값으로 채운다.
             for (int x = 0; x < 4; x++) {
                 output[(2 * y) * 8 + 2 * x + 1] = square[y * 4 + x];
                 if (y >= 2 || x >= 2) {
@@ -204,8 +210,10 @@ final class JpegXlVarDctMatrices {
         double[] bands = cumulative(encoded, 0);
         double scale = (bands.length - 1) / (Math.sqrt(2) + 1e-6);
         float[] result = new float[width * height];
+        // 각 주파수의 원점 거리를 구해 대역 값을 보간한다.
         for (int y = 0; y < height; y++) {
             double v = y * scale / (height - 1);
+            // 행의 열마다 수평·수직 정규 거리를 합친 반지름으로 값을 구한다.
             for (int x = 0; x < width; x++) {
                 double u = x * scale / (width - 1);
                 result[y * width + x] = interpolate(bands, Math.sqrt(u * u + v * v));
@@ -218,10 +226,12 @@ final class JpegXlVarDctMatrices {
     private static double[] cumulative(float[] parameters, int begin) throws MediaException {
         double[] bands = new double[parameters.length - begin];
         bands[0] = parameters[begin];
+        // 상대 변화값을 누적 곱해 실제 대역 가중치로 바꾼다.
         for (int i = 1; i < bands.length; i++) {
             float delta = parameters[i + begin];
             bands[i] = bands[i - 1] * (delta >= 0 ? 1 + (double) delta : 1 / (1 - (double) delta));
         }
+        // 모든 대역 가중치가 유효 범위의 유한한 값인지 확인한다.
         for (double weight : bands) {
             if (!(weight >= 1e-8 && weight < 1e8)) {
                 throw JpegXlFrameHeader.invalid("invalid VarDCT quantization band");

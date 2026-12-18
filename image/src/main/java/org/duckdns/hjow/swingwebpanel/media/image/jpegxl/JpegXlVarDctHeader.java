@@ -78,11 +78,13 @@ final class JpegXlVarDctHeader {
         scale = (int) bits.readU32(SCALE_VALUES, SCALE_BITS);
         quantDc = (int) bits.readU32(DC_VALUES, DC_BITS);
         dcStep = new float[3];
+        // 전역 배율과 DC 양자화 값으로 성분별 DC 양자화 간격을 계산한다.
         for (int channel = 0; channel < dcStep.length; channel++) {
             dcStep[channel] = baseDc[channel] * (SCALE_DENOMINATOR / (float) scale) / quantDc;
         }
         thresholds = new int[3][];
         if (bits.read(1) != 0) {
+            // 기본 블록 문맥에서는 성분별 DC 임계값을 두지 않는다.
             for (int channel = 0; channel < 3; channel++) {
                 thresholds[channel] = new int[0];
             }
@@ -92,6 +94,7 @@ final class JpegXlVarDctHeader {
             dcContexts = 1;
         } else {
             int count = 1;
+            // 성분별 DC 임계값을 읽으며 구간 조합 수를 계산한다.
             for (int channel = 0; channel < 3; channel++) {
                 int[] values = new int[(int) bits.read(4)];
                 thresholds[channel] = values;
@@ -106,6 +109,7 @@ final class JpegXlVarDctHeader {
             if (combinations > 64) {
                 throw JpegXlFrameHeader.invalid("VarDCT block context map exceeds its limit");
             }
+            // AC 양자화 배율을 구분하는 임계값을 읽는다.
             for (int index = 0; index < quantThresholds.length; index++) {
                 quantThresholds[index] = (int) bits.readU32(QF_THRESHOLD_VALUES, QF_THRESHOLD_BITS) + 1;
             }

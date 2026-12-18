@@ -67,6 +67,7 @@ final class JpegXlModularTree {
         List<Node> nodes = new ArrayList<Node>();
         int pending = 1;
         int leaves = 0;
+        // 아직 읽지 않은 자식이 없어질 때까지 분기 노드와 잎을 너비 우선으로 읽는다.
         while (pending > 0) {
             if (nodes.size() + pending > maximum) {
                 throw invalid("tree exceeds node limit");
@@ -115,6 +116,7 @@ final class JpegXlModularTree {
         int[] restoreLimit = new int[MAX_DEPTH + 1];
         byte[] branch = new byte[MAX_DEPTH + 1];
         int depth = 0;
+        // 재귀 대신 스택으로 트리를 순회하며 모든 분기 임계값이 도달 가능한 범위인지 검사한다.
         while (depth >= 0) {
             Node node = nodes[position[depth]];
             int property = node.property;
@@ -148,6 +150,7 @@ final class JpegXlModularTree {
     /** Selects the context and predictor for the current sample. / 현재 표본의 문맥과 예측 방식을 선택한다. */
     Node select(int[] properties) {
         Node node = nodes[0];
+        // 속성값과 임계값을 비교하며 루트에서 해당 잎까지 내려간다.
         while (node.property >= 0) {
             int value = node.property < properties.length ? properties[node.property] : 0;
             node = nodes[node.destination + (value > node.split ? 0 : 1)];

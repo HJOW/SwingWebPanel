@@ -61,6 +61,7 @@ public final class JpegXlModularTreeTest {
     /** Converts hex bytes to a JPEG XL bit reader. / 16진 바이트를 JPEG XL 비트 판독기로 바꾼다. */
     private static JpegXlBits bits(String hex) {
         byte[] bytes = new byte[hex.length() / 2];
+        // 16진수 두 자리를 한 바이트로 바꾼다.
         for (int index = 0; index < bytes.length; index++) {
             bytes[index] = (byte) Integer.parseInt(hex.substring(2 * index, 2 * index + 2), 16);
         }

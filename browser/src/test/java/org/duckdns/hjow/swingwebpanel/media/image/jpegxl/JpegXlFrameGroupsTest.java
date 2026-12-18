@@ -70,6 +70,7 @@ public final class JpegXlFrameGroupsTest {
     /** Converts a hex test input into a little-bit-order reader. / 16진 시험 입력을 하위 비트 우선 판독기로 바꾼다. */
     private static JpegXlBits bits(String hex) {
         byte[] bytes = new byte[hex.length() / 2];
+        // 16진수 두 자리를 한 바이트로 바꾼다.
         for (int index = 0; index < bytes.length; index++) {
             bytes[index] = (byte) Integer.parseInt(hex.substring(index * 2, index * 2 + 2), 16);
         }

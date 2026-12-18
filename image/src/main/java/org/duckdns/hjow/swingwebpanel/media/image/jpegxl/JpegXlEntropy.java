@@ -93,6 +93,7 @@ final class JpegXlEntropy {
         for (int index = 0; index < CLUSTERS; index++) { // 최초에는 군집 번호 순서이다.
             order[index] = index;
         }
+        // 각 값을 현재 순위의 군집 번호로 바꾸고 그 번호를 맨 앞으로 옮겨 MTF 변환을 되돌린다.
         for (int index = 0; index < map.length; index++) {
             int at = map[index];
             int selected = order[at];
@@ -185,6 +186,7 @@ final class JpegXlEntropy {
                 for (int cluster = 0; cluster < clusters; cluster++) { // 모든 알파벳 크기를 트리보다 먼저 읽는다.
                     sizes[cluster] = 1 + JpegXlAns.readVariable(bits, 4);
                 }
+                // 읽어 둔 알파벳 크기에 맞춰 군집별 접두 부호표를 읽는다.
                 for (int cluster = 0; cluster < clusters; cluster++) {
                     prefix[cluster] = JpegXlHuffman.read(bits, sizes[cluster]);
                 }

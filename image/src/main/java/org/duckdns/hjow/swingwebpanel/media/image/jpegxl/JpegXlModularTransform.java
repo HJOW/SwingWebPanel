@@ -83,6 +83,7 @@ abstract class JpegXlModularTransform {
                 throw JpegXlFrameHeader.invalid("invalid transform channel range");
             }
             Plane first = items.get(begin);
+            // 변환 범위의 모든 평면이 첫 평면과 크기 및 이동량이 같은지 확인한다.
             for (int index = begin + 1; index < end; index++) {
                 if (!first.sameShape(items.get(index))) {
                     throw JpegXlFrameHeader.invalid("transform channel dimensions differ");
@@ -93,6 +94,7 @@ abstract class JpegXlModularTransform {
         /** Checks the intermediate sample budget without allocating plane arrays. / 평면 배열을 할당하지 않고 중간 표본 수 한도를 확인한다. */
         void checkSize(long limit) throws MediaException {
             long total = 0;
+            // 평면 면적을 누적하며 화소 한도를 넘기 전에 중단한다.
             for (Plane plane : items) {
                 long count = (long) plane.width * plane.height;
                 if (count > Integer.MAX_VALUE || count > limit - total) {
@@ -163,6 +165,7 @@ abstract class JpegXlModularTransform {
             int[] first = planes.items.get(begin + permutation % 3).samples;
             int[] second = planes.items.get(begin + (permutation + 1 + permutation / 3) % 3).samples;
             int[] third = planes.items.get(begin + (permutation + 2 - permutation / 3) % 3).samples;
+            // 화소마다 가역 색 변환을 되돌려 순열에 맞는 채널에 기록한다.
             for (int index = 0; index < a.length; index++) {
                 int x = a[index];
                 int y = b[index];

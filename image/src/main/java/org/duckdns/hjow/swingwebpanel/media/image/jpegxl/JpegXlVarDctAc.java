@@ -74,6 +74,7 @@ final class JpegXlVarDctAc {
         scans = new int[passes][ORDERS][3][];
         tables = new JpegXlEntropy.Tables[passes];
         int[][] natural = new int[ORDERS][];
+        // 변환 종류가 공유하는 주사 순서를 순서 번호별로 한 번씩 만든다.
         for (int strategy = 0; strategy < STRATEGY_ORDER.length; strategy++) {
             int order = STRATEGY_ORDER[strategy];
             if (natural[order] == null) {
@@ -84,6 +85,7 @@ final class JpegXlVarDctAc {
             // 이 패스에서 재정의한 주사만 하나의 엔트로피 상태를 공유한다.
             int mask = (int) bits.readU32(ORDERS_BASE, ORDERS_BITS);
             JpegXlEntropy orderCodes = mask == 0 ? null : JpegXlEntropy.read(bits, JpegXlFrameGroups.PERMUTATION_CONTEXTS, 0);
+            // 순서 종류와 색 성분마다 기본 주사 또는 전송된 치환을 적용한다.
             for (int order = 0; order < ORDERS; order++) {
                 for (int channel = 0; channel < 3; channel++) {
                     int[] scan = natural[order];
@@ -111,6 +113,7 @@ final class JpegXlVarDctAc {
             JpegXlModularGroup.checkEnd(data.acGlobal);
         }
         int side = layout.side >>> 3;
+        // AC 그룹 단위로 모든 패스의 계수를 읽어 블록을 전달한다.
         for (int group = 0; group < layout.acGroups; group++) {
             if (Thread.currentThread().isInterrupted()) {
                 throw new MediaException(MediaException.Kind.CANCELLED, "JPEG XL VarDCT decode cancelled");
@@ -118,6 +121,7 @@ final class JpegXlVarDctAc {
             int x0 = group % layout.width * side, y0 = group / layout.width * side;
             int width = Math.min(side, layout.blocksX - x0), height = Math.min(side, layout.blocksY - y0);
             Pass[] passes = new Pass[tables.length];
+            // 패스별 데이터 구간과 히스토그램 선택으로 복호 상태를 연다.
             for (int pass = 0; pass < passes.length; pass++) {
                 int slot = (int) (2 + layout.dcGroups + pass * layout.acGroups + group);
                 JpegXlBits part = combined ? data.acGlobal : JpegXlModularGroup.region(bits, groups, slot);
@@ -127,6 +131,7 @@ final class JpegXlVarDctAc {
                 }
                 passes[pass] = new Pass(part, tables[pass].open(part, 0), selector * contexts, width, height, pass);
             }
+            // 그룹 안의 블록 위치를 래스터 순서로 살핀다.
             for (int y = 0; y < height; y++) {
                 for (int x = 0; x < width; x++) {
                     int at = (y0 + y) * layout.blocksX + x0 + x;
@@ -136,6 +141,7 @@ final class JpegXlVarDctAc {
                     }
                 }
             }
+            // 패스마다 엔트로피 종료 상태를 확인하고 보조 채널과 구간 끝을 처리한다.
             for (Pass pass : passes) {
                 pass.entropy.finish();
                 if (data.auxiliary != null) {
@@ -152,6 +158,7 @@ final class JpegXlVarDctAc {
         int columns = JpegXlVarDctGroups.STRATEGY_WIDTH[strategy], rows = JpegXlVarDctGroups.STRATEGY_HEIGHT[strategy];
         int covered = columns * rows, order = STRATEGY_ORDER[strategy];
         int[][] block = new int[3][];
+        // Y, X, B 순서로 색 성분의 계수를 읽는다.
         for (int position = 0; position < 3; position++) {
             int channel = position < 2 ? position ^ 1 : 2;
             int sx = x >> data.horizontal[channel], sy = y >> data.vertical[channel];
@@ -160,6 +167,7 @@ final class JpegXlVarDctAc {
             }
             int context = data.global.blockContext(order, channel, data.dcBin[at] & 255, data.acQuant[at]);
             int[] coefficients = new int[covered << 6];
+            // 점진 패스의 계수를 같은 배열에 누적한다.
             for (int pass = 0; pass < passes.length; pass++) {
                 passes[pass].read(sx, sy, columns, rows, context, channel, order, shifts[pass], coefficients);
             }
@@ -215,6 +223,7 @@ final class JpegXlVarDctAc {
                 throw JpegXlFrameHeader.invalid("invalid VarDCT nonzero count");
             }
             int left = (int) decoded, normalized = (left + covered - 1) / covered;
+            // 이웃 블록의 문맥 예측에 쓰도록 덮는 영역 전체에 평균 비영 계수 수를 기록한다.
             for (int row = 0; row < rows; row++) {
                 for (int column = 0; column < columns; column++) {
                     count[at + row * stride + column] = normalized;
@@ -248,6 +257,7 @@ final class JpegXlVarDctAc {
         int width = wide * 8, scale = wide / narrow;
         int[] order = new int[columns * rows * 64];
         int next = columns * rows;
+        // 반대각선을 지그재그로 따라가며 저주파 뒤의 주사 순서를 만든다.
         for (int diagonal = 0; diagonal < 2 * width - 1; diagonal++) {
             int first = Math.max(0, diagonal - width + 1), last = Math.min(width - 1, diagonal);
             for (int k = first; k <= last; k++) {
@@ -268,6 +278,7 @@ final class JpegXlVarDctAc {
     private static int[] buckets(int[] ends, int[] offsets) {
         int[] result = new int[64];
         int index = 1;
+        // 경계값까지의 구간을 해당 문맥 번호나 오프셋으로 채운다.
         for (int context = 0; context < ends.length; context++) {
             while (index <= ends[context]) {
                 result[index++] = offsets == null ? context : offsets[context];

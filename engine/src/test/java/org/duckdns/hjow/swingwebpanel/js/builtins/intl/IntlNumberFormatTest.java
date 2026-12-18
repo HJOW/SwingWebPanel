@@ -23,7 +23,7 @@ public final class IntlNumberFormatTest {
 
     /** Checks grouping, positive signs and CLDR percentage affixes in typed parts. / 유형이 있는 부분의 그룹, 양수 부호와 CLDR 백분율 접사를 확인한다. */
     public void testPercentAndTypedParts() {
-        Check.equal("plusSign=+,integer=1,group= ,integer=234,decimal=,,fraction=5,literal= ,percentSign=%|"
+        Check.equal("plusSign=+,integer=1,group=\u202f,integer=234,decimal=,,fraction=5,literal=\u00a0,percentSign=%|"
                         + "ar-EG-u-nu-arab,arab|١٢٣٫٤|en-US,ko-KR|1000",
                 Scripts.eval("let a=new Intl.NumberFormat('fr-FR',{style:'percent',signDisplay:'always',minimumFractionDigits:1}),"
                         + "b=new Intl.NumberFormat('ar-EG-u-nu-arab'),r=b.resolvedOptions();"
@@ -50,8 +50,8 @@ public final class IntlNumberFormatTest {
 
     /** Checks CLDR currency patterns, digits, names and accounting signs. / CLDR 통화 패턴과 자리, 이름과 회계 부호를 확인한다. */
     public void testCurrencyStyle() {
-        Check.equal("($1,234.50)|integer=1,group= ,integer=234,decimal=,,fraction=50,literal= ,currency=€|"
-                        + "¥1,235|1.00 US dollars|USD 2.00|EUR,code,standard,2",
+        Check.equal("($1,234.50)|integer=1,group=\u202f,integer=234,decimal=,,fraction=50,literal=\u00a0,currency=€|"
+                        + "¥1,235|1.00 US dollars|USD\u00a02.00|EUR,code,standard,2",
                 Scripts.eval("let f=Intl.NumberFormat;"
                         + "let eu=f('fr',{style:'currency',currency:'eur'}),code=f('en',{style:'currency',currency:'eur',currencyDisplay:'code'}),"
                         + "d=code.resolvedOptions();"
@@ -98,7 +98,7 @@ public final class IntlNumberFormatTest {
 
     /** Verifies the optional legacy constructor and its limited unwrapping. / 선택적인 레거시 생성자와 제한된 내부 서식기 조회를 확인한다. */
     public void testLegacyConstructorReceiver() {
-        Check.equal("true|50 %|percent|false,false,false|TypeError,TypeError,TypeError|true",
+        Check.equal("true|50\u00a0%|percent|false,false,false|TypeError,TypeError,TypeError|true",
                 Scripts.eval("let nf=Intl.NumberFormat, receiver=Object.create(nf.prototype),"
                         + "fromCall=nf.call(receiver,'fr',{style:'percent'}),"
                         + "symbol=Object.getOwnPropertySymbols(receiver)[0], d=Object.getOwnPropertyDescriptor(receiver,symbol);"

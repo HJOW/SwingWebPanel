@@ -36,6 +36,7 @@ final class JpegXlVarDctSpatial implements JpegXlVarDctAc.BlockSink {
         scaleX = (float) Math.pow(0.8, frame.xQuant - 2);
         scaleB = (float) Math.pow(0.8, frame.bQuant - 2);
         long total = 0;
+        // 부표본화를 반영한 성분별 평면 크기를 계산하고 총 표본 수를 제한한다.
         for (int channel = 0; channel < 3; channel++) {
             int width = data.layout.blocksX * 8 >> data.horizontal[channel];
             int height = data.layout.blocksY * 8 >> data.vertical[channel];
@@ -71,6 +72,7 @@ final class JpegXlVarDctSpatial implements JpegXlVarDctAc.BlockSink {
                     : dequantize(coefficients[channel], steps[channel], scale * (channel == 0 ? scaleX : scaleB), channel);
             if (channel != 1 && luma != null) {
                 float ratio = channel == 0 ? ratioX : ratioB;
+                // Y 계수에 상관 비율을 곱해 색차 계수에 더한다.
                 for (int k = 0; k < values.length; k++) {
                     values[k] += ratio * luma[k];
                 }
@@ -87,6 +89,7 @@ final class JpegXlVarDctSpatial implements JpegXlVarDctAc.BlockSink {
             return null;
         }
         float[] output = new float[input.length];
+        // 작은 계수의 치우침을 보정한 뒤 양자화 간격을 곱한다.
         for (int i = 0; i < input.length; i++) {
             int q = input[i];
             float corrected = q >= -1 && q <= 1 ? q * bias[channel] : q - bias[3] / q;
@@ -108,6 +111,7 @@ final class JpegXlVarDctSpatial implements JpegXlVarDctAc.BlockSink {
                 // 저주파 계수가 복원한 8×8 표본의 평균이 DC 평면과 일치하게 조정한다.
                 double sum = 0;
                 for (int y = 0; y < rows; y++) {
+                    // 덮는 블록의 DC 값에 저주파 기저를 곱해 합산한다.
                     for (int x = 0; x < columns; x++) {
                         sum += dc[position + y * stride + x] * cx[u * columns + x] * cy[v * rows + y];
                     }
@@ -137,6 +141,7 @@ final class JpegXlVarDctSpatial implements JpegXlVarDctAc.BlockSink {
     static void idct(float[] coefficients, int width, int height, float[] output, int offset, int stride) {
         float[] bx = BASIS[Integer.numberOfTrailingZeros(width)], by = BASIS[Integer.numberOfTrailingZeros(height)];
         float[] horizontal = new float[width * height];
+        // 분리형 역 DCT의 첫 단계로 가로 방향을 변환한다.
         for (int v = 0; v < height; v++) {
             for (int u = 0; u < width; u++) {
                 float value = coefficients[height < width ? v * width + u : u * height + v];
@@ -148,10 +153,12 @@ final class JpegXlVarDctSpatial implements JpegXlVarDctAc.BlockSink {
                 }
             }
         }
+        // 중간 결과를 세로 방향으로 변환해 출력에 누적한다.
         for (int v = 0; v < height; v++) {
             for (int y = 0; y < height; y++) {
                 float weight = by[v * height + y];
                 int to = offset + y * stride;
+                // 세로 기저 가중치를 곱한 값을 출력 행의 각 열에 더한다.
                 for (int x = 0; x < width; x++) {
                     output[to + x] += horizontal[v * width + x] * weight;
                 }
@@ -162,9 +169,11 @@ final class JpegXlVarDctSpatial implements JpegXlVarDctAc.BlockSink {
     /** Builds the orthonormal cosine modes scaled so a constant has its mean as DC. / 상수의 평균이 DC가 되도록 정규화한 직교 코사인 모드를 만든다. */
     private static float[][] basis() {
         float[][] result = new float[9][];
+        // 1부터 256까지 2의 거듭제곱 크기의 DCT 기저 표를 만든다.
         for (int order = 0; order < result.length; order++) {
             int size = 1 << order;
             float[] values = new float[size * size];
+            // 주파수와 위치 조합마다 코사인 기저값을 계산한다.
             for (int u = 0; u < size; u++) {
                 for (int x = 0; x < size; x++) {
                     values[u * size + x] = u == 0 ? 1 : (float) (Math.sqrt(2) * Math.cos(Math.PI * u * (x + 0.5) / size));

@@ -35,6 +35,7 @@ public class WebpDecoderTest {
         for (int i = 0; i < 257; i++) {
             raster[i] = random.nextInt();
         }
+        // 첫 행을 나머지 행에 복사한다.
         for (int y = 1; y < 23; y++) {
             System.arraycopy(raster, 0, raster, 257 * y, 257);
         }

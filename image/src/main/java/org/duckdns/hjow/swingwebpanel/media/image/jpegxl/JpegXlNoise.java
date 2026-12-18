@@ -16,6 +16,7 @@ final class JpegXlNoise {
 
     /** Reads the eight unsigned fixed-point parameters. / 부호 없는 고정 소수점 매개변수 여덟 개를 읽는다. */
     JpegXlNoise(JpegXlBits bits) throws MediaException {
+        // 휘도 구간별 잡음 세기 표를 읽는다.
         for (int i = 0; i < strength.length; i++) {
             strength[i] = bits.read(10) / 1024f;
         }
@@ -25,19 +26,23 @@ final class JpegXlNoise {
     void apply(float[][] planes, int width, int height, int side, int visible, int hidden,
             float fromYToX, float fromYToB) throws MediaException {
         float[][] random = new float[3][width * height];
+        // 그룹 크기의 타일마다 좌표로 시드를 정해 세 난수 평면을 채운다.
         for (int y = 0; y < height; y += side) {
             for (int x = 0; x < width; x += side) {
                 int rows = Math.min(side, height - y), columns = Math.min(side, width - x);
                 Random generator = new Random(visible, hidden, x, y);
+                // 같은 생성기 상태를 이어 쓰며 평면을 차례로 채운다.
                 for (float[] plane : random) {
                     generator.fill(plane, width, x, y, columns, rows);
                 }
             }
         }
+        // 난수에서 고주파 성분을 뽑아 화소의 밝기에 따른 세기로 더한다.
         for (int y = 0; y < height; y++) {
             if (Thread.currentThread().isInterrupted()) {
                 throw new MediaException(MediaException.Kind.CANCELLED, "JPEG XL noise generation cancelled");
             }
+            // 각 화소의 적녹 난수를 XYB 평면과 색 상관 값에 반영한다.
             for (int x = 0; x < width; x++) {
                 int index = y * width + x;
                 float detail = signal(random[2], width, height, x, y);
@@ -64,8 +69,10 @@ final class JpegXlNoise {
     /** Applies the zero-sum 5×5 high-pass noise kernel. / 계수 합이 0인 5×5 고역 통과 입자 커널을 적용한다. */
     private static float signal(float[] values, int width, int height, int x, int y) {
         float sum = 0;
+        // 거울 경계를 사용해 주변 5×5 난수의 합을 구한다.
         for (int dy = -2; dy <= 2; dy++) {
             int row = JpegXlPostfilter.mirror(y + dy, height) * width;
+            // 같은 행 범위에서 좌우 다섯 표본을 더한다.
             for (int dx = -2; dx <= 2; dx++) {
                 sum += values[row + JpegXlPostfilter.mirror(x + dx, width)];
             }
@@ -84,6 +91,7 @@ final class JpegXlNoise {
         Random(int visible, int hidden, int x, int y) {
             first[0] = mix(((long) visible << 32) + hidden + 0x9e3779b97f4a7c15L);
             second[0] = mix(((long) x << 32) + y + 0x9e3779b97f4a7c15L);
+            // 첫 시드에서 나머지 병렬 생성기의 상태를 연쇄적으로 유도한다.
             for (int i = 1; i < first.length; i++) {
                 first[i] = mix(first[i - 1]);
                 second[i] = mix(second[i - 1]);
@@ -92,8 +100,10 @@ final class JpegXlNoise {
 
         /** Fills one component and advances past the padded samples in each random batch. / 성분 하나를 채우고 각 난수 묶음의 패딩 표본만큼도 상태를 진행한다. */
         void fill(float[] plane, int width, int x, int y, int columns, int rows) {
+            // 타일의 각 행을 16개 표본 묶음으로 채운다.
             for (int dy = 0; dy < rows; dy++) {
                 for (int dx = 0; dx < columns; dx += 16) {
+                    // 병렬 xorshift128+ 생성기를 한 단계씩 진행해 난수를 만든다.
                     for (int i = 0; i < first.length; i++) {
                         long before = first[i], after = second[i];
                         long bits = before + after;

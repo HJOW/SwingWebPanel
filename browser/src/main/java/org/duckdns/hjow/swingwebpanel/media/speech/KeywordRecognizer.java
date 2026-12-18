@@ -82,6 +82,7 @@ public final class KeywordRecognizer {
                 throw new IOException("Invalid acoustic label or template count");
             }
             templates[i] = new float[count][KeywordFeatures.SIZE];
+            // 단어별 기준 특징을 모델 자료에서 차례로 읽는다.
             for (float[] template : templates[i]) {
                 for (int f = 0; f < template.length; f++) {
                     float value = data.readFloat();
@@ -139,6 +140,7 @@ public final class KeywordRecognizer {
             item.confidence = Math.exp(-3 * (item.distance - best));
             mass += item.confidence;
         }
+        // 후보마다 확신도를 전체 합으로 나눠 정규화한다.
         for (Result item : scores) {
             item.confidence /= mass;
         }

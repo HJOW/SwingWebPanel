@@ -29,6 +29,7 @@ public final class JpegXlModularImageTest {
         Check.equal(0, image.getLoopCount(), "repeat count");
         int[] first = image.getFrames().get(0).getArgb();
         int[] second = image.getFrames().get(1).getArgb();
+        // 두 행의 표본을 각각 확인한다.
         for (int row = 0; row < 2; row++) {
             int begin = row * 3;
             Check.equal(first[begin], second[begin], "left column remains from the reference");
@@ -66,6 +67,7 @@ public final class JpegXlModularImageTest {
         Check.equal(8, image.getHeight(), "custom upsampled height");
         int[] expected = {0xffff1021, 0xff0edc3b, 0xff1919ff, 0xff180a3c, 0xff304a08, 0xffc86e46};
         int[] pixels = image.getFrames().get(0).getArgb();
+        // 모든 화소가 가장 가까운 원본 위상을 따르는지 확인한다.
         for (int y = 0; y < 8; y++) {
             for (int x = 0; x < 12; x++) {
                 Check.equal(expected[(y / 4) * 3 + x / 4], pixels[y * 12 + x], "nearest-neighbor phase");
@@ -83,6 +85,7 @@ public final class JpegXlModularImageTest {
         Check.equal(5, image.getWidth(), "VarDCT alpha width");
         Check.equal(3, image.getHeight(), "VarDCT alpha height");
         int[] pixels = image.getFrames().get(0).getArgb();
+        // 모든 화소의 알파가 무손실인지 확인한다.
         for (int y = 0; y < 3; y++) {
             for (int x = 0; x < 5; x++) {
                 Check.equal(30 * (x + 2 * y), pixels[y * 5 + x] >>> 24, "lossless Modular alpha");
@@ -103,6 +106,7 @@ public final class JpegXlModularImageTest {
     /** Converts hex fixture bytes. / 검증 자료의 16진 바이트를 변환한다. */
     private static byte[] bytes(String hex) {
         byte[] bytes = new byte[hex.length() / 2];
+        // 16진수 두 자리를 한 바이트로 바꾼다.
         for (int index = 0; index < bytes.length; index++) {
             bytes[index] = (byte) Integer.parseInt(hex.substring(index * 2, index * 2 + 2), 16);
         }

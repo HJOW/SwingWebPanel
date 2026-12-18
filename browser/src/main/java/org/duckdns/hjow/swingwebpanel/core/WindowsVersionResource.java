@@ -109,6 +109,7 @@ final class WindowsVersionResource {
             return "";
         }
         String key = "VS_VERSION_INFO";
+        // 블록의 키 이름을 문자마다 대조한다.
         for (int i = 0; i < key.length(); i++) {
             if (u16(file, block + 6 + 2 * i) != key.charAt(i)) {
                 return "";

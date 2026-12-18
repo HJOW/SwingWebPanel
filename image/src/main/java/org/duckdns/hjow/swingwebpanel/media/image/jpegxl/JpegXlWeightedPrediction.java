@@ -74,6 +74,7 @@ final class JpegXlWeightedPrediction {
         }
         int shift = 31 - Integer.numberOfLeadingZeros(total) - 4;
         total = 0;
+        // 가중치 합이 고정 범위에 들도록 네 가중치를 함께 줄인다.
         for (int index = 0; index < weights.length; index++) {
             weights[index] >>= shift;
             total += weights[index];
@@ -119,6 +120,7 @@ final class JpegXlWeightedPrediction {
         int previous = stride - row;
         long actual = (long) value << FRACTION;
         weightedErrors[row + x] = (int) (weighted - actual);
+        // 하위 예측기마다 이번 오차를 기록해 다음 화소의 가중치에 반영한다.
         for (int index = 0; index < estimates.length; index++) {
             int error = (int) ((Math.abs(estimates[index] - actual) + ROUND) >> FRACTION);
             errors[index][row + x] = error;

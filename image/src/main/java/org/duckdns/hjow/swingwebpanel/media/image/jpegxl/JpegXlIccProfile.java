@@ -110,6 +110,7 @@ final class JpegXlIccProfile {
         int tagTableEnd = output.end(count * 12);
         long previousOffset = HEADER + count * 12;
         long previousSize = 0;
+        // 명령에 따라 태그 서명, 위치, 길이를 태그 표에 복원한다.
         while (commands.available() > 0) {
             int instruction = commands.read();
             int code = instruction & 63;
@@ -160,6 +161,7 @@ final class JpegXlIccProfile {
 
     /** Dispatches the content commands after the tag section. / 태그 절 뒤의 본문 명령을 실행한다. */
     private void content() throws MediaException {
+        // 태그 표 뒤의 프로파일 본문을 명령 종류별로 이어 쓴다.
         while (commands.available() > 0) {
             int code = commands.read();
             if (code == 1) {
@@ -201,6 +203,7 @@ final class JpegXlIccProfile {
         int column = 0;
         int sample = 0;
         int start = output.position;
+        // 목표 길이까지 교차 배치된 잔차를 읽고 선형 예측값을 더해 바이트를 복원한다.
         while (output.position < end) {
             int predicted = 0;
             if (stride != 0) {
@@ -273,6 +276,7 @@ final class JpegXlIccProfile {
         /** Reads a bounded 32-bit base-128 integer. / 범위를 검사하며 128진 부호 없는 32비트 정수를 읽는다. */
         long variable() throws MediaException {
             long value = 0;
+            // 7비트씩 이어지는 가변 길이 정수를 하위 자리부터 조립한다.
             for (int shift = 0; shift <= 28; shift += 7) {
                 int next = read();
                 value |= (long) (next & 127) << shift;

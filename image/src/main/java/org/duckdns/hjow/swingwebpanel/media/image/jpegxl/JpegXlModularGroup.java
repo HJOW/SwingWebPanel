@@ -90,6 +90,7 @@ final class JpegXlModularGroup {
         int[] parameters = JpegXlWeightedPrediction.readParameters(bits);
         int transformCount = (int) bits.readU32(TRANSFORM_COUNTS, TRANSFORM_BITS);
         JpegXlModularTransform[] transforms = new JpegXlModularTransform[transformCount];
+        // 변환 정보를 순서대로 읽으며 부호화에 쓰인 평면 구성과 크기를 미리 계산한다.
         for (int index = 0; index < transforms.length; index++) {
             transforms[index] = JpegXlModularTransform.read(bits, depth);
             transforms[index].prepare(planes);
@@ -98,6 +99,7 @@ final class JpegXlModularGroup {
         int firstTile = planes.metadata;
         long capacity = 1024;
         int distanceWidth = 0;
+        // 메타 평면 뒤에서 그룹 크기 이내인 평면까지 전역 절의 범위로 잡는다.
         while (firstTile < planes.items.size()) {
             Plane plane = planes.items.get(firstTile);
             if (plane.width > tileSide || plane.height > tileSide) {
@@ -105,6 +107,7 @@ final class JpegXlModularGroup {
             }
             firstTile++;
         }
+        // 모든 평면의 저장 공간을 만들고 전역 절의 표본 수와 최대 거리 폭을 구한다.
         for (int channel = 0; channel < planes.items.size(); channel++) {
             Plane plane = planes.items.get(channel);
             plane.allocate();
@@ -119,6 +122,7 @@ final class JpegXlModularGroup {
                 throw JpegXlFrameHeader.invalid("missing global Modular tree");
             }
             JpegXlEntropy entropy = model.tables.open(bits, distanceWidth);
+            // 전역 절에 속한 평면을 공유 엔트로피 상태로 복호한다.
             for (int channel = 0; channel < firstTile; channel++) {
                 readPlane(planes, channel, id, model.tree, entropy, parameters);
             }
@@ -131,6 +135,7 @@ final class JpegXlModularGroup {
     private static void readTiles(JpegXlBits stream, JpegXlFrameGroups groups, Tiles tiles) throws MediaException {
         int dcCount = (int) tiles.layout.dcGroups;
         int acCount = (int) tiles.layout.acGroups;
+        // DC 그룹마다 해당 구간의 데이터를 복호하고 끝 위치를 확인한다.
         for (int index = 0; index < dcCount; index++) {
             JpegXlBits bits = region(stream, groups, 1 + index);
             tiles.dc(bits, index);
@@ -175,6 +180,7 @@ final class JpegXlModularGroup {
             minShift = new int[frame.passShifts.length];
             maxShift = new int[minShift.length];
             int minimum = 3, level = 0;
+            // 해상도 단계 경계를 따라 패스마다 읽을 평면의 이동량 범위를 정한다.
             for (int pass = 0; pass < minShift.length; pass++) {
                 maxShift[pass] = minimum - 1;
                 if (level < frame.passEnds.length && frame.passEnds[level] == pass) {
@@ -215,6 +221,7 @@ final class JpegXlModularGroup {
         int[][] finish() throws MediaException {
             header.reverse(planes);
             int[][] result = new int[planes.items.size()][];
+            // 복원을 마친 평면들의 표본 배열을 채널 순서로 모은다.
             for (int i = 0; i < result.length; i++) {
                 result[i] = planes.items.get(i).samples;
             }
@@ -227,6 +234,7 @@ final class JpegXlModularGroup {
             int minShift, int maxShift, int id, DecodeLimits limits, Model global) throws MediaException {
         Planes tile = new Planes();
         List<Plane> targets = new ArrayList<Plane>();
+        // 이 패스의 해상도에 해당하는 평면에서 현재 그룹이 덮는 영역을 고른다.
         for (int index = first; index < planes.items.size(); index++) {
             Plane plane = planes.items.get(index);
             int shift = Math.min(plane.horizontal, plane.vertical);
@@ -243,6 +251,7 @@ final class JpegXlModularGroup {
         if (!tile.items.isEmpty()) {
             Section section = section(bits, tile, depth, id, Integer.MAX_VALUE, limits, global);
             section.reverse(tile);
+            // 그룹에서 복호한 영역을 채널별 전체 평면의 제자리에 복사한다.
             for (int channel = 0; channel < tile.items.size(); channel++) {
                 Plane source = tile.items.get(channel);
                 Plane target = targets.get(channel);
@@ -270,6 +279,7 @@ final class JpegXlModularGroup {
     /** Counts samples before allocation. / 할당 전에 표본을 센다. */
     private static long samples(Planes planes) {
         long total = 0;
+        // 평면별 면적을 더해 전체 표본 수를 구한다.
         for (Plane plane : planes.items) {
             total += (long) plane.width * plane.height;
         }
@@ -314,6 +324,7 @@ final class JpegXlModularGroup {
 
         /** Reverses the transform sequence after all pixels are present. / 모든 화소를 얻은 뒤 변환 순서를 역으로 적용한다. */
         void reverse(Planes planes) throws MediaException {
+            // 부호화 때와 반대 순서로 변환을 되돌린다.
             for (int index = transforms.length - 1; index >= 0; index--) {
                 transforms[index].reverse(planes, parameters);
             }
@@ -326,6 +337,7 @@ final class JpegXlModularGroup {
             return DEFAULT_DC;
         }
         float[] coefficients = new float[3];
+        // X, Y, B 성분의 DC 양자화 계수를 읽고 너무 작은 값은 거부한다.
         for (int channel = 0; channel < 3; channel++) {
             coefficients[channel] = JpegXlSampleFormat.readFiniteHalf(bits) / 128f;
             if (coefficients[channel] < 1e-8f) {
@@ -371,9 +383,11 @@ final class JpegXlModularGroup {
         JpegXlModularPrediction local = new JpegXlModularPrediction();
         JpegXlWeightedPrediction weighted = tree.weighted ? new JpegXlWeightedPrediction(width, parameters) : null;
         int index = 0;
+        // 채널의 표본을 래스터 순서로 예측과 잔차에서 복원한다.
         for (int y = 0; y < height; y++) {
             properties[2] = y;
             properties[9] = 0;
+            // 행 안의 표본마다 주변값과 앞 채널로 속성을 만들고 트리에서 예측 방식을 고른다.
             for (int x = 0; x < width; x++) {
                 local.neighbors(samples, width, x, y);
                 local.properties(properties, x);

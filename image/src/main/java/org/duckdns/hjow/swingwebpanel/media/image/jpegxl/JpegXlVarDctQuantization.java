@@ -89,6 +89,7 @@ final class JpegXlVarDctQuantization {
     /** Reads signed finite parameters and scales their initial values. / 부호가 있는 유한 매개변수를 읽고 앞부분에 배율을 적용한다. */
     private static float[][] parameters(JpegXlBits bits, int length, int scaled, boolean nonzero) throws MediaException {
         float[][] result = new float[3][length];
+        // 성분별 매개변수를 읽고 앞쪽 값에는 64배를 적용한다.
         for (float[] plane : result) {
             for (int i = 0; i < length; i++) {
                 float value = JpegXlSampleFormat.readFiniteHalf(bits);
@@ -104,6 +105,7 @@ final class JpegXlVarDctQuantization {
     /** Reads signed band changes after a strictly positive seed. / 양수인 첫 값과 그 뒤 부호 있는 대역 변화량을 읽는다. */
     private static float[][] bands(JpegXlBits bits) throws MediaException {
         float[][] result = parameters(bits, 1 + (int) bits.read(4), 1, false);
+        // 각 성분의 첫 대역 값이 충분히 큰 양수인지 확인한다.
         for (float[] plane : result) {
             if (plane[0] < 64 * MINIMUM) {
                 throw JpegXlFrameHeader.invalid("invalid JPEG XL AC quantization seed");
@@ -120,13 +122,16 @@ final class JpegXlVarDctQuantization {
             throw JpegXlFrameHeader.invalid("invalid JPEG XL raw quantization scale");
         }
         Planes planes = new Planes();
+        // 원시 양자화 표를 담을 세 평면을 만든다.
         for (int c = 0; c < 3; c++) {
             planes.items.add(new Plane(width, height, 0, 0));
         }
         JpegXlModularGroup.section(bits, planes, 8, stream, Integer.MAX_VALUE, limits, model).reverse(planes);
         float[][] result = new float[3][width * height];
+        // 복호한 정수 표가 모두 양수인지 확인하고 간격 배율을 곱한다.
         for (int c = 0; c < 3; c++) {
             int[] input = planes.items.get(c).samples;
+            // 성분의 정수 계수를 하나씩 검사해 실제 양자화 간격으로 바꾼다.
             for (int i = 0; i < input.length; i++) {
                 if (input[i] <= 0) {
                     throw JpegXlFrameHeader.invalid("invalid JPEG XL raw quantization coefficient");

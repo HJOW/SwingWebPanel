@@ -167,6 +167,7 @@ final class JpegXlFrameHeader {
                 }
             }
             upsampling = 1 << (int) bits.read(2);
+            // 보조 채널마다 확대 배율을 읽고 색 채널 배율보다 작지 않은지 확인한다.
             for (int channel = 0; channel < extraUpsampling.length; channel++) {
                 int exponent = (int) bits.read(2) + image.samples.channels.get(channel).shift;
                 if (exponent > 3 || (1 << exponent) < upsampling) {
@@ -191,6 +192,7 @@ final class JpegXlFrameHeader {
     int chromaShift(int channel, boolean horizontal) {
         int directional = horizontal ? 2 : 3;
         int maximum = 0;
+        // 해당 축을 부표본화하는 모드가 하나라도 있는지 살펴 기준 이동량을 정한다.
         for (int mode : chroma) {
             if (mode == 1 || mode == directional) {
                 maximum = 1;
@@ -230,6 +232,7 @@ final class JpegXlFrameHeader {
             passShifts[pass] = (int) bits.read(2);
         }
         int previousScale = 16;
+        // 점진 해상도 단계의 축소 배율을 읽으며 점점 작아지는지 확인한다.
         for (int level = 0; level < levels; level++) {
             int scale = 1 << (int) bits.read(2);
             if (scale >= previousScale) {
@@ -239,6 +242,7 @@ final class JpegXlFrameHeader {
             previousScale = scale;
         }
         int previousPass = -1;
+        // 각 해상도 단계가 완성되는 패스 번호를 오름차순으로 읽는다.
         for (int level = 0; level < levels; level++) {
             int end = (int) bits.read(2);
             if (end == 3) {
@@ -279,6 +283,7 @@ final class JpegXlFrameHeader {
         if (displayed) {
             blend = Blend.read(bits, extraBlends.length, partial);
             boolean replaceAll = blend.mode == 0;
+            // 보조 채널별 합성 방식을 읽고 모두 단순 교체인지 함께 확인한다.
             for (int channel = 0; channel < extraBlends.length; channel++) {
                 extraBlends[channel] = Blend.read(bits, extraBlends.length, partial);
                 replaceAll &= extraBlends[channel].mode == 0;

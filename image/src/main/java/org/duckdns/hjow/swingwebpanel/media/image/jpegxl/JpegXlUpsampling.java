@@ -95,14 +95,17 @@ final class JpegXlUpsampling {
         float[][] coefficients = kernels(weights, factor);
         float[] result = new float[width * height];
         int[] indices = new int[25];
+        // 원본 화소 하나를 배율 크기의 출력 블록으로 확대한다.
         for (int srcY = 0; srcY < heightIn; srcY++) {
             if (Thread.currentThread().isInterrupted()) {
                 throw new MediaException(MediaException.Kind.CANCELLED, "JPEG XL upsampling cancelled");
             }
             for (int srcX = 0; srcX < widthIn; srcX++) {
                 float min = input[srcY * widthIn + srcX], max = min;
+                // 주변 5×5 표본의 위치와 값 범위를 모은다.
                 for (int y = 0; y < 5; y++) {
                     int row = JpegXlPostfilter.mirror(srcY + y - 2, heightIn) * widthIn;
+                    // 거울 경계를 적용한 가로 다섯 표본의 색인과 최소·최대를 기록한다.
                     for (int x = 0; x < 5; x++) {
                         int source = row + JpegXlPostfilter.mirror(srcX + x - 2, widthIn);
                         indices[y * 5 + x] = source;
@@ -111,10 +114,12 @@ final class JpegXlUpsampling {
                     }
                 }
                 int left = srcX * factor, top = srcY * factor;
+                // 프레임 경계 안의 출력 위치마다 커널을 적용하고 주변 범위로 제한한다.
                 for (int y = 0; y < factor && top + y < height; y++) {
                     for (int x = 0; x < factor && left + x < width; x++) {
                         float value = 0;
                         float[] kernel = coefficients[y * factor + x];
+                        // 25개 이웃 표본을 커널 계수로 가중 합산한다.
                         for (int k = 0; k < kernel.length; k++) {
                             value += input[indices[k]] * kernel[k];
                         }
@@ -130,6 +135,7 @@ final class JpegXlUpsampling {
     private static float[][] kernels(float[] weights, int factor) {
         int half = factor / 2, length = 5 * half;
         float[][] result = new float[factor * factor][25];
+        // 출력 위상마다 대칭성을 이용해 전송된 가중치에서 5×5 커널을 펼친다.
         for (int y = 0; y < factor; y++) {
             for (int x = 0; x < factor; x++) {
                 float[] coeff = result[y * factor + x];

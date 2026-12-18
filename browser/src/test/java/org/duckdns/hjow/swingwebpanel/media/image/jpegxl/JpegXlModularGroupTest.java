@@ -53,6 +53,7 @@ public final class JpegXlModularGroupTest {
         JpegXlFrameGroups groups = JpegXlFrameGroups.read(bits, frame);
         Check.equal(7, groups.sizes.length, "global DC and AC entries, one DC group and four AC groups");
         int[][] planes = JpegXlModularGroup.read(bits, file.image, frame, groups, DecodeLimits.DEFAULT).samples;
+        // 평면마다 원래 너비의 두 행인지 확인한다.
         for (int[] plane : planes) {
             Check.equal(514, plane.length, "two rows of the original width");
             for (int index = 0; index < plane.length; index++) {
@@ -67,6 +68,7 @@ public final class JpegXlModularGroupTest {
         int[][] planes = decode("ff0a0840100908000100a4004b12c582852496d09d2425002954eedb05c200684899de34"
                 + "c2cc77713d406e88269ee5ebbf32f51003");
         int[][] expected = {{255, 14, 25, 24, 48, 200}, {16, 220, 25, 10, 74, 110}, {33, 59, 255, 60, 8, 70}};
+        // 채널과 화소를 모두 기대값과 비교한다.
         for (int channel = 0; channel < expected.length; channel++) {
             for (int pixel = 0; pixel < expected[channel].length; pixel++) {
                 Check.equal(expected[channel][pixel], planes[channel][pixel], "palette pixel");
@@ -80,6 +82,7 @@ public final class JpegXlModularGroupTest {
                 + "e5937d35f4ef6fd3d856fba10c0cf51fb20620da4b120e00");
         int[] indices = {0, 512, 524800, 1048575};
         int[][] expected = {{256, 0, 0}, {0, 256, 511}, {256, 256, 0}, {255, 511, 0}};
+        // 색인마다 팔레트 화소를 확인한다.
         for (int index = 0; index < indices.length; index++) {
             int pixel = indices[index];
             Check.equal(expected[index][0], clamp9(planes[0][pixel]), "red sample");
@@ -108,6 +111,7 @@ public final class JpegXlModularGroupTest {
     /** Converts hex test data into a JPEG XL bit reader. / 16진 시험 데이터를 JPEG XL 비트 판독기로 바꾼다. */
     private static JpegXlBits bits(String hex) {
         byte[] bytes = new byte[hex.length() / 2];
+        // 16진수 두 자리를 한 바이트로 바꾼다.
         for (int index = 0; index < bytes.length; index++) {
             bytes[index] = (byte) Integer.parseInt(hex.substring(index * 2, index * 2 + 2), 16);
         }

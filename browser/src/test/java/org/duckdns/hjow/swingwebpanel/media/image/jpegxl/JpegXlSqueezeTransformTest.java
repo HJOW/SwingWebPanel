@@ -33,6 +33,7 @@ public final class JpegXlSqueezeTransformTest {
         Check.equal(5, plane.width, "odd width");
         Check.equal(3, plane.height, "odd height");
         int[] row = {10, 10, 20, 20, 30};
+        // 복원한 모든 표본을 기대 행과 비교한다.
         for (int index = 0; index < plane.samples.length; index++) {
             Check.equal(row[index % row.length], plane.samples[index], "restored odd row");
         }
@@ -41,12 +42,14 @@ public final class JpegXlSqueezeTransformTest {
     /** Restores several constant planes from an implicit progressive preview layout. / 암시 점진 미리보기 배치에서 상수 평면 여러 개를 복원한다. */
     public void testDefaultSqueezes() throws MediaException {
         Planes planes = new Planes();
+        // 세 채널의 평면을 만든다.
         for (int channel = 0; channel < 3; channel++) {
             planes.items.add(new Plane(16, 9, 0, 0));
         }
         JpegXlSqueezeTransform transform = JpegXlSqueezeTransform.read(new JpegXlBits(new byte[] {0}));
         transform.prepare(planes);
         Check.isTrue(planes.items.size() > 3 && planes.items.get(0).width == 8, "default preview and residuals");
+        // 평면마다 입력 표본을 채운다.
         for (int channel = 0; channel < planes.items.size(); channel++) {
             Plane plane = planes.items.get(channel);
             plane.allocate();
@@ -56,9 +59,11 @@ public final class JpegXlSqueezeTransformTest {
         }
         transform.reverse(planes, null);
         Check.equal(3, planes.items.size(), "default colors restored");
+        // 복원한 평면마다 크기를 확인한다.
         for (Plane plane : planes.items) {
             Check.equal(16, plane.width, "restored width");
             Check.equal(9, plane.height, "restored height");
+            // 모든 표본이 상수로 남는지 확인한다.
             for (int sample : plane.samples) {
                 Check.equal(42, sample, "constant through both directions");
             }

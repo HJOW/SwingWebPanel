@@ -46,6 +46,7 @@ final class JpegXlModularImage {
         this.transform = transform;
         color = !image.xyb && image.color.space == 1 ? 1 : 3;
         int firstAlpha = -1;
+        // 색 채널 뒤의 보조 채널에서 첫 알파 평면의 위치를 찾는다.
         for (int index = 0; index < image.samples.channels.size(); index++) {
             if (image.samples.channels.get(index).type == JpegXlSampleFormat.ALPHA) {
                 firstAlpha = color + index;
@@ -73,6 +74,7 @@ final class JpegXlModularImage {
         long pixelCount = (long) image.header.width * image.header.height;
         JpegXlFrameHeader frame;
         int stored = 0;
+        // 마지막 프레임까지 복호하며 참조 저장, 합성, 표시 프레임 수집을 수행한다.
         do {
             if (Thread.currentThread().isInterrupted()) {
                 throw new MediaException(MediaException.Kind.CANCELLED, "JPEG XL frame decode cancelled");
@@ -133,11 +135,13 @@ final class JpegXlModularImage {
         float[][] extras = new float[samples.length - main][];
         int baseWidth = JpegXlUpsampling.divideUp(frame.outputWidth(), frame.upsampling);
         int baseHeight = JpegXlUpsampling.divideUp(frame.outputHeight(), frame.upsampling);
+        // 채널별 비트 깊이에 맞춰 실수 표본으로 바꾸고 색 평면은 프레임 크기로 맞춘다.
         for (int channel = 0; channel < samples.length; channel++) {
             JpegXlSampleFormat.Depth depth = channel < main ? image.samples.main : image.samples.channels.get(channel - main).depth;
             int[] input = samples[channel];
             float[] result = new float[input.length];
             if (!image.xyb || channel >= main) {
+                // 정수 또는 부동 소수점 부호 값을 명목 범위의 실수로 변환한다.
                 for (int index = 0; index < input.length; index++) {
                     result[index] = JpegXlSampleValue.value(input[index], depth);
                 }
@@ -172,12 +176,14 @@ final class JpegXlModularImage {
         int width = JpegXlUpsampling.divideUp(frame.outputWidth(), frame.upsampling);
         int height = JpegXlUpsampling.divideUp(frame.outputHeight(), frame.upsampling);
         float[][] input = new float[3][];
+        // 색 성분마다 여분 폭을 잘라낸 뒤 부표본화를 풀어 같은 크기로 맞춘다.
         for (int channel = 0; channel < 3; channel++) {
             int channelWidth = JpegXlUpsampling.divideUp(width, 1 << blocks.horizontal[channel]);
             int channelHeight = JpegXlUpsampling.divideUp(height, 1 << blocks.vertical[channel]);
             float[] samples = spatial.planes[channel];
             if (channelWidth != spatial.strides[channel] || samples.length != channelWidth * channelHeight) {
                 float[] crop = new float[channelWidth * channelHeight];
+                // 저장 폭에서 유효한 열만 행 단위로 옮긴다.
                 for (int y = 0; y < channelHeight; y++) {
                     System.arraycopy(samples, y * spatial.strides[channel], crop, y * channelWidth, channelWidth);
                 }
@@ -187,10 +193,12 @@ final class JpegXlModularImage {
         }
         int[][] extras = blocks.auxiliary == null ? new int[0][] : blocks.auxiliary.finish();
         float[][] extraPlanes = new float[extras.length][];
+        // VarDCT에 딸린 Modular 보조 채널을 각 비트 깊이의 실수 평면으로 바꾼다.
         for (int extra = 0; extra < extras.length; extra++) {
             JpegXlSampleFormat.Depth depth = image.samples.channels.get(extra).depth;
             int[] encoded = extras[extra];
             float[] decoded = new float[encoded.length];
+            // 보조 채널의 부호 표본을 하나씩 깊이 형식에 맞는 실수로 바꾼다.
             for (int index = 0; index < encoded.length; index++) {
                 decoded[index] = JpegXlSampleValue.value(encoded[index], depth);
             }
@@ -205,6 +213,7 @@ final class JpegXlModularImage {
         float[][] result = JpegXlPostfilter.apply(planes, width, height, frame.filter, blocks);
         boolean usesExtras = frame.patches != null && frame.patches.usesExtras();
         if (usesExtras) {
+            // 패치가 보조 채널을 쓰므로 색 평면의 부호화 해상도에 맞게 먼저 확대한다.
             for (int c = 0; c < extras.length; c++) {
                 if (frame.upsampling != 1 && frame.extraUpsampling[c] != frame.upsampling) {
                     throw JpegXlFrameHeader.invalid("JPEG XL patch auxiliary scale differs from color");
@@ -220,6 +229,7 @@ final class JpegXlModularImage {
         if (frame.splines != null) {
             frame.splines.apply(result, width, height, ratioX, ratioB);
         }
+        // 부호화 해상도의 색 평면을 프레임 출력 크기로 확대한다.
         for (int channel = 0; channel < result.length; channel++) {
             result[channel] = JpegXlUpsampling.expand(result[channel], frame.outputWidth(), frame.outputHeight(), frame.upsampling, transform);
         }
@@ -261,6 +271,7 @@ final class JpegXlModularImage {
         int width = image.header.width;
         int height = image.header.height;
         boolean simple = frame.x == 0 && frame.y == 0 && frame.width == width && frame.height == height && frame.blend.mode == 0;
+        // 보조 채널까지 모두 교체 방식일 때만 합성을 생략할 수 있다.
         for (Blend blend : frame.extraBlends) {
             simple &= blend.mode == 0;
         }
@@ -277,6 +288,7 @@ final class JpegXlModularImage {
         }
         float[][] background = new float[foreground.length][];
         float[][] output = new float[foreground.length][(int) count];
+        // 평면별 참조 슬롯의 이전 화면을 배경이자 출력의 초기값으로 둔다.
         for (int plane = 0; plane < output.length; plane++) {
             Blend blend = plane < color ? frame.blend : frame.extraBlends[plane - color];
             float[][] previous = references[blend.source];
@@ -285,6 +297,7 @@ final class JpegXlModularImage {
                 System.arraycopy(previous[plane], 0, output[plane], 0, (int) count);
             }
         }
+        // 화면과 프레임이 겹치는 영역의 화소를 합성한다.
         for (int y = firstY; y < endY; y++) {
             for (int x = firstX; x < endX; x++) {
                 int dst = y * width + x;
@@ -293,6 +306,7 @@ final class JpegXlModularImage {
                     // 각 보조 채널의 합성은 현재 프레임의 원래 알파를 본다.
                     output[plane][dst] = blend(foreground, background, frame.extraBlends[plane - color], plane, src, dst);
                 }
+                // 색 평면은 프레임의 주 합성 방식으로 화소를 섞는다.
                 for (int plane = 0; plane < color; plane++) {
                     output[plane][dst] = blend(foreground, background, frame.blend, plane, src, dst);
                 }
@@ -357,6 +371,7 @@ final class JpegXlModularImage {
     private int[] pixels(float[][] planes, int count) {
         int[] result = new int[count];
         boolean associated = alpha >= 0 && image.samples.channels.get(alpha - color).associated;
+        // 화소마다 알파와 색 평면을 모아 화면용 정수 화소를 만든다.
         for (int index = 0; index < count; index++) {
             float opacity = alpha < 0 ? 1 : clamp(planes[alpha][index]);
             float divisor = associated ? Math.max(1e-6f, opacity) : 1;

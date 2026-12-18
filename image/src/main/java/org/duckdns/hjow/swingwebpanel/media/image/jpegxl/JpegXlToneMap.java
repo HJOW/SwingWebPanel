@@ -98,6 +98,7 @@ final class JpegXlToneMap {
     /** Fits out-of-gamut colors by mixing gray of equal luminance, then limiting the peak. / 같은 휘도의 회색을 섞고 최고값을 제한해 색역 밖의 색을 맞춘다. */
     private void fitGamut(double[] rgb) {
         double gray = luminance(rgb), saturation = 0, preserveLight = 0;
+        // 색 영역을 벗어난 성분을 되돌리는 데 필요한 회색 혼합 비율을 구한다.
         for (double value : rgb) {
             if (value < gray) {
                 saturation = Math.max(saturation, value / (value - gray));
@@ -108,6 +109,7 @@ final class JpegXlToneMap {
         }
         double grayMix = Math.max(0, Math.min(1, 0.1 * saturation + 0.9 * preserveLight));
         double max = 1;
+        // 회색을 섞으면서 다시 정규화할 최댓값을 찾는다.
         for (int c = 0; c < rgb.length; c++) {
             rgb[c] += grayMix * (gray - rgb[c]);
             max = Math.max(max, rgb[c]);
@@ -122,6 +124,7 @@ final class JpegXlToneMap {
 
     /** Multiplies all components by the same factor. / 모든 성분에 같은 배율을 곱한다. */
     private static void scale(double[] rgb, double multiplier) {
+        // 색상 비율이 유지되도록 모든 성분에 같은 배율을 곱한다.
         for (int c = 0; c < rgb.length; c++) {
             rgb[c] *= multiplier;
         }

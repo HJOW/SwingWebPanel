@@ -66,6 +66,7 @@ public final class JpegXlVarDctHeaderTest {
 
     /** Checks the amplitude and axis mapping of square and rectangular inverse DCT. / 정방형 및 직사각형 역 DCT의 진폭과 축 대응을 확인한다. */
     public void testInverseDctAxes() {
+        // 모든 블록 크기 조합의 역변환을 확인한다.
         for (int width : new int[] {8, 16}) {
             for (int height : new int[] {8, 16}) {
                 float[] input = new float[width * height];
@@ -75,6 +76,7 @@ public final class JpegXlVarDctHeaderTest {
                 int stride = width + 2;
                 float[] output = new float[stride * height];
                 JpegXlVarDctSpatial.idct(input, width, height, output, 1, stride);
+                // 모든 표본을 직접 계산한 값과 비교한다.
                 for (int y = 0; y < height; y++) {
                     for (int x = 0; x < width; x++) {
                         double expected = 2.5 + Math.sqrt(2)
@@ -89,17 +91,20 @@ public final class JpegXlVarDctHeaderTest {
     /** Verifies total DC preservation and mirror orientation of the four AFV corners. / 모든 DC 복원과 네 AFV 모서리의 대칭 방향을 확인한다. */
     public void testSpecialTransforms() {
         int[] strategies = {1, 2, 3, 12, 13, 14, 15, 16, 17};
+        // 특수 변환 방식마다 상수 입력을 확인한다.
         for (int strategy : strategies) {
             float[] input = new float[64];
             input[0] = 4;
             float[] output = new float[64];
             JpegXlVarDctSpecial.inverse(strategy, input, output, 0, 8);
+            // 출력 표본이 모두 같은 값인지 확인한다.
             for (float sample : output) {
                 Check.equal(Float.valueOf(4), Float.valueOf(sample), "constant special transform");
             }
         }
         float[] detail = new float[64];
         detail[2] = 1;
+        // 네 모서리 방향을 차례로 시험한다.
         for (int corner = 0; corner < 4; corner++) {
             float[] output = new float[64];
             JpegXlVarDctSpecial.inverse(14 + corner, detail, output, 0, 8);
@@ -130,6 +135,7 @@ public final class JpegXlVarDctHeaderTest {
         ac.read(bits, groups, frame, new JpegXlVarDctAc.BlockSink() {
             /** Counts the nonzero coefficients of this fixture. / 검증 자료에서 0이 아닌 계수의 수를 센다. */
             public void block(int x, int y, int strategy, int[][] coefficients) {
+                // 0이 아닌 계수가 있는지 채널 전체를 훑는다.
                 for (int[] channel : coefficients) {
                     for (int value : channel) {
                         if (value != 0) {
@@ -148,6 +154,7 @@ public final class JpegXlVarDctHeaderTest {
     /** Converts fixture hex to a bit reader. / 검증 자료의 16진수를 비트 리더로 바꾼다. */
     private static JpegXlBits bits(String hex) {
         byte[] bytes = new byte[hex.length() / 2];
+        // 16진수 두 자리를 한 바이트로 바꾼다.
         for (int index = 0; index < bytes.length; index++) {
             bytes[index] = (byte) Integer.parseInt(hex.substring(index * 2, index * 2 + 2), 16);
         }

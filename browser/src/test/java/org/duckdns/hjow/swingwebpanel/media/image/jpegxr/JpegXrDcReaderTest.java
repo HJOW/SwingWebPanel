@@ -53,12 +53,14 @@ public final class JpegXrDcReaderTest {
         for (int i = 0; i < 10; i++) {
             input.append(i == 9 ? "11" : "101");
             int refinement = Math.min(8 + i, 15);
+            // 보정 비트 수만큼 0을 덧붙인다.
             for (int j = 0; j < refinement; j++) {
                 input.append('0');
             }
             input.append(i == 9 ? '1' : '0');
         }
         JpegXrBits sequence = bits(input.toString());
+        // 준비한 매크로블록 아홉 개를 차례로 읽는다.
         for (int i = 0; i < 9; i++) {
             reader.readMacroblock(sequence, value, 0, 1);
             Check.equal(1 << Math.min(8 + i, 15), value[0], "adapted refinement width");

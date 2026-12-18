@@ -11,8 +11,8 @@ public final class IntlSegmenterTest {
 
     /** Checks containing and independent iterator state over extended grapheme clusters. / 확장 글자 군집의 포함 조회와 독립 이터레이터 상태를 확인한다. */
     public void testGraphemeIterationAndContaining() {
-        Check.equal("0,2,7|👩‍🚀|🇰🇷|true,true,true|á|👩‍🚀|á|true|[object Segmenter String Iterator]",
-                Scripts.eval("let f=new Intl.Segmenter('ko-KR'),s=f.segment('a\u0301👩‍🚀🇰🇷'),"
+        Check.equal("0,2,7|👩\u200d🚀|🇰🇷|true,true,true|á|👩\u200d🚀|á|true|[object Segmenter String Iterator]",
+                Scripts.eval("let f=new Intl.Segmenter('ko-KR'),s=f.segment('a\u0301👩\u200d🚀🇰🇷'),"
                         + "first=s[Symbol.iterator](),second=s[Symbol.iterator]();"
                         + "[Array.from(s,x=>x.index).join(),s.containing(3.8).segment,s.containing(7).segment,"
                         + "[s.containing(-1)===undefined,s.containing(Infinity)===undefined,s.containing(10).input===s.containing(0).input].join(),"

@@ -13,10 +13,84 @@ import java.util.Map;
 final class BoundaryData {
     /** UCD values for grapheme, word, sentence and auxiliary properties. / 글자·단어·문장 및 보조 속성의 UCD 값. */
     enum Property {
-        OTHER, ALETTER, ATERM, CLOSE, CONSONANT, CONTROL, CR, DOUBLE_QUOTE, EXTEND, EXTENDED_PICTOGRAPHIC,
-        EXTENDNUMLET, FORMAT, HEBREW_LETTER, KATAKANA, L, LF, LINKER, LOWER, LV, LVT, MIDLETTER, MIDNUM,
-        MIDNUMLET, NEWLINE, NUMERIC, OLETTER, PREPEND, REGIONAL_INDICATOR, SCONTINUE, SEP, SINGLE_QUOTE, SP,
-        SPACINGMARK, STERM, T, UPPER, V, WSEGSPACE, ZWJ
+        /** No listed value. / 목록에 없는 값. */
+        OTHER,
+        /** Alphabetic letter of word breaking. / 단어 분할의 알파벳 문자. */
+        ALETTER,
+        /** Ambiguous sentence terminator. / 모호한 문장 종결 문자. */
+        ATERM,
+        /** Closing punctuation after a terminator. / 종결 뒤의 닫는 문장 부호. */
+        CLOSE,
+        /** Indic conjunct consonant. / 인도계 결합 자음. */
+        CONSONANT,
+        /** Control character. / 제어 문자. */
+        CONTROL,
+        /** Carriage return. / 캐리지 리턴 문자. */
+        CR,
+        /** Double quotation mark. / 큰따옴표 문자. */
+        DOUBLE_QUOTE,
+        /** Extending mark. / 앞 글자를 확장하는 표시. */
+        EXTEND,
+        /** Extended pictograph. / 확장 그림 문자. */
+        EXTENDED_PICTOGRAPHIC,
+        /** Connector extending words and numbers. / 단어와 수를 잇는 연결 문자. */
+        EXTENDNUMLET,
+        /** Format character. / 서식 문자. */
+        FORMAT,
+        /** Hebrew letter. / 히브리 문자. */
+        HEBREW_LETTER,
+        /** Katakana character. / 가타카나 문자. */
+        KATAKANA,
+        /** Hangul leading consonant. / 한글 초성. */
+        L,
+        /** Line feed. / 줄 바꿈 문자. */
+        LF,
+        /** Indic conjunct linker. / 인도계 결합 연결 부호. */
+        LINKER,
+        /** Lowercase letter. / 소문자 글자. */
+        LOWER,
+        /** Hangul syllable without trailing consonant. / 종성 없는 한글 음절. */
+        LV,
+        /** Hangul syllable with trailing consonant. / 종성 있는 한글 음절. */
+        LVT,
+        /** Punctuation inside words. / 단어 안의 문장 부호. */
+        MIDLETTER,
+        /** Punctuation inside numbers. / 수 안의 문장 부호. */
+        MIDNUM,
+        /** Punctuation inside words or numbers. / 단어나 수 안의 문장 부호. */
+        MIDNUMLET,
+        /** Newline character. / 새 줄 문자. */
+        NEWLINE,
+        /** Numeric character. / 숫자 문자. */
+        NUMERIC,
+        /** Other letter of sentence breaking. / 문장 분할의 그 밖의 글자. */
+        OLETTER,
+        /** Prepending character. / 뒤 글자에 붙는 선행 문자. */
+        PREPEND,
+        /** Regional indicator symbol. / 지역 표시 기호. */
+        REGIONAL_INDICATOR,
+        /** Sentence continuation punctuation. / 문장을 이어 가는 부호. */
+        SCONTINUE,
+        /** Sentence paragraph separator. / 문단 구분 문자. */
+        SEP,
+        /** Single quotation mark. / 작은따옴표 문자. */
+        SINGLE_QUOTE,
+        /** Sentence space. / 문장 분할의 공백. */
+        SP,
+        /** Spacing mark. / 폭이 있는 결합 표시. */
+        SPACINGMARK,
+        /** Sentence terminator. / 문장 종결 문자. */
+        STERM,
+        /** Hangul trailing consonant. / 한글 종성. */
+        T,
+        /** Uppercase letter. / 대문자 글자. */
+        UPPER,
+        /** Hangul vowel. / 한글 중성. */
+        V,
+        /** Word segmentation space. / 단어 분할의 공백. */
+        WSEGSPACE,
+        /** Zero width joiner. / 폭 없는 결합 문자. */
+        ZWJ
     }
 
     /** Binary-search table of disjoint ranges. / 서로 겹치지 않는 범위의 이진 검색 표. */
