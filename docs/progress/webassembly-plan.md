@@ -36,8 +36,8 @@ mvn -B -pl wasm -am '-Dtest.filter=Module' verify
 | [x] P65-01-b01 공식 시험 고정 | P65-01-a | `docs/progress/webassembly.md`. Core §A.6·A.8, JS §9, Web §7 | Core `test/core`와 WPT `wasm/jsapi`·`wasm/webapi`·`wasm/serialization`의 커밋 SHA와 조회 URL·날짜·라이선스를 기록한다. 파일별로 기능, 적용 여부, 근거 절을 적는다. 같은 리비전에서 같은 개수가 나오며, 규격에 적용되는 미실행 사례와 판본 밖 사례가 서로 다른 상태로 남는지 검토한다. |
 | [x] P65-01-b02 바이너리 시험 입력 | P65-01-b01 | `wasm/src/test/`. Core §5.1·5.5.16 | 빈 모듈, `i32.const 42`를 내보내는 모듈, 헤더가 잘린 모듈의 바이트와 기대 단계를 관리한다. 작은 바이트 입력 제작 도우미를 추가하되 모듈 작성기와 파서를 제품 코드에서 공유하지 않는다. 결과는 각각 해석 성공·해석 성공·해석 실패다. |
 | [x] P65-01-b03 공급자 진입점 | P65-01-a | `engine/…/js/JsRealm`, `StandardBuiltins`, `wasm`. JS §4·5 | 엔진이 선택 JAR의 공급자를 찾는 최소 접점을 정의한다. 공개 전역을 등록할 수 있는 공급자를 설치했을 때에만 사용한다. 시험 공급자, JAR 부재, 공급자 클래스 로딩 실패에서 기본 realm 시작을 각각 확인한다. |
-| [ ] P65-01-b04 호스트 문맥 전달 | P65-01-b03 | `browser/…/js/host/WindowGlobals`, `js/worker/WorkerGlobals`. JS §4, Web §2 | Window와 Worker가 같은 코어 공급자 계약을 통해 현재 realm·실행 큐·응답 어댑터를 전달하도록 한다. 실제 API 등록 이전에 호출되는 범위를 시험 공급자로 검증한다. 페이지 이동 뒤 폐기 realm을 다시 호출하지 않는다. |
-| [ ] P65-01-b05 모듈 부재 회귀 | P65-01-b04 | `wasm/src/test/`, `desktopapp` smoke | 독립 엔진, 브라우저 DOM·Worker, 데스크톱을 JRE 6에서 실행한다. 기본 JAR와 헤더 전용 JAR 추가 구성 모두 일반 JS가 동작하고 `typeof WebAssembly`는 `undefined`다. 제품 JAR에 시험 공급자 클래스가 없는 것도 확인한다. |
+| [x] P65-01-b04 호스트 문맥 전달 | P65-01-b03 | `browser/…/js/host/WindowGlobals`, `js/worker/WorkerGlobals`. JS §4, Web §2 | Window와 Worker가 같은 코어 공급자 계약을 통해 현재 realm·실행 큐·응답 어댑터를 전달하도록 한다. 실제 API 등록 이전에 호출되는 범위를 시험 공급자로 검증한다. 페이지 이동 뒤 폐기 realm을 다시 호출하지 않는다. |
+| [x] P65-01-b05 모듈 부재 회귀 | P65-01-b04 | `wasm/src/test/`, `desktopapp` smoke | 독립 엔진, 브라우저 DOM·Worker, 데스크톱을 JRE 6에서 실행한다. 기본 JAR와 헤더 전용 JAR 추가 구성 모두 일반 JS가 동작하고 `typeof WebAssembly`는 `undefined`다. 제품 JAR에 시험 공급자 클래스가 없는 것도 확인한다. |
 
 ## P65-02. Core 해석기
 
@@ -79,7 +79,7 @@ mvn -B -pl wasm -am '-Dtest.filter=Module' verify
 | --- | --- | --- | --- |
 | [x] P65-02-d01 인덱스 문맥 | P65-02-c09 | `validate/ValidationContext`. Core §3.1.1·3.4 | 가져오기가 정의보다 앞서는 네 자원 인덱스 공간과 타입·local·elem·data 공간을 만든다. 함수 가져오기 후 로컬 정의의 인덱스와 인덱스 범위 오류를 확인한다. |
 | [x] P65-02-d02 타입·한도 규칙 | P65-02-d01 | `validate/ModuleValidator`. Core §3.2.1–7·3.4.2–4·3.4.10 | 타입 인덱스와 시그니처, limits 최소·최대 및 메모리 65,536페이지 상한을 검사한다. 0개·1개 메모리와 전체 2개 메모리, 2개 테이블, 최소가 최대보다 큰 경우를 확인한다. |
-| [ ] P65-02-d03 피연산자·제어 스택 | P65-02-d01 | `validate/FunctionValidator`. Core §3.3.8–9·§A.3.2 | 프레임 진입 높이, 입력·출구 타입 및 도달 불가능 상태를 기록한다. 빈 스택 underflow와 `unreachable` 뒤의 다형적 스택, 바깥 프레임 높이 침범을 구분한다. |
+| [x] P65-02-d03 피연산자·제어 스택 | P65-02-d01 | `validate/FunctionValidator`. Core §3.3.8–9·§A.3.2 | 프레임 진입 높이, 입력·출구 타입 및 도달 불가능 상태를 기록한다. 빈 스택 underflow와 `unreachable` 뒤의 다형적 스택, 바깥 프레임 높이 침범을 구분한다. |
 | [x] P65-02-d04 숫자와 parametric 타입 | P65-02-d03 | `validate/FunctionValidator`. Core §3.3.1·3.3.4 | 상수·연산·변환의 입력/결과 스택 타입과 `drop`·`select`를 검사한다. `i64.add`의 i32 혼입, 타입 지정 참조 `select`의 정상·잘못된 타입 벡터를 대조한다. |
 | [x] P65-02-d05 변수와 참조 타입 | P65-02-d03 | `validate/FunctionValidator`. Core §3.3.2·3.3.5·3.4.4 | 인수와 locals 접근, 가변 글로벌만 쓰기, `ref.func`의 선언 집합, 참조 타입과 null 검사 타입을 확인한다. 불변 글로벌 쓰기·잘못된 참조 타입·선언되지 않은 함수 참조를 거부한다. |
 | [x] P65-02-d06 블록·분기 타입 | P65-02-d03 | `validate/FunctionValidator`. Core §3.2.2·3.3.8 | `block`·`loop`·`if`의 다중 입력·출력, 레이블 타입, `return`과 `br_table`를 검사한다. 루프 분기 인수와 블록 분기 결과의 차이, 잘못된 깊이·타입 불일치, if 양쪽 결과를 확인한다. |
@@ -172,7 +172,7 @@ SIMD는 첫 스칼라 기능 완료의 선행 조건이 아니다. 각 계열은
 | [x] P65-02-j03 숫자·타입·인덱스 텍스트 | P65-02-j02·P65-02-b02 | `tools/wasmtest/src/`. Core §6.3–4·6.6.1 | NaN 페이로드·16진 float·정수, 함수 타입과 이름/숫자 인덱스를 시험 모델로 바꾼다. 음수 0·다중 결과·정의 전 이름 참조와 미정의 이름을 확인한다. |
 | [x] P65-02-j04a 함수·가져오기·내보내기 필드 | P65-02-j03·P65-02-c09 | `tools/wasmtest/src/`. Core §6.6 | 함수 타입 사용과 인수·locals, import/export와 start 필드를 변환한다. 같은 함수의 인라인 import/export와 일반 선언, 모듈에서 가져오기가 이름과 숫자 인덱스에 미치는 영향을 확인한다. |
 | [x] P65-02-j04b 메모리·테이블·세그먼트 필드 | P65-02-j03·P65-02-c09 | `tools/wasmtest/src/`. Core §6.6 | memory/table/global과 elem/data를 변환한다. 암시적·명시적 인덱스의 활성 세그먼트, 수동 세그먼트, 인라인 초기화 축약형/완전형의 결과를 대조한다. |
-| [ ] P65-02-j04c 인용 모듈과 binary 입력 | P65-02-j02·P65-02-j04a·P65-02-j04b | `tools/wasmtest/src/`, 고정 Core `.wast` 스크립트 문법 | `module quote`의 문자열 조합과 재파싱, `module binary`의 원본 바이트 인계를 각각 확인한다. 잘린 인용 모듈과 잘못된 binary가 예상한 오류 단계에 도달하게 한다. |
+| [x] P65-02-j04c 인용 모듈과 binary 입력 | P65-02-j02·P65-02-j04a·P65-02-j04b | `tools/wasmtest/src/`, 고정 Core `.wast` 스크립트 문법 | `module quote`의 문자열 조합과 재파싱, `module binary`의 원본 바이트 인계를 각각 확인한다. 잘린 인용 모듈과 잘못된 binary가 예상한 오류 단계에 도달하게 한다. |
 | [x] P65-02-j05a 평면 명령과 즉시값 | P65-02-j03·P65-02-c05 | `tools/wasmtest/src/`. Core §6.5 | 숫자·참조·메모리·SIMD 명령의 평면 표기와 각 즉시값을 읽는다. 오프셋·정렬 기본값, 16바이트 마스크, 잘못된 lane 토큰과 모르는 opcode를 대조한다. |
 | [x] P65-02-j05b 접힌 식과 레이블 | P65-02-j05a | `tools/wasmtest/src/`. Core §6.5 | 함수 몸체의 folded 명령, `if`의 `then/else`, 이름 있는 레이블과 깊이 계산을 표준 순서로 확장한다. 같은 중첩 스칼라·SIMD 식의 평면/접힌 입력에서 값·명령 순서를 비교한다. |
 | [x] P65-02-j06 스크립트 모듈과 액션 | P65-02-j04c·P65-02-j05b·P65-02-i05 | `tools/wasmtest/src/`, 고정 Core `test/core` | `module`·`register`·`invoke`·`get`과 모듈별 상태를 관리한다. 등록 이름으로 가져오기를 연결하고 같은 파일 안의 여러 모듈을 구분한다. |
@@ -192,8 +192,8 @@ JS 바인딩은 `wasm/…/js`에, realm·바이트 버퍼의 공용 확장점은
 | [x] P65-03-a02 Store와 객체 캐시 | P65-03-a01 | `wasm/js/WasmAgent`, `JsRealm`. JS §4.1–2 | agent의 Store와 함수·메모리·테이블·글로벌 래퍼 캐시 경계를 정한다. 같은 자원의 반복 내보내기는 같은 래퍼를 반환하며 별개의 agent가 Store 주소나 래퍼를 공유하지 않는지 확인한다. |
 | [x] P65-03-a03 Number·BigInt 변환 | P65-03-a01·P65-02-f08 | `wasm/js/WasmValueConversions`, 엔진 Number·BigInt 연산. JS §5.6 | i32의 JS 숫자 강제 변환, i64의 BigInt 계약, f32 반올림과 f64·NaN·−0 변환을 구현한다. i64에 Number를 넘기는 실패, 64비트 경계를 넘는 BigInt, −0의 관찰 결과를 확인한다. |
 | [x] P65-03-a04 참조 변환 | P65-03-a02·P65-02-g05 | `wasm/js/WasmValueConversions`. JS §5.6 | externref의 null·undefined·객체 동일성과 funcref로 허용되는 래퍼를 구현한다. 내보낸 함수 및 null과 일반 JS 함수·원시값이 입력됐을 때 각 대상 타입의 결과를 대조한다. |
-| [ ] P65-03-a05 BufferSource 사본 | P65-03-a01 | `wasm/js/WasmBufferSource`, `engine/…/js/builtins/typed`. JS §5 | ArrayBuffer, TypedArray, DataView에서 실제 시작 위치와 길이만 복사한다. 큰 배열의 내부 뷰, 길이 0, 분리된 버퍼, 잘못된 객체, 사본을 만든 뒤의 원본 변경을 확인한다. |
-| [ ] P65-03-a06 오류 매핑 | P65-03-a01·P65-02-i05 | `wasm/js/WasmErrors`, `engine/…/js/builtins/ErrorBuiltins`. JS §5.7·6 | CompileError, LinkError, RuntimeError, Web IDL TypeError·RangeError를 발생 단계에 연결한다. 네이티브 오류 프로토타입, 현재 realm의 `instanceof`, 호스트에서 던진 원래 값을 그대로 전파하는지를 확인한다. |
+| [x] P65-03-a05 BufferSource 사본 | P65-03-a01 | `wasm/js/WasmBufferSource`, `engine/…/js/builtins/typed`. JS §5 | ArrayBuffer, TypedArray, DataView에서 실제 시작 위치와 길이만 복사한다. 큰 배열의 내부 뷰, 길이 0, 분리된 버퍼, 잘못된 객체, 사본을 만든 뒤의 원본 변경을 확인한다. |
+| [x] P65-03-a06 오류 매핑 | P65-03-a01·P65-02-i05 | `wasm/js/WasmErrors`, `engine/…/js/builtins/ErrorBuiltins`. JS §5.7·6 | CompileError, LinkError, RuntimeError, Web IDL TypeError·RangeError를 발생 단계에 연결한다. 네이티브 오류 프로토타입, 현재 realm의 `instanceof`, 호스트에서 던진 원래 값을 그대로 전파하는지를 확인한다. |
 
 ### Module과 Instance
 
@@ -238,19 +238,19 @@ JS 바인딩은 `wasm/…/js`에, realm·바이트 버퍼의 공용 확장점은
 | --- | --- | --- | --- |
 | [x] P65-03-f01 IDL과 오류 행 대조 | P65-03-a01~a06·P65-03-b01~b07·P65-03-c01~c09 | `wasm/src/test/`. JS §5–7·IDL Index | namespace와 Module·Instance·Memory·Table·Global·오류 객체의 정적/인스턴스 메서드, 브랜드 검사, 기술자와 오류 종류를 IDL에 대조한다. 스택·할당 한도 오류, 잘못된 수신자와 같은/다른 realm을 검증한다. |
 | [x] P65-03-f02 고정 JS API 시험 실행 | P65-01-b01·P65-03-f01·P65-02-j08 | 기존 엔진 JS 시험 실행기, 고정 WPT `wasm/jsapi` | 필요한 단언과 Promise 완료 조건을 제공하고, JRE 6에서 파일·사례별 통과·실패·판본 외 상태를 기록한다. 하니스 미지원이 시험 통과로 집계되지 않음을 확인한다. |
-| [ ] P65-03-f03 고정 Web API 시험 실행 | P65-01-b01·P65-03-d01~d06 | 루프백 서버, 브라우저 통합 시험, 고정 WPT `wasm/webapi`·`wasm/serialization` | 실제 Window 및 Worker에서 MIME·CORS·상태·본문 소비와 모듈 복제를 실행한다. 테스트 서버 종료와 지연 요청 정리를 검사하고 파일·사례별 결과를 남긴다. |
-| [ ] P65-03-f04a JS 컴파일 한도 | P65-03-b01·P65-03-b02·P65-03-b06·P65-02-d12 | `wasm/js/WasmNamespace`, 바이너리·검증기 한도. JS §7 | §7의 바이트·함수 몸체·섹션 개수·서명·locals 한도를 표와 테스트에 대응한다. 한도 초과의 CompileError 또는 `validate` 실패를 확인한다. 벡터 길이처럼 작은 입력으로 표현할 수 있는 오류를 사용하고, 실제 대용량 JVM이 필요한 경계는 따로 기록한다. |
-| [ ] P65-03-f04b 실행 한도와 계약 | P65-02-e07·P65-03-c02·P65-03-c06·P65-03-f04a | 실행 자원 한도, `docs/API_CONTRACT.md`·`docs/FEATURE_MATRIX.md`. JS §6–7·Web §6 | 모듈 컴파일 상한·실행 자원 한도·Core의 grow 실패와 JS 래퍼 오류를 구분한다. §7에 해당하는 실행 RuntimeError와 §5의 메서드 RangeError 적용 사례를 대조한다. 제품의 자원 제한과 실제 JRE 6에서 가능한 범위를 문서에 기록한다. |
-| [ ] P65-03-f05 실제 공급자 등록 | P65-01-b05·P65-03-f02·P65-03-f03·P65-03-f04b | `wasm`의 선택 공급자, `engine`·`browser`의 기존 접점. JS §5·Web §2 | 준비된 공급자가 있을 때만 완전한 namespace를 설치한다. 실제 문서·Worker에서 모듈을 받아 실행하고, JAR를 빼면 `typeof WebAssembly`가 `undefined`이며 같은 페이지의 DOM·일반 JS가 정상 동작하는지 확인한다. |
+| [x] P65-03-f03 고정 Web API 시험 실행 | P65-01-b01·P65-03-d01~d06 | 루프백 서버, 브라우저 통합 시험, 고정 WPT `wasm/webapi`·`wasm/serialization` | 실제 Window 및 Worker에서 MIME·CORS·상태·본문 소비와 모듈 복제를 실행한다. 테스트 서버 종료와 지연 요청 정리를 검사하고 파일·사례별 결과를 남긴다. |
+| [x] P65-03-f04a JS 컴파일 한도 | P65-03-b01·P65-03-b02·P65-03-b06·P65-02-d12 | `wasm/js/WasmNamespace`, 바이너리·검증기 한도. JS §7 | §7의 바이트·함수 몸체·섹션 개수·서명·locals 한도를 표와 테스트에 대응한다. 한도 초과의 CompileError 또는 `validate` 실패를 확인한다. 벡터 길이처럼 작은 입력으로 표현할 수 있는 오류를 사용하고, 실제 대용량 JVM이 필요한 경계는 따로 기록한다. |
+| [x] P65-03-f04b 실행 한도와 계약 | P65-02-e07·P65-03-c02·P65-03-c06·P65-03-f04a | 실행 자원 한도, `docs/API_CONTRACT.md`·`docs/FEATURE_MATRIX.md`. JS §6–7·Web §6 | 모듈 컴파일 상한·실행 자원 한도·Core의 grow 실패와 JS 래퍼 오류를 구분한다. §7에 해당하는 실행 RuntimeError와 §5의 메서드 RangeError 적용 사례를 대조한다. 제품의 자원 제한과 실제 JRE 6에서 가능한 범위를 문서에 기록한다. |
+| [x] P65-03-f05 실제 공급자 등록 | P65-01-b05·P65-03-f02·P65-03-f03·P65-03-f04b | `wasm`의 선택 공급자, `engine`·`browser`의 기존 접점. JS §5·Web §2 | 준비된 공급자가 있을 때만 완전한 namespace를 설치한다. 실제 문서·Worker에서 모듈을 받아 실행하고, JAR를 빼면 `typeof WebAssembly`가 `undefined`이며 같은 페이지의 DOM·일반 JS가 정상 동작하는지 확인한다. |
 
 ## P65-04. 선택 배포와 최종 회귀
 
 | 작업 | 선행 | 위치와 기준 | 구현 범위와 완료 시험 |
 | --- | --- | --- | --- |
-| [ ] P65-04-a01 Maven 선택 의존성 | P65-03-f05 | 부모 POM, `wasm/pom.xml`, 엔진·브라우저 조립 | 독립 엔진과 브라우저 합본 JAR에 선택 클래스를 합치지 않는다. 호스트에 선택 JAR를 추가한 구성의 실행과, 의존성을 빼고 실행하는 실제 제품 JAR의 시작을 둘 다 확인한다. |
-| [ ] P65-04-a02 데스크톱 프로필 | P65-04-a01 | `desktopapp/pom.xml`, `app.xml`, `app-base.xml`, `dist.xml` | 선택 프로필에서만 `swingwebpanel-wasm.jar`를 배포에 포함한다. 기본 앱 JAR와 선택 JAR를 따로 확인하고, ZIP·tar.gz의 위치·고지·매니페스트와 선택 JAR 유무의 시작을 점검한다. |
-| [ ] P65-04-b01 미디어와 조합 실행 | P65-04-a01 | `tools/mediamatrix` 또는 전용 Java 6 검사, P64의 제품 JAR | 이미지·오디오·비디오의 8개 조합과 Wasm JAR 유무를 교차해 16개를 각각 새 JVM에서 실행한다. Wasm 결과·전역 존재와 P64의 기본·선택 미디어 동작을 각 조합에서 확인한다. |
-| [ ] P65-04-b02 데스크톱의 Wasm 페이지 | P65-04-a02 | 압축 해제 앱과 별도 프로필, 루프백 시험 페이지 | 실제 데스크톱 탭과 Worker에서 작은 Wasm 함수 결과를 확인한다. 같은 위치에서 선택 JAR만 뺀 뒤 전역이 사라지고 기존 페이지·미디어가 동작한다. 실행하지 못한 OS는 대체 확인과 구분해 기록한다. |
-| [ ] P65-04-b03 HTML5test | P65-04-b01·P65-04-b02 | `tools/html5test`, `docs/progress/html5test.md` | 기준 스냅샷의 `native.webassembly`가 공급자 없는 구성에서 No, 활성 구성에서 Yes인지 확인한다. Yes가 나와도 독립 Wasm 실행 결과와 공식 적합성 시험 결과를 함께 기록한다. |
+| [x] P65-04-a01 Maven 선택 의존성 | P65-03-f05 | 부모 POM, `wasm/pom.xml`, 엔진·브라우저 조립 | 독립 엔진과 브라우저 합본 JAR에 선택 클래스를 합치지 않는다. 호스트에 선택 JAR를 추가한 구성의 실행과, 의존성을 빼고 실행하는 실제 제품 JAR의 시작을 둘 다 확인한다. |
+| [x] P65-04-a02 데스크톱 프로필 | P65-04-a01 | `desktopapp/pom.xml`, `app.xml`, `app-base.xml`, `dist.xml` | 선택 프로필에서만 `swingwebpanel-wasm.jar`를 배포에 포함한다. 기본 앱 JAR와 선택 JAR를 따로 확인하고, ZIP·tar.gz의 위치·고지·매니페스트와 선택 JAR 유무의 시작을 점검한다. |
+| [x] P65-04-b01 미디어와 조합 실행 | P65-04-a01 | `tools/mediamatrix` 또는 전용 Java 6 검사, P64의 제품 JAR | 이미지·오디오·비디오의 8개 조합과 Wasm JAR 유무를 교차해 16개를 각각 새 JVM에서 실행한다. Wasm 결과·전역 존재와 P64의 기본·선택 미디어 동작을 각 조합에서 확인한다. |
+| [x] P65-04-b02 데스크톱의 Wasm 페이지 | P65-04-a02 | 압축 해제 앱과 별도 프로필, 루프백 시험 페이지 | 실제 데스크톱 탭과 Worker에서 작은 Wasm 함수 결과를 확인한다. 같은 위치에서 선택 JAR만 뺀 뒤 전역이 사라지고 기존 페이지·미디어가 동작한다. 실행하지 못한 OS는 대체 확인과 구분해 기록한다. |
+| [x] P65-04-b03 HTML5test | P65-04-b01·P65-04-b02 | `tools/html5test`, `docs/progress/html5test.md` | 기준 스냅샷의 `native.webassembly`가 공급자 없는 구성에서 No, 활성 구성에서 Yes인지 확인한다. Yes가 나와도 독립 Wasm 실행 결과와 공식 적합성 시험 결과를 함께 기록한다. |
 | [ ] P65-04-c01 전체 Maven 회귀 | P65-04-b01~b03 | 부모 reactor, P64 배포 및 Wasm 선택 프로필 | JDK·JRE 6에서 `clean install`을 실행하고 엔진·브라우저·선택 모듈·데스크톱 시험 개수와 실패·건너뜀 사유를 기록한다. 의도한 프로필의 기본/선택 아카이브도 다시 확인한다. |
 | [ ] P65-04-c02 계약·배포와 완료 | P65-04-c01 | `AGENTS.md`, 기능 표·API 계약·README·배포 안내·진행 문서 | 검증한 판본, 설치 방법, API·형식 제한과 미확인 환경을 일치시킨다. P65-01~04의 적용 시험과 결과 경로를 확인한 뒤 상위 항목을 완료 처리한다. |

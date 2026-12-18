@@ -132,3 +132,13 @@ WPT 리비전 `2a998d5b8492f33e7e01e0a0f673f48b888c2e3a` 의 `wasm/jsapi` 를 `b
 WPT 적용 판정: `wasm/jsapi`의 `constructor/`, `function/`, `functions/`, `global/`, `instance/`, `memory/`, `module/`, `table/`, 루트의 공용 스크립트와 IDL 시험, `wasm/webapi`의 루트 시험·`resources/`, `wasm/serialization`은 적용 대상이다. `custom-descriptors/`, `exception/`, `gc/`, `js-string/`, `jspi/`, `tag/`, `esm-integration/`은 고정 판본 밖 제안(각각 custom descriptors, 예외 처리, GC, JS string builtins, JS Promise Integration, 예외 태그, ESM integration)이므로 판본 밖으로 기록하고 통과로 세지 않는다. `wasm/serialization/memory/`와 `arraybuffer/`는 Module 직렬화(Web §3)와 별개로 이 엔진의 구조적 복제 지원 범위에 따라 결과를 기록한다.
 
 같은 리비전에서 파일 수는 Core 루트 100(적용 `.wast` 85 + 판본 대조 12 + 문서 3), `simd` 59, `bulk-memory` 8, `multi-memory` 41, `memory64` 26, `gc` 17, `exceptions` 5, `relaxed-simd` 7이며, WPT는 jsapi 155, webapi 94, serialization 66이다. 리비전을 바꾸면 이 수와 위 목록을 함께 갱신한다.
+
+## P65-03~04 결과 (2026-12-19)
+
+- 바인딩을 Web IDL·JS API 2.0 절차에 맞춰 다시 구성하고 JS API §7 한도(`WasmLimits`)를 더했다.
+- WPT 실행기를 `WptRunner`로 바꿨다. 루프백 서버와 실제 `SwingWebPanel`의 Window·Worker에서 `jsapi`·`webapi`·`serialization`을 실행한다. 결과: 113변형, 2,291 통과, 16 실패(모두 `expected-failures.txt`에 사유 기록), 예상 밖 실패 0, 파일 90개 건너뜀. 앞 절의 `WptJsapiRunner` 수치는 이전 실행이다.
+- 16건: 파싱 중 iframe 문맥 미생성(8), 공유 메모리(2, 판본 밖), 중첩 Worker(1), Worker의 `Notification` 미노출(2), `document.domain` 설정(2), 팝업 초기 Window 재사용(1).
+- `wasm_stream_compile_test`·`wasm_stream_instantiate_test`는 고정 사본에 `/common/get-host-info.sub.js`가 없어 건너뛰었다. 파일을 내려받으면 실행할 수 있다.
+- Core: 150파일 통과, 실패 0, 건너뜀 1, 단정 51,716 통과.
+- 선택 모듈 16조합(`tools/mediamatrix`), 압축을 푼 Windows 배포의 데스크톱 탭·Worker(Wasm JAR 있음/없음), HTML5test(있음 519/588 `native.webassembly` Yes, 없음 518/588 No)를 JRE 6u45에서 확인했다. Linux 실행은 LNX-01에 남는다.
+- 남은 작업: P65-04-c01 전체 Maven 회귀, c02 최종 문서 대조와 P65-03·P65-04 상위 완료 처리.

@@ -836,7 +836,7 @@ P64-05 대체 글꼴은 JRE가 읽을 수 있는 단일 TrueType 글리프 윤�
 
 ### 5.48 Notifications (P63-07-c)
 
-`Notification`의 생성자와 정적 `permission`·`requestPermission()`·`maxActions`, 인스턴스 `title`·`dir`·`lang`·`body`·`tag`·`icon`·`badge`·`data`·`close()`, `show`·`click`·`close`·`error` 이벤트와 `onshow`·`onclick`·`onclose`·`onerror`를 제공한다. `data`는 구조화 복제한다. 동작 단추는 제공하지 않아 `maxActions`는 0이다. 타임스탬프·image·vibrate·silent·renotify·requireInteraction·action은 해석하거나 표시하지 않는다.
+`Notification`의 생성자와 정적 `permission`·`requestPermission()`·`maxActions`, 인스턴스 `title`·`dir`·`lang`·`body`·`tag`·`icon`·`badge`·`data`·`close()`, `show`·`click`·`close`·`error` 이벤트와 `onshow`·`onclick`·`onclose`·`onerror`를 제공한다. `data`는 저장용으로 구조화 복제하며 복제할 수 없으면 `DataCloneError`를 던진다. 권한이 없을 때 생성자는 예외를 던지지 않고 `error` 이벤트를 보낸다. 동작 단추는 제공하지 않아 `maxActions`는 0이다. 타임스탬프·image·vibrate·silent·renotify·requireInteraction·action은 해석하거나 표시하지 않는다.
 
 호스트 권한은 생성 직후 거부(`Notification.permission === "denied"`)이다. `setNotificationsEnabled(true)`는 이 컴포넌트의 모든 오리진과 이 컴포넌트에 속한 새 문서에 알림을 허용한다. `Notification.requestPermission()`은 페이지가 권한을 새로 올리는 대신 현재 Java 호스트 설정을 반환하므로, 기본 상태에서는 `"denied"`, 설정을 켠 뒤에는 `"granted"`다. 설정은 `clean()`에서 유지하고, `dispose()` 뒤 변경은 `IllegalStateException`을 던진다. 속성 변경 이름은 `PROPERTY_NOTIFICATIONS_ENABLED`=`"notificationsEnabled"`다.
 
@@ -1118,6 +1118,16 @@ Java 호스트 설정, 페이지·프레임·Worker의 비동기 진입점 노�
 - 보안 Window의 `SpeechRecognition`과 별칭 `webkitSpeechRecognition`은 호스트에서 문서에 마이크 캡처 권한을 허용한 경우에만 입력을 연다. 캡처 장치와 공급자는 `getUserMedia`와 같은 호스트 설정을 사용한다. 동의가 없거나 요청한 언어의 로컬 모델을 사용할 수 없으면 장치를 열기 전에 오류를 전달한다.
 - 로컬 모델은 미국 영어 `en-US`에서 `down`, `go`, `left`, `no`, `right`, `stop`, `up`, `yes`의 고립 발화를 분석한다. 캡처 정보는 인식 작업 안에서 사용하고 네트워크로 보내거나 보관하지 않는다. 일반 받아쓰기와 문장 부호 결과는 지원하지 않는다.
 - `start()`, `stop()`, `abort()`와 캡처 수명 이벤트, 결과·불일치·오류 이벤트를 제공한다. 모호한 입력은 `nomatch`, 권한 오류는 `not-allowed`, 장치 오류는 `audio-capture`로 알린다. 기본 API에는 원격 인식 서비스나 다운로드하는 언어 팩이 없다.
+
+## 8.8 선택 WebAssembly 모듈 (P65)
+
+`swingwebpanel-wasm.jar`가 클래스패스에 있으면 문서·Worker·독립 엔진 realm에 `WebAssembly`(Core 2.0, JS API 2.0, Web API 2.0 CR)를 설치한다. 없으면 `typeof WebAssembly`는 `undefined`이고 다른 동작은 같다. 데스크톱 앱은 `desktop-wasm` 프로필이나 배포판의 `lib/`로 포함한다.
+
+- 컴파일 한도(JS API §7): 모듈 1 GiB, 타입·함수·전역 1,000,000, import·export·데이터 세그먼트·테이블 100,000, 함수 매개변수·결과 1,000, 함수 본문 7,654,321바이트, 지역 변수 50,000. 넘으면 `CompileError`(`validate`는 `false`).
+- 테이블 크기 10,000,000, 메모리 65,536페이지. `grow` 실패는 `RangeError`다. 메모리는 Java 배열이므로 실제 상한은 힙과 2 GiB 배열 한도다.
+- 호출 깊이 20,000을 넘으면 `RangeError`다. 실행 시간 제한과 취소는 문서의 스크립트 제한을 따른다.
+- 컴파일에는 CSP `script-src`(`wasm-unsafe-eval`·`unsafe-eval`)를 적용한다.
+- 공유 메모리·스레드는 2.0 판본 밖이라 지원하지 않는다. 키를 가진 메모리 버퍼는 `transfer`·`postMessage` 전송으로 분리할 수 없다.
 
 ## 9. 타임아웃/제한 기본값 (P04-03 에서 상수로 확정)
 

@@ -10,6 +10,16 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P65-03 바인딩·WPT·한도와 P65-04 선택 배포 (2026-12-19, 여기서 중단) ===
+
+현재 작업 번호: P65-04-c01(미착수). 사용자 요청(사용량 한도)으로 여기서 중단했다.
+
+완료한 내용: WebAssembly JS·Web 바인딩 재구성, WPT 실제 문서 실행기, JS API 한도, 데스크톱 `desktop-wasm` 프로필과 배포, 모듈 16조합 검사, 저장소 전체 sourcecheck 위반 0건. 세부 작업표의 P65-01~04-b03을 체크했다. 함께 바꾼 브라우저 동작: 분리 키가 있는 ArrayBuffer 전송 거부, history 상태의 저장용 복제, 권한 없는 `Notification` 생성자의 `error` 이벤트, 공유 Worker의 독립 agent cluster.
+
+검증 결과(JDK·JRE 6u45): `-pl wasm -am` Module 필터 verify 성공, 영향받는 브라우저 스위트 184건 통과, Core·WPT·HTML5test 수치는 [WebAssembly 기록](progress/webassembly.md#p65-03-04-결과-2026-12-19). 전체 회귀(`mvn clean install`)는 이번 변경 뒤에 실행하지 않았다.
+
+다음 작업 번호: P65-04-c01 전체 Maven 회귀 → c02 문서 대조와 AGENTS.md의 P65-03·P65-04 완료 처리. 선택: WPT `common/` 파일을 받아 건너뛴 2파일 실행(내려받기는 사용자 확인 필요).
+
 === P65-02-c05 SIMD 즉시값 (2026-12-17) ===
 현재 작업 번호: P65-02-c05 완료.
 완료한 내용: 0xFD 접두 SIMD 명령의 하위 번호를 LEB128로 읽고, 메모리 명령의 memarg, lane 명령의 lane, v128.const·shuffle의 16바이트를 해석한다. 2.0에 없는 예약 번호와 254 초과 Relaxed SIMD 번호를 거부한다.
