@@ -10,6 +10,18 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P65 완료와 계약·배포 대조 (2026-12-19) ===
+
+현재 작업 번호: 없음. P65 세부 작업표와 AGENTS.md의 P65-01~04를 모두 완료했다. 다음 미완료 항목은 LNX-01(Linux 실기 검증)이며 이 PC에서는 실행할 수 없다.
+
+완료한 내용: AGENTS.md에서 P65-03·P65-04를 완료 표시하고 세부 작업표 P65-04-c02를 체크했다. 기능 표 WASM-01, API 계약 8.8, ARCHITECTURE 2.1과 WebAssembly 절, README.md·README.ko.md의 JAR 표와 WebAssembly 절, `wasm/README.md`의 설치·미확인 환경, `docs/progress/dist.md`를 구현과 대조해 고쳤다. 기능 표 WASM-01은 WPT 예상 실패 때문에 부분 구현으로 둔다.
+
+검증 결과: Core 2.0 고정 시험을 JDK 6u45에서 `tools\wasmtest\run.bat build\wasm-spec\test\core`로 다시 실행했다. 150파일 통과, 실패 0, 파일 1건 건너뜀(`imports.wast`, Core 3.0 판본 밖), 단정 51,716 통과. 이번 단계는 문서 변경뿐이라 Maven은 다시 실행하지 않았다. 마지막 Maven 근거는 2026-12-19 `clean install`(BUILD SUCCESS)이다.
+
+미해결 사항: (1) WPT 예상 실패 16건은 플랫폼 제약이다. P65-03의 완료 판정은 사유가 기록된 16건을 통과로 세었다. 이 판정은 사용자 확인이 필요하다. (2) 기본 구성 앱 JAR 매니페스트 `Class-Path`의 wasm 항목은 빌드 조립을 바꾸지 않았다. (3) JRE 7·8·Zulu 25와 Linux에서는 wasm을 실행하지 않았다. (4) `tools/wasmtest/run.sh`의 `:` 구분자는 Windows JDK 6에서 동작하지 않는다. `run.bat`을 쓴다.
+
+다음 작업 번호: LNX-01 Linux 실기 검증(Linux 환경 필요).
+
 === 전체 Maven 회귀 (2026-12-19) ===
 
 현재 작업 번호: P65-04-c02(c01 완료: clean verify·clean install 통과, 기본·선택 배포 아카이브 확인). 
@@ -10644,6 +10656,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-19 | P65-04-c02 | 기능 표·API 계약·ARCHITECTURE·README 두 언어·wasm README·dist 기록을 구현과 대조, Core 재실행 150/0/1, AGENTS P65-03·P65-04 완료 표시
 
 - 2026-12-19 | P65-04-c01 배포 아카이브 | 기본(wasm 없음)·선택(wasm 포함) zip·tar.gz 빌드, 항목과 JAR 내용 대조, JDK 6 smoke와 런처 확인, c01 완료
 

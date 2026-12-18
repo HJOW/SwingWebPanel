@@ -1,6 +1,6 @@
 # P65 선택형 WebAssembly 모듈
 
-다음 구현 항목은 [P65 세부 작업표](webassembly-plan.md)의 P65-02-a01이다(P65-01-b01 고정 완료). 단계별 선행 작업과 검증은 작업표에서 관리한다.
+P65 세부 작업표의 모든 항목을 마쳤다(2026-12-19, P65-04-c02). 단계별 선행 작업과 검증은 [세부 작업표](webassembly-plan.md)에 있다.
 
 ## 적용 기준
 
@@ -167,3 +167,16 @@ WPT 적용 판정: `wasm/jsapi`의 `constructor/`, `function/`, `functions/`, `g
   - 환경 메모: 이 PC는 `NoDefaultCurrentDirectoryInExePath=1`이 설정되어 있어 cmd에서 `swingwebpanel.bat`을 이름만으로 실행하면 찾지 못했다. `.\swingwebpanel.bat`으로 실행하면 된다.
   - 다시 실행하지 않은 것: 배포본의 Wasm 페이지 동작은 P65-04-b02의 결과를 그대로 쓰고 이번에는 다시 실행하지 않았다. Linux 실행은 LNX-01에 남는다.
 - 다음 작업: c02 최종 문서 대조와 P65-03·P65-04 상위 완료 처리.
+
+## P65-04-c02 계약과 배포 대조 (2026-12-19)
+
+- 대조한 문서: 기능 표 WASM-01, API 계약 8.8, ARCHITECTURE 2.1과 WebAssembly 절, README.md·README.ko.md의 JAR 표와 WebAssembly 절, `wasm/README.md`, `docs/progress/dist.md`. 판본, 설치 방법, 한도, 미확인 환경을 구현과 맞췄다.
+- 판본: Core 2.0, JavaScript Interface 2.0, Web API 2.0은 2024-12-17 Candidate Recommendation Snapshot이다. 위 적용 기준 절의 조회 기록과 일치한다.
+- 한도: `WasmLimits`의 모듈 1 GiB, 타입·함수·전역 1,000,000, import·export·데이터 세그먼트·테이블 100,000, 매개변수·결과 1,000, 함수 본문 7,654,321바이트, 지역 변수 50,000, 테이블 10,000,000, 메모리 65,536페이지, 호출 깊이 20,000이 API 계약 8.8과 같다.
+- 의존: 엔진 POM과 브라우저 POM은 `swingwebpanel-wasm`을 참조하지 않는다. wasm 모듈은 브라우저를 `test` 범위로만 쓴다.
+- Core 재실행: JDK 6으로 `tools\wasmtest\build.bat`을 실행하고, `tools\wasmtest\run.bat build\wasm-spec\test\core`로 고정 Core 2.0 시험을 다시 돌렸다. 결과는 150파일 통과, 실패 0, 파일 단위 건너뜀 1, 단정 51,716 통과다. 건너뜀 파일은 `imports.wast`이며, 첫 모듈이 Core 3.0 예외 처리 태그를 요구한다. 파일 안에서는 GC·참조 명령 등 판본 밖 명령이 명령 단위로 SKIP된다.
+- 도구 메모: `tools/wasmtest/run.sh`는 클래스패스 구분자로 `:`를 쓴다. Windows JDK 6에서는 `wasmtest.Main`을 찾지 못하므로 Windows에서는 `run.bat`을 쓴다. 이 차이는 고치지 않았다.
+- 완료 판정: 세부 작업표 P65-01~04의 모든 행이 완료되어 AGENTS.md의 P65-03과 P65-04를 체크했다. 근거는 WPT 113변형 중 2,291 통과와 16 예상 실패다. 16건은 `expected-failures.txt`에 사유가 적힌 플랫폼 제약이다. 파싱 중 iframe 문맥(8), 중첩 Worker(1), Worker의 Notification 직렬화(2), document.domain(2), 팝업 초기 창 재사용(1), 판본 밖 공유 메모리(2)다. 그래서 기능 표 WASM-01은 부분 구현으로 둔다.
+- 미확인 환경: JRE 6u45에서만 실행했다. JRE 7·8·Zulu 25에서는 모듈을 실행하지 않았다. Linux 실행은 LNX-01에 남는다. WPT `wasm_stream_compile_test`와 `wasm_stream_instantiate_test`는 고정 사본에 `get-host-info.sub.js`가 없어 건너뛴다.
+- 배포 메모: 기본 구성 앱 JAR의 매니페스트 `Class-Path`에 남은 `lib/swingwebpanel-wasm.jar` 항목은 빌드 설정을 바꾸지 않았다. 파일이 없어도 기동한다. 항목을 빼려면 빌드 조립을 바꿔야 하므로 사용자 판단으로 남긴다.
+- 변경 파일: `AGENTS.md`, `docs/progress/webassembly-plan.md`, `docs/progress/webassembly.md`, `docs/FEATURE_MATRIX.md`, `docs/API_CONTRACT.md`, `docs/ARCHITECTURE.md`, `README.md`, `README.ko.md`, `wasm/README.md`, `docs/progress/dist.md`, `docs/PROGRESS.md`.

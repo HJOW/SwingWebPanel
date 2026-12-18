@@ -89,6 +89,7 @@ Maven은 브라우저 모듈의 `src/main/version`에서 `version.properties`에
 - **브라우저 모듈 `browser/`**에는 나머지 패키지와 `js.host`/`js.dom`/`js.worker`가 있다. 컴파일된 엔진 클래스의 공개 API를 사용한다.
 - **선택 PDF 모듈 `pdf/`**는 `org.duckdns.hjow.swingwebpanel.pdf` 패키지를 `swingwebpanel-pdf.jar`로 빌드한다. 독립 `PdfViewer`와 브라우저의 선택 공급자를 제공한다. PDF에서 브라우저의 공용 리소스·이미지 처리를 사용할 수 있다. 브라우저 빌드의 의존성 검사와 `tools/sourcecheck`의 `pdf-boundary` 규칙이 역방향 컴파일 참조를 막는다. 브라우저 표시와 인쇄의 검증 범위 및 남은 프린터 제약은 [PDF 설계 기록](progress/pdf.md)에 있다.
   P64-05의 브라우저 설정은 선택 공급자 인터페이스를 통해 불변 글꼴 구성을 교체한다. 독립 뷰어와 PDF 응답 어댑터는 같은 구성을 문서 렌더러에 전달한다. 페이지 렌더링 예산과 단순 글꼴·CID 외곽선 캐시는 해당 문서의 구성을 사용한다. 등록 글꼴은 시스템에 설치하지 않으며, 열린 문서와 그 인쇄 작업의 렌더러는 시작 시 받은 구성을 보유한다.
+- **선택 WebAssembly 모듈 `wasm/`**는 `org.duckdns.hjow.swingwebpanel.wasm` 패키지를 `swingwebpanel-wasm.jar`로 빌드한다. 순수 Java 6 해석기와 JavaScript·웹 바인딩을 제공한다. 엔진과 브라우저는 이 모듈을 컴파일 시 참조하지 않으며, 모듈은 브라우저를 `test` 범위로만 쓴다. 판본과 제약은 [WebAssembly 진행 기록](progress/webassembly.md)에 있다.
 - 의존 방향은 예제 → 브라우저 → 엔진이다. Maven 전환 전후 경로는 [Maven 전환 기록](progress/maven.md)에 있다.
 - 시험 실행기(`testing.TestRunner/Check/...`)는 엔진 시험 소스에 있고 브라우저가 `test` 범위의 test JAR로 사용한다.
 
@@ -649,4 +650,4 @@ P63-07-l의 `CredentialOperations`는 보안 문서의 작업을 제한된 백�
 
 ## 선택형 WebAssembly 모듈 (P65)
 
-`wasm`은 JRE 6에만 의존하는 코어 코드를 `swingwebpanel-wasm.jar`로 조립한다. 브라우저 의존은 개발 중 경계 확인에 사용하는 Maven `test` 범위다. 향후 JavaScript 바인딩은 엔진의 `JsRealm`과 표준 값 표현을 사용하며, 브라우저는 문서·Worker별 Fetch와 실행 정책을 제공한다. [구현 경계와 검증](progress/webassembly.md)
+`wasm`은 JRE 6에만 의존하는 코어 코드를 `swingwebpanel-wasm.jar`로 조립한다. 브라우저 의존은 개발 중 경계 확인에 사용하는 Maven `test` 범위다. JavaScript 바인딩은 엔진의 `JsRealm`과 표준 값 표현을 사용하고, 브라우저는 문서·Worker별 Fetch와 실행 정책을 제공한다. [구현 경계와 검증](progress/webassembly.md)

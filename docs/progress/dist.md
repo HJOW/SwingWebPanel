@@ -13,6 +13,12 @@
 
 실제 Linux의 빌드와 배포 런처, 미디어 조합 확인은 LNX-01에서 함께 실행한다. [Linux 실기 검증 순서](linux-verification.md)
 
+## P65-04-c02 배포 아카이브 기록 (2026-12-19)
+
+- 기본 구성(`desktop-dist`와 이미지·오디오·비디오·PDF, wasm 없음)과 선택 구성(`dist.bat`과 같은 전체 프로필)의 zip·tar.gz를 각각 만들어 확인했다. 결과와 실행 기록은 [WebAssembly 기록](webassembly.md#p65-04-c01-전체-maven-회귀-2026-12-19)에 있다.
+- 선택 구성에만 `lib/swingwebpanel-wasm.jar`가 있다. 기본 구성의 앱 JAR 매니페스트 `Class-Path`에는 이 항목이 남는다. 파일이 없어도 `--smoke`는 JDK 6에서 통과한다. 이 항목을 빼는 빌드 조립 변경은 하지 않았다.
+- 이 PC에는 `NoDefaultCurrentDirectoryInExePath=1`이 설정되어 있어 cmd에서 `swingwebpanel.bat`을 이름만으로 실행하지 못한다. `.\swingwebpanel.bat`으로 실행한다.
+
 ## P64-05 이후 Windows 배포 재검증 (2026-12-16)
 
 Windows의 JDK/JRE 6u45로 선택 미디어·PDF 모듈을 포함한 `clean verify`와 데스크톱 JAR 시작 검사를 통과했다. P65 제외를 위해 `-pl "!wasm"`을 사용했다. 기본 Maven 회귀 6,675건 통과, 0건 실패, 46건 건너뜀이다. 선택 클래스패스, 헤드리스 및 Windows Robot 추가 실행으로 건너뛴 44건이 통과했다. Java Sound 믹서가 없어 출력 시험 2건을 확인하지 못했다.

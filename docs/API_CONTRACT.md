@@ -1128,6 +1128,9 @@ Java 호스트 설정, 페이지·프레임·Worker의 비동기 진입점 노�
 - 호출 깊이 20,000을 넘으면 `RangeError`다. 실행 시간 제한과 취소는 문서의 스크립트 제한을 따른다.
 - 컴파일에는 CSP `script-src`(`wasm-unsafe-eval`·`unsafe-eval`)를 적용한다.
 - 공유 메모리·스레드는 2.0 판본 밖이라 지원하지 않는다. 키를 가진 메모리 버퍼는 `transfer`·`postMessage` 전송으로 분리할 수 없다.
+- 판본: Core 2.0, JavaScript Interface 2.0, Web API 2.0은 2024-12-17 W3C Candidate Recommendation Snapshot을 따른다([적용 기준](progress/webassembly.md#적용-기준)). 스레드, GC, 예외 처리, memory64, 다중 메모리, Relaxed SIMD는 판본 밖이라 해석 단계에서 거부하며, JavaScript 호출에서는 `CompileError`로 보고된다.
+- 설치: 클래스패스에 `swingwebpanel-wasm.jar`를 엔진 클래스(`swingwebpanel-js.jar` 또는 합본 `swingwebpanel.jar`)와 함께 둔다. Maven 좌표는 `org.duckdns.hjow:swingwebpanel-wasm:0.5.0`이고, 로컬 빌드는 `mvn -pl wasm -am -Dmaven.test.skip=true package`다.
+- 미확인 환경: 실행 검증은 JRE 6u45에서만 했다. JRE 7·8·Zulu 25와 Linux는 실행하지 않았다(Linux는 [LNX-01](progress/linux-verification.md)). WPT 예상 실패 16건과 건너뛴 WPT 파일 2건(`wasm_stream_*`)의 사유는 [진행 기록](progress/webassembly.md#p65-04-c02-계약과-배포-대조-2026-12-19)에 있다.
 
 ## 9. 타임아웃/제한 기본값 (P04-03 에서 상수로 확정)
 

@@ -98,6 +98,7 @@ Open `index.html` in `docs/javadoc/engine/`, `docs/javadoc/tls13/`, `docs/javado
 | `audio/target/swingwebpanel-audio.jar` | Optional MP3, FLAC, Vorbis, Opus, and extended WAV, AIFF-C and AU formats |
 | `video/target/swingwebpanel-video.jar` | Optional WebM VP8, VP9 and AV1 playback |
 | `pdf/target/swingwebpanel-pdf.jar` | Optional PDF viewer and browser provider. [PDF status and design](docs/progress/pdf.md) |
+| `wasm/target/swingwebpanel-wasm.jar` | Optional WebAssembly Core 2.0, JavaScript Interface 2.0 and Web API 2.0 in pure Java. [WebAssembly status](docs/progress/webassembly.md) |
 
 When you use Maven, the browser artifact brings in the engine. For manual setup, `browser/target/swingwebpanel.jar` contains both. Examples are built separately under `examples/target/`. A web browser application built on SwingWebPanel (tabs, bookmarks, settings, find, printing and more) is built as `desktopapp/target/swingwebpanel-desktopapp.jar` and started with `java -jar`; see [desktopapp/README.md](desktopapp/README.md).
 
@@ -114,6 +115,10 @@ Add the optional PDF JAR and its browser and engine dependencies to the runtime 
 When a PDF lacks an embedded font and the system cannot display a character, supply single-face TrueType outline files in fallback order. Call `viewer.setFallbackFontFiles(new File("first.ttf"), new File("second.ttf"))` before opening a document. For browser PDF viewing, enable the module and call `panel.setPdfFallbackFontFiles(...)` before navigating. Reopen or refresh an existing document to apply the new list. Call the same method with no arguments to clear the registration for future documents.
 
 PDF printing requests each page's original paper size. The tested JRE 6 Microsoft Print to PDF driver used A4 for custom sizes. For custom page sizes, the browser and standalone viewer accept a caller-configured `PrinterJob`. The JRE 6 PostScript stream service and Ghostscript's PDF writer preserved both custom sizes in the test document. Ghostscript is an external verification and conversion tool. [PDF API and limitations](docs/API_CONTRACT.md#543-독립-pdf-뷰어-및-브라우저-표시-p62)
+
+### WebAssembly
+
+Add `wasm/target/swingwebpanel-wasm.jar` to the runtime classpath together with the engine classes, or add the Maven dependency `org.duckdns.hjow:swingwebpanel-wasm`. Documents, workers and standalone engine realms then get the `WebAssembly` global. Without the JAR, `typeof WebAssembly` is `undefined` and the rest of the page works as before. The module follows WebAssembly Core 2.0, JavaScript Interface 2.0 and Web API 2.0 (2024-12-17 Candidate Recommendation Snapshots). It runs in pure Java 6, so it is slower than native engines. Threads, GC, exception handling, memory64, multiple memories and Relaxed SIMD are not supported. The limits are in [API contract section 8.8](docs/API_CONTRACT.md), and the module notes are in [wasm/README.md](wasm/README.md). Execution was verified on JRE 6u45 only.
 
 ### Publishing to Maven Central
 

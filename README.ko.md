@@ -109,6 +109,7 @@ Maven 없이 실행하는 애플리케이션은 **`browser/target/swingwebpanel.
 | `browser/target/swingwebpanel-browser.jar` | 브라우저. 실행 시 엔진 JAR 필요 |
 | `engine/target/swingwebpanel-js.jar` | 독립 JavaScript 엔진과 `javax.script` 제공자 |
 | `pdf/target/swingwebpanel-pdf.jar` | 선택형 PDF 뷰어와 브라우저 공급자. [PDF 진행 상태와 설계](docs/progress/pdf.md) |
+| `wasm/target/swingwebpanel-wasm.jar` | 선택형 WebAssembly Core 2.0·JavaScript Interface 2.0·Web API 2.0 순수 Java 구현. [WebAssembly 진행 기록](docs/progress/webassembly.md) |
 | `image/target/swingwebpanel-image.jar` | 선택형 APNG 애니메이션, 외부 SVG, ICO/CUR, WebP, AVIF, JPEG XL, JPEG XR |
 | `audio/target/swingwebpanel-audio.jar` | 선택형 MP3, FLAC, Vorbis, Opus와 WAV·AIFF-C·AU 확장 형식 |
 | `video/target/swingwebpanel-video.jar` | 선택형 WebM VP8, VP9, AV1 재생 |
@@ -134,6 +135,10 @@ panel.setPdfFallbackFontFiles(new File("first.ttf"), new File("second.ttf"));
 ```
 
 PDF 인쇄는 쪽마다 원본 용지 크기를 요청하지만 실제 용지는 JRE와 프린터가 결정합니다. JRE 6의 Microsoft Print to PDF에서는 Letter와 A4가 유지됐고 비표준 크기는 A4로 바뀌었습니다. PDF 2.0 전체와 임의 용지 크기의 지원은 아직 완성되지 않았습니다. [PDF API와 제약](docs/API_CONTRACT.md#543-독립-pdf-뷰어-및-브라우저-표시-p62)
+
+### WebAssembly
+
+`wasm/target/swingwebpanel-wasm.jar`를 엔진 클래스와 함께 실행 클래스패스에 넣거나 Maven 의존성 `org.duckdns.hjow:swingwebpanel-wasm`을 추가합니다. 그러면 문서, Worker, 독립 엔진 실행 환경에 `WebAssembly` 전역이 생깁니다. JAR가 없으면 `typeof WebAssembly`는 `undefined`이고 나머지 페이지 동작은 그대로입니다. 모듈은 WebAssembly Core 2.0, JavaScript Interface 2.0, Web API 2.0(2024-12-17 Candidate Recommendation Snapshot)을 따르며 순수 Java 6으로 실행하므로 네이티브 엔진보다 느립니다. 스레드, GC, 예외 처리, memory64, 다중 메모리, Relaxed SIMD는 지원하지 않습니다. 한도는 [API 계약 8.8절](docs/API_CONTRACT.md)에, 모듈 안내와 미확인 환경은 [wasm/README.md](wasm/README.md)에 있습니다. 실행 검증은 JRE 6u45에서만 했습니다.
 
 ### Maven Central 배포
 
