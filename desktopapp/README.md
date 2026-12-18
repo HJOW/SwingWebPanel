@@ -34,7 +34,7 @@ java -jar desktopapp/target/swingwebpanel-desktopapp.jar [시작 주소]
 
 Windows 명령 프롬프트에서 `desktopapp\dist.bat`, POSIX 셸에서 `desktopapp/dist.sh`를 실행하면 JDK 6으로 검증하고 두 압축 파일을 `desktopapp/target/dist/`에 만듭니다. 파일명에 POM 버전이 들어갑니다.
 Windows에서 `*-windows.zip`을 풀고 `swingwebpanel.bat`를, Linux에서 `*-linux.tar.gz`를 풀고 `./swingwebpanel.sh`를 실행합니다. 시작 주소를 추가할 수 있습니다.
-런처는 PATH, `JAVA_HOME` 순서로 Java를 찾습니다. 앱 JAR에는 Java 6·7용 TLS 모듈이 들어 있고 `lib/`에는 이미지·오디오·비디오·PDF JAR가 들어 있습니다. 앱을 종료한 뒤 `lib/`에서 모듈을 빼거나 같은 버전의 JAR를 다시 넣을 수 있습니다. 비디오 재생과 PDF 문서 표시는 해당 모듈이 있으면 기본적으로 켜집니다.
+런처는 PATH, `JAVA_HOME` 순서로 Java를 찾습니다. 앱 JAR에는 Java 6·7용 TLS 모듈이 들어 있고 `lib/`에는 이미지·오디오·비디오·PDF·WebAssembly JAR가 들어 있습니다. 앱을 종료한 뒤 `lib/`에서 모듈을 빼거나 같은 버전의 JAR를 다시 넣을 수 있습니다. 비디오 재생과 PDF 문서 표시는 해당 모듈이 있으면 기본적으로 켜집니다.
 
 ### 선택 이미지·오디오 빌드
 
@@ -54,6 +54,10 @@ java -jar desktopapp/target/swingwebpanel-desktopapp-video.jar [시작 주소]
 `mvn -B -Pdesktop-pdf -pl desktopapp -am -Dmaven.test.skip=true package`로 PDF 모듈을 포함할 수 있습니다. `desktop-video`와 함께 지정하면 두 모듈을 모두 포함합니다. PDF는 기본적으로 앱 안에 표시되며 **도구 → 설정 → 콘텐츠 → PDF 문서 표시**에서 켜고 끌 수 있습니다. 설정 변경은 이후 열 문서에 적용됩니다.
 
 PDF 인쇄는 원본 쪽 크기를 요청하지만 실제 프린터의 용지 지원에 따라 다르게 출력될 수 있습니다. JRE 6의 Microsoft Print to PDF에서는 Letter·A4는 유지됐고 비표준 크기는 A4로 대체됐습니다. [PDF 기능과 인쇄 검증](../docs/progress/pdf.md)
+
+### 선택 WebAssembly 빌드
+
+`mvn -B -Pdesktop-wasm -pl desktopapp -am -Dmaven.test.skip=true package`로 [WebAssembly 모듈](../wasm/README.md)을 실행 JAR에 포함합니다. 모듈이 없는 앱의 페이지에서는 `typeof WebAssembly`가 `undefined`입니다. 순수 Java 해석기이므로 실행 속도는 네이티브 브라우저보다 느립니다.
 
 ### HTTPS
 

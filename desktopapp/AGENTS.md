@@ -24,8 +24,8 @@ SwingWebPanel 로 만든 Swing 웹 브라우저 응용 프로그램이다(저장
 | 경로 | 내용 |
 | --- | --- |
 | `pom.xml` | 모듈 POM. 부모의 JDK 6 컴파일 설정을 쓴다. `package` 에서 실행 JAR 을 만들고 `verify` 에서 JDK 6 으로 `--smoke` 실행 |
-| `src/assembly/app.xml` | 앱, 브라우저·JavaScript·TLS 모듈을 합친 실행 JAR. `desktop-image`, `desktop-audio`, `desktop-video`, `desktop-pdf`로 선택 모듈을 포함한다 |
-| `src/assembly/app-base.xml`, `src/assembly/dist.xml`, `src/dist/` | 배포의 기본 실행 JAR, 선택 모듈의 `lib/` 경로, 런처와 사용 안내. `dist.bat`·`dist.sh`는 `desktop-dist,desktop-image,desktop-audio,desktop-video,desktop-pdf` 프로필로 두 배포판을 생성한다. [검증 기록](../docs/progress/dist.md) |
+| `src/assembly/app.xml` | 앱, 브라우저·JavaScript·TLS 모듈을 합친 실행 JAR. `desktop-image`, `desktop-audio`, `desktop-video`, `desktop-pdf`, `desktop-wasm`으로 선택 모듈을 포함한다 |
+| `src/assembly/app-base.xml`, `src/assembly/dist.xml`, `src/dist/` | 배포의 기본 실행 JAR, 선택 모듈의 `lib/` 경로, 런처와 사용 안내. `dist.bat`·`dist.sh`는 `desktop-dist,desktop-image,desktop-audio,desktop-video,desktop-pdf,desktop-wasm` 프로필로 두 배포판을 생성한다. [검증 기록](../docs/progress/dist.md) |
 | `src/main/java/.../desktopapp/Main.java` | 진입점. `[주소]` 또는 `--smoke` |
 | `src/main/java/.../desktopapp/BrowserApp.java` | 프로세스 전체 상태(설정, 열린 창, 마지막 창이 닫힐 때의 종료) |
 | `src/main/java/.../desktopapp/DesktopTls.java` | Java 6·7에서 선택 TLS 모듈을 활성화한다. 탭과 팝업 생성 경로가 사용한다. |

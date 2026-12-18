@@ -274,7 +274,8 @@ final class TestPages {
                 }
                 byte[] body = html.getBytes("UTF-8");
                 OutputStream out = s.getOutputStream();
-                out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n" + extra + "Content-Length: " + body.length
+                String type = path.endsWith(".js") ? "text/javascript" : "text/html";
+                out.write(("HTTP/1.1 200 OK\r\nContent-Type: " + type + "; charset=utf-8\r\n" + extra + "Content-Length: " + body.length
                         + "\r\nConnection: close\r\n\r\n").getBytes("ISO-8859-1"));
                 out.write(body);
                 out.flush();

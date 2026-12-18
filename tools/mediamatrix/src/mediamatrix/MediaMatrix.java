@@ -27,16 +27,41 @@ public final class MediaMatrix {
     }
 
     /** Runs the checks for the passed installed-module flags. / 지정된 설치 모듈 플래그에 해당하는 검사를 실행한다.
-     * @param args image, audio and video presence flags / 이미지·오디오·비디오 유무 플래그
+     * @param args image, audio, video and optional WebAssembly presence flags / 이미지·오디오·비디오 및 선택적 WebAssembly 유무 플래그
      * @throws Exception on a failed check / 검사 실패 시 */
     public static void main(String[] args) throws Exception {
-        if (args.length != 3) {
-            throw new IllegalArgumentException("Usage: MediaMatrix <image 0|1> <audio 0|1> <video 0|1>");
+        if (args.length != 3 && args.length != 4) {
+            throw new IllegalArgumentException("Usage: MediaMatrix <image 0|1> <audio 0|1> <video 0|1> [wasm 0|1]");
         }
+        String wasm = args.length == 4 ? args[3] : "0";
         images("1".equals(args[0]));
         AudioChecks.run("1".equals(args[1]));
         VideoChecks.run("1".equals(args[2]), "1".equals(args[1]));
-        System.out.println("OK image=" + args[0] + " audio=" + args[1] + " video=" + args[2] + " " + System.getProperty("java.version"));
+        webAssembly("1".equals(wasm));
+        System.out.println("OK image=" + args[0] + " audio=" + args[1] + " video=" + args[2] + " wasm=" + wasm + " "
+                + System.getProperty("java.version"));
+    }
+
+    /** Runs a module in a document and a Worker, or verifies that neither sees WebAssembly. / 문서와 Worker에서 모듈을 실행하거나 둘 다 WebAssembly가 없는지 확인한다.
+     * @param installed WebAssembly JAR is present / WebAssembly JAR가 있으면 true
+     * @throws Exception on a failed check / 검사 실패 시 */
+    private static void webAssembly(boolean installed) throws Exception {
+        // 값 42 를 돌려주는 answer 함수 하나를 내보내는 모듈이다.
+        String run = "function run(){if(typeof WebAssembly!=='object'){return Promise.resolve(typeof WebAssembly);}"
+                + "return WebAssembly.instantiate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,127,3,2,1,0,"
+                + "7,10,1,6,97,110,115,119,101,114,0,0,10,6,1,4,0,65,42,11])).then(function(r){"
+                + "return r.instance.exports.answer();});}";
+        String worker = run + "run().then(function(v){postMessage(v);},function(e){postMessage(String(e));});";
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            panel.setContent("<!doctype html><script>" + run
+                    + "var u=URL.createObjectURL(new Blob(['" + worker.replace("\\", "\\\\").replace("'", "\\'")
+                    + "'],{type:'text/javascript'}));var w=new Worker(u);w.onmessage=function(e){run().then(function(v){"
+                    + "document.title='wasm:'+v+':'+e.data;w.terminate();URL.revokeObjectURL(u);});};</script>", "text/html");
+            title(panel, installed ? "wasm:42:42" : "wasm:undefined:undefined");
+        } finally {
+            panel.dispose();
+        }
     }
 
     /** Verifies baseline and optional images through public browser paths. / 공개 브라우저 경로에서 기본·선택 이미지 기능을 확인한다.
