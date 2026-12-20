@@ -163,11 +163,11 @@ final class TypedArrayMethods {
                 return Js.num(thisArray(thisValue).getByteOffset());
             }
         });
-        realm.getter(proto, "length", new NativeFunction.Call() {
+        proto.defineAccessor("length", new TypedLengthGetter(realm, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
                 return Js.num(thisArray(thisValue).getLength());
             }
-        });
+        }), null, false, true);
         realm.getter(proto, WellKnownSymbols.TO_STRING_TAG, new NativeFunction.Call() {
             public JsValue call(JsRealm r, JsValue thisValue, JsValue[] args) {
                 if (!(thisValue instanceof TypedArrayObject)) {

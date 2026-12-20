@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsBigInt;
+import org.duckdns.hjow.swingwebpanel.js.JsNumber;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
@@ -410,6 +411,12 @@ public class TypedArrayObject extends JsObject {
      * @return the value / 값
      */
     public JsValue get(Object key, JsValue receiver) {
+        if (receiver == this && "length".equals(key)) {
+            JsValue length = shortcutLength();
+            if (length != null) {
+                return length;
+            }
+        }
         if (key instanceof String) {
             Double n = canonicalNumericIndex((String) key);
             if (n != null) {
@@ -417,6 +424,34 @@ public class TypedArrayObject extends JsObject {
             }
         }
         return super.get(key, receiver);
+    }
+
+    /**
+     * Reads <code>length</code> without calling the built-in getter, when the lookup would reach exactly that getter
+     * (plan item P66-04-d). The lookup is repeated on every read, so redefinitions take effect at once.
+     * <p>
+     * 조회가 내장 getter 에 그대로 닿을 때 getter 를 부르지 않고 <code>length</code> 를 읽는다(계획 항목 P66-04-d). 읽을 때마다 다시
+     * 조회하므로 재정의가 바로 반영된다.
+     *
+     * @return the length, or null to use the ordinary [[Get]] / 길이. 일반 [[Get]] 을 써야 하면 null
+     */
+    private JsValue shortcutLength() {
+        if (super.getOwnPropertySlot("length") != null) {
+            return null;
+        }
+        JsObject o = getPrototypeOf();
+        // 내부 메서드를 재정의하지 않은 객체만 따라간다. 프록시 같은 객체를 만나면 일반 경로로 넘긴다.
+        while (o != null && o.getClass() == JsObject.class) {
+            Property p = o.getOwnPropertySlot("length");
+            if (p != null) {
+                if (p.accessor && p.getter instanceof TypedLengthGetter && ((TypedLengthGetter) p.getter).mayShortcut()) {
+                    return JsNumber.of(getLength());
+                }
+                return null;
+            }
+            o = o.getPrototypeOf();
+        }
+        return null;
     }
 
     /**
