@@ -90,6 +90,16 @@ public class JsObject extends JsWeakKey {
     boolean shapesAllowed;
 
     /**
+     * Largest number of keys of a shape that may hold a property other than a writable, enumerable and configurable data
+     * property. Built-in and host objects define many such properties with different names; keeping them in their own tables
+     * stops them from filling the shape trees that ordinary data objects share.
+     * <p>
+     * 쓰기·열거·설정이 모두 가능한 데이터 프로퍼티가 아닌 프로퍼티를 둘 수 있는 shape 의 최대 키 수. 내장 객체와 호스트 객체는 이름이 다른
+     * 그런 프로퍼티를 많이 정의한다. 이를 자기 표에 두어 일반 데이터 객체가 함께 쓰는 shape 트리를 채우지 않게 한다.
+     */
+    private static final int MAX_SPECIAL_KEYS = 4;
+
+    /**
      * Creates an object without a prototype.
      * <p>
      * 프로토타입이 없는 객체를 만든다.
@@ -518,6 +528,9 @@ public class JsObject extends JsWeakKey {
     private boolean append(Shape from, Object key, Object entry) {
         // 배열 인덱스 키는 나열 순서가 달라 shape 에 두지 않는다.
         if (key instanceof String && PropertyKeys.arrayIndex((String) key) >= 0) {
+            return false;
+        }
+        if (entry instanceof Property && from.keys.length >= MAX_SPECIAL_KEYS && !((Property) entry).isDefaultData()) {
             return false;
         }
         Shape next = from.add(key);

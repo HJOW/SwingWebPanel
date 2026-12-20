@@ -312,8 +312,6 @@ public class JsRealm {
             }
         });
         setIntrinsic("%IteratorPrototype%", iteratorPrototype);
-        // 내장 객체는 자기 프로퍼티 표를 쓰게 두고, 이후에 만드는 객체부터 shape 를 허용한다.
-        optimizations.attach(objectPrototype);
     }
 
     /**
@@ -713,6 +711,8 @@ public class JsRealm {
         JsRealm r = new JsRealm(hostThis);
         org.duckdns.hjow.swingwebpanel.js.builtins.StandardBuiltins.installAll(r);
         installOptionalGlobals(r);
+        // 내장 객체는 자기 프로퍼티 표를 쓰게 두고, 이후에 만드는 객체부터 shape 를 허용한다.
+        r.optimizations.attach(r.objectPrototype);
         return r;
     }
 

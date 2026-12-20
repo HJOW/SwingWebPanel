@@ -113,6 +113,17 @@ public final class Property {
     }
 
     /**
+     * Tests whether this is a writable, enumerable and configurable data property.
+     * <p>
+     * 쓰기·열거·설정이 모두 가능한 데이터 프로퍼티인지 검사한다.
+     *
+     * @return true for such a data property / 그런 데이터 프로퍼티이면 true
+     */
+    boolean isDefaultData() {
+        return !accessor && writable && enumerable && configurable;
+    }
+
+    /**
      * Converts to a complete property descriptor (FromPropertyDescriptor input, ECMA-262 6th edition 6.2.4).
      * <p>
      * 완전한 프로퍼티 기술자로 변환한다(ECMA-262 6판 6.2.4).
