@@ -620,6 +620,10 @@ final class Expressions {
             JsValue sum = Ops.add(l, r);
             if (sum instanceof JsString) {
                 in.limits.checkStringLength(((JsString) sum).length());
+                if (!optimizations.isEnabled(JsOptimizations.FAST_PATHS)) {
+                    // 빠른 경로를 끄면 연결을 바로 만든다(P66-07).
+                    ((JsString) sum).getValue();
+                }
             }
             return sum;
         }

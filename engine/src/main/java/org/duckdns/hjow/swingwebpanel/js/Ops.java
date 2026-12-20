@@ -788,7 +788,9 @@ public final class Ops {
         JsValue pa = toPrimitive(a, HINT_DEFAULT);
         JsValue pb = toPrimitive(b, HINT_DEFAULT);
         if (pa instanceof JsString || pb instanceof JsString) {
-            return JsString.of(toString(pa).concat(toString(pb)));
+            JsString sa = pa instanceof JsString ? (JsString) pa : JsString.of(toString(pa));
+            JsString sb = pb instanceof JsString ? (JsString) pb : JsString.of(toString(pb));
+            return JsString.concat(sa, sb);
         }
         if (pa instanceof JsBigInt && pb instanceof JsBigInt) {
             return JsBigInt.of(((JsBigInt) pa).getValue().add(((JsBigInt) pb).getValue()));
