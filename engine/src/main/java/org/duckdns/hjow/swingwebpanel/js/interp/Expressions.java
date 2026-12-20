@@ -22,6 +22,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsSymbol;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.Property;
 import org.duckdns.hjow.swingwebpanel.js.PropertyDescriptor;
 import org.duckdns.hjow.swingwebpanel.js.PropertyKeys;
 import org.duckdns.hjow.swingwebpanel.js.RealmExecution;
@@ -410,6 +411,15 @@ final class Expressions {
      * @param strict true in strict mode code / 엄격 모드 코드이면 true
      */
     void putV(JsValue base, Object key, JsValue value, boolean strict) {
+        if (base.getClass() == JsObject.class && optimizations.isEnabled(JsOptimizations.FAST_PATHS)) {
+            // 내부 메서드를 재정의하지 않은 일반 객체의 자체 쓰기 가능 데이터 프로퍼티는 기술자를 만들지 않고 값만 바꾼다(P66-02-e).
+            // OrdinarySet 이 getOwnProperty 와 값만 있는 defineOwnProperty 를 거친 결과와 같다.
+            Property own = ((JsObject) base).getOwnPropertySlot(key);
+            if (own != null && !own.accessor && own.writable) {
+                own.value = value;
+                return;
+            }
+        }
         if (base instanceof JsObject) {
             if (!((JsObject) base).set(key, value, base) && strict) {
                 throw JsException.typeError("Cannot assign to read only property '" + PropertyKeys.describe(key) + "' of object");
