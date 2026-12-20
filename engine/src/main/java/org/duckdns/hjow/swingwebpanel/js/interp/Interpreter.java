@@ -11,6 +11,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsArray;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsNumber;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
+import org.duckdns.hjow.swingwebpanel.js.JsOptimizations;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsString;
 import org.duckdns.hjow.swingwebpanel.js.ModuleLoader;
@@ -745,6 +746,8 @@ public final class Interpreter {
         Ctx ctx = new Ctx(info.strict, fenv, f);
         ctx.sourceName = info.sourceName == null ? "" : info.sourceName;
         ctx.funcEnv = fenv;
+        // 함수 본문의 문장 완료 값은 관찰할 수 없으므로 만들지 않는다(P66-02-d).
+        ctx.discardValues = realm.getOptimizations().isEnabled(JsOptimizations.FAST_PATHS);
         if (info.generator || info.async) {
             ctx.gen = new GenState();
         }

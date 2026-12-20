@@ -201,6 +201,10 @@ final class Statements {
     private Completion execNode(Node n, Environment env, Ctx ctx, NodeState st, List<String> labels) {
         switch (n.type) {
         case NodeType.EXPR_STMT:
+            if (ctx.discardValues) {
+                in.ex.eval(n.a, env, ctx);
+                return Completion.EMPTY;
+            }
             return Completion.normal(in.ex.eval(n.a, env, ctx));
         case NodeType.VAR_DECL:
             return execVarDecl(n, env, ctx, st);
@@ -213,7 +217,7 @@ final class Statements {
             JsValue t = memo(st, n.a, env, ctx);
             Node branch = Ops.toBoolean(t) ? n.b : n.c;
             Completion c = branch == null ? Completion.EMPTY : exec(branch, env, ctx);
-            return Completion.updateEmpty(c, Js.UNDEFINED);
+            return ctx.discardValues ? c : Completion.updateEmpty(c, Js.UNDEFINED);
         }
         case NodeType.WHILE:
             return execWhile(n, env, ctx, st, labels);

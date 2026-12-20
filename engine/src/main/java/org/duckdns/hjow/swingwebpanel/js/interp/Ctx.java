@@ -64,6 +64,16 @@ final class Ctx {
     int noTail;
 
     /**
+     * True if the completion values of expression statements are never observed, which is the case for the bodies of functions
+     * (only scripts, modules and eval code have an observable completion value). The statement executor then creates no
+     * completion objects for them (plan item P66-02-d).
+     * <p>
+     * 식 문장의 완료 값을 아무도 보지 않으면 true. 함수 본문이 그렇다(완료 값은 스크립트, 모듈, eval 코드에서만 보인다). 이때 문장
+     * 실행기는 그 값의 완료 객체를 만들지 않는다(계획 항목 P66-02-d).
+     */
+    boolean discardValues;
+
+    /**
      * The function of a pending tail call set by the return statement, or null.
      * <p>
      * return 문이 지정한 대기 중인 꼬리 호출의 함수. 없으면 null.
