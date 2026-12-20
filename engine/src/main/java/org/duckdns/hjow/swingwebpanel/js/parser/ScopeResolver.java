@@ -1,9 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.parser;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import org.duckdns.hjow.swingwebpanel.js.ast.FunctionInfo;
 import org.duckdns.hjow.swingwebpanel.js.ast.Node;
 import org.duckdns.hjow.swingwebpanel.js.ast.NodeType;
@@ -79,13 +77,6 @@ final class ScopeResolver {
         final Root root;
 
         /**
-         * References already created at this level, by name.
-         * <p>
-         * 이 단계에서 이미 만든 참조(이름별).
-         */
-        private Map<String, ScopeRef> refs;
-
-        /**
          * Creates a level.
          * <p>
          * 단계를 만든다.
@@ -99,61 +90,77 @@ final class ScopeResolver {
             this.layout = layout;
             this.root = root;
         }
-
-        /**
-         * Resolves a name starting at this level.
-         * <p>
-         * 이 단계부터 이름을 해석한다.
-         *
-         * @param name the name / 이름
-         * @return the reference, or null if the name must be looked up at run time / 참조. 실행할 때 이름으로 찾아야 하면 null
-         */
-        ScopeRef resolve(String name) {
-            if (refs != null) {
-                ScopeRef cached = refs.get(name);
-                if (cached != null) {
-                    return cached;
-                }
-            }
-            int depth = 0;
-            ScopeRef result = null;
-            // 안쪽에서 바깥쪽으로 이름을 가진 단계를 찾는다.
-            for (Level level = this; level != null; level = level.outer, depth++) {
-                if (level.layout != null) {
-                    int slot = level.layout.indexOf(name);
-                    if (slot >= 0) {
-                        result = new ScopeRef(depth, level.layout, slot);
-                        break;
-                    }
-                }
-                if (level.root != null) {
-                    result = level.root == Root.GLOBAL ? new ScopeRef(depth, null, -1) : null;
-                    break;
-                }
-            }
-            if (result != null) {
-                if (refs == null) {
-                    refs = new HashMap<String, ScopeRef>();
-                }
-                refs.put(name, result);
-            }
-            return result;
-        }
     }
 
     /**
-     * Nodes still to visit.
+     * Global references by depth, shared by the identifiers of one resolution.
      * <p>
-     * 아직 방문하지 않은 노드.
+     * 깊이별 전역 참조. 한 번의 해석에 속한 식별자들이 함께 쓴다.
      */
-    private final List<Node> nodes = new ArrayList<Node>();
+    private final List<ScopeRef> globals = new ArrayList<ScopeRef>();
+
+    /**
+     * Resolves a name starting at a level.
+     * <p>
+     * 단계부터 이름을 해석한다.
+     *
+     * @param level the level / 단계
+     * @param name  the name / 이름
+     * @return the reference, or null if the name must be looked up at run time / 참조. 실행할 때 이름으로 찾아야 하면 null
+     */
+    private ScopeRef resolve(Level level, String name) {
+        int depth = 0;
+        // 안쪽에서 바깥쪽으로 이름을 가진 단계를 찾는다.
+        for (Level l = level; l != null; l = l.outer, depth++) {
+            if (l.layout != null) {
+                int slot = l.layout.indexOf(name);
+                if (slot >= 0) {
+                    return l.layout.ref(depth, slot);
+                }
+            }
+            if (l.root != null) {
+                return l.root == Root.GLOBAL ? global(depth) : null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Returns the shared global reference of a depth.
+     * <p>
+     * 깊이의 공유 전역 참조를 반환한다.
+     *
+     * @param depth the depth / 깊이
+     * @return the reference / 참조
+     */
+    private ScopeRef global(int depth) {
+        // 필요한 깊이까지 채운다.
+        while (globals.size() <= depth) {
+            globals.add(new ScopeRef(globals.size(), null, -1));
+        }
+        return globals.get(depth);
+    }
+
+    /**
+     * Nodes still to visit. A plain array stack keeps the walk cheap while the code is still interpreted at startup.
+     * <p>
+     * 아직 방문하지 않은 노드. 시작 때 코드가 아직 해석 실행되는 동안에도 순회가 싸도록 배열 스택을 쓴다.
+     */
+    private Node[] nodes = new Node[256];
 
     /**
      * The level of each pending node.
      * <p>
      * 대기 중인 노드마다의 단계.
      */
-    private final List<Level> levels = new ArrayList<Level>();
+    private Level[] levels = new Level[256];
+
+    /**
+     * Number of pending nodes.
+     * <p>
+     * 대기 중인 노드 수.
+     */
+    private int pending;
 
     /**
      * Use the static methods.
@@ -182,7 +189,7 @@ final class ScopeResolver {
             addAll(names, scope.varNames);
             addAll(names, scope.lexNames);
             addFunctionNames(names, scope);
-            scope.layout = new ScopeLayout(names);
+            scope.layout = layoutOf(names);
             top = new Level(root, scope.layout, null);
         } else if (eval) {
             // eval 코드의 최상위 선언 환경은 따로 있고 배치를 주지 않는다. 호출자의 환경은 알 수 없다.
@@ -204,6 +211,18 @@ final class ScopeResolver {
         ScopeResolver r = new ScopeResolver();
         r.function(function, new Level(null, null, Root.GLOBAL), true);
         r.run();
+    }
+
+    /**
+     * Creates a layout from a list of names.
+     * <p>
+     * 이름 목록으로 배치를 만든다.
+     *
+     * @param names the names / 이름들
+     * @return the layout / 배치
+     */
+    private static ScopeLayout layoutOf(List<String> names) {
+        return new ScopeLayout(names.toArray(new String[names.size()]), names.size());
     }
 
     /**
@@ -249,7 +268,7 @@ final class ScopeResolver {
         List<String> names = new ArrayList<String>();
         addAll(names, scope.lexNames);
         addFunctionNames(names, scope);
-        scope.layout = new ScopeLayout(names);
+        scope.layout = layoutOf(names);
         return new Level(outer, scope.layout, null);
     }
 
@@ -263,8 +282,12 @@ final class ScopeResolver {
      */
     private void push(Node n, Level level) {
         if (n != null) {
-            nodes.add(n);
-            levels.add(level);
+            if (pending == nodes.length) {
+                grow();
+            }
+            nodes[pending] = n;
+            levels[pending] = level;
+            pending++;
         }
     }
 
@@ -292,12 +315,27 @@ final class ScopeResolver {
      */
     private void run() {
         // 스택이 빌 때까지 노드를 하나씩 꺼내 처리한다.
-        while (!nodes.isEmpty()) {
-            int last = nodes.size() - 1;
-            Node n = nodes.remove(last);
-            Level level = levels.remove(last);
+        while (pending > 0) {
+            pending--;
+            Node n = nodes[pending];
+            Level level = levels[pending];
+            nodes[pending] = null;
             visit(n, level);
         }
+    }
+
+    /**
+     * Doubles the stack.
+     * <p>
+     * 스택을 두 배로 늘린다.
+     */
+    private void grow() {
+        Node[] moreNodes = new Node[nodes.length * 2];
+        System.arraycopy(nodes, 0, moreNodes, 0, nodes.length);
+        nodes = moreNodes;
+        Level[] moreLevels = new Level[levels.length * 2];
+        System.arraycopy(levels, 0, moreLevels, 0, levels.length);
+        levels = moreLevels;
     }
 
     /**
@@ -311,7 +349,7 @@ final class ScopeResolver {
     private void visit(Node n, Level level) {
         switch (n.type) {
         case NodeType.IDENT:
-            n.ref = level.resolve(n.name);
+            n.ref = resolve(level, n.name);
             return;
         case NodeType.FUNCTION:
             function(n, level, false);
@@ -381,7 +419,7 @@ final class ScopeResolver {
         if (n.name != null) {
             names.add(n.name);
         }
-        Level classLevel = new Level(level, new ScopeLayout(names), null);
+        Level classLevel = new Level(level, layoutOf(names), null);
         if (n.scope == null) {
             n.scope = new ScopeInfo();
         }
@@ -395,7 +433,7 @@ final class ScopeResolver {
                 addAll(blockNames, m.scope.lexNames);
                 addFunctionNames(blockNames, m.scope);
                 addAll(blockNames, m.scope.varNames);
-                m.scope.layout = new ScopeLayout(blockNames);
+                m.scope.layout = layoutOf(blockNames);
                 pushList(m.list, new Level(classLevel, m.scope.layout, null));
                 continue;
             }
@@ -425,7 +463,7 @@ final class ScopeResolver {
         if (!declaration && !info.arrow && !info.method && !info.classConstructor && info.name.length() > 0) {
             List<String> own = new ArrayList<String>();
             own.add(info.name);
-            info.nameLayout = new ScopeLayout(own);
+            info.nameLayout = layoutOf(own);
             outer = new Level(level, info.nameLayout, null);
         }
         ScopeInfo scope = info.scope;
@@ -438,11 +476,11 @@ final class ScopeResolver {
         addAll(bodyNames, scope.varNames);
         addAll(bodyNames, scope.lexNames);
         addFunctionNames(bodyNames, scope);
-        info.layout = new ScopeLayout(names);
+        info.layout = layoutOf(names);
         Level functionLevel = new Level(outer, info.layout, null);
         Level body = functionLevel;
         if (info.hasParamExpressions) {
-            info.varLayout = new ScopeLayout(bodyNames);
+            info.varLayout = layoutOf(bodyNames);
             body = new Level(functionLevel, info.varLayout, null);
         }
         pushList(info.params, functionLevel);
