@@ -54,4 +54,12 @@ public final class ScopeInfo {
      * 스코프에 eval 직접 호출이 있으면 true(인터프리터가 전체 환경을 유지해야 할 수 있다).
      */
     public boolean hasDirectEval;
+
+    /**
+     * The slot layout of the environment created for this scope (plan item P66-03), or null if the scope is not resolved
+     * statically (eval code).
+     * <p>
+     * 이 스코프에 만드는 환경의 칸 배치(계획 항목 P66-03). 정적으로 해석하지 않는 스코프(eval 코드)는 null.
+     */
+    public ScopeLayout layout;
 }

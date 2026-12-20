@@ -136,6 +136,28 @@ public final class FunctionInfo {
     public ScopeInfo scope = new ScopeInfo();
 
     /**
+     * Slot layout of the function environment (parameters, arguments and, without parameter expressions, the body
+     * declarations), or null (plan item P66-03).
+     * <p>
+     * 함수 환경의 칸 배치(매개변수, arguments, 매개변수 식이 없으면 본문 선언까지). 없으면 null(계획 항목 P66-03).
+     */
+    public ScopeLayout layout;
+
+    /**
+     * Slot layout of the separate variable environment of a function with parameter expressions, or null.
+     * <p>
+     * 매개변수 식이 있는 함수의 별도 변수 환경의 칸 배치. 없으면 null.
+     */
+    public ScopeLayout varLayout;
+
+    /**
+     * Slot layout of the environment that holds the name of a named function expression, or null.
+     * <p>
+     * 이름 있는 함수 표현식의 이름을 가진 환경의 칸 배치. 없으면 null.
+     */
+    public ScopeLayout nameLayout;
+
+    /**
      * The source text of the whole script or module this function belongs to.
      * <p>
      * 이 함수가 속한 스크립트 또는 모듈의 전체 소스 텍스트.

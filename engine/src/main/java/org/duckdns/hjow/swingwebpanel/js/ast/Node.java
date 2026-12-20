@@ -152,6 +152,14 @@ public final class Node {
     public ScopeInfo scope;
 
     /**
+     * For IDENT nodes: where the name is expected to be declared (plan item P66-03), or null when it must be looked up by name.
+     * Set once while parsing.
+     * <p>
+     * IDENT 노드: 이름이 선언되었을 것으로 예상하는 위치(계획 항목 P66-03). 이름으로 찾아야 하면 null. 파싱할 때 한 번 정한다.
+     */
+    public ScopeRef ref;
+
+    /**
      * Creates a node.
      * <p>
      * 노드를 만든다.

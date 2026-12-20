@@ -1,0 +1,483 @@
+package org.duckdns.hjow.swingwebpanel.js.parser;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.duckdns.hjow.swingwebpanel.js.ast.FunctionInfo;
+import org.duckdns.hjow.swingwebpanel.js.ast.Node;
+import org.duckdns.hjow.swingwebpanel.js.ast.NodeType;
+import org.duckdns.hjow.swingwebpanel.js.ast.Op;
+import org.duckdns.hjow.swingwebpanel.js.ast.ScopeInfo;
+import org.duckdns.hjow.swingwebpanel.js.ast.ScopeLayout;
+import org.duckdns.hjow.swingwebpanel.js.ast.ScopeRef;
+
+/**
+ * Resolves identifiers statically after a program or function has been parsed (plan item P66-03-a). It mirrors the
+ * environments the interpreter creates: every scope that gets an environment at run time gets a level here, with the slot
+ * layout of the names declared in it, and every identifier node learns how many levels outwards its declaration is expected
+ * and in which slot. The result is only an expectation: the interpreter verifies it and falls back to a lookup by name.
+ * <p>
+ * The walk uses an explicit stack so that very deep syntax trees (long operator chains in minified code) cannot overflow the
+ * Java stack during parsing.
+ * <p>
+ * 프로그램이나 함수를 파싱한 뒤 식별자를 정적으로 해석한다(계획 항목 P66-03-a). 인터프리터가 만드는 환경을 그대로 따른다. 실행할 때 환경을
+ * 갖는 스코프마다 여기에 그 안에서 선언하는 이름의 칸 배치를 가진 단계 하나가 있고, 식별자 노드는 선언이 몇 단계 바깥의 몇 번째 칸에 있을
+ * 것으로 예상하는지 알게 된다. 결과는 예상일 뿐이며 인터프리터가 확인하고 맞지 않으면 이름으로 다시 찾는다.
+ * <p>
+ * 매우 깊은 구문 트리(압축 코드의 긴 연산자 나열)가 파싱 중 Java 스택을 넘치게 하지 않도록 명시적 스택으로 순회한다.
+ */
+final class ScopeResolver {
+
+    /**
+     * Where unresolved names end up.
+     * <p>
+     * 해석하지 못한 이름이 도달하는 곳.
+     */
+    enum Root {
+        /**
+         * The names are global (scripts, modules and functions made by the Function constructor).
+         * <p>
+         * 전역 이름이다(스크립트, 모듈, Function 생성자가 만든 함수).
+         */
+        GLOBAL,
+
+        /**
+         * The caller's scopes are unknown (eval code).
+         * <p>
+         * 호출자의 스코프를 알 수 없다(eval 코드).
+         */
+        UNKNOWN
+    }
+
+    /**
+     * One run time environment as seen statically.
+     * <p>
+     * 정적으로 본 실행 시 환경 하나.
+     */
+    private static final class Level {
+
+        /**
+         * The enclosing level or null for the root.
+         * <p>
+         * 바깥 단계. 뿌리이면 null.
+         */
+        final Level outer;
+
+        /**
+         * The layout of the names declared in this environment, or null.
+         * <p>
+         * 이 환경이 선언하는 이름의 배치. 없으면 null.
+         */
+        final ScopeLayout layout;
+
+        /**
+         * The kind of the root level, or null for other levels.
+         * <p>
+         * 뿌리 단계의 종류. 그 밖의 단계는 null.
+         */
+        final Root root;
+
+        /**
+         * References already created at this level, by name.
+         * <p>
+         * 이 단계에서 이미 만든 참조(이름별).
+         */
+        private Map<String, ScopeRef> refs;
+
+        /**
+         * Creates a level.
+         * <p>
+         * 단계를 만든다.
+         *
+         * @param outer  the enclosing level / 바깥 단계
+         * @param layout the layout or null / 배치 또는 null
+         * @param root   the root kind or null / 뿌리 종류 또는 null
+         */
+        Level(Level outer, ScopeLayout layout, Root root) {
+            this.outer = outer;
+            this.layout = layout;
+            this.root = root;
+        }
+
+        /**
+         * Resolves a name starting at this level.
+         * <p>
+         * 이 단계부터 이름을 해석한다.
+         *
+         * @param name the name / 이름
+         * @return the reference, or null if the name must be looked up at run time / 참조. 실행할 때 이름으로 찾아야 하면 null
+         */
+        ScopeRef resolve(String name) {
+            if (refs != null) {
+                ScopeRef cached = refs.get(name);
+                if (cached != null) {
+                    return cached;
+                }
+            }
+            int depth = 0;
+            ScopeRef result = null;
+            // 안쪽에서 바깥쪽으로 이름을 가진 단계를 찾는다.
+            for (Level level = this; level != null; level = level.outer, depth++) {
+                if (level.layout != null) {
+                    int slot = level.layout.indexOf(name);
+                    if (slot >= 0) {
+                        result = new ScopeRef(depth, level.layout, slot);
+                        break;
+                    }
+                }
+                if (level.root != null) {
+                    result = level.root == Root.GLOBAL ? new ScopeRef(depth, null, -1) : null;
+                    break;
+                }
+            }
+            if (result != null) {
+                if (refs == null) {
+                    refs = new HashMap<String, ScopeRef>();
+                }
+                refs.put(name, result);
+            }
+            return result;
+        }
+    }
+
+    /**
+     * Nodes still to visit.
+     * <p>
+     * 아직 방문하지 않은 노드.
+     */
+    private final List<Node> nodes = new ArrayList<Node>();
+
+    /**
+     * The level of each pending node.
+     * <p>
+     * 대기 중인 노드마다의 단계.
+     */
+    private final List<Level> levels = new ArrayList<Level>();
+
+    /**
+     * Use the static methods.
+     * <p>
+     * 정적 메서드를 쓴다.
+     */
+    private ScopeResolver() {
+    }
+
+    /**
+     * Resolves a parsed program.
+     * <p>
+     * 파싱한 프로그램을 해석한다.
+     *
+     * @param program the PROGRAM node / PROGRAM 노드
+     * @param module  true for a module / 모듈이면 true
+     * @param eval    true for eval code / eval 코드이면 true
+     */
+    static void resolveProgram(Node program, boolean module, boolean eval) {
+        ScopeResolver r = new ScopeResolver();
+        Level root = new Level(null, null, eval ? Root.UNKNOWN : Root.GLOBAL);
+        Level top = root;
+        if (module) {
+            ScopeInfo scope = program.scope;
+            List<String> names = new ArrayList<String>();
+            addAll(names, scope.varNames);
+            addAll(names, scope.lexNames);
+            addFunctionNames(names, scope);
+            scope.layout = new ScopeLayout(names);
+            top = new Level(root, scope.layout, null);
+        } else if (eval) {
+            // eval 코드의 최상위 선언 환경은 따로 있고 배치를 주지 않는다. 호출자의 환경은 알 수 없다.
+            top = new Level(root, null, null);
+        }
+        r.pushList(program.list, top);
+        r.run();
+    }
+
+    /**
+     * Resolves a function made by the Function constructor, which closes over the global environment and has no binding for
+     * its own name.
+     * <p>
+     * Function 생성자가 만든 함수를 해석한다. 전역 환경을 닫아 두며 자신의 이름 바인딩이 없다.
+     *
+     * @param function the FUNCTION node / FUNCTION 노드
+     */
+    static void resolveDynamicFunction(Node function) {
+        ScopeResolver r = new ScopeResolver();
+        r.function(function, new Level(null, null, Root.GLOBAL), true);
+        r.run();
+    }
+
+    /**
+     * Adds the names of an array to a list.
+     * <p>
+     * 배열의 이름들을 목록에 더한다.
+     *
+     * @param names the list / 목록
+     * @param more  the names / 이름들
+     */
+    private static void addAll(List<String> names, String[] more) {
+        // 배열의 이름을 순서대로 넣는다.
+        for (int i = 0; i < more.length; i++) {
+            names.add(more[i]);
+        }
+    }
+
+    /**
+     * Adds the names of the function declarations of a scope.
+     * <p>
+     * 스코프의 함수 선언 이름을 더한다.
+     *
+     * @param names the list / 목록
+     * @param scope the scope / 스코프
+     */
+    private static void addFunctionNames(List<String> names, ScopeInfo scope) {
+        // 함수 선언의 이름을 순서대로 넣는다.
+        for (int i = 0; i < scope.functions.length; i++) {
+            names.add(scope.functions[i].a.name);
+        }
+    }
+
+    /**
+     * Creates the level of a block-like scope, attaching its layout to the scope description.
+     * <p>
+     * 블록 같은 스코프의 단계를 만들고 스코프 설명에 배치를 붙인다.
+     *
+     * @param scope the scope / 스코프
+     * @param outer the enclosing level / 바깥 단계
+     * @return the level / 단계
+     */
+    private static Level blockLevel(ScopeInfo scope, Level outer) {
+        List<String> names = new ArrayList<String>();
+        addAll(names, scope.lexNames);
+        addFunctionNames(names, scope);
+        scope.layout = new ScopeLayout(names);
+        return new Level(outer, scope.layout, null);
+    }
+
+    /**
+     * Schedules a node.
+     * <p>
+     * 노드를 방문 대상에 넣는다.
+     *
+     * @param n     the node or null / 노드 또는 null
+     * @param level its level / 단계
+     */
+    private void push(Node n, Level level) {
+        if (n != null) {
+            nodes.add(n);
+            levels.add(level);
+        }
+    }
+
+    /**
+     * Schedules a list of nodes.
+     * <p>
+     * 노드 목록을 방문 대상에 넣는다.
+     *
+     * @param list  the nodes or null; elements may be null / 노드들 또는 null. 원소는 null 일 수 있다
+     * @param level their level / 단계
+     */
+    private void pushList(Node[] list, Level level) {
+        if (list != null) {
+            // 원소를 하나씩 넣는다.
+            for (int i = 0; i < list.length; i++) {
+                push(list[i], level);
+            }
+        }
+    }
+
+    /**
+     * Visits every pending node.
+     * <p>
+     * 대기 중인 모든 노드를 방문한다.
+     */
+    private void run() {
+        // 스택이 빌 때까지 노드를 하나씩 꺼내 처리한다.
+        while (!nodes.isEmpty()) {
+            int last = nodes.size() - 1;
+            Node n = nodes.remove(last);
+            Level level = levels.remove(last);
+            visit(n, level);
+        }
+    }
+
+    /**
+     * Visits one node: resolves identifiers, creates the levels of nodes that open a scope and schedules the children.
+     * <p>
+     * 노드 하나를 방문한다. 식별자를 해석하고, 스코프를 여는 노드의 단계를 만들고, 자식을 방문 대상에 넣는다.
+     *
+     * @param n     the node / 노드
+     * @param level the level / 단계
+     */
+    private void visit(Node n, Level level) {
+        switch (n.type) {
+        case NodeType.IDENT:
+            n.ref = level.resolve(n.name);
+            return;
+        case NodeType.FUNCTION:
+            function(n, level, false);
+            return;
+        case NodeType.FUNCTION_DECL:
+            push(n.a, level);
+            // 선언은 이름을 위한 별도 환경이 없다.
+            function(n.b, level, true);
+            return;
+        case NodeType.CLASS:
+            classNode(n, level);
+            return;
+        case NodeType.BLOCK: {
+            Level inner = n.scope == null ? level : blockLevel(n.scope, level);
+            pushList(n.list, inner);
+            return;
+        }
+        case NodeType.FOR:
+        case NodeType.FOR_IN:
+        case NodeType.FOR_OF: {
+            Level inner = n.scope == null ? level : blockLevel(n.scope, level);
+            push(n.a, inner);
+            push(n.b, inner);
+            push(n.c, inner);
+            push(n.d, inner);
+            return;
+        }
+        case NodeType.SWITCH: {
+            push(n.a, level);
+            pushList(n.list, n.scope == null ? level : blockLevel(n.scope, level));
+            return;
+        }
+        case NodeType.TRY:
+            push(n.a, level);
+            if (n.c != null) {
+                Level inner = blockLevel(n.scope, level);
+                push(n.b, inner);
+                push(n.c, inner);
+            }
+            push(n.d, level);
+            return;
+        case NodeType.WITH:
+            push(n.a, level);
+            // with 의 객체 환경은 실행할 때 동적으로 표시되어 정적 결과를 쓰지 않는다.
+            push(n.b, new Level(level, null, null));
+            return;
+        default:
+            push(n.a, level);
+            push(n.b, level);
+            push(n.c, level);
+            push(n.d, level);
+            pushList(n.list, level);
+        }
+    }
+
+    /**
+     * Visits a class: its own environment holds the class name; field initializers and static blocks get one more
+     * environment.
+     * <p>
+     * 클래스를 방문한다. 클래스의 환경이 클래스 이름을 가지며 필드 초기화식과 static 블록은 환경이 하나 더 있다.
+     *
+     * @param n     the CLASS node / CLASS 노드
+     * @param level the level / 단계
+     */
+    private void classNode(Node n, Level level) {
+        List<String> names = new ArrayList<String>();
+        if (n.name != null) {
+            names.add(n.name);
+        }
+        Level classLevel = new Level(level, new ScopeLayout(names), null);
+        if (n.scope == null) {
+            n.scope = new ScopeInfo();
+        }
+        n.scope.layout = classLevel.layout;
+        push(n.a, classLevel);
+        // 클래스 요소를 차례로 처리한다.
+        for (int i = 0; i < n.list.length; i++) {
+            Node m = n.list[i];
+            if (m.type == NodeType.CLASS_STATIC_BLOCK) {
+                List<String> blockNames = new ArrayList<String>();
+                addAll(blockNames, m.scope.lexNames);
+                addFunctionNames(blockNames, m.scope);
+                addAll(blockNames, m.scope.varNames);
+                m.scope.layout = new ScopeLayout(blockNames);
+                pushList(m.list, new Level(classLevel, m.scope.layout, null));
+                continue;
+            }
+            push(m.a, classLevel);
+            if (m.op == Op.PROP_FIELD) {
+                // 필드 초기화식은 this 를 가진 별도 환경에서 평가한다.
+                push(m.b, new Level(classLevel, null, null));
+            } else {
+                push(m.b, classLevel);
+            }
+        }
+    }
+
+    /**
+     * Visits a function: the environment of its name (named function expressions), the function environment and, with
+     * parameter expressions, a separate variable environment for the body.
+     * <p>
+     * 함수를 방문한다. 이름의 환경(이름 있는 함수 표현식), 함수 환경, 매개변수 식이 있으면 본문의 별도 변수 환경이 있다.
+     *
+     * @param n           the FUNCTION node / FUNCTION 노드
+     * @param level       the enclosing level / 바깥 단계
+     * @param declaration true if no environment holds the name / 이름을 가진 환경이 없으면 true
+     */
+    private void function(Node n, Level level, boolean declaration) {
+        FunctionInfo info = n.fn;
+        Level outer = level;
+        if (!declaration && !info.arrow && !info.method && !info.classConstructor && info.name.length() > 0) {
+            List<String> own = new ArrayList<String>();
+            own.add(info.name);
+            info.nameLayout = new ScopeLayout(own);
+            outer = new Level(level, info.nameLayout, null);
+        }
+        ScopeInfo scope = info.scope;
+        List<String> names = new ArrayList<String>();
+        addAll(names, info.paramNames);
+        if (needsArguments(info)) {
+            names.add("arguments");
+        }
+        List<String> bodyNames = info.hasParamExpressions ? new ArrayList<String>() : names;
+        addAll(bodyNames, scope.varNames);
+        addAll(bodyNames, scope.lexNames);
+        addFunctionNames(bodyNames, scope);
+        info.layout = new ScopeLayout(names);
+        Level functionLevel = new Level(outer, info.layout, null);
+        Level body = functionLevel;
+        if (info.hasParamExpressions) {
+            info.varLayout = new ScopeLayout(bodyNames);
+            body = new Level(functionLevel, info.varLayout, null);
+        }
+        pushList(info.params, functionLevel);
+        push(info.body, body);
+    }
+
+    /**
+     * Mirrors the interpreter's decision to create an <code>arguments</code> object.
+     * <p>
+     * 인터프리터가 <code>arguments</code> 객체를 만드는 판단을 그대로 따른다.
+     *
+     * @param info the function / 함수
+     * @return true if the function environment declares arguments / 함수 환경이 arguments 를 선언하면 true
+     */
+    private static boolean needsArguments(FunctionInfo info) {
+        if (info.arrow || !(info.usesArguments || info.hasDirectEval)) {
+            return false;
+        }
+        ScopeInfo scope = info.scope;
+        // 매개변수, 렉시컬 선언, 함수 선언이 arguments 를 가리면 만들지 않는다.
+        for (int i = 0; i < info.paramNames.length; i++) {
+            if ("arguments".equals(info.paramNames[i])) {
+                return false;
+            }
+        }
+        for (int i = 0; i < scope.lexNames.length; i++) {
+            if ("arguments".equals(scope.lexNames[i])) {
+                return false;
+            }
+        }
+        for (int i = 0; i < scope.functions.length; i++) {
+            if ("arguments".equals(scope.functions[i].a.name)) {
+                return false;
+            }
+        }
+        return true;
+    }
+}

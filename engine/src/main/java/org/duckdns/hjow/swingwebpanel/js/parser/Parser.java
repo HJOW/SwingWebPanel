@@ -224,6 +224,8 @@ public final class Parser extends ExpressionParser {
         fn.fn.start = 1;
         fn.fn.end = 1 + text.length();
         fn.fn.name = "anonymous";
+        // 함수 생성자의 함수는 이름 바인딩 없이 전역 환경을 닫아 두므로 그 구조로 다시 해석한다.
+        ScopeResolver.resolveDynamicFunction(fn);
         return fn;
     }
 
@@ -268,6 +270,7 @@ public final class Parser extends ExpressionParser {
         prog.scope.hasDirectEval = fc.hasEval;
         prog.value = pinfo;
         prog.end = source.length();
+        ScopeResolver.resolveProgram(prog, moduleGoal, eval != null);
         return prog;
     }
 
