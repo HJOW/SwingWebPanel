@@ -62,4 +62,13 @@ public final class ScopeInfo {
      * 이 스코프에 만드는 환경의 칸 배치(계획 항목 P66-03). 정적으로 해석하지 않는 스코프(eval 코드)는 null.
      */
     public ScopeLayout layout;
+
+    /**
+     * True for the scope of a <code>for</code> loop with let declarations that contains no function, class or direct eval, so
+     * no code can tell whether each iteration had its own environment (plan item P66-03-d).
+     * <p>
+     * let 선언이 있는 <code>for</code> 반복문의 스코프에 함수, 클래스, 직접 eval 이 없으면 true. 반복마다 환경이 달랐는지 어떤 코드도
+     * 구별할 수 없다(계획 항목 P66-03-d).
+     */
+    public boolean noCapture;
 }

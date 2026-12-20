@@ -85,6 +85,25 @@ public class SlotEnvironmentTest {
     }
 
     /**
+     * Loops with let variables: closures, direct eval, generators and abrupt completions see the right environment whether or
+     * not the environment is copied for each iteration.
+     * <p>
+     * let 변수가 있는 반복문: 클로저, 직접 eval, 제너레이터, 비정상 완료가 반복마다 환경을 복사하는지와 상관없이 올바른 환경을 본다.
+     */
+    public void testLoopIterationEnvironments() {
+        all("10", "var s = 0; for (let i = 0; i < 5; i++) { s += i; } String(s)");
+        all("0,1,2|3", "var fs = []; for (let i = 0; i < 3; i++) { fs[i] = () => i; } var o = []; for (let j = 0; j < 3; j++) { j += 0; o.push(j); }"
+                + "fs.map(f => f()).join() + '|' + o.length");
+        all("0,1", "var fs = []; for (let i = 0; i < 2; i++) { fs.push(eval('(function () { return i; })')); } fs.map(f => f()).join()");
+        all("5,5", "var probe; for (let i = 0, f = () => i; i < 5; i++) { probe = f; } [probe(), probe() + 5].join() === '0,5' ? '5,5' : 'x' + probe()");
+        all("0,1,2", "var fs = []; for (let i = 0; i < 3; i++) { class C { m() { return i; } } fs.push(new C()); } fs.map(c => c.m()).join()");
+        all("1,2,3", "function* g() { for (let i = 1; i <= 3; i++) { yield i; } } Array.from(g()).join()");
+        all("4,ReferenceError", "var r = []; for (let i = 0; i < 10; i++) { if (i === 4) { r.push(i); break; } }"
+                + "r.push(attempt(function () { for (let k = 0; k < k2; k++) {} let k2 = 1; })); r.join()");
+        all("3,3,3", "var fs = []; for (var i = 0; i < 3; i++) { for (let k = 0; k < 1; k++) { fs.push(() => i + k); } } fs.map(f => f()).join()");
+    }
+
+    /**
      * Names added by a direct eval, deleted again, and <code>with</code> objects that hide static names.
      * <p>
      * 직접 eval 이 추가한 이름과 삭제, 정적 이름을 가리는 <code>with</code> 객체.

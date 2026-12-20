@@ -8,6 +8,7 @@ import org.duckdns.hjow.swingwebpanel.js.IteratorRecord;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
+import org.duckdns.hjow.swingwebpanel.js.JsOptimizations;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsString;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
@@ -549,6 +550,20 @@ final class Statements {
     }
 
     /**
+     * Tests whether a for(;;) loop must give every iteration its own copy of the let variables: only a closure or a direct
+     * eval in the loop can tell the difference (plan item P66-03-d).
+     * <p>
+     * for(;;) 반복문이 반복마다 let 변수의 복사본을 주어야 하는지 검사한다. 차이는 반복문 안의 클로저나 직접 eval 만 알 수 있다
+     * (계획 항목 P66-03-d).
+     *
+     * @param n the FOR node / FOR 노드
+     * @return true if the environment is copied per iteration / 반복마다 환경을 복사하면 true
+     */
+    private boolean copiesEachIteration(Node n) {
+        return n.scope != null && !(n.scope.noCapture && realm.getOptimizations().isEnabled(JsOptimizations.SLOT_ENVIRONMENTS));
+    }
+
+    /**
      * Executes a for(;;) loop.
      * <p>
      * for(;;) 반복문을 실행한다.
@@ -589,7 +604,7 @@ final class Statements {
                     in.ex.eval(n.a, loopEnv, ctx);
                 }
             }
-            if (n.scope != null) {
+            if (copiesEachIteration(n)) {
                 loopEnv = copyEnvironment(loopEnv, n.scope);
                 if (st != null) {
                     st.o1 = loopEnv;
@@ -627,7 +642,7 @@ final class Statements {
                 if (act == 2) {
                     return Completion.updateEmpty(c, v);
                 }
-                if (n.scope != null) {
+                if (copiesEachIteration(n)) {
                     loopEnv = copyEnvironment(loopEnv, n.scope);
                     if (st != null) {
                         st.o1 = loopEnv;

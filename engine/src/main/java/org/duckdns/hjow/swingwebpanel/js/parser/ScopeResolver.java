@@ -70,6 +70,13 @@ final class ScopeResolver {
         final ScopeLayout layout;
 
         /**
+         * The scope of a <code>for</code> loop level whose capture status is still being determined, or null.
+         * <p>
+         * 잡힘 여부를 정하는 중인 <code>for</code> 반복문 단계의 스코프. 아니면 null.
+         */
+        ScopeInfo loop;
+
+        /**
          * The kind of the root level, or null for other levels.
          * <p>
          * 뿌리 단계의 종류. 그 밖의 단계는 null.
@@ -352,15 +359,26 @@ final class ScopeResolver {
             n.ref = resolve(level, n.name);
             return;
         case NodeType.FUNCTION:
+            captured(level);
             function(n, level, false);
             return;
         case NodeType.FUNCTION_DECL:
+            captured(level);
             push(n.a, level);
             // 선언은 이름을 위한 별도 환경이 없다.
             function(n.b, level, true);
             return;
         case NodeType.CLASS:
+            captured(level);
             classNode(n, level);
+            return;
+        case NodeType.CALL:
+            if (n.a.type == NodeType.IDENT && "eval".equals(n.a.name)) {
+                // 직접 eval 의 코드는 클로저를 만들 수 있다.
+                captured(level);
+            }
+            push(n.a, level);
+            pushList(n.list, level);
             return;
         case NodeType.BLOCK: {
             Level inner = n.scope == null ? level : blockLevel(n.scope, level);
@@ -371,6 +389,11 @@ final class ScopeResolver {
         case NodeType.FOR_IN:
         case NodeType.FOR_OF: {
             Level inner = n.scope == null ? level : blockLevel(n.scope, level);
+            if (n.type == NodeType.FOR && n.scope != null) {
+                // 안에서 클로저나 직접 eval 을 만나면 지운다.
+                n.scope.noCapture = true;
+                inner.loop = n.scope;
+            }
             push(n.a, inner);
             push(n.b, inner);
             push(n.c, inner);
@@ -402,6 +425,22 @@ final class ScopeResolver {
             push(n.c, level);
             push(n.d, level);
             pushList(n.list, level);
+        }
+    }
+
+    /**
+     * Records that a closure or direct eval occurs inside the loops around a level.
+     * <p>
+     * 단계를 둘러싼 반복문들 안에 클로저나 직접 eval 이 있음을 기록한다.
+     *
+     * @param level the level of the closure / 클로저의 단계
+     */
+    private static void captured(Level level) {
+        // 바깥 반복문 단계를 모두 표시한다.
+        for (Level l = level; l != null; l = l.outer) {
+            if (l.loop != null) {
+                l.loop.noCapture = false;
+            }
         }
     }
 
