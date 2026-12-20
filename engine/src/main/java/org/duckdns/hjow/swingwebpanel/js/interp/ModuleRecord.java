@@ -358,7 +358,7 @@ final class ModuleRecord {
                 throw e;
             }
         } else {
-            m = new ModuleRecord(in, key, Parser.parseModule(text, key));
+            m = new ModuleRecord(in, key, Parser.parseModule(text, key, in.defersBodies()));
         }
         pending.put(request, m);
         // 의존성을 모두 연결하기 전에는 완료 레코드 캐시에 넣지 않는다.

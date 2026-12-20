@@ -1956,6 +1956,8 @@ abstract class ExpressionParser extends ParserBase {
         ctx.funcScope = fs;
         initInfo(info);
         info.start = start.start;
+        int before = functionCount;
+        Token paramsToken = tok;
         // 접근자 종류는 이 함수에서만 쓰이도록 읽자마자 지운다(안쪽 함수가 영향받지 않게).
         int ak = accessorKind;
         accessorKind = 0;
@@ -1971,7 +1973,28 @@ abstract class ExpressionParser extends ParserBase {
         n.fn = info;
         n.end = prev.end;
         info.end = prev.end;
+        considerDeferral(info, ctx, before, paramsToken, false);
         return n;
+    }
+
+    /**
+     * Records a function without inner functions or classes whose trees may be dropped, and counts the function.
+     * <p>
+     * 안에 함수나 클래스가 없어 트리를 버릴 수 있는 함수를 기록하고 함수 수를 센다.
+     *
+     * @param info   the finished function / 다 파싱한 함수
+     * @param ctx    its context / 함수의 문맥
+     * @param before the function count when the function started / 함수를 시작할 때의 함수 수
+     * @param params the first parameter token / 첫 매개변수 토큰
+     * @param noIn   true if a concise arrow body must not use in / 간결한 화살표 본문에서 in 을 쓰면 안 되면 true
+     */
+    private void considerDeferral(FunctionInfo info, FuncCtx ctx, int before, Token params, boolean noIn) {
+        if (deferBodies && functionCount == before && info.end - info.start >= MIN_DEFERRED_LENGTH) {
+            info.candidate = new DeferredFunction(params.start, params.line, params.column, moduleGoal,
+                    Parser.flags(ctx, noIn, info.exprBody));
+            deferrals.add(info);
+        }
+        functionCount++;
     }
 
     /**
@@ -2233,6 +2256,7 @@ abstract class ExpressionParser extends ParserBase {
         info.async = async;
         initInfo(info);
         info.start = start.start;
+        int before = functionCount;
         Token paramToken = start;
         if (async) {
             next();
@@ -2252,7 +2276,7 @@ abstract class ExpressionParser extends ParserBase {
         fs.params.add(paramToken.value);
         next();
         setParams(info, params);
-        return finishArrow(start, info, ctx, fs, savedFc, savedScope, noIn);
+        return finishArrow(start, info, ctx, fs, savedFc, savedScope, noIn, paramToken, before);
     }
 
     /**
@@ -2316,9 +2340,12 @@ abstract class ExpressionParser extends ParserBase {
         info.arrow = true;
         initInfo(info);
         info.start = start.start;
+        Token paramsToken = null;
+        int before = functionCount;
         boolean committed = false;
         try {
             ctx.inParams = true;
+            paramsToken = tok;
             parseFormalParameters(info);
             ctx.inParams = false;
             if (isP("=>") && !tok.newlineBefore) {
@@ -2337,7 +2364,7 @@ abstract class ExpressionParser extends ParserBase {
             coverMessage = savedMsg;
             return null;
         }
-        return finishArrow(start, info, ctx, fs, savedFc, savedScope, noIn);
+        return finishArrow(start, info, ctx, fs, savedFc, savedScope, noIn, paramsToken, before);
     }
 
     /**
@@ -2372,10 +2399,13 @@ abstract class ExpressionParser extends ParserBase {
         info.async = true;
         initInfo(info);
         info.start = start.start;
+        Token paramsToken = null;
+        int before = functionCount;
         boolean committed = false;
         try {
             next();
             ctx.inParams = true;
+            paramsToken = tok;
             parseFormalParameters(info);
             ctx.inParams = false;
             if (isP("=>") && !tok.newlineBefore) {
@@ -2394,7 +2424,7 @@ abstract class ExpressionParser extends ParserBase {
             coverMessage = savedMsg;
             return null;
         }
-        return finishArrow(start, info, ctx, fs, savedFc, savedScope, noIn);
+        return finishArrow(start, info, ctx, fs, savedFc, savedScope, noIn, paramsToken, before);
     }
 
     /**
@@ -2411,7 +2441,8 @@ abstract class ExpressionParser extends ParserBase {
      * @param noIn       true to forbid in in a concise body / 간결한 본문에서 in 을 금지하려면 true
      * @return the FUNCTION node / FUNCTION 노드
      */
-    private Node finishArrow(Token start, FunctionInfo info, FuncCtx ctx, Scope fs, FuncCtx savedFc, Scope savedScope, boolean noIn) {
+    private Node finishArrow(Token start, FunctionInfo info, FuncCtx ctx, Scope fs, FuncCtx savedFc, Scope savedScope, boolean noIn,
+            Token paramsToken, int before) {
         if (!isP("=>") || tok.newlineBefore) {
             throw unexpected(tok);
         }
@@ -2434,6 +2465,7 @@ abstract class ExpressionParser extends ParserBase {
         n.fn = info;
         n.end = prev.end;
         info.end = prev.end;
+        considerDeferral(info, ctx, before, paramsToken, noIn);
         return n;
     }
 
@@ -2451,6 +2483,8 @@ abstract class ExpressionParser extends ParserBase {
     protected final Node parseClass(boolean declaration, boolean allowAnonymous) {
         Token start = tok;
         next();
+        // 클래스를 가진 함수는 트리를 버리지 않는다.
+        functionCount++;
         boolean savedStrict = fc.strict;
         fc.strict = true;
         Node cls = mk(NodeType.CLASS, start);

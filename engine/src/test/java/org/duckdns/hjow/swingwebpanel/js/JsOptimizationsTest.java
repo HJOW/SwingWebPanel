@@ -88,7 +88,7 @@ public class JsOptimizationsTest {
                 Check.equal(o.getEnabled(), JsOptimizations.parse(o.toString()), "the text parses back");
             }
         });
-        Check.equal(JsOptimizations.ALL, JsOptimizations.parse("fast-paths,slots,shapes,exec-tree"), "all four names");
+        Check.equal(JsOptimizations.ALL, JsOptimizations.parse("fast-paths,slots,shapes,exec-tree,lazy-functions"), "all five names");
         Check.equal("shapes", JsOptimizations.name(JsOptimizations.OBJECT_SHAPES), "group name");
     }
 
@@ -120,7 +120,7 @@ public class JsOptimizationsTest {
         }, "name of a combination");
         Check.throwsException(IllegalArgumentException.class, new Block() {
             public void run() {
-                new JsRealm().getOptimizations().setEnabled(16, true);
+                new JsRealm().getOptimizations().setEnabled(32, true);
             }
         }, "bit outside the groups");
         withProperty("everything", new Runnable() {

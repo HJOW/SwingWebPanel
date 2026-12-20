@@ -53,7 +53,7 @@ final class ScopeResolver {
      * <p>
      * 정적으로 본 실행 시 환경 하나.
      */
-    private static final class Level {
+    static final class Level {
 
         /**
          * The enclosing level or null for the root.
@@ -217,6 +217,21 @@ final class ScopeResolver {
     static void resolveDynamicFunction(Node function) {
         ScopeResolver r = new ScopeResolver();
         r.function(function, new Level(null, null, Root.GLOBAL), true);
+        r.run();
+    }
+
+    /**
+     * Resolves a function whose trees were restored, inside the levels that surrounded it at the first resolution.
+     * <p>
+     * 트리를 복원한 함수를 첫 해석 때 둘러싼 단계 안에서 해석한다.
+     *
+     * @param function the FUNCTION node / FUNCTION 노드
+     * @param outer    the level around the function, after the level of its own name / 함수 이름의 단계까지 지난 바깥 단계
+     */
+    static void resolveRestored(Node function, Level outer) {
+        ScopeResolver r = new ScopeResolver();
+        // 이름 단계는 outer 에 이미 있으므로 새로 만들지 않는다.
+        r.function(function, outer, true);
         r.run();
     }
 
@@ -504,6 +519,10 @@ final class ScopeResolver {
             own.add(info.name);
             info.nameLayout = layoutOf(own);
             outer = new Level(level, info.nameLayout, null);
+        }
+        if (info.candidate instanceof DeferredFunction) {
+            // 본문을 버리는 함수는 다시 해석할 때 쓸 바깥 단계를 남긴다.
+            ((DeferredFunction) info.candidate).level = outer;
         }
         ScopeInfo scope = info.scope;
         List<String> names = new ArrayList<String>();

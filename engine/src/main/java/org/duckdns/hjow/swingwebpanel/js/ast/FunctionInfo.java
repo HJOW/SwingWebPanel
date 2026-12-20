@@ -221,6 +221,64 @@ public final class FunctionInfo {
     public int end;
 
     /**
+     * Set by the parser for a function whose trees may be dropped, while it resolves the program; null otherwise.
+     * <p>
+     * 트리를 버릴 수 있는 함수에 파서가 프로그램을 해석하는 동안 설정한다. 그 밖에는 null.
+     */
+    public DeferredBody candidate;
+
+    /**
+     * The restorer of dropped trees, or null when the trees are present.
+     * <p>
+     * 버린 트리의 복원기. 트리가 있으면 null.
+     */
+    private volatile DeferredBody deferred;
+
+    /**
+     * Drops the parameter and body trees; {@link #requireBody()} restores them.
+     * <p>
+     * 매개변수와 본문 트리를 버린다. {@link #requireBody()} 가 복원한다.
+     *
+     * @param restorer the restorer / 복원기
+     */
+    public void deferBody(DeferredBody restorer) {
+        body = null;
+        params = null;
+        candidate = null;
+        deferred = restorer;
+    }
+
+    /**
+     * Restores dropped trees. The interpreter calls this before it uses the parameters or the body of a function; programs
+     * that several realms or threads run share the trees, so restoring is synchronized.
+     * <p>
+     * 버린 트리를 복원한다. 인터프리터는 함수의 매개변수나 본문을 쓰기 전에 호출한다. 여러 realm 이나 스레드가 실행하는 프로그램은 트리를
+     * 함께 쓰므로 복원은 동기화한다.
+     */
+    public void requireBody() {
+        if (deferred != null) {
+            synchronized (this) {
+                DeferredBody restorer = deferred;
+                if (restorer != null) {
+                    restorer.restore(this);
+                    deferred = null;
+                }
+            }
+        }
+    }
+
+    /**
+     * Tests whether the trees are dropped.
+     * <p>
+     * 트리를 버린 상태인지 검사한다.
+     *
+     * @return true if {@link #requireBody()} has to restore them / {@link #requireBody()} 가 복원해야 하면 true
+     */
+    public boolean isDeferred() {
+        return deferred != null;
+    }
+
+    /**
      * Returns the source text of the function as shown by Function.prototype.toString.
      * <p>
      * Function.prototype.toString 이 보여 주는 함수의 소스 텍스트를 반환한다.

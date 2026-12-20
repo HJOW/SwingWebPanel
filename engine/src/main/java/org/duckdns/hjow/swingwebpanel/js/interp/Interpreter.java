@@ -167,7 +167,7 @@ public final class Interpreter {
      * @return the completion value / 완료 값
      */
     public JsValue evaluateScript(String source, String name, String scriptSource) {
-        return run(Parser.parseScript(source, name), name, scriptSource);
+        return run(Parser.parseScript(source, name, defersBodies()), name, scriptSource);
     }
 
     /**
@@ -180,7 +180,18 @@ public final class Interpreter {
      * @return the parsed script / 파싱된 스크립트
      */
     public ParsedScript parseScript(String source, String name) {
-        return new ParsedProgram(Parser.parseScript(source, name), name);
+        return new ParsedProgram(Parser.parseScript(source, name, defersBodies()), name);
+    }
+
+    /**
+     * Tests whether parsed programs of this realm drop the trees of functions without inner functions (plan item P66-06).
+     * <p>
+     * 이 realm 이 파싱하는 프로그램이 안에 함수가 없는 함수의 트리를 버리는지 검사한다(계획 항목 P66-06).
+     *
+     * @return true if {@link JsOptimizations#LAZY_FUNCTIONS} is enabled / {@link JsOptimizations#LAZY_FUNCTIONS} 가 켜져 있으면 true
+     */
+    boolean defersBodies() {
+        return realm.getOptimizations().isEnabled(JsOptimizations.LAZY_FUNCTIONS);
     }
 
     /**
@@ -755,6 +766,8 @@ public final class Interpreter {
      * @return the execution context / 실행 문맥
      */
     private Ctx prepareCall(ScriptFunction f, JsValue thisArg, JsValue[] args, JsObject newTarget) {
+        // 파싱 뒤 트리를 버린 함수는 첫 호출에서 다시 파싱한다.
+        f.info.requireBody();
         FunctionInfo info = f.info;
         Environment fenv = new Environment(f.scope, slotLayout(info.layout));
         fenv.function = f;

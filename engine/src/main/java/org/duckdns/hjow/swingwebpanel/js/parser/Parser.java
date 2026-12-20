@@ -145,7 +145,25 @@ public final class Parser extends ExpressionParser {
      * @return the PROGRAM node / PROGRAM 노드
      */
     public static Node parseScript(String source, String sourceName) {
-        return new Parser(source, sourceName, false).parseProgram(null);
+        return parseScript(source, sourceName, false);
+    }
+
+    /**
+     * Parses a Script, optionally dropping the trees of functions without inner functions or classes after the whole source
+     * has been checked; {@link FunctionInfo#requireBody()} restores them (plan item P66-06).
+     * <p>
+     * Script 를 파싱한다. 선택하면 소스 전체를 검사한 뒤 안에 함수나 클래스가 없는 함수의 트리를 버리며
+     * {@link FunctionInfo#requireBody()} 가 복원한다(계획 항목 P66-06).
+     *
+     * @param source     the source text / 소스 텍스트
+     * @param sourceName the source name for errors / 오류에 쓰는 소스 이름
+     * @param deferBodies true to drop those trees / 그 트리를 버리려면 true
+     * @return the PROGRAM node / PROGRAM 노드
+     */
+    public static Node parseScript(String source, String sourceName, boolean deferBodies) {
+        Parser p = new Parser(source, sourceName, false);
+        p.deferBodies = deferBodies;
+        return p.parseProgram(null);
     }
 
     /**
@@ -158,7 +176,23 @@ public final class Parser extends ExpressionParser {
      * @return the PROGRAM node / PROGRAM 노드
      */
     public static Node parseModule(String source, String sourceName) {
-        return new Parser(source, sourceName, true).parseProgram(null);
+        return parseModule(source, sourceName, false);
+    }
+
+    /**
+     * Parses a Module, optionally dropping trees like {@link #parseScript(String, String, boolean)}.
+     * <p>
+     * Module 을 파싱한다. {@link #parseScript(String, String, boolean)} 처럼 트리를 버릴 수 있다.
+     *
+     * @param source      the source text / 소스 텍스트
+     * @param sourceName  the source name for errors / 오류에 쓰는 소스 이름
+     * @param deferBodies true to drop those trees / 그 트리를 버리려면 true
+     * @return the PROGRAM node / PROGRAM 노드
+     */
+    public static Node parseModule(String source, String sourceName, boolean deferBodies) {
+        Parser p = new Parser(source, sourceName, true);
+        p.deferBodies = deferBodies;
+        return p.parseProgram(null);
     }
 
     /**
@@ -271,7 +305,143 @@ public final class Parser extends ExpressionParser {
         prog.value = pinfo;
         prog.end = source.length();
         ScopeResolver.resolveProgram(prog, moduleGoal, eval != null);
+        dropDeferredBodies();
         return prog;
+    }
+
+    /**
+     * Drops the trees of the recorded functions that the resolver reached.
+     * <p>
+     * 기록한 함수 가운데 해석기가 방문한 것의 트리를 버린다.
+     */
+    private void dropDeferredBodies() {
+        // 추측 파싱에서 버린 함수는 해석기가 방문하지 않아 단계가 없다.
+        for (FunctionInfo info : deferrals) {
+            DeferredFunction d = (DeferredFunction) info.candidate;
+            if (d != null && d.level != null) {
+                info.deferBody(d);
+            } else {
+                info.candidate = null;
+            }
+        }
+        deferrals.clear();
+    }
+
+    /**
+     * Packs the parser context of a function into bits for {@link DeferredFunction}.
+     * <p>
+     * 함수의 파서 문맥을 {@link DeferredFunction} 의 비트로 묶는다.
+     *
+     * @param ctx      the context / 문맥
+     * @param noIn     true if a concise body must not use in / 간결한 본문에서 in 을 쓰면 안 되면 true
+     * @param exprBody true for a concise arrow body / 간결한 화살표 본문이면 true
+     * @return the bits / 비트
+     */
+    static int flags(FuncCtx ctx, boolean noIn, boolean exprBody) {
+        return (ctx.strict ? 1 : 0) | (ctx.generator ? 2 : 0) | (ctx.async ? 4 : 0) | (ctx.arrow ? 8 : 0)
+                | (ctx.allowNewTarget ? 16 : 0) | (ctx.allowSuperProp ? 32 : 0) | (ctx.allowSuperCall ? 64 : 0)
+                | (ctx.classFieldInitializer ? 128 : 0) | (ctx.classStaticBlock ? 256 : 0) | (noIn ? 512 : 0)
+                | (exprBody ? 1024 : 0);
+    }
+
+    /**
+     * Parses a deferred function again and puts its trees into the description.
+     * <p>
+     * 미룬 함수를 다시 파싱해 트리를 함수 설명에 넣는다.
+     *
+     * @param d    the record / 기록
+     * @param info the function description / 함수 설명
+     */
+    static void restore(DeferredFunction d, FunctionInfo info) {
+        new Parser(info.source, info.sourceName, d.module).parseDeferred(d, info);
+    }
+
+    /**
+     * The body of {@link #restore(DeferredFunction, FunctionInfo)}: sets up the context the function had and parses its
+     * parameters and body. The whole program was checked before, so no error can appear.
+     * <p>
+     * {@link #restore(DeferredFunction, FunctionInfo)} 의 본체. 함수가 가졌던 문맥을 만들고 매개변수와 본문을 파싱한다. 프로그램 전체를
+     * 이미 검사했으므로 오류가 나올 수 없다.
+     *
+     * @param d    the record / 기록
+     * @param info the function description / 함수 설명
+     */
+    private void parseDeferred(DeferredFunction d, FunctionInfo info) {
+        int f = d.flags;
+        lexer.restoreState(new Lexer.State(d.position, d.line, d.position - d.column + 1, 0));
+        next();
+        FuncCtx parent = new FuncCtx();
+        parent.strict = (f & 1) != 0;
+        FuncCtx ctx = new FuncCtx();
+        ctx.parent = parent;
+        ctx.strict = (f & 1) != 0;
+        ctx.generator = (f & 2) != 0;
+        ctx.async = (f & 4) != 0;
+        ctx.arrow = (f & 8) != 0;
+        ctx.inFunction = true;
+        ctx.allowNewTarget = (f & 16) != 0;
+        ctx.allowSuperProp = (f & 32) != 0;
+        ctx.allowSuperCall = (f & 64) != 0;
+        ctx.classFieldInitializer = (f & 128) != 0;
+        ctx.classStaticBlock = (f & 256) != 0;
+        fc = ctx;
+        Scope fs = new Scope(new Scope(null, SCOPE_FUNCTION), SCOPE_FUNCTION);
+        scope = fs;
+        ctx.funcScope = fs;
+        pinfo = new ProgramInfo();
+        pinfo.module = d.module;
+        pinfo.source = source;
+        pinfo.sourceName = sourceName;
+        FunctionInfo fresh = new FunctionInfo();
+        fresh.generator = info.generator;
+        fresh.async = info.async;
+        fresh.arrow = info.arrow;
+        fresh.method = info.method;
+        fresh.classConstructor = info.classConstructor;
+        fresh.derived = info.derived;
+        fresh.name = info.name;
+        initInfo(fresh);
+        fresh.start = info.start;
+        fresh.end = info.end;
+        if (isP("(")) {
+            ctx.inParams = true;
+            parseFormalParameters(fresh);
+            ctx.inParams = false;
+        } else {
+            Node id = mk(NodeType.IDENT, tok);
+            id.name = tok.value;
+            id.end = tok.end;
+            fs.params.add(tok.value);
+            next();
+            List<Node> single = new ArrayList<Node>();
+            single.add(id);
+            setParams(fresh, single);
+        }
+        if (info.arrow) {
+            expectP("=>");
+            if ((f & 1024) != 0) {
+                fresh.exprBody = true;
+                fresh.body = parseAssignment((f & 512) != 0);
+            } else {
+                parseFunctionBody(fresh, ctx);
+            }
+        } else {
+            parseFunctionBody(fresh, ctx);
+        }
+        finishFunction(fresh, ctx, fs, null, ctx.strict);
+        Node fn = mk(NodeType.FUNCTION, tok);
+        fn.fn = fresh;
+        ScopeResolver.resolveRestored(fn, d.level);
+        info.params = fresh.params;
+        info.body = fresh.body;
+        info.scope = fresh.scope;
+        info.layout = fresh.layout;
+        info.varLayout = fresh.varLayout;
+        info.paramSlots = fresh.paramSlots;
+        info.varSlots = fresh.varSlots;
+        info.lexSlots = fresh.lexSlots;
+        info.functionSlots = fresh.functionSlots;
+        info.argumentsSlot = fresh.argumentsSlot;
     }
 
     /**

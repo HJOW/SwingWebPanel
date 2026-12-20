@@ -362,6 +362,35 @@ abstract class ParserBase {
     }
 
     /**
+     * The smallest source length of a function whose trees are dropped after parsing (plan item P66-06). Restoring smaller
+     * functions would cost more than their trees hold.
+     * <p>
+     * 파싱 뒤 트리를 버리는 함수의 최소 소스 길이(계획 항목 P66-06). 더 작은 함수는 트리가 차지하는 것보다 복원 비용이 크다.
+     */
+    static final int MIN_DEFERRED_LENGTH = 48;
+
+    /**
+     * True if the trees of functions without inner functions or classes may be dropped.
+     * <p>
+     * 안에 함수나 클래스가 없는 함수의 트리를 버려도 되면 true.
+     */
+    boolean deferBodies;
+
+    /**
+     * Number of functions and classes parsed so far, used to recognise functions without inner ones.
+     * <p>
+     * 지금까지 파싱한 함수와 클래스 수. 안에 다른 것이 없는 함수를 알아보는 데 쓴다.
+     */
+    int functionCount;
+
+    /**
+     * Functions whose trees the parser may drop after resolving the program.
+     * <p>
+     * 프로그램을 해석한 뒤 트리를 버릴 수 있는 함수들.
+     */
+    final List<FunctionInfo> deferrals = new ArrayList<FunctionInfo>();
+
+    /**
      * The lexer.
      * <p>
      * 렉서.

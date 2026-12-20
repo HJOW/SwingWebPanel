@@ -55,25 +55,33 @@ public final class JsOptimizations {
     public static final int EXEC_TREE = 8;
 
     /**
+     * Dropping the trees of functions without inner functions until their first call (plan item P66-06), name
+     * <code>lazy-functions</code>.
+     * <p>
+     * 안에 함수가 없는 함수의 트리를 첫 호출까지 버리기(계획 항목 P66-06). 이름 <code>lazy-functions</code>.
+     */
+    public static final int LAZY_FUNCTIONS = 16;
+
+    /**
      * All groups.
      * <p>
      * 모든 묶음.
      */
-    public static final int ALL = FAST_PATHS | SLOT_ENVIRONMENTS | OBJECT_SHAPES | EXEC_TREE;
+    public static final int ALL = FAST_PATHS | SLOT_ENVIRONMENTS | OBJECT_SHAPES | EXEC_TREE | LAZY_FUNCTIONS;
 
     /**
      * The groups in the order of their bits.
      * <p>
      * 비트 순서의 묶음 목록.
      */
-    private static final int[] GROUPS = { FAST_PATHS, SLOT_ENVIRONMENTS, OBJECT_SHAPES, EXEC_TREE };
+    private static final int[] GROUPS = { FAST_PATHS, SLOT_ENVIRONMENTS, OBJECT_SHAPES, EXEC_TREE, LAZY_FUNCTIONS };
 
     /**
      * The names of {@link #GROUPS}.
      * <p>
      * {@link #GROUPS} 의 이름.
      */
-    private static final String[] NAMES = { "fast-paths", "slots", "shapes", "exec-tree" };
+    private static final String[] NAMES = { "fast-paths", "slots", "shapes", "exec-tree", "lazy-functions" };
 
     /**
      * The enabled groups as a bit set.
