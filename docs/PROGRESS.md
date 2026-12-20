@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P66 JavaScript 엔진 실행 성능 향상 완료 (2026-12-20) ===
+
+현재 작업 번호: P66-08 완료. P66 전체 완료.
+
+완료한 내용: 빠른 경로, 변수 슬롯, 객체 shape, 지연 파싱, 긴 문자열 연결 미루기를 적용했다. 인라인 캐시, 실행 트리 특수화 등은 실험으로 이득이 작아 채택하지 않았다. 최종 검증을 마쳤다.
+
+변경 파일: engine(파서·AST·인터프리터·객체 저장·문자열), 새 시험, tools/jsbench, AGENTS.md, README.md, README.ko.md, docs/{ARCHITECTURE.md,progress/{js-perf,js-core}.md}, 이 문서.
+
+검증 결과(JDK 6u45, 커밋 `944af7d9`): `mvn clean verify` 6,715 통과·0 실패·63 건너뜀, `-Djs.optimizations=none`의 엔진·브라우저·wasm 결과 일치, 예제 8개 smoke, sourcecheck 0, netstormparse 0, intlcheck 2,418·30·2,117, Core 51,716, netstormrun JRE 6·7 × index·debug 정상. `suite` 115.9 → 66.2 ms, 게임의 가장 긴 콜백 3,643 → 1,812 ms, 힙 261 → 202 MiB.
+
+미해결 사항: `suite` 1/3(38.6 ms)과 프레임당 7.0 ms 목표(결과 10.22 ms)는 못 미쳤다. 더 줄이려면 구조 변경이 필요하다(조사 기록 20.5절).
+
+다음 작업 번호: LNX-01(Linux 실기 검증). 이 PC에서는 WSL Ubuntu가 켜지지만 Linux용 JDK 6이 없어, 받으려면 사용자 허락이 필요하다.
+
 === P66-07 문자열과 숫자 표현 (2026-12-20) ===
 
 현재 작업 번호: P66-07 완료(a).
