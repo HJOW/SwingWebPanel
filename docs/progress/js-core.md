@@ -175,6 +175,7 @@ realm 의 intrinsic 이름(`getIntrinsic`): `%Object%`, `%Function%`, `%Array%`,
 
 ### 변경 이력 (Core API)
 
+- 2026-12-20 (P66-06): 새 최적화 묶음 `JsOptimizations.LAZY_FUNCTIONS`(`lazy-functions`). `Parser.parseScript/parseModule`에 `deferBodies` 인수를 받는 형태를 더했다(기존 두 인수 형태는 트리를 버리지 않는다). 지연한 함수는 `FunctionInfo.body`와 `params`가 `null`이므로 트리를 읽기 전에 `FunctionInfo.requireBody()`를 부른다(새 `ast.DeferredBody`). 인터프리터는 호출 전에 부른다.
 - 2026-12-20 (P66-04-a): `JsObject`의 protected 필드 `properties`를 없앴다. 저장 방식은 공유 키 배치(shape)와 자기 표 두 가지이며 하위 클래스는 `getOwnPropertySlot`, `storeProperty`, `removeProperty`, `ownKeys`만 쓴다. 새 공개 메서드 `writeOwnData(Object, JsValue)`는 일반 객체의 자체 쓰기 가능 데이터 프로퍼티를 쓴다. 다른 공개 메서드의 계약은 같다.
 
 - 2026-12-20 (P66-02-a): `JsObject.getIndex(int, JsValue)`와 `setIndex(int, JsValue, JsValue)` 추가. 결과는 항상 인덱스의 십진 문자열 키로 부른 `get`/`set`과 같아야 한다. 요소를 숫자로 저장하는 하위 클래스만 재정의한다(`TypedArrayObject`). `get`/`set`을 재정의한 이국적 객체는 기본 구현이 그 메서드를 부르므로 따로 고칠 필요가 없다. `PropertyKeys.fromIndex`는 0~1023의 키를 공유한다.

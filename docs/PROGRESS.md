@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P66-06 지연 파싱 (2026-12-20) ===
+
+현재 작업 번호: P66-06 완료(a).
+
+완료한 내용: 게임 번들의 함수 21,016개 중 19,723개가 호출되지 않음을 재서, 안에 함수가 없는 함수의 트리를 첫 호출까지 버리도록 했다(`lazy-functions` 묶음).
+
+변경 파일: engine의 ast/{DeferredBody(새 파일),FunctionInfo}.java, parser/{DeferredFunction(새 파일),Parser,ParserBase,ExpressionParser,ScopeResolver}.java, interp/{Interpreter,ModuleRecord}.java, JsOptimizations.java, 시험 2개, AGENTS.md, docs/progress/{js-perf,js-core}.md, 이 문서.
+
+검증 결과(JDK 6u45): 엔진 1,001건 `all`·`none` 통과, 브라우저 4,960·0·54, wasm WPT 2,291·16·0, Core 51,716, intlcheck 2,418·30·2,117, netstormparse 0, sourcecheck 0. 파싱 트리 110.7 → 57.3 MB, 실제 페이지 힙 245 → 217 MiB, 시간 같음.
+
+미해결 사항: 없음.
+
+다음 작업 번호: P66-07(문자열과 숫자 표현).
+
 === P66-05 실행 트리 특수화: 착수하지 않음 (2026-12-20) ===
 
 현재 작업 번호: P66-05 완료(착수하지 않음).
