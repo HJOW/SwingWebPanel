@@ -88,6 +88,8 @@ JavaScript는 이전 판본과 ES2026 기능을 함께 검증합니다. 프로�
 `build.sh`/`build.bat`, `test.sh`/`test.bat`, `engine/build.*`와 `engine/test.*`도 Maven을 호출합니다. 시험 스크립트는 기존 `--filter 문자열`을 받습니다.
 예제 실행은 `examples/run.sh BlankPageExample` 또는 `examples\run.bat BlankPageExample`을 사용합니다. [예제 목록](examples/README.md)
 
+엔진은 스크립트 동작을 바꾸지 않는 내부 최적화(빠른 경로, 변수 칸, 공유 객체 배치, 내부에 함수가 없는 함수의 늦은 파싱)를 씁니다. 진단할 때는 시스템 속성 `swingwebpanel.js.optimizations`(`all`, `none`, `fast-paths,slots,shapes,lazy-functions` 목록)로 새 realm의 묶음을 끄거나 `JsRealm.getOptimizations()`로 realm 하나의 설정을 바꿀 수 있습니다. [성능 조사 기록](docs/progress/js-perf.md)
+
 Eclipse에서는 저장소 루트를 **Existing Maven Projects**로 가져오면 부모 POM과 모듈을 선택할 수 있습니다.
 
 ### Javadoc 생성

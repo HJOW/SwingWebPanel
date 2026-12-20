@@ -90,7 +90,12 @@ Maven은 브라우저 모듈의 `src/main/version`에서 `version.properties`에
 - **선택 PDF 모듈 `pdf/`**는 `org.duckdns.hjow.swingwebpanel.pdf` 패키지를 `swingwebpanel-pdf.jar`로 빌드한다. 독립 `PdfViewer`와 브라우저의 선택 공급자를 제공한다. PDF에서 브라우저의 공용 리소스·이미지 처리를 사용할 수 있다. 브라우저 빌드의 의존성 검사와 `tools/sourcecheck`의 `pdf-boundary` 규칙이 역방향 컴파일 참조를 막는다. 브라우저 표시와 인쇄의 검증 범위 및 남은 프린터 제약은 [PDF 설계 기록](progress/pdf.md)에 있다.
   P64-05의 브라우저 설정은 선택 공급자 인터페이스를 통해 불변 글꼴 구성을 교체한다. 독립 뷰어와 PDF 응답 어댑터는 같은 구성을 문서 렌더러에 전달한다. 페이지 렌더링 예산과 단순 글꼴·CID 외곽선 캐시는 해당 문서의 구성을 사용한다. 등록 글꼴은 시스템에 설치하지 않으며, 열린 문서와 그 인쇄 작업의 렌더러는 시작 시 받은 구성을 보유한다.
 - **선택 WebAssembly 모듈 `wasm/`**는 `org.duckdns.hjow.swingwebpanel.wasm` 패키지를 `swingwebpanel-wasm.jar`로 빌드한다. 순수 Java 6 해석기와 JavaScript·웹 바인딩을 제공한다. 엔진과 브라우저는 이 모듈을 컴파일 시 참조하지 않으며, 모듈은 브라우저를 `test` 범위로만 쓴다. 판본과 제약은 [WebAssembly 진행 기록](progress/webassembly.md)에 있다.
-- **최적화 스위치(P66-01-c)**: realm마다 `js.JsOptimizations`가 최적화 묶음(`fast-paths`, `slots`, `shapes`, `exec-tree`)의 켬·끔을 가진다. 새 realm은 시스템 속성 `swingwebpanel.js.optimizations`(`all` 기본, `none`, 이름 목록)에서 처음 값을 읽고 호스트는 `JsRealm.getOptimizations()`로 realm 하나의 값을 바꾼다. 정적 상태는 없다. 묶음은 스크립트가 관찰하는 결과를 바꾸지 않아야 하며 Maven 속성 `-Djs.optimizations=none`으로 회귀 시험을 끈 설정에서 실행해 비교한다. `SwingWebPanel`의 공개 API에는 노출하지 않는다.
+- **실행 최적화(P66)**: 모두 엔진 안의 동작이며 스크립트가 관찰하는 결과는 같다. 측정과 채택하지 않은 방안은 [성능 조사 기록](progress/js-perf.md)에 있다.
+  - 빠른 경로(`fast-paths`): 정수 인덱스, Number 연산, 중단되지 않는 대입·호출, 긴 문자열 연결을 읽을 때까지 미루기(`JsString`).
+  - 변수 슬롯(`slots`): 파싱 뒤 `parser.ScopeResolver`가 식별자마다 칸 위치를 정하고(`ast.ScopeLayout`, `ScopeRef`), `interp.Environment`는 값 배열을 가진다. 동적 스코프는 이름 조회를 쓴다.
+  - 객체 shape(`shapes`): `js.JsObject`는 공유 키 배치 `js.Shape`와 값 배열을 쓴다. shape의 뿌리는 프로토타입 객체가 가지므로 realm에 속한다. 내장 객체, 삭제, 인덱스 키, 큰 객체는 자기 표를 쓴다. 형식화 배열 `length`는 내장 getter에 닿으면 호출을 생략한다.
+  - 지연 파싱(`lazy-functions`): 안에 함수가 없는 함수는 전체를 파싱·검사한 뒤 트리를 버리고 첫 호출에서 다시 파싱한다(`ast.DeferredBody`, `parser.DeferredFunction`). 복원은 동기화한다.
+- **최적화 스위치(P66-01-c)**: realm마다 `js.JsOptimizations`가 최적화 묶음(`fast-paths`, `slots`, `shapes`, `exec-tree`(사용하지 않음), `lazy-functions`)의 켬·끔을 가진다. 새 realm은 시스템 속성 `swingwebpanel.js.optimizations`(`all` 기본, `none`, 이름 목록)에서 처음 값을 읽고 호스트는 `JsRealm.getOptimizations()`로 realm 하나의 값을 바꾼다. 정적 상태는 없다. 묶음은 스크립트가 관찰하는 결과를 바꾸지 않아야 하며 Maven 속성 `-Djs.optimizations=none`으로 회귀 시험을 끈 설정에서 실행해 비교한다. `SwingWebPanel`의 공개 API에는 노출하지 않는다.
 - 의존 방향은 예제 → 브라우저 → 엔진이다. Maven 전환 전후 경로는 [Maven 전환 기록](progress/maven.md)에 있다.
 - 시험 실행기(`testing.TestRunner/Check/...`)는 엔진 시험 소스에 있고 브라우저가 `test` 범위의 test JAR로 사용한다.
 

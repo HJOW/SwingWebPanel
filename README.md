@@ -400,6 +400,8 @@ The provider also registers `swingwebpanel-javascript`, the `swjs` extension and
 
 `ENGINE_SCOPE` bindings provide a live view of the global object. Other bindings give the evaluation a separate global scope. `print` and console messages use the context writers. The provider implements `Invocable` and `Compilable` and reports `MULTITHREADED`. `JsScriptEngine.getJsEngine()` exposes engine limits and cancellation. Register a `ModuleLoader.WithAttributes` using `JsEngine.setModuleLoader` to load JSON modules. [Standalone engine examples](examples/README.md)
 
+The engine uses internal optimizations (fast paths, variable slots, shared object shapes and deferred parsing of functions without inner functions) that do not change script behavior. For diagnosis, turn groups off for new realms with the system property `swingwebpanel.js.optimizations` (`all`, `none`, or a list of `fast-paths,slots,shapes,lazy-functions`) or for one realm with `JsRealm.getOptimizations()`. [Performance notes](docs/progress/js-perf.md)
+
 ### Storage and lifetime
 
 `sessionStorage` is in memory per component and origin. `localStorage` is shared within the JVM, separated by origin and stored in a process-specific temporary file. A missing storage file starts empty and an invalid file is reset. `clean()` clears shared local storage across components in that process.

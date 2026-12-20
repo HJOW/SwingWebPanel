@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P66-07 문자열과 숫자 표현 (2026-12-20) ===
+
+현재 작업 번호: P66-07 완료(a).
+
+완료한 내용: 긴 문자열 연결을 읽을 때까지 미룬다. 정수 캐시 확대, 한 글자 문자열 캐시, 지역 변수 double 보관은 효과를 재서 채택하지 않았다.
+
+변경 파일: engine의 js/{JsString,Ops}.java, interp/Expressions.java, 시험 js/StringRopeTest.java, AGENTS.md, README.md, README.ko.md, docs/{ARCHITECTURE.md,progress/js-perf.md}, 이 문서.
+
+검증 결과(JDK 6u45): 엔진 1,004건 `all`·`none` 통과, 브라우저 4,960·0·54, wasm WPT 2,291·16·0, Core 51,716, intlcheck 2,418·30·2,117, netstormparse 0, sourcecheck 0. 여덟 글자 `+=` 10만 번 7,650 → 8 ms.
+
+미해결 사항: 없음.
+
+다음 작업 번호: P66-08(최종 검증과 문서화).
+
 === P66-06 지연 파싱 (2026-12-20) ===
 
 현재 작업 번호: P66-06 완료(a).
