@@ -118,6 +118,29 @@ public class SlotEnvironmentTest {
     }
 
     /**
+     * Global names read and written through the direct path: variables, functions, lexical declarations, built-ins, deleted
+     * and redefined properties, accessors, properties that change while the right hand side runs, and names from later scripts.
+     * <p>
+     * 바로 가는 경로로 읽고 쓰는 전역 이름: 변수, 함수, 렉시컬 선언, 내장 객체, 삭제하거나 다시 정의한 프로퍼티, 접근자, 오른쪽을 실행하는
+     * 동안 바뀌는 프로퍼티, 나중 스크립트의 이름.
+     */
+    public void testGlobals() {
+        all("3,4,f", "var g = 1; function f() { g = g + 2; var a = g; g++; return [a, g, 'f'].join(); } f()");
+        all("1,2,9", "let L = 1; const K = 9; function f() { var r = [L]; L += 1; r.push(L, K); return r.join(); } f()");
+        all("TypeError,ReferenceError", "const K = 1; [attempt(function () { K = 2; }), attempt(function () { return late; })].join()"
+                + "; let late; [attempt(function () { K = 2; }), attempt(function () { return later; })].join(); let later;");
+        all("5,6", "var r = []; function f() { q = 5; r.push(q); q += 1; r.push(q); delete globalThis.q; } f(); r.join()");
+        all("undefined,7,undefined,x", "var r = []; function read() { return typeof h; } r.push(read()); globalThis.h = 7; r.push(h);"
+                + "delete globalThis.h; r.push(read()); globalThis.h = 'x'; r.push(h); r.join()");
+        all("get,set 2,get", "var log = []; Object.defineProperty(globalThis, 'acc', { configurable: true, get: function () { log.push('get'); return 1; },"
+                + " set: function (v) { log.push('set ' + v); } }); acc; acc = 2; acc; log.join()");
+        all("7|7|TypeError", "Object.defineProperty(globalThis, 'ro', { value: 7, configurable: true });"
+                + "var a = ro; ro = 8; [a, ro].join('|') + '|' + attempt(function () { 'use strict'; ro = 9; })");
+        all("2,2", "var v = 1; function f() { v = (delete globalThis.v, 2); return [v, globalThis.v].join(); } f()");
+        all("Math,3", "function f() { return typeof Math === 'object' ? 'Math' : 'x'; } var max = Math.max; [f(), max(1, 3)].join()");
+    }
+
+    /**
      * Temporal dead zones, constants, redeclaration and named function expressions.
      * <p>
      * 일시적 사각지대, 상수, 다시 선언, 이름 있는 함수식.

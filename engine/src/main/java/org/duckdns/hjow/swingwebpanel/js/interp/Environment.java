@@ -223,6 +223,31 @@ final class Environment {
     }
 
     /**
+     * Walks to the global environment for a reference to a name that no enclosing static scope declares, or returns null if an
+     * environment on the way has bindings or an object the parser could not see (plan item P66-03-e).
+     * <p>
+     * 바깥의 어떤 정적 스코프도 선언하지 않는 이름의 참조를 위해 전역 환경까지 올라간다. 지나가는 환경에 파서가 볼 수 없던 바인딩이나 객체가
+     * 있으면 null 이다(계획 항목 P66-03-e).
+     *
+     * @param ref a reference without a layout / 배치가 없는 참조
+     * @return the global environment or null / 전역 환경 또는 null
+     */
+    Environment resolveGlobal(ScopeRef ref) {
+        Environment e = this;
+        // 전역 환경까지 올라가며 동적인 환경이 있으면 이름으로 찾게 한다.
+        for (int i = ref.depth; i > 0; i--) {
+            if (e.extra != null || e.objectRecord != null) {
+                return null;
+            }
+            e = e.outer;
+            if (e == null) {
+                return null;
+            }
+        }
+        return e.outer == null && e.objectRecord != null ? e : null;
+    }
+
+    /**
      * Reads a declared slot.
      * <p>
      * 선언된 칸을 읽는다.

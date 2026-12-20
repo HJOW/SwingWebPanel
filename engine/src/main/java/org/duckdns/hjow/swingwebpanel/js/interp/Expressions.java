@@ -324,13 +324,52 @@ final class Expressions {
      */
     JsValue identifierValue(Node n, Environment env, Ctx ctx) {
         ScopeRef ref = n.ref;
-        if (ref != null && ref.layout != null) {
-            Environment e = env.resolve(ref);
-            if (e != null) {
-                return e.readSlot(ref.slot, n.name);
+        if (ref != null) {
+            if (ref.layout != null) {
+                Environment e = env.resolve(ref);
+                if (e != null) {
+                    return e.readSlot(ref.slot, n.name);
+                }
+            } else {
+                Object global = globalSlot(ref, n.name, env, false);
+                if (global != null) {
+                    return global instanceof Binding ? ((Binding) global).read(n.name) : ((Property) global).value;
+                }
             }
         }
         return identifierValue(n.name, env, ctx);
+    }
+
+    /**
+     * Finds a global name directly in the global lexical bindings or in the data properties of the global object (plan item
+     * P66-03-e). Accessor properties, inherited and host named properties, missing names and dynamic scopes on the way are
+     * left to the general lookup.
+     * <p>
+     * 전역 이름을 전역 렉시컬 바인딩이나 전역 객체의 데이터 프로퍼티에서 바로 찾는다(계획 항목 P66-03-e). 접근자 프로퍼티, 상속·호스트의
+     * 이름 있는 프로퍼티, 없는 이름, 지나가는 동적 스코프는 일반 조회에 맡긴다.
+     *
+     * @param ref      the global reference / 전역 참조
+     * @param name     the name / 이름
+     * @param env      the environment / 환경
+     * @param writable true to accept only a property that may be written / 쓸 수 있는 프로퍼티만 받으려면 true
+     * @return a {@link Binding}, a {@link Property} or null / {@link Binding}, {@link Property} 또는 null
+     */
+    private Object globalSlot(ScopeRef ref, String name, Environment env, boolean writable) {
+        if (!optimizations.isEnabled(JsOptimizations.SLOT_ENVIRONMENTS)) {
+            return null;
+        }
+        Environment global = env.resolveGlobal(ref);
+        if (global == null) {
+            return null;
+        }
+        if (global.extra != null) {
+            Binding lexical = global.extra.get(name);
+            if (lexical != null) {
+                return lexical;
+            }
+        }
+        Property p = global.objectRecord.getOwnPropertySlot(name);
+        return p != null && !p.accessor && (p.writable || !writable) ? p : null;
     }
 
     /**
@@ -845,10 +884,18 @@ final class Expressions {
             if (n.a.type == NodeType.IDENT) {
                 // typeof 는 해석되지 않는 참조에서 ReferenceError 를 던지지 않고 "undefined" 를 돌려준다.
                 if (st == null && optimizations.isEnabled(JsOptimizations.FAST_PATHS)) {
-                    if (n.a.ref != null && n.a.ref.layout != null) {
-                        Environment e = env.resolve(n.a.ref);
-                        if (e != null) {
-                            return JsString.of(e.readSlot(n.a.ref.slot, n.a.name).typeOf());
+                    if (n.a.ref != null) {
+                        if (n.a.ref.layout != null) {
+                            Environment e = env.resolve(n.a.ref);
+                            if (e != null) {
+                                return JsString.of(e.readSlot(n.a.ref.slot, n.a.name).typeOf());
+                            }
+                        } else {
+                            Object global = globalSlot(n.a.ref, n.a.name, env, false);
+                            if (global != null) {
+                                return JsString.of((global instanceof Binding ? ((Binding) global).read(n.a.name)
+                                        : ((Property) global).value).typeOf());
+                            }
                         }
                     }
                     Environment e = env.lookup(n.a.name);
@@ -1190,10 +1237,17 @@ final class Expressions {
      */
     private JsValue assignIdentifier(Node n, Environment env, Ctx ctx) {
         String name = n.a.name;
-        if (n.a.ref != null && n.a.ref.layout != null) {
-            Environment e = env.resolve(n.a.ref);
-            if (e != null) {
-                return assignSlot(n, e, env, ctx);
+        if (n.a.ref != null) {
+            if (n.a.ref.layout != null) {
+                Environment e = env.resolve(n.a.ref);
+                if (e != null) {
+                    return assignSlot(n, e, env, ctx);
+                }
+            } else {
+                Object global = globalSlot(n.a.ref, name, env, true);
+                if (global != null) {
+                    return assignGlobal(n, global, env, ctx);
+                }
             }
         }
         Environment e = env.lookup(name);
@@ -1239,6 +1293,60 @@ final class Expressions {
             value = compound(n, old, env, ctx);
         }
         owner.writeSlot(slot, name, value, ctx.strict);
+        return value;
+    }
+
+    /**
+     * Writes a global binding or writable data property found by {@link #globalSlot}. The value is checked again because the
+     * right hand side may have changed the property.
+     * <p>
+     * {@link #globalSlot} 로 찾은 전역 바인딩이나 쓰기 가능 데이터 프로퍼티에 쓴다. 오른쪽 평가가 프로퍼티를 바꿨을 수 있으므로 다시
+     * 확인한다.
+     *
+     * @param global the binding or property / 바인딩 또는 프로퍼티
+     * @param name   the name / 이름
+     * @param value  the value / 값
+     * @param env    the environment / 환경
+     * @param ctx    the context / 문맥
+     */
+    private void writeGlobal(Object global, String name, JsValue value, Environment env, Ctx ctx) {
+        if (global instanceof Binding) {
+            ((Binding) global).assign(name, value, ctx.strict);
+            return;
+        }
+        Property p = (Property) global;
+        if (realm.getGlobalObject().getOwnPropertySlot(name) == p && !p.accessor && p.writable) {
+            p.value = value;
+            return;
+        }
+        // 오른쪽에서 프로퍼티가 바뀌었으면 참조를 만든 때처럼 전역 환경에 대입한다.
+        in.globalEnv.set(name, value, ctx.strict);
+    }
+
+    /**
+     * Assigns to a global name found by {@link #globalSlot} (plan item P66-03-e).
+     * <p>
+     * {@link #globalSlot} 로 찾은 전역 이름에 대입한다(계획 항목 P66-03-e).
+     *
+     * @param n      the ASSIGN node / ASSIGN 노드
+     * @param global the binding or property / 바인딩 또는 프로퍼티
+     * @param env    the environment / 환경
+     * @param ctx    the context / 문맥
+     * @return the assigned value / 대입한 값
+     */
+    private JsValue assignGlobal(Node n, Object global, Environment env, Ctx ctx) {
+        String name = n.a.name;
+        JsValue value;
+        if (n.op == 0) {
+            value = isAnonymous(n.b) ? evalNamed(n.b, name, env, ctx) : eval(n.b, env, ctx);
+        } else {
+            JsValue old = global instanceof Binding ? ((Binding) global).read(name) : ((Property) global).value;
+            if (shortCircuits(n.op, old)) {
+                return old;
+            }
+            value = compound(n, old, env, ctx);
+        }
+        writeGlobal(global, name, value, env, ctx);
         return value;
     }
 
@@ -1297,6 +1405,16 @@ final class Expressions {
      */
     private JsValue updateIdentifier(Node n, Environment env, Ctx ctx) {
         String name = n.a.name;
+        if (n.a.ref != null && n.a.ref.layout == null) {
+            Object global = globalSlot(n.a.ref, name, env, true);
+            if (global != null) {
+                JsValue current = global instanceof Binding ? ((Binding) global).read(name) : ((Property) global).value;
+                JsValue old = current instanceof JsNumber ? current : Ops.toNumeric(current);
+                JsValue nv = stepped(n.op, old);
+                writeGlobal(global, name, nv, env, ctx);
+                return n.flag ? nv : old;
+            }
+        }
         if (n.a.ref != null && n.a.ref.layout != null) {
             Environment e = env.resolve(n.a.ref);
             if (e != null) {
@@ -1621,9 +1739,14 @@ final class Expressions {
         if (st == null && optimizations.isEnabled(JsOptimizations.FAST_PATHS) && callee.type == NodeType.IDENT) {
             // 식별자 호출은 Reference 와 this 배열 없이 바인딩을 읽는다(P66-02-c).
             Environment owner = callee.ref != null && callee.ref.layout != null ? env.resolve(callee.ref) : null;
+            Object global = callee.ref != null && callee.ref.layout == null ? globalSlot(callee.ref, callee.name, env, false) : null;
             if (owner != null) {
                 // 칸으로 찾은 바인딩은 객체 환경이 아니므로 this 는 undefined 이다.
                 func = owner.readSlot(callee.ref.slot, callee.name);
+                thisValue = Js.UNDEFINED;
+            } else if (global != null) {
+                // 전역 객체는 with 객체가 아니므로 this 는 undefined 이다.
+                func = global instanceof Binding ? ((Binding) global).read(callee.name) : ((Property) global).value;
                 thisValue = Js.UNDEFINED;
             } else {
                 Environment e = env.lookup(callee.name);
