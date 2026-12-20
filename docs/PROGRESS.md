@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P66-04-a 객체 shape 저장소 (2026-12-20) ===
+
+현재 작업 번호: P66-04-a 완료.
+
+완료한 내용: 객체의 프로퍼티를 공유 키 배치(shape)와 값 배열에 저장한다. 내장 객체와 특수한 경우는 자기 표를 쓴다.
+
+변경 파일: engine의 js/{Shape(새 파일),JsObject,JsOptimizations,JsRealm,Property}.java, interp/Expressions.java, 시험 js/ObjectShapeTest.java, AGENTS.md, docs/progress/{js-perf,js-core}.md, 이 문서.
+
+검증 결과(JDK 6u45): 엔진 996건 `all`·`none` 통과, 브라우저 4,960·0·54, wasm WPT 2,291·16·0, Core 51,716, intlcheck 2,418·30·2,117, netstormparse 0, sourcecheck 0. `{x,y}` 객체 365 → 69바이트, `suite` 72.6 → 68.3 ms, 실제 페이지 힙 263 → 245 MiB.
+
+미해결 사항: 없음.
+
+다음 작업 번호: P66-04-b(생성 비용).
+
 === P66-03 변수 슬롯 완료 (2026-12-20) ===
 
 현재 작업 번호: P66-03 완료(a~f).
