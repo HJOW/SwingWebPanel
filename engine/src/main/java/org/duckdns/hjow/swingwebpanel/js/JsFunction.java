@@ -95,7 +95,8 @@ public abstract class JsFunction extends JsObject {
      * @param length number of expected arguments / 기대 인수 개수
      */
     protected final void defineNameAndLength(String name, int length) {
-        defineOwnProperty("length", PropertyDescriptor.data(JsNumber.of(length), false, false, true));
-        defineOwnProperty("name", PropertyDescriptor.data(JsString.of(name), false, false, true));
+        // 생성 중인 객체에는 두 프로퍼티가 없으므로 기술자를 만들지 않고 바로 저장한다(계획 항목 P66-04-b). 결과는 정의와 같다.
+        storeProperty("length", Property.data(JsNumber.of(length), false, false, true));
+        storeProperty("name", Property.data(JsString.of(name), false, false, true));
     }
 }
