@@ -1103,14 +1103,17 @@ final class Expressions {
             Reference ref = evalReference(target, env, ctx, st);
             JsValue value;
             if (op == 0) {
-                value = target.type == NodeType.IDENT && isAnonymous(n.b) ? evalNamed(n.b, target.name, env, ctx) : memo(st, n.b, env, ctx);
+                value = namesAnonymous(n) ? evalNamed(n.b, target.name, env, ctx) : memo(st, n.b, env, ctx);
             } else {
                 JsValue old;
                 if (replay(st)) {
                     old = (JsValue) take(st);
+                    // 재개해 다시 만든 참조에는 GetValue 가 이미 변환한 키를 돌려놓는다.
+                    ref.setKeyValue((JsValue) take(st));
                 } else {
                     old = ref.getValue();
                     save(st, old);
+                    save(st, ref.getKeyValue());
                 }
                 if (op == Op.LOGAND && !Ops.toBoolean(old)) {
                     return old;
@@ -1122,7 +1125,7 @@ final class Expressions {
                     return old;
                 }
                 if (op == Op.LOGAND || op == Op.LOGOR || op == Op.COALESCE) {
-                    value = memo(st, n.b, env, ctx);
+                    value = namesAnonymous(n) ? evalNamed(n.b, target.name, env, ctx) : memo(st, n.b, env, ctx);
                 } else {
                     value = applyBinary(op, old, memo(st, n.b, env, ctx));
                 }
@@ -1221,8 +1224,41 @@ final class Expressions {
      * @return the value to assign / 대입할 값
      */
     private JsValue compound(Node n, JsValue old, Environment env, Ctx ctx) {
-        JsValue right = eval(n.b, env, ctx);
-        return n.op == Op.LOGAND || n.op == Op.LOGOR || n.op == Op.COALESCE ? right : applyBinary(n.op, old, right);
+        if (n.op == Op.LOGAND || n.op == Op.LOGOR || n.op == Op.COALESCE) {
+            return namesAnonymous(n) ? evalNamed(n.b, n.a.name, env, ctx) : eval(n.b, env, ctx);
+        }
+        return applyBinary(n.op, old, eval(n.b, env, ctx));
+    }
+
+    /**
+     * Tests whether an assignment gives an anonymous function or class on its right the name of the identifier on its left
+     * (NamedEvaluation; a parenthesized identifier does not).
+     * <p>
+     * 대입이 오른쪽의 익명 함수나 클래스에 왼쪽 식별자의 이름을 주는지 검사한다(NamedEvaluation. 괄호로 감싼 식별자는 아니다).
+     *
+     * @param n the ASSIGN node / ASSIGN 노드
+     * @return true if the value is named / 값에 이름을 주면 true
+     */
+    private boolean namesAnonymous(Node n) {
+        return n.a.type == NodeType.IDENT && !n.a.paren && isAnonymous(n.b);
+    }
+
+    /**
+     * Converts an object used as a computed key once, so that a read followed by a write calls <code>toString</code> once
+     * (GetValue stores the converted key in the reference).
+     * <p>
+     * 계산된 키로 쓰인 객체를 한 번만 변환해 읽고 쓸 때 <code>toString</code> 이 한 번만 불리게 한다(GetValue 는 변환한 키를 참조에 저장한다).
+     *
+     * @param base     the base value / 기준 값
+     * @param keyValue the key value or null / 키 값 또는 null
+     * @return the key value to use for both operations / 두 연산에 쓸 키 값
+     */
+    static JsValue settledKey(JsValue base, JsValue keyValue) {
+        if (keyValue instanceof JsObject && !base.isNullOrUndefined()) {
+            Object key = Ops.toPropertyKey(keyValue);
+            return key instanceof String ? JsString.of((String) key) : (JsValue) key;
+        }
+        return keyValue;
     }
 
     /**
@@ -1253,7 +1289,7 @@ final class Expressions {
         Environment e = env.lookup(name);
         JsValue value;
         if (n.op == 0) {
-            value = isAnonymous(n.b) ? evalNamed(n.b, name, env, ctx) : eval(n.b, env, ctx);
+            value = namesAnonymous(n) ? evalNamed(n.b, name, env, ctx) : eval(n.b, env, ctx);
         } else {
             if (e == null) {
                 throw JsException.referenceError(name + " is not defined");
@@ -1284,7 +1320,7 @@ final class Expressions {
         int slot = n.a.ref.slot;
         JsValue value;
         if (n.op == 0) {
-            value = isAnonymous(n.b) ? evalNamed(n.b, name, env, ctx) : eval(n.b, env, ctx);
+            value = namesAnonymous(n) ? evalNamed(n.b, name, env, ctx) : eval(n.b, env, ctx);
         } else {
             JsValue old = owner.readSlot(slot, name);
             if (shortCircuits(n.op, old)) {
@@ -1338,7 +1374,7 @@ final class Expressions {
         String name = n.a.name;
         JsValue value;
         if (n.op == 0) {
-            value = isAnonymous(n.b) ? evalNamed(n.b, name, env, ctx) : eval(n.b, env, ctx);
+            value = namesAnonymous(n) ? evalNamed(n.b, name, env, ctx) : eval(n.b, env, ctx);
         } else {
             JsValue old = global instanceof Binding ? ((Binding) global).read(name) : ((Property) global).value;
             if (shortCircuits(n.op, old)) {
@@ -1368,6 +1404,7 @@ final class Expressions {
         if (n.op == 0) {
             value = eval(n.b, env, ctx);
         } else {
+            keyValue = settledKey(base, keyValue);
             JsValue old = keyValue != null ? getElement(base, keyValue) : getPropertyChecked(base, target.name);
             if (shortCircuits(n.op, old)) {
                 return old;
@@ -1449,7 +1486,7 @@ final class Expressions {
     private JsValue updateMember(Node n, Environment env, Ctx ctx) {
         Node target = n.a;
         JsValue base = eval(target.a, env, ctx);
-        JsValue keyValue = target.flag ? eval(target.b, env, ctx) : null;
+        JsValue keyValue = target.flag ? settledKey(base, eval(target.b, env, ctx)) : null;
         JsValue current = keyValue != null ? getElement(base, keyValue) : getPropertyChecked(base, target.name);
         JsValue old = current instanceof JsNumber ? current : Ops.toNumeric(current);
         JsValue nv = stepped(n.op, old);

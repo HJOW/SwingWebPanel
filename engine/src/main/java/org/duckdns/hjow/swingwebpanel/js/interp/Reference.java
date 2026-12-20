@@ -99,11 +99,12 @@ final class Reference {
     private final JsValue base;
 
     /**
-     * The unconverted key value of an element reference (<code>base[keyValue]</code>), or null.
+     * The key value of an element reference (<code>base[keyValue]</code>), or null. An object key is replaced by its property
+     * key when the reference is first read.
      * <p>
-     * 요소 참조(<code>base[keyValue]</code>)의 변환 전 키 값. 아니면 null.
+     * 요소 참조(<code>base[keyValue]</code>)의 키 값. 아니면 null. 객체 키는 참조를 처음 읽을 때 프로퍼티 키로 바꾼다.
      */
-    private final JsValue keyValue;
+    private JsValue keyValue;
 
     /**
      * The object where the lookup of a super reference starts (may be null).
@@ -355,6 +356,28 @@ final class Reference {
     }
 
     /**
+     * Returns the key value of an element reference, which is the property key once the reference has been read.
+     * <p>
+     * 요소 참조의 키 값을 반환한다. 참조를 읽은 뒤에는 프로퍼티 키이다.
+     *
+     * @return the key value or null / 키 값 또는 null
+     */
+    JsValue getKeyValue() {
+        return keyValue;
+    }
+
+    /**
+     * Restores the key value saved before a generator suspended, so that PutValue does not convert it again.
+     * <p>
+     * 제너레이터가 중단되기 전에 저장한 키 값을 돌려놓아 PutValue 가 다시 변환하지 않게 한다.
+     *
+     * @param key the saved key value or null / 저장한 키 값 또는 null
+     */
+    void setKeyValue(JsValue key) {
+        keyValue = key;
+    }
+
+    /**
      * GetThisValue (ES2015 6.2.3.3): the base value for property references, the explicit this value for super references.
      * <p>
      * GetThisValue(ES2015 6.2.3.3): 프로퍼티 참조는 기준 값, super 참조는 따로 저장한 this 값.
@@ -407,7 +430,12 @@ final class Reference {
         case PRIVATE:
             return ClassRuntime.get(brand, name, base, base);
         default:
-            return keyValue != null ? ex.getElement(base, keyValue) : ex.getPropertyChecked(base, name);
+            if (keyValue != null) {
+                // GetValue 는 객체 키를 한 번만 변환해 PutValue 가 다시 변환하지 않게 한다.
+                keyValue = Expressions.settledKey(base, keyValue);
+                return ex.getElement(base, keyValue);
+            }
+            return ex.getPropertyChecked(base, name);
         }
     }
 

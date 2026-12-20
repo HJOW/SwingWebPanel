@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.interp;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -121,15 +123,25 @@ final class Classes {
         f.defineOwnProperty("prototype", PropertyDescriptor.data(proto, false, false, false));
         proto.defineBuiltin("constructor", f);
         preparePrivateElements(brand, cls);
-        // 메서드·필드·static 블록을 소스 순서대로 정의/실행한다.
+        // static 필드와 static 블록은 모든 메서드를 정의하고 클래스 이름을 초기화한 뒤에 실행한다(ECMA-262 ClassDefinitionEvaluation).
+        List<Node> staticElements = new ArrayList<Node>();
+        List<Object> staticKeys = new ArrayList<Object>();
+        // 요소를 소스 순서대로 정의하며 계산된 키를 평가한다.
         for (int i = 0; i < cls.list.length; i++) {
             Node m = cls.list[i];
             if (m.type == NodeType.CLASS_STATIC_BLOCK) {
-                runStaticBlock(m, f, classEnv, ctx);
+                staticElements.add(m);
+                staticKeys.add(null);
                 continue;
             }
             if (m.op == Op.PROP_FIELD) {
-                defineField(m, brand, f, proto, classEnv, ctx);
+                Object fieldKey = m.value == Boolean.TRUE ? Ops.toPropertyKey(in.ex.eval(m.a, classEnv, ctx)) : m.a.name;
+                if (m.flag) {
+                    staticElements.add(m);
+                    staticKeys.add(fieldKey);
+                } else {
+                    brand.fields.add(new ClassRuntime.Field(fieldKey, m.privateName, m.b));
+                }
                 continue;
             }
             JsObject target = m.flag ? f : proto;
@@ -169,6 +181,15 @@ final class Classes {
         if (cls.name != null) {
             classEnv.initialize(cls.name, f);
         }
+        // static 필드와 블록을 소스 순서대로 실행한다.
+        for (int i = 0; i < staticElements.size(); i++) {
+            Node m = staticElements.get(i);
+            if (m.type == NodeType.CLASS_STATIC_BLOCK) {
+                runStaticBlock(m, f, classEnv, ctx);
+            } else {
+                defineStaticField(m, staticKeys.get(i), brand, f, classEnv, ctx);
+            }
+        }
         return f;
     }
 
@@ -201,31 +222,25 @@ final class Classes {
     }
 
     /**
-     * Defines one static field or records one instance field.
+     * Defines one static field.
      * <p>
-     * static 필드 하나를 정의하거나 인스턴스 필드 하나를 기록한다.
+     * static 필드 하나를 정의한다.
      *
      * @param member field node / 필드 노드
+     * @param key evaluated key or private name / 평가한 키 또는 private 이름
      * @param brand class brand / 클래스 brand
      * @param constructor constructor / 생성자
-     * @param prototype instance prototype / 인스턴스 프로토타입
      * @param classEnv class lexical environment / 클래스 렉시컬 환경
      * @param outer surrounding context / 바깥 문맥
      */
-    private void defineField(Node member, ClassRuntime.Brand brand, ScriptFunction constructor, JsObject prototype,
+    private void defineStaticField(Node member, Object key, ClassRuntime.Brand brand, ScriptFunction constructor,
             Environment classEnv, Ctx outer) {
-        Object key = member.value == Boolean.TRUE ? Ops.toPropertyKey(in.ex.eval(member.a, classEnv, outer)) : member.a.name;
-        if (member.flag) {
-            JsValue value = member.b == null ? Js.UNDEFINED
-                    : evalStatic(member.b, constructor, classEnv, outer.sourceName);
-            if (member.privateName) {
-                ClassRuntime.PrivateDefinition pd = brand.privates.get(key.toString());
-                pd.staticValue = value;
-            } else {
-                constructor.createDataPropertyOrThrow(key, value);
-            }
+        JsValue value = member.b == null ? Js.UNDEFINED
+                : evalStatic(member.b, key, constructor, classEnv, outer.sourceName);
+        if (member.privateName) {
+            brand.privates.get(key.toString()).staticValue = value;
         } else {
-            brand.fields.add(new ClassRuntime.Field(key, member.privateName, member.b));
+            constructor.createDataPropertyOrThrow(key, value);
         }
     }
 
@@ -234,12 +249,14 @@ final class Classes {
      * <p>
      * 클래스 static this/super 문맥에서 static 필드 초기화 식을 평가한다.
      */
-    private JsValue evalStatic(Node expression, ScriptFunction constructor, Environment classEnv, String sourceName) {
+    private JsValue evalStatic(Node expression, Object key, ScriptFunction constructor, Environment classEnv, String sourceName) {
         Environment env = staticEnvironment(constructor, classEnv, null);
         Ctx ctx = new Ctx(true, env, constructor);
         ctx.funcEnv = env;
         ctx.sourceName = sourceName;
-        return in.ex.eval(expression, env, ctx);
+        // 익명 함수와 클래스 초기화 식은 필드 이름을 얻는다(NamedEvaluation).
+        return in.ex.isAnonymous(expression) ? in.ex.evalNamed(expression, Expressions.nameFromKey(key), env, ctx)
+                : in.ex.eval(expression, env, ctx);
     }
 
     /**
@@ -307,7 +324,9 @@ final class Classes {
         // 소스 순서에 따라 초기화 식이 끝난 필드만 추가한다.
         for (int i = 0; i < brand.fields.size(); i++) {
             ClassRuntime.Field field = brand.fields.get(i);
-            JsValue value = field.initializer == null ? Js.UNDEFINED : in.ex.eval(field.initializer, fieldEnv, ctx);
+            JsValue value = field.initializer == null ? Js.UNDEFINED : in.ex.isAnonymous(field.initializer)
+                    ? in.ex.evalNamed(field.initializer, Expressions.nameFromKey(field.key), fieldEnv, ctx)
+                    : in.ex.eval(field.initializer, fieldEnv, ctx);
             if (field.privateField) {
                 ClassRuntime.addField(object, brand, (String) field.key, value);
             } else {

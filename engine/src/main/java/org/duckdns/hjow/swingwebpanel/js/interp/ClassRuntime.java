@@ -168,11 +168,11 @@ final class ClassRuntime {
         final boolean staticElement;
 
         /**
-         * Field value for static fields.
+         * Field value for static fields, or null until the field has been added to the constructor.
          * <p>
-         * static 필드 값.
+         * static 필드 값. 필드를 생성자에 추가하기 전에는 null.
          */
-        JsValue staticValue = Js.UNDEFINED;
+        JsValue staticValue;
 
         /**
          * Method, getter or field-present marker.
@@ -382,7 +382,8 @@ final class ClassRuntime {
      */
     private static boolean hasInstalled(Brand owner, PrivateDefinition def, String name, JsValue receiver) {
         if (def.staticElement) {
-            return receiver == owner.constructor;
+            // static 필드는 초기화 식이 끝나 추가되기 전에는 없는 것으로 본다.
+            return receiver == owner.constructor && (!def.field || def.staticValue != null);
         }
         if (!(receiver instanceof JsObject)) {
             return false;
