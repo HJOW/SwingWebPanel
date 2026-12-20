@@ -323,6 +323,26 @@ public class GridLayoutTest {
         Check.near(30, b(r, "c").getWidth(), T, "fit-content(30px) limits the max-content size");
         Check.near(270, b(r, "d").getWidth(), T, "the rest");
         Check.isTrue(14 * cw > 30 && 2 * cw < 30, "sanity: the max-content size is wider than the limit, the longest word is narrower");
+        // 인수가 0 이어도 자동 최소 크기(내용)보다 작아지지 않는다.
+        LayoutResult z = LayoutTestSupport.layout("<div id=g style='display:grid;width:300px;grid-template-columns:fit-content(0px) 1fr'>"
+                + "<div id=a>hello</div><div id=b></div></div><div id=h style='display:grid;width:300px;grid-template-columns:fit-content(10px) 1fr'>"
+                + "<div id=c>hello</div><div id=d></div></div>", 500);
+        Check.near(5 * cw, b(z, "a").getWidth(), T, "fit-content(0px) keeps the width of the word");
+        Check.near(300 - 5 * cw, b(z, "b").getWidth(), T, "the flexible track gets the rest");
+        Check.near(5 * cw, b(z, "c").getWidth(), T, "fit-content smaller than the word keeps the word");
+        LayoutResult alone = LayoutTestSupport.layout("<div style='display:grid;width:300px;grid-template-columns:fit-content(0px)'><div id=a>hello</div></div>"
+                + "<div style='display:grid;width:300px;justify-content:start;grid-template-columns:fit-content(0px) fit-content(0px)'><div id=c>hello</div><div id=d>hi</div></div>"
+                + "<div style='display:inline-grid;grid-template-columns:fit-content(0px)'><div id=e>hello</div></div>", 500);
+        Check.near(5 * cw, b(alone, "a").getWidth(), T, "a single fit-content(0px) column");
+        Check.near(5 * cw, b(alone, "c").getWidth(), T, "two fit-content(0px) columns, first");
+        Check.near(2 * cw, b(alone, "d").getWidth(), T, "two fit-content(0px) columns, second");
+        Check.near(5 * cw, b(alone, "e").getWidth(), T, "an inline grid with a fit-content(0px) column");
+        LayoutResult anon = LayoutTestSupport.layout("<div style='display:grid;width:300px;grid-template-columns:fit-content(0px) 1fr'>hello<div id=a></div></div>"
+                + "<div style='display:grid;width:300px;grid-template-columns:fit-content(0px) 1fr'><span id=c>abc</span><div id=d></div></div>"
+                + "<div style='display:grid;width:300px;grid-template-columns:fit-content(0px) 1fr'><div id=e><span>abc</span> def</div><div id=f></div></div>", 500);
+        Check.near(300 - 5 * cw, b(anon, "a").getWidth(), T, "an anonymous text item keeps its width");
+        Check.near(3 * cw, b(anon, "c").getWidth(), T, "a span item");
+        Check.near(3 * cw, b(anon, "e").getWidth(), T, "two words take the longest one");
     }
 
     /**
