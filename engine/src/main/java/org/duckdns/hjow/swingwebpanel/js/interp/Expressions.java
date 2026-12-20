@@ -812,6 +812,10 @@ final class Expressions {
         case Op.TYPEOF: {
             if (n.a.type == NodeType.IDENT) {
                 // typeof 는 해석되지 않는 참조에서 ReferenceError 를 던지지 않고 "undefined" 를 돌려준다.
+                if (st == null && optimizations.isEnabled(JsOptimizations.FAST_PATHS)) {
+                    Environment e = env.lookup(n.a.name);
+                    return JsString.of(e == null ? "undefined" : e.get(n.a.name, ctx.strict).typeOf());
+                }
                 Reference ref = Reference.identifier(this, env, n.a.name, ctx.strict);
                 if (ref.isUnresolvableReference()) {
                     return JsString.of("undefined");
@@ -884,6 +888,14 @@ final class Expressions {
      * @return the value / 값
      */
     private JsValue evalUpdate(Node n, Environment env, Ctx ctx, NodeState st) {
+        if (st == null && optimizations.isEnabled(JsOptimizations.FAST_PATHS)) {
+            if (n.a.type == NodeType.IDENT) {
+                return updateIdentifier(n, env, ctx);
+            }
+            if (isPlainMember(n.a)) {
+                return updateMember(n, env, ctx);
+            }
+        }
         // 대상을 Reference 로 한 번만 평가하고, 옛 값은 GetValue 한 번으로 읽어 저장한 뒤 PutValue 한다.
         Reference ref = evalReference(n.a, env, ctx, st);
         JsValue old;
@@ -895,9 +907,7 @@ final class Expressions {
             old = current instanceof JsNumber && optimizations.isEnabled(JsOptimizations.FAST_PATHS) ? current : Ops.toNumeric(current);
             save(st, old);
         }
-        JsValue nv = old instanceof JsBigInt
-                ? JsBigInt.of(((JsBigInt) old).getValue().add(n.op == Op.INC ? BigInteger.ONE : BigInteger.valueOf(-1)))
-                : JsNumber.of(((JsNumber) old).getValue() + (n.op == Op.INC ? 1 : -1));
+        JsValue nv = stepped(n.op, old);
         ref.putValue(nv);
         return n.flag ? nv : old;
     }
@@ -994,6 +1004,15 @@ final class Expressions {
     private JsValue evalAssign(Node n, Environment env, Ctx ctx, NodeState st) {
         Node target = n.a;
         int op = n.op;
+        if (st == null && optimizations.isEnabled(JsOptimizations.FAST_PATHS)) {
+            // 중단될 수 없는 식별자와 일반 멤버 대입은 Reference 객체를 만들지 않는다(P66-02-c).
+            if (target.type == NodeType.IDENT) {
+                return assignIdentifier(n, env, ctx);
+            }
+            if (isPlainMember(target)) {
+                return assignMember(n, env, ctx);
+            }
+        }
         if (target.type == NodeType.IDENT || target.type == NodeType.MEMBER || target.type == NodeType.CALL) {
             // 대상을 Reference 로 평가한 뒤 (복합 대입이면 GetValue), 오른쪽을 평가하고 PutValue 한다.
             Reference ref = evalReference(target, env, ctx, st);
@@ -1030,6 +1049,212 @@ final class Expressions {
         JsValue value = memo(st, n.b, env, ctx);
         in.pat.bind(target, value, env, ctx, Patterns.ASSIGN);
         return value;
+    }
+
+    // ------------------------------------------------------------------ assignment and update without Reference objects
+
+    /**
+     * Tests whether a node is a property access that the fast paths may handle without a {@link Reference}: not a super
+     * property, not a private element and not an optional chain link.
+     * <p>
+     * 노드가 {@link Reference} 없이 빠른 경로로 처리할 수 있는 프로퍼티 접근인지 검사한다. super 프로퍼티, private 요소, 선택적 연결
+     * 고리는 제외한다.
+     *
+     * @param t the target node / 대상 노드
+     * @return true for a plain member access / 일반 멤버 접근이면 true
+     */
+    private static boolean isPlainMember(Node t) {
+        return t.type == NodeType.MEMBER && !t.privateName && !t.optional && t.a.type != NodeType.SUPER;
+    }
+
+    /**
+     * Writes an identifier that was resolved before the right hand side was evaluated (PutValue for identifier references).
+     * <p>
+     * 오른쪽을 평가하기 전에 해석한 식별자에 값을 쓴다(식별자 참조의 PutValue).
+     *
+     * @param e     the environment holding the binding, or null if unresolvable / 바인딩을 가진 환경. 해석할 수 없으면 null
+     * @param name  the identifier / 식별자
+     * @param value the value / 값
+     * @param ctx   the context / 문맥
+     */
+    private void storeIdentifier(Environment e, String name, JsValue value, Ctx ctx) {
+        if (e == null) {
+            if (ctx.strict) {
+                throw JsException.referenceError(name + " is not defined");
+            }
+            realm.getGlobalObject().set(name, value);
+            return;
+        }
+        e.set(name, value, ctx.strict);
+    }
+
+    /**
+     * Writes a member target whose base and key are already evaluated (PutValue for property references).
+     * <p>
+     * 기준 값과 키를 이미 평가한 멤버 대상에 값을 쓴다(프로퍼티 참조의 PutValue).
+     *
+     * @param target   the MEMBER node / MEMBER 노드
+     * @param base     the base value / 기준 값
+     * @param keyValue the computed key value or null / 계산한 키 값 또는 null
+     * @param value    the value / 값
+     * @param ctx      the context / 문맥
+     */
+    private void storeMember(Node target, JsValue base, JsValue keyValue, JsValue value, Ctx ctx) {
+        if (keyValue != null) {
+            putElement(base, keyValue, value, ctx.strict);
+            return;
+        }
+        if (base.isNullOrUndefined()) {
+            throw JsException.typeError("Cannot set property '" + target.name + "' of " + base);
+        }
+        putV(base, target.name, value, ctx.strict);
+    }
+
+    /**
+     * Tests whether a logical assignment operator keeps the old value and skips the right hand side.
+     * <p>
+     * 논리 대입 연산자가 옛 값을 유지하고 오른쪽을 건너뛰는지 검사한다.
+     *
+     * @param op  the operator / 연산자
+     * @param old the old value / 옛 값
+     * @return true if nothing is assigned / 아무것도 대입하지 않으면 true
+     */
+    private static boolean shortCircuits(int op, JsValue old) {
+        return op == Op.LOGAND && !Ops.toBoolean(old) || op == Op.LOGOR && Ops.toBoolean(old)
+                || op == Op.COALESCE && !old.isNullOrUndefined();
+    }
+
+    /**
+     * Evaluates the right hand side of a compound assignment and combines it with the old value.
+     * <p>
+     * 복합 대입의 오른쪽을 평가해 옛 값과 합친다.
+     *
+     * @param n   the ASSIGN node / ASSIGN 노드
+     * @param old the old value / 옛 값
+     * @param env the environment / 환경
+     * @param ctx the context / 문맥
+     * @return the value to assign / 대입할 값
+     */
+    private JsValue compound(Node n, JsValue old, Environment env, Ctx ctx) {
+        JsValue right = eval(n.b, env, ctx);
+        return n.op == Op.LOGAND || n.op == Op.LOGOR || n.op == Op.COALESCE ? right : applyBinary(n.op, old, right);
+    }
+
+    /**
+     * Assigns to an identifier without creating a {@link Reference} (plan item P66-02-c).
+     * <p>
+     * {@link Reference} 를 만들지 않고 식별자에 대입한다(계획 항목 P66-02-c).
+     *
+     * @param n   the ASSIGN node / ASSIGN 노드
+     * @param env the environment / 환경
+     * @param ctx the context / 문맥
+     * @return the assigned value / 대입한 값
+     */
+    private JsValue assignIdentifier(Node n, Environment env, Ctx ctx) {
+        String name = n.a.name;
+        Environment e = env.lookup(name);
+        JsValue value;
+        if (n.op == 0) {
+            value = isAnonymous(n.b) ? evalNamed(n.b, name, env, ctx) : eval(n.b, env, ctx);
+        } else {
+            if (e == null) {
+                throw JsException.referenceError(name + " is not defined");
+            }
+            JsValue old = e.get(name, ctx.strict);
+            if (shortCircuits(n.op, old)) {
+                return old;
+            }
+            value = compound(n, old, env, ctx);
+        }
+        storeIdentifier(e, name, value, ctx);
+        return value;
+    }
+
+    /**
+     * Assigns to a plain member target without creating a {@link Reference} (plan item P66-02-c).
+     * <p>
+     * {@link Reference} 를 만들지 않고 일반 멤버 대상에 대입한다(계획 항목 P66-02-c).
+     *
+     * @param n   the ASSIGN node / ASSIGN 노드
+     * @param env the environment / 환경
+     * @param ctx the context / 문맥
+     * @return the assigned value / 대입한 값
+     */
+    private JsValue assignMember(Node n, Environment env, Ctx ctx) {
+        Node target = n.a;
+        JsValue base = eval(target.a, env, ctx);
+        JsValue keyValue = target.flag ? eval(target.b, env, ctx) : null;
+        JsValue value;
+        if (n.op == 0) {
+            value = eval(n.b, env, ctx);
+        } else {
+            JsValue old = keyValue != null ? getElement(base, keyValue) : getPropertyChecked(base, target.name);
+            if (shortCircuits(n.op, old)) {
+                return old;
+            }
+            value = compound(n, old, env, ctx);
+        }
+        storeMember(target, base, keyValue, value, ctx);
+        return value;
+    }
+
+    /**
+     * Applies <code>++</code> or <code>--</code> to a value that was already converted to a numeric value.
+     * <p>
+     * 이미 수치 값으로 바꾼 값에 <code>++</code> 나 <code>--</code> 를 적용한다.
+     *
+     * @param op  the operator / 연산자
+     * @param old the numeric value / 수치 값
+     * @return the new value / 새 값
+     */
+    private static JsValue stepped(int op, JsValue old) {
+        return old instanceof JsBigInt
+                ? JsBigInt.of(((JsBigInt) old).getValue().add(op == Op.INC ? BigInteger.ONE : BigInteger.valueOf(-1)))
+                : JsNumber.of(((JsNumber) old).getValue() + (op == Op.INC ? 1 : -1));
+    }
+
+    /**
+     * ++ and -- on an identifier without creating a {@link Reference} (plan item P66-02-c).
+     * <p>
+     * {@link Reference} 를 만들지 않는 식별자의 ++, -- 이다(계획 항목 P66-02-c).
+     *
+     * @param n   the UPDATE node / UPDATE 노드
+     * @param env the environment / 환경
+     * @param ctx the context / 문맥
+     * @return the value of the expression / 식의 값
+     */
+    private JsValue updateIdentifier(Node n, Environment env, Ctx ctx) {
+        String name = n.a.name;
+        Environment e = env.lookup(name);
+        if (e == null) {
+            throw JsException.referenceError(name + " is not defined");
+        }
+        JsValue current = e.get(name, ctx.strict);
+        JsValue old = current instanceof JsNumber ? current : Ops.toNumeric(current);
+        JsValue nv = stepped(n.op, old);
+        storeIdentifier(e, name, nv, ctx);
+        return n.flag ? nv : old;
+    }
+
+    /**
+     * ++ and -- on a plain member without creating a {@link Reference} (plan item P66-02-c).
+     * <p>
+     * {@link Reference} 를 만들지 않는 일반 멤버의 ++, -- 이다(계획 항목 P66-02-c).
+     *
+     * @param n   the UPDATE node / UPDATE 노드
+     * @param env the environment / 환경
+     * @param ctx the context / 문맥
+     * @return the value of the expression / 식의 값
+     */
+    private JsValue updateMember(Node n, Environment env, Ctx ctx) {
+        Node target = n.a;
+        JsValue base = eval(target.a, env, ctx);
+        JsValue keyValue = target.flag ? eval(target.b, env, ctx) : null;
+        JsValue current = keyValue != null ? getElement(base, keyValue) : getPropertyChecked(base, target.name);
+        JsValue old = current instanceof JsNumber ? current : Ops.toNumeric(current);
+        JsValue nv = stepped(n.op, old);
+        storeMember(target, base, keyValue, nv, ctx);
+        return n.flag ? nv : old;
     }
 
     // ------------------------------------------------------------------ functions
@@ -1309,8 +1534,33 @@ final class Expressions {
         if (callee.type == NodeType.SUPER) {
             return evalSuperCall(n, env, ctx, st);
         }
-        JsValue[] thisOut = new JsValue[1];
-        JsValue func = evalCallee(callee, env, ctx, st, thisOut);
+        JsValue func;
+        JsValue thisValue;
+        if (st == null && optimizations.isEnabled(JsOptimizations.FAST_PATHS) && callee.type == NodeType.IDENT) {
+            // 식별자 호출은 Reference 와 this 배열 없이 바인딩을 읽는다(P66-02-c).
+            Environment e = env.lookup(callee.name);
+            if (e == null) {
+                throw JsException.referenceError(callee.name + " is not defined");
+            }
+            func = e.get(callee.name, ctx.strict);
+            thisValue = e.withEnv ? e.objectRecord : Js.UNDEFINED;
+        } else if (st == null && optimizations.isEnabled(JsOptimizations.FAST_PATHS) && callee.type == NodeType.MEMBER
+                && callee.a.type != NodeType.SUPER) {
+            // 멤버 호출의 this 는 기준 값이다. 평가 순서는 Reference 를 거치는 경로와 같다(P66-02-c).
+            thisValue = eval(callee.a, env, ctx);
+            if (callee.privateName) {
+                func = ClassRuntime.get(env.privateBrand, callee.name, thisValue, thisValue);
+            } else {
+                if (callee.optional && thisValue.isNullOrUndefined()) {
+                    throw OptionalShortCircuit.INSTANCE;
+                }
+                func = callee.flag ? getElement(thisValue, eval(callee.b, env, ctx)) : getPropertyChecked(thisValue, callee.name);
+            }
+        } else {
+            JsValue[] thisOut = new JsValue[1];
+            func = evalCallee(callee, env, ctx, st, thisOut);
+            thisValue = thisOut[0];
+        }
         if (n.optional && func.isNullOrUndefined()) {
             throw OptionalShortCircuit.INSTANCE;
         }
@@ -1329,7 +1579,7 @@ final class Expressions {
                 && ((ScriptFunction) func).getRealm() == realm) {
             // 같은 realm의 꼬리 호출만 호출자의 트램펄린에서 실행한다.
             ctx.tailTarget = (ScriptFunction) func;
-            ctx.tailThis = thisOut[0];
+            ctx.tailThis = thisValue;
             ctx.tailArgs = args;
             return Js.UNDEFINED;
         }
@@ -1337,7 +1587,7 @@ final class Expressions {
         if (func instanceof NativeFunction) {
             realm.setCallSite(ctx.sourceName, n.line, n.column);
         }
-        return ((JsObject) func).call(thisOut[0], args);
+        return ((JsObject) func).call(thisValue, args);
     }
 
     /**
