@@ -10,6 +10,25 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P66-01 측정 기준선과 차등 검증 장치 (2026-12-20) ===
+
+현재 작업 번호: P66-01 완료(a·b·c).
+
+완료한 내용: (a) 벤치마크 도구 `tools/jsbench`(실행기, 종합 18개와 단위 비용 28개 스크립트, 기대 결과 검사, 파싱 측정, sh·bat, 문서). (b) `tools/netstormrun`에 `summary` 행(상태 도달 시간, 가장 긴 콜백, 메뉴 안정 구간의 프레임당 스크립트 시간, 수거 뒤 힙)과 `-Dnetstormrun.menu.seconds`를 추가하고 실제 페이지 기준선을 쟀다. (c) realm 단위 스위치 `js.JsOptimizations`, `JsRealm.getOptimizations()`, 시스템 속성 `swingwebpanel.js.optimizations`, Maven 속성 `js.optimizations`. 목표 수치를 조사 기록 6절에 확정했다.
+
+변경 파일: tools/jsbench/**(새 도구), tools/netstormrun/{src/netstormrun/NetstormRun.java,AGENTS.md,README.md}, engine의 JsOptimizations.java(새 파일)·JsRealm.java·JsOptimizationsTest.java(새 파일), pom.xml, AGENTS.md, docs/ARCHITECTURE.md, docs/progress/{js-perf.md,js-core.md}, 이 문서.
+
+검증 결과:
+- 벤치마크: JDK 6u45·7u80·8u202에서 3회씩 실행, 46개 모두 기대 결과와 일치. `suite` 기하 평균 중앙값 115.9 / 116.5 / 105.8 ms, `micro` 136.5 / 141.5 / 134.2 ms. JDK 6의 3회 편차는 1% 안쪽이다.
+- 실제 페이지: JRE 6u45·7u80의 `index`·`debug`를 3회씩 실행, 12회 모두 종료 코드 0, 콘솔 오류 없음. JRE 6 `index` 중앙값은 메인 메뉴 도달 29.3초, 가장 긴 콜백 3,643 ms, 프레임당 스크립트 14.01 ms, 수거 뒤 힙 261 MB. 나머지는 조사 기록 8.3절.
+- 스위치: `mvn -B -o -ntp -pl engine verify`와 `-Djs.optimizations=none`에서 엔진 시험 955건 통과(실패·건너뜀 0), 시험별 결과 목록 동일. `-Djs.optimizations=bogus`는 realm 생성 실패로 시험 2건이 실패해 속성 전달을 확인했다. `mvn -B -o -ntp -pl browser -am verify -Dtest.filter=StaticStateAuditTest` 통과.
+- `tools/sourcecheck`로 새 도구, 고친 도구와 엔진 파일, 문서를 검사해 위반 0.
+- 브라우저·wasm·데스크톱 전체 회귀는 실행하지 않았다. 엔진의 변경은 새 클래스와 `JsRealm`의 필드·조회 메서드 하나뿐이고 아직 어떤 묶음도 동작을 바꾸지 않는다.
+
+미해결 사항: (1) 스위치는 시스템 속성과 엔진 API로만 지정한다. `SwingWebPanel` 공개 API에는 넣지 않았다. (2) `title`에서 `clickToStart`까지 약 12초가 모든 실행에서 같아 게임의 고정 대기로 보이나 확인하지 않았다. 그래서 도달 시간은 목표에서 빼고 참고 값으로 둔다. (3) 같은 JVM에서 묶음을 이어 실행하면 뒤 묶음의 수치가 약 16% 커진다. 도구는 묶음마다 새 JVM을 쓴다. (4) `run.sh`의 클래스패스 구분자는 `:`이며 Git Bash와 유닉스에서 동작한다. `run.bat`은 `b01` 하나로만 실행해 봤다.
+
+다음 작업 번호: P66-02-a(정수 인덱스 접근).
+
 === P66 추가: JavaScript 엔진 성능 조사와 계획 (2026-12-20) ===
 
 현재 작업 번호: P66-01(미착수). 사용자 요청(기능을 유지한 채 자체 JavaScript 엔진의 처리 성능 향상 방안을 확인하고 다음 작업으로 문서에 반영)에 따라 조사하고 계획을 추가했다. 제품 코드는 바꾸지 않았다.

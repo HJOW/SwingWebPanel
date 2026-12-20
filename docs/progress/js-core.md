@@ -175,6 +175,7 @@ realm 의 intrinsic 이름(`getIntrinsic`): `%Object%`, `%Function%`, `%Array%`,
 
 ### 변경 이력 (Core API)
 
+- 2026-12-20 (P66-01-c): 새 공개 클래스 `JsOptimizations`(realm별 최적화 묶음, 시스템 속성 `swingwebpanel.js.optimizations`)와 `JsRealm.getOptimizations()` 추가. 기존 시그니처는 바뀌지 않았다. 이 시점에는 어떤 묶음도 동작을 바꾸지 않는다.
 - 2026-11-16: 최초 공개 (P12-01~04).
 - 2026-11-16 (P13): `JsRealm` 에 `create()`, `evaluateScript`, `evaluateModule`, `getLimits/getInterpreter`, `get/setJobQueue`, `enqueueJob`, `runJobs`, `get/setModuleLoader`, `get/setConsole`, `getIteratorPrototype` 추가.
   새 클래스: `ExecutionLimits`, `ScriptAbortedException`, `JobQueue`, `SimpleJobQueue`, `ModuleLoader`, `ConsoleHook`, `org.duckdns.hjow.swingwebpanel.js.interp.*`, `org.duckdns.hjow.swingwebpanel.js.builtins.*`. 기존 시그니처는 바뀌지 않았다.

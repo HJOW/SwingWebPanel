@@ -167,6 +167,13 @@ public class JsRealm {
     private final ExecutionLimits limits = new ExecutionLimits();
 
     /**
+     * The optimization groups of this realm.
+     * <p>
+     * 이 realm 의 최적화 묶음.
+     */
+    private final JsOptimizations optimizations = new JsOptimizations();
+
+    /**
      * The queue of microtasks.
      * <p>
      * 마이크로태스크 큐.
@@ -743,6 +750,18 @@ public class JsRealm {
      */
     public ExecutionLimits getLimits() {
         return limits;
+    }
+
+    /**
+     * Returns the optimization groups of this realm. They never change what a script observes; turning them off is a
+     * diagnostic used to compare both settings.
+     * <p>
+     * 이 realm 의 최적화 묶음을 반환한다. 묶음은 스크립트가 관찰하는 결과를 바꾸지 않으며, 끄는 것은 두 설정을 비교하기 위한 진단 수단이다.
+     *
+     * @return the optimization setting / 최적화 설정
+     */
+    public JsOptimizations getOptimizations() {
+        return optimizations;
     }
 
     /**

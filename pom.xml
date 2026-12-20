@@ -58,6 +58,8 @@
     <swp.test.browserJar>${project.build.directory}/swingwebpanel-browser.jar</swp.test.browserJar>
     <swp.test.engineJar>${project.build.directory}/swingwebpanel-js.jar</swp.test.engineJar>
     <test.filter></test.filter>
+    <!-- P66-01-c: all, none, or a list of optimization group names; passed to the regression JVM as swingwebpanel.js.optimizations. -->
+    <js.optimizations>all</js.optimizations>
     <skipTests>false</skipTests>
     <swp.implementationTitle>${project.name}</swp.implementationTitle>
     <swp.createdBy>build.sh (JDK 6)</swp.createdBy>
@@ -139,6 +141,7 @@
                     <sysproperty key="swp.browser.jar" value="${swp.test.browserJar}"/>
                     <sysproperty key="swp.engine.jar" value="${swp.test.engineJar}"/>
                     <sysproperty key="swp.test.filter" value="${test.filter}"/>
+                    <sysproperty key="swingwebpanel.js.optimizations" value="${js.optimizations}"/>
                     <classpath>
                       <pathelement location="${swp.test.runtimePath}"/>
                       <path refid="maven.test.classpath"/>

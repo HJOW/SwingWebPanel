@@ -90,6 +90,7 @@ Maven은 브라우저 모듈의 `src/main/version`에서 `version.properties`에
 - **선택 PDF 모듈 `pdf/`**는 `org.duckdns.hjow.swingwebpanel.pdf` 패키지를 `swingwebpanel-pdf.jar`로 빌드한다. 독립 `PdfViewer`와 브라우저의 선택 공급자를 제공한다. PDF에서 브라우저의 공용 리소스·이미지 처리를 사용할 수 있다. 브라우저 빌드의 의존성 검사와 `tools/sourcecheck`의 `pdf-boundary` 규칙이 역방향 컴파일 참조를 막는다. 브라우저 표시와 인쇄의 검증 범위 및 남은 프린터 제약은 [PDF 설계 기록](progress/pdf.md)에 있다.
   P64-05의 브라우저 설정은 선택 공급자 인터페이스를 통해 불변 글꼴 구성을 교체한다. 독립 뷰어와 PDF 응답 어댑터는 같은 구성을 문서 렌더러에 전달한다. 페이지 렌더링 예산과 단순 글꼴·CID 외곽선 캐시는 해당 문서의 구성을 사용한다. 등록 글꼴은 시스템에 설치하지 않으며, 열린 문서와 그 인쇄 작업의 렌더러는 시작 시 받은 구성을 보유한다.
 - **선택 WebAssembly 모듈 `wasm/`**는 `org.duckdns.hjow.swingwebpanel.wasm` 패키지를 `swingwebpanel-wasm.jar`로 빌드한다. 순수 Java 6 해석기와 JavaScript·웹 바인딩을 제공한다. 엔진과 브라우저는 이 모듈을 컴파일 시 참조하지 않으며, 모듈은 브라우저를 `test` 범위로만 쓴다. 판본과 제약은 [WebAssembly 진행 기록](progress/webassembly.md)에 있다.
+- **최적화 스위치(P66-01-c)**: realm마다 `js.JsOptimizations`가 최적화 묶음(`fast-paths`, `slots`, `shapes`, `exec-tree`)의 켬·끔을 가진다. 새 realm은 시스템 속성 `swingwebpanel.js.optimizations`(`all` 기본, `none`, 이름 목록)에서 처음 값을 읽고 호스트는 `JsRealm.getOptimizations()`로 realm 하나의 값을 바꾼다. 정적 상태는 없다. 묶음은 스크립트가 관찰하는 결과를 바꾸지 않아야 하며 Maven 속성 `-Djs.optimizations=none`으로 회귀 시험을 끈 설정에서 실행해 비교한다. `SwingWebPanel`의 공개 API에는 노출하지 않는다.
 - 의존 방향은 예제 → 브라우저 → 엔진이다. Maven 전환 전후 경로는 [Maven 전환 기록](progress/maven.md)에 있다.
 - 시험 실행기(`testing.TestRunner/Check/...`)는 엔진 시험 소스에 있고 브라우저가 `test` 범위의 test JAR로 사용한다.
 
@@ -166,7 +167,8 @@ bat 는 MS949(현재는 ASCII 만 사용), sh/java/md 는 UTF-8 이다.
 | `tools/sourcecheck` | 인코딩(UTF-8/MS949), 금지 API/네이티브/Java 6 위반, 영어+한국어 Javadoc, 반복문 한국어 주석 검사(P02-07/08/09, P22-08). `tools/sourcecheck/run.sh` 또는 `run.bat` | `tools/sourcecheck/AGENTS.md`, `README.md` |
 | `tools/webfetch` | 규격/Chromium 소스 등 웹 자료 조회. 출처 URL, 조회 날짜, JRE 를 stderr 에 기록. JDK 6u45 의 HTTPS 는 실패하므로 `WEBFETCH_JAVA_HOME` 에 새 JRE 를 지정해 실행 | `tools/webfetch/AGENTS.md`, `README.md` |
 | `tools/pdfcheck` | JRE 6에서 PDF 쪽을 고정 DPI의 PNG로 출력하고 독립 참조와 화소를 비교한다. 연속 쪽의 시간과 힙 사용 통계도 읽는다(P61-08). | [사용법](../tools/pdfcheck/README.md) · [도구 계약](../tools/pdfcheck/AGENTS.md) |
-| `tools/netstormparse`, `tools/netstormrun` | 외부 NetStorm의 번들·모듈 파싱과 실제 Swing 페이지의 적재·프레임 계측. 샘플을 원래 경로에서 읽음 | `tools/netstormparse/AGENTS.md`, `tools/netstormrun/AGENTS.md` |
+| `tools/netstormparse`, `tools/netstormrun` | 외부 NetStorm의 번들·모듈 파싱과 실제 Swing 페이지의 적재·프레임 계측. 샘플을 원래 경로에서 읽음. `netstormrun`의 `summary` 행이 상태 도달 시간, 메뉴 안정 구간의 프레임당 스크립트 시간, 수거 뒤 힙을 출력한다(P66-01-b) | `tools/netstormparse/AGENTS.md`, `tools/netstormrun/AGENTS.md` |
+| `tools/jsbench` | 자체 JavaScript 엔진의 벤치마크(종합 18개, 단위 비용 28개)와 큰 스크립트의 파싱 시간·힙 측정(P66-01-a). 엔진 JAR만 쓰고 다른 엔진을 호출하지 않는다. 기준선은 [성능 조사 기록](progress/js-perf.md) | `tools/jsbench/AGENTS.md`, `README.md` |
 | `tools/entitygen` | HTML 문자 참조와 인코딩 라벨 JSON에서 Java 상수 표 생성(P07-01/04). 입력 옆 메타데이터의 출처와 조회일을 생성 소스에 기록 | `tools/entitygen/AGENTS.md`, `README.md` |
 | `tools/vogen` | Unicode `VerticalOrientation.txt`(UAX #50)에서 세로쓰기 글자 방향 표를 생성(P10-03-e). 입력 판본 Unicode 18.0.0, 조회 2026-11-17. 사용법은 `tools/vogen/AGENTS.md`, `README.md` |
 | `tools/mathopgen` | MathML Core CR 2025-06-24 부록 B.1에서 연산자 범주와 늘이기 축의 Java 상수 표를 생성(P22-16-g3-b1). `tools/mathopgen/AGENTS.md`, `README.md` |

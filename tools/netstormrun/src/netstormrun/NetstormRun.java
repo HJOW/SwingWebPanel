@@ -49,6 +49,18 @@ public final class NetstormRun implements ConsoleListener, WebMessageListener {
     private volatile int soundStarts;
     /** True when page console reported an error. / 페이지 콘솔에 오류가 나오면 true. */
     private volatile boolean error;
+    /** Page time of the first title, click-to-start and main menu samples, or -1. / 제목·시작 대기·메인 메뉴 첫 표본의 페이지 시간. 없으면 -1. */
+    private final long[] firstMillis = { -1L, -1L, -1L };
+    /** Longest frame callback of all samples in milliseconds. / 모든 표본에서 가장 긴 프레임 콜백(ms). */
+    private long maxCallbackMillis;
+    /** Number of stable menu samples: main menu intervals with at least 20 frames. / 메뉴 안정 표본 수: 프레임이 20회 이상인 메인 메뉴 구간. */
+    private int stableSamples;
+    /** Frames of the stable menu samples. / 메뉴 안정 표본의 프레임 수 합계. */
+    private long stableFrames;
+    /** Callback time of the stable menu samples in milliseconds. / 메뉴 안정 표본의 콜백 시간 합계(ms). */
+    private long stableCallbackMillis;
+    /** Longest callback of the stable menu samples in milliseconds. / 메뉴 안정 표본에서 가장 긴 콜백(ms). */
+    private long stableMaxCallbackMillis;
     /** Output directory for captured Swing painting. / Swing 그림을 저장할 디렉터리. */
     private final File output;
 
@@ -186,6 +198,7 @@ public final class NetstormRun implements ConsoleListener, WebMessageListener {
             }
         });
         long start = System.nanoTime();
+        long menuHold = Long.getLong("netstormrun.menu.seconds", 5L).longValue() * 1000L;
         long menu = 0;
         long welcomeClick = 0;
         int soundsBeforeClick = 0;
@@ -203,7 +216,7 @@ public final class NetstormRun implements ConsoleListener, WebMessageListener {
                 if ("mainMenu".equals(state)) {
                     if (menu == 0L) {
                         menu = System.nanoTime();
-                    } else if (millisSince(menu) >= 5000L) {
+                    } else if (millisSince(menu) >= menuHold) {
                         // 실제 창에서는 초기 환영 창을 눌러 대화 내용이 바뀌는 입력까지 확인한다.
                         if (!visible || (welcomeClick != 0 && ("Welcome2".equals(tell) || millisSince(welcomeClick) >= 6000L))) {
                             break;
@@ -225,6 +238,7 @@ public final class NetstormRun implements ConsoleListener, WebMessageListener {
             System.out.println("result state=" + state + " error=" + error + " wall_ms=" + millisSince(start)
                     + " heap_used_bytes=" + heapBytes + " progress=" + panel.getProgress() + " dialog=" + tell + " input=" + inputPassed
                     + " click_sound_started=" + (welcomeClick != 0 && soundStarts > soundsBeforeClick));
+            printSummary();
             return "mainMenu".equals(state) && !error && inputPassed ? 0 : 1;
         } finally {
             panel.dispose();
@@ -236,6 +250,48 @@ public final class NetstormRun implements ConsoleListener, WebMessageListener {
                     }
                 });
             }
+        }
+    }
+
+    /** Prints the state times, frame statistics and the heap after a collection. / 상태 도달 시간, 프레임 통계, 수거 뒤 힙을 출력한다. */
+    private void printSummary() {
+        // 수거 요청을 되풀이해 살아 있는 객체만 남긴 힙을 잰다.
+        for (int i = 0; i < 3; i++) {
+            System.gc();
+        }
+        long live = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
+        synchronized (firstMillis) {
+            long hundredths = stableFrames == 0 ? 0 : (stableCallbackMillis * 100L + stableFrames / 2) / stableFrames;
+            System.out.println("summary|title_ms=" + firstMillis[0] + "|click_to_start_ms=" + firstMillis[1] + "|main_menu_ms=" + firstMillis[2]
+                    + "|max_callback_ms=" + maxCallbackMillis + "|stable_samples=" + stableSamples + "|stable_frames=" + stableFrames
+                    + "|stable_frame_ms=" + (hundredths / 100) + "." + (hundredths % 100 < 10 ? "0" : "") + (hundredths % 100)
+                    + "|stable_max_callback_ms=" + stableMaxCallbackMillis + "|heap_after_gc_bytes=" + live);
+        }
+    }
+
+    /** Adds one sample to the summary statistics. / 표본 하나를 요약 통계에 더한다. */
+    private void account(String[] fields) {
+        try {
+            long page = Long.parseLong(fields[4]);
+            long frames = Long.parseLong(fields[5]);
+            long callback = Long.parseLong(fields[6]);
+            long longest = Long.parseLong(fields[7]);
+            synchronized (firstMillis) {
+                int index = "title".equals(fields[1]) ? 0 : "clickToStart".equals(fields[1]) ? 1 : "mainMenu".equals(fields[1]) ? 2 : -1;
+                if (index >= 0 && firstMillis[index] < 0) {
+                    firstMillis[index] = page;
+                }
+                maxCallbackMillis = Math.max(maxCallbackMillis, longest);
+                if (index == 2 && frames >= 20) {
+                    stableSamples++;
+                    stableFrames += frames;
+                    stableCallbackMillis += callback;
+                    stableMaxCallbackMillis = Math.max(stableMaxCallbackMillis, longest);
+                }
+            }
+        } catch (NumberFormatException e) {
+            // 숫자가 아닌 표본은 통계에서 뺀다.
+            return;
         }
     }
 
@@ -320,6 +376,7 @@ public final class NetstormRun implements ConsoleListener, WebMessageListener {
                 soundStarts = Integer.parseInt(fields[16]);
                 tell = fields[15];
                 state = fields[1];
+                account(fields);
                 System.out.println(line);
             }
         }
