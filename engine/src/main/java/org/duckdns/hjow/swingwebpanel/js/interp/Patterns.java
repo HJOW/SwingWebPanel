@@ -79,6 +79,19 @@ final class Patterns {
     void bind(Node target, JsValue value, Environment env, Ctx ctx, int mode) {
         switch (target.type) {
         case NodeType.IDENT:
+            if (target.ref != null && target.ref.layout != null) {
+                // 파서가 예상한 칸의 바인딩에 바로 쓴다(P66-03-b).
+                Binding slot = env.resolve(target.ref);
+                if (slot != null) {
+                    if (mode == INIT) {
+                        slot.value = value;
+                        slot.initialized = true;
+                    } else {
+                        slot.assign(target.name, value, ctx.strict);
+                    }
+                    return;
+                }
+            }
             bindName(target.name, value, env, ctx, mode);
             return;
         case NodeType.MEMBER:

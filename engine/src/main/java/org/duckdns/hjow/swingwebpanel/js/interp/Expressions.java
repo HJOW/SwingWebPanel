@@ -30,6 +30,7 @@ import org.duckdns.hjow.swingwebpanel.js.ast.FunctionInfo;
 import org.duckdns.hjow.swingwebpanel.js.ast.Node;
 import org.duckdns.hjow.swingwebpanel.js.ast.NodeType;
 import org.duckdns.hjow.swingwebpanel.js.ast.Op;
+import org.duckdns.hjow.swingwebpanel.js.ast.ScopeRef;
 import org.duckdns.hjow.swingwebpanel.js.ast.TemplateParts;
 
 /**
@@ -201,7 +202,7 @@ final class Expressions {
         case NodeType.LITERAL:
             return (JsValue) n.value;
         case NodeType.IDENT:
-            return identifierValue(n.name, env, ctx);
+            return identifierValue(n, env, ctx);
         case NodeType.THIS:
             return env.thisEnvironment().getThis();
         case NodeType.NEW_TARGET: {
@@ -309,6 +310,27 @@ final class Expressions {
             throw JsException.referenceError(name + " is not defined");
         }
         return e.get(name, ctx.strict);
+    }
+
+    /**
+     * Reads an identifier node, using the slot the parser expects when it is there (plan item P66-03-b).
+     * <p>
+     * 식별자 노드를 읽는다. 파서가 예상한 칸에 있으면 그것을 쓴다(계획 항목 P66-03-b).
+     *
+     * @param n   the IDENT node / IDENT 노드
+     * @param env the environment / 환경
+     * @param ctx the context / 문맥
+     * @return the value / 값
+     */
+    JsValue identifierValue(Node n, Environment env, Ctx ctx) {
+        ScopeRef ref = n.ref;
+        if (ref != null && ref.layout != null) {
+            Binding b = env.resolve(ref);
+            if (b != null) {
+                return b.read(n.name);
+            }
+        }
+        return identifierValue(n.name, env, ctx);
     }
 
     /**
@@ -823,6 +845,12 @@ final class Expressions {
             if (n.a.type == NodeType.IDENT) {
                 // typeof 는 해석되지 않는 참조에서 ReferenceError 를 던지지 않고 "undefined" 를 돌려준다.
                 if (st == null && optimizations.isEnabled(JsOptimizations.FAST_PATHS)) {
+                    if (n.a.ref != null && n.a.ref.layout != null) {
+                        Binding b = env.resolve(n.a.ref);
+                        if (b != null) {
+                            return JsString.of(b.read(n.a.name).typeOf());
+                        }
+                    }
                     Environment e = env.lookup(n.a.name);
                     return JsString.of(e == null ? "undefined" : e.get(n.a.name, ctx.strict).typeOf());
                 }
@@ -1162,6 +1190,12 @@ final class Expressions {
      */
     private JsValue assignIdentifier(Node n, Environment env, Ctx ctx) {
         String name = n.a.name;
+        if (n.a.ref != null && n.a.ref.layout != null) {
+            Binding b = env.resolve(n.a.ref);
+            if (b != null) {
+                return assignBinding(n, b, env, ctx);
+            }
+        }
         Environment e = env.lookup(name);
         JsValue value;
         if (n.op == 0) {
@@ -1177,6 +1211,33 @@ final class Expressions {
             value = compound(n, old, env, ctx);
         }
         storeIdentifier(e, name, value, ctx);
+        return value;
+    }
+
+    /**
+     * Assigns to an identifier whose binding was found by its static slot (plan item P66-03-b).
+     * <p>
+     * 정적 칸으로 바인딩을 찾은 식별자에 대입한다(계획 항목 P66-03-b).
+     *
+     * @param n   the ASSIGN node / ASSIGN 노드
+     * @param b   the binding, found before the right hand side is evaluated / 오른쪽을 평가하기 전에 찾은 바인딩
+     * @param env the environment / 환경
+     * @param ctx the context / 문맥
+     * @return the assigned value / 대입한 값
+     */
+    private JsValue assignBinding(Node n, Binding b, Environment env, Ctx ctx) {
+        String name = n.a.name;
+        JsValue value;
+        if (n.op == 0) {
+            value = isAnonymous(n.b) ? evalNamed(n.b, name, env, ctx) : eval(n.b, env, ctx);
+        } else {
+            JsValue old = b.read(name);
+            if (shortCircuits(n.op, old)) {
+                return old;
+            }
+            value = compound(n, old, env, ctx);
+        }
+        b.assign(name, value, ctx.strict);
         return value;
     }
 
@@ -1235,6 +1296,16 @@ final class Expressions {
      */
     private JsValue updateIdentifier(Node n, Environment env, Ctx ctx) {
         String name = n.a.name;
+        if (n.a.ref != null && n.a.ref.layout != null) {
+            Binding b = env.resolve(n.a.ref);
+            if (b != null) {
+                JsValue current = b.read(name);
+                JsValue old = current instanceof JsNumber ? current : Ops.toNumeric(current);
+                JsValue nv = stepped(n.op, old);
+                b.assign(name, nv, ctx.strict);
+                return n.flag ? nv : old;
+            }
+        }
         Environment e = env.lookup(name);
         if (e == null) {
             throw JsException.referenceError(name + " is not defined");
@@ -1316,7 +1387,7 @@ final class Expressions {
     JsValue evalFunction(Node n, Environment env, String hint) {
         FunctionInfo info = n.fn;
         if (!info.arrow && info.name.length() > 0) {
-            Environment fe = new Environment(env);
+            Environment fe = new Environment(env, in.slotLayout(info.nameLayout));
             ScriptFunction f = in.createClosure(n, fe, null);
             Binding b = fe.declare(info.name, false, true, f);
             b.silent = true;
@@ -1548,12 +1619,19 @@ final class Expressions {
         JsValue thisValue;
         if (st == null && optimizations.isEnabled(JsOptimizations.FAST_PATHS) && callee.type == NodeType.IDENT) {
             // 식별자 호출은 Reference 와 this 배열 없이 바인딩을 읽는다(P66-02-c).
-            Environment e = env.lookup(callee.name);
-            if (e == null) {
-                throw JsException.referenceError(callee.name + " is not defined");
+            Binding binding = callee.ref != null && callee.ref.layout != null ? env.resolve(callee.ref) : null;
+            if (binding != null) {
+                // 칸으로 찾은 바인딩은 객체 환경이 아니므로 this 는 undefined 이다.
+                func = binding.read(callee.name);
+                thisValue = Js.UNDEFINED;
+            } else {
+                Environment e = env.lookup(callee.name);
+                if (e == null) {
+                    throw JsException.referenceError(callee.name + " is not defined");
+                }
+                func = e.get(callee.name, ctx.strict);
+                thisValue = e.withEnv ? e.objectRecord : Js.UNDEFINED;
             }
-            func = e.get(callee.name, ctx.strict);
-            thisValue = e.withEnv ? e.objectRecord : Js.UNDEFINED;
         } else if (st == null && optimizations.isEnabled(JsOptimizations.FAST_PATHS) && callee.type == NodeType.MEMBER
                 && callee.a.type != NodeType.SUPER) {
             // 멤버 호출의 this 는 기준 값이다. 평가 순서는 Reference 를 거치는 경로와 같다(P66-02-c).
@@ -1922,7 +2000,7 @@ final class Expressions {
             return;
         }
         case Op.PROP_SHORTHAND:
-            obj.createDataPropertyOrThrow(key, identifierValue(p.b.name, env, ctx));
+            obj.createDataPropertyOrThrow(key, identifierValue(p.b, env, ctx));
             return;
         case Op.PROP_METHOD:
             obj.createDataPropertyOrThrow(key, createMethod(p.b, env, obj, key, null));

@@ -474,7 +474,7 @@ final class Reference {
             }
             Binding b = env.own(name);
             if (b != null && b.deletable) {
-                env.bindings.remove(name);
+                env.remove(name);
                 return true;
             }
             return false;

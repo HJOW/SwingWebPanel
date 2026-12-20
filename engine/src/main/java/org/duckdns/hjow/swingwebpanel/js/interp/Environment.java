@@ -7,6 +7,8 @@ import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.WellKnownSymbols;
+import org.duckdns.hjow.swingwebpanel.js.ast.ScopeLayout;
+import org.duckdns.hjow.swingwebpanel.js.ast.ScopeRef;
 
 /**
  * A lexical environment (ECMA-262 6th edition 8.1) with its environment record. One class covers the record kinds:
@@ -28,11 +30,26 @@ final class Environment {
     final Environment outer;
 
     /**
-     * The declarative bindings (null until the first declaration).
+     * The statically known names of this environment (plan item P66-03-b), or null for environments that have no layout.
      * <p>
-     * 선언적 바인딩(첫 선언 전에는 null).
+     * 이 환경의 정적으로 알려진 이름(계획 항목 P66-03-b). 배치가 없는 환경은 null.
      */
-    HashMap<String, Binding> bindings;
+    final ScopeLayout layout;
+
+    /**
+     * The bindings of the layout names by slot (null until the first declaration); a null entry is a name not declared yet.
+     * <p>
+     * 배치의 이름을 칸 번호로 담는 바인딩(첫 선언 전에는 null). null 칸은 아직 선언되지 않은 이름이다.
+     */
+    Binding[] slots;
+
+    /**
+     * Bindings that are not in the layout, such as those a direct eval adds (null until the first one). An environment with
+     * such bindings cannot be skipped by a static reference.
+     * <p>
+     * 배치에 없는 바인딩(직접 eval 이 추가한 것 등, 첫 선언 전에는 null). 이런 바인딩이 있는 환경은 정적 참조가 건너뛸 수 없다.
+     */
+    HashMap<String, Binding> extra;
 
     /**
      * The object of an object record (global object or with object), or null.
@@ -108,6 +125,19 @@ final class Environment {
      * @param outer the enclosing environment or null / 바깥 환경 또는 null
      */
     Environment(Environment outer) {
+        this(outer, null);
+    }
+
+    /**
+     * Creates an environment whose names are known statically.
+     * <p>
+     * 이름을 정적으로 아는 환경을 만든다.
+     *
+     * @param outer  the enclosing environment or null / 바깥 환경 또는 null
+     * @param layout the layout or null / 배치 또는 null
+     */
+    Environment(Environment outer, ScopeLayout layout) {
+        this.layout = layout;
         this.outer = outer;
         privateBrand = outer == null ? null : outer.privateBrand;
     }
@@ -124,15 +154,66 @@ final class Environment {
      * @return the binding / 바인딩
      */
     Binding declare(String name, boolean mutable, boolean initialized, JsValue value) {
-        if (bindings == null) {
-            bindings = new HashMap<String, Binding>();
-        }
         Binding b = new Binding();
         b.mutable = mutable;
         b.initialized = initialized;
         b.value = initialized ? value : null;
-        bindings.put(name, b);
+        int slot = layout == null ? -1 : layout.indexOf(name);
+        if (slot >= 0) {
+            if (slots == null) {
+                slots = new Binding[layout.size()];
+            }
+            slots[slot] = b;
+        } else {
+            if (extra == null) {
+                extra = new HashMap<String, Binding>();
+            }
+            extra.put(name, b);
+        }
         return b;
+    }
+
+    /**
+     * Removes a declarative binding (only bindings created by eval code may be deleted).
+     * <p>
+     * 선언적 바인딩을 제거한다(eval 코드가 만든 바인딩만 삭제할 수 있다).
+     *
+     * @param name the name / 이름
+     */
+    void remove(String name) {
+        int slot = layout == null ? -1 : layout.indexOf(name);
+        if (slot >= 0) {
+            if (slots != null) {
+                slots[slot] = null;
+            }
+        } else if (extra != null) {
+            extra.remove(name);
+        }
+    }
+
+    /**
+     * Returns the binding that a static reference expects, or null if the expectation does not hold here: an environment on
+     * the way has bindings or an object the parser could not see, or the environment reached has another layout.
+     * <p>
+     * 정적 참조가 예상하는 바인딩을 반환한다. 여기서 예상이 맞지 않으면 null: 지나가는 환경에 파서가 볼 수 없던 바인딩이나 객체가 있거나,
+     * 도착한 환경의 배치가 다르다.
+     *
+     * @param ref the reference / 참조
+     * @return the binding or null / 바인딩 또는 null
+     */
+    Binding resolve(ScopeRef ref) {
+        Environment e = this;
+        // 선언이 있을 환경까지 바깥쪽으로 올라간다. 동적인 환경을 만나면 이름으로 다시 찾게 한다.
+        for (int i = ref.depth; i > 0; i--) {
+            if (e.extra != null || e.objectRecord != null) {
+                return null;
+            }
+            e = e.outer;
+            if (e == null) {
+                return null;
+            }
+        }
+        return e.layout == ref.layout && e.slots != null && ref.slot >= 0 ? e.slots[ref.slot] : null;
     }
 
     /**
@@ -144,7 +225,11 @@ final class Environment {
      * @return the binding or null / 바인딩 또는 null
      */
     Binding own(String name) {
-        return bindings == null ? null : bindings.get(name);
+        int slot = layout == null ? -1 : layout.indexOf(name);
+        if (slot >= 0) {
+            return slots == null ? null : slots[slot];
+        }
+        return extra == null ? null : extra.get(name);
     }
 
     /**
@@ -156,7 +241,7 @@ final class Environment {
      * @return true if bound / 바인딩이 있으면 true
      */
     boolean has(String name) {
-        if (bindings != null && bindings.containsKey(name)) {
+        if (own(name) != null) {
             return true;
         }
         if (objectRecord != null && objectRecord.hasProperty(name)) {
@@ -201,7 +286,7 @@ final class Environment {
      * @return the value / 값
      */
     JsValue get(String name, boolean strict) {
-        Binding b = bindings == null ? null : bindings.get(name);
+        Binding b = own(name);
         if (b != null) {
             return b.read(name);
         }
@@ -224,23 +309,9 @@ final class Environment {
      * @param strict true in strict mode code / 엄격 모드 코드이면 true
      */
     void set(String name, JsValue v, boolean strict) {
-        Binding b = bindings == null ? null : bindings.get(name);
+        Binding b = own(name);
         if (b != null) {
-            Binding target = b;
-            // import 바인딩은 읽기 전용이다.
-            if (b.link != null) {
-                throw JsException.typeError("Assignment to constant variable.");
-            }
-            if (!target.initialized) {
-                throw JsException.referenceError("Cannot access '" + name + "' before initialization");
-            }
-            if (!target.mutable) {
-                if (target.silent && !strict) {
-                    return;
-                }
-                throw JsException.typeError("Assignment to constant variable.");
-            }
-            target.value = v;
+            b.assign(name, v, strict);
             return;
         }
         if (!objectRecord.set(name, v) && strict) {
@@ -257,7 +328,7 @@ final class Environment {
      * @param v    the value / 값
      */
     void initialize(String name, JsValue v) {
-        Binding b = bindings.get(name);
+        Binding b = own(name);
         b.value = v;
         b.initialized = true;
     }

@@ -435,7 +435,7 @@ final class ModuleRecord {
      * var, 함수, 렉시컬 선언이 있는 모듈 환경을 만든다(ModuleDeclarationInstantiation).
      */
     private void createEnvironment() {
-        env = new Environment(in.globalEnv);
+        env = new Environment(in.globalEnv, program == null ? null : in.slotLayout(program.scope));
         env.hasThis = true;
         env.thisValue = Js.UNDEFINED;
         env.thisBound = true;

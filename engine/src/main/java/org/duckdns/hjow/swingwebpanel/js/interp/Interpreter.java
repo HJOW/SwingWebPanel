@@ -35,6 +35,7 @@ import org.duckdns.hjow.swingwebpanel.js.ast.Node;
 import org.duckdns.hjow.swingwebpanel.js.ast.NodeType;
 import org.duckdns.hjow.swingwebpanel.js.ast.ProgramInfo;
 import org.duckdns.hjow.swingwebpanel.js.ast.ScopeInfo;
+import org.duckdns.hjow.swingwebpanel.js.ast.ScopeLayout;
 import org.duckdns.hjow.swingwebpanel.js.parser.Parser;
 
 /**
@@ -410,6 +411,30 @@ public final class Interpreter {
     }
 
     /**
+     * Returns the layout for a new environment, or null when the slot environments are turned off (plan item P66-03-b).
+     * <p>
+     * 새 환경에 쓸 배치를 반환한다. 칸 환경이 꺼져 있으면 null(계획 항목 P66-03-b).
+     *
+     * @param layout the statically computed layout or null / 정적으로 계산한 배치 또는 null
+     * @return the layout or null / 배치 또는 null
+     */
+    ScopeLayout slotLayout(ScopeLayout layout) {
+        return layout != null && realm.getOptimizations().isEnabled(JsOptimizations.SLOT_ENVIRONMENTS) ? layout : null;
+    }
+
+    /**
+     * Returns the layout of a scope for a new environment.
+     * <p>
+     * 새 환경에 쓸 스코프의 배치를 반환한다.
+     *
+     * @param scope the scope description or null / 스코프 설명 또는 null
+     * @return the layout or null / 배치 또는 null
+     */
+    ScopeLayout slotLayout(ScopeInfo scope) {
+        return scope == null ? null : slotLayout(scope.layout);
+    }
+
+    /**
      * GlobalDeclarationInstantiation (ECMA-262 6th edition 15.1.8): creates the var, function and lexical bindings of a script.
      * <p>
      * GlobalDeclarationInstantiation(ECMA-262 6판 15.1.8): 스크립트의 var, 함수, 렉시컬 바인딩을 만든다.
@@ -731,7 +756,7 @@ public final class Interpreter {
      */
     private Ctx prepareCall(ScriptFunction f, JsValue thisArg, JsValue[] args, JsObject newTarget) {
         FunctionInfo info = f.info;
-        Environment fenv = new Environment(f.scope);
+        Environment fenv = new Environment(f.scope, slotLayout(info.layout));
         fenv.function = f;
         fenv.newTarget = newTarget;
         if (!info.arrow) {
@@ -822,7 +847,7 @@ public final class Interpreter {
         // 본문의 var 이름과 함수 선언을 끌어올린다.
         Environment varEnv = fenv;
         if (info.hasParamExpressions) {
-            varEnv = new Environment(fenv);
+            varEnv = new Environment(fenv, slotLayout(info.varLayout));
             // 매개변수 식이 있으면 본문 var 환경을 따로 만들고 같은 이름의 매개변수 값을 복사한다.
             for (int i = 0; i < scope.varNames.length; i++) {
                 String n = scope.varNames[i];

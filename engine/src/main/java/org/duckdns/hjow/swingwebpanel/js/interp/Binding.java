@@ -81,4 +81,31 @@ final class Binding {
         }
         return b.value;
     }
+
+    /**
+     * Assigns the value (SetMutableBinding): import bindings and constants are rejected, and the temporal dead zone is a
+     * ReferenceError.
+     * <p>
+     * 값을 대입한다(SetMutableBinding). import 바인딩과 상수는 거부하며 일시적 사각지대는 ReferenceError 이다.
+     *
+     * @param name   the name for error messages / 오류 메시지용 이름
+     * @param v      the value / 값
+     * @param strict true in strict mode code / 엄격 모드 코드이면 true
+     */
+    void assign(String name, JsValue v, boolean strict) {
+        // import 바인딩은 읽기 전용이다.
+        if (link != null) {
+            throw JsException.typeError("Assignment to constant variable.");
+        }
+        if (!initialized) {
+            throw JsException.referenceError("Cannot access '" + name + "' before initialization");
+        }
+        if (!mutable) {
+            if (silent && !strict) {
+                return;
+            }
+            throw JsException.typeError("Assignment to constant variable.");
+        }
+        value = v;
+    }
 }

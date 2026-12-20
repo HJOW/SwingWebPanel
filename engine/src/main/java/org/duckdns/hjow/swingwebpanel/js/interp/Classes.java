@@ -12,6 +12,7 @@ import org.duckdns.hjow.swingwebpanel.js.ast.FunctionInfo;
 import org.duckdns.hjow.swingwebpanel.js.ast.Node;
 import org.duckdns.hjow.swingwebpanel.js.ast.NodeType;
 import org.duckdns.hjow.swingwebpanel.js.ast.Op;
+import org.duckdns.hjow.swingwebpanel.js.ast.ScopeLayout;
 
 /**
  * Evaluates class definitions (ClassDefinitionEvaluation, ECMA-262 6th edition 14.5.14): the heritage clause, the prototype
@@ -64,7 +65,7 @@ final class Classes {
      */
     JsValue evaluate(Node cls, Environment env, Ctx ctx, String nameHint) {
         String className = cls.name != null ? cls.name : (nameHint != null ? nameHint : "");
-        Environment classEnv = new Environment(env);
+        Environment classEnv = new Environment(env, in.slotLayout(cls.scope));
         if (cls.name != null) {
             classEnv.declare(cls.name, false, false, null);
         }
@@ -234,7 +235,7 @@ final class Classes {
      * 클래스 static this/super 문맥에서 static 필드 초기화 식을 평가한다.
      */
     private JsValue evalStatic(Node expression, ScriptFunction constructor, Environment classEnv, String sourceName) {
-        Environment env = staticEnvironment(constructor, classEnv);
+        Environment env = staticEnvironment(constructor, classEnv, null);
         Ctx ctx = new Ctx(true, env, constructor);
         ctx.funcEnv = env;
         ctx.sourceName = sourceName;
@@ -247,7 +248,7 @@ final class Classes {
      * 클래스 static 초기화 블록 하나를 실행한다.
      */
     private void runStaticBlock(Node block, ScriptFunction constructor, Environment classEnv, Ctx outer) {
-        Environment env = staticEnvironment(constructor, classEnv);
+        Environment env = staticEnvironment(constructor, classEnv, in.slotLayout(block.scope));
         in.declareLexicals(block.scope, env);
         in.instantiateBlockFunctions(block.scope, env);
         // static 블록의 var 이름을 초기화한 뒤 문장 실행에 사용한다.
@@ -267,8 +268,8 @@ final class Classes {
      * <p>
      * static 필드와 블록 평가용 this 환경을 만든다.
      */
-    private static Environment staticEnvironment(ScriptFunction constructor, Environment classEnv) {
-        Environment env = new Environment(classEnv);
+    private static Environment staticEnvironment(ScriptFunction constructor, Environment classEnv, ScopeLayout layout) {
+        Environment env = new Environment(classEnv, layout);
         env.function = constructor;
         env.hasThis = true;
         env.thisBound = true;

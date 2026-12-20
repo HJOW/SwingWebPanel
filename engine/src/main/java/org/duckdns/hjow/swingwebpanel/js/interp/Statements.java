@@ -341,7 +341,7 @@ final class Statements {
             if (st != null && st.o1 != null) {
                 benv = (Environment) st.o1;
             } else {
-                benv = new Environment(env);
+                benv = new Environment(env, in.slotLayout(n.scope));
                 in.declareLexicals(n.scope, benv);
                 in.instantiateBlockFunctions(n.scope, benv);
                 if (st != null) {
@@ -539,7 +539,7 @@ final class Statements {
      * @return the new environment with copies of the loop variables / 반복 변수의 복사본을 가진 새 환경
      */
     private Environment copyEnvironment(Environment last, ScopeInfo scope) {
-        Environment e = new Environment(last.outer);
+        Environment e = new Environment(last.outer, last.layout);
         // 반복 변수의 현재 값을 새 환경으로 복사한다. 클로저는 반복마다 다른 변수를 본다.
         for (int i = 0; i < scope.lexNames.length; i++) {
             Binding old = last.own(scope.lexNames[i]);
@@ -573,7 +573,7 @@ final class Statements {
         } else {
             loopEnv = env;
             if (n.scope != null) {
-                loopEnv = new Environment(env);
+                loopEnv = new Environment(env, in.slotLayout(n.scope));
                 in.declareLexicals(n.scope, loopEnv);
             }
             if (st != null) {
@@ -706,7 +706,7 @@ final class Statements {
         if (phase == 0 || phase == FOR_IN_AFTER_INITIALIZER) {
             Environment headEnv = env;
             if (n.scope != null) {
-                headEnv = new Environment(env);
+                headEnv = new Environment(env, in.slotLayout(n.scope));
                 in.declareLexicals(n.scope, headEnv);
             }
             JsValue rhs = in.ex.eval(n.b, headEnv, ctx);
@@ -751,7 +751,7 @@ final class Statements {
                     }
                     iterEnv = env;
                     if (n.scope != null) {
-                        iterEnv = new Environment(env);
+                        iterEnv = new Environment(env, in.slotLayout(n.scope));
                         in.declareLexicals(n.scope, iterEnv);
                     }
                     // 잘못된 호출 대상에서 중단하면 새 반복 값을 꺼내지 않고 그 호출을 재개한다.
@@ -853,7 +853,7 @@ final class Statements {
         } else {
             Environment headEnv = env;
             if (n.scope != null) {
-                headEnv = new Environment(env);
+                headEnv = new Environment(env, in.slotLayout(n.scope));
                 in.declareLexicals(n.scope, headEnv);
             }
             state = new ForAwaitState();
@@ -879,7 +879,7 @@ final class Statements {
                 }
                 state.iteration = env;
                 if (n.scope != null) {
-                    state.iteration = new Environment(env);
+                    state.iteration = new Environment(env, in.slotLayout(n.scope));
                     in.declareLexicals(n.scope, state.iteration);
                 }
                 JsValue value = IteratorHelper.value(result);
@@ -1147,7 +1147,7 @@ final class Statements {
      * @return the completion of the catch block / catch 블록의 완료
      */
     private Completion runCatch(Node n, Environment env, Ctx ctx, NodeState st, JsException e) {
-        Environment ce = new Environment(env);
+        Environment ce = new Environment(env, in.slotLayout(n.scope));
         in.declareLexicals(n.scope, ce);
         in.instantiateBlockFunctions(n.scope, ce);
         if (st != null) {
@@ -1175,7 +1175,7 @@ final class Statements {
             if (st != null && st.o1 != null) {
                 senv = (Environment) st.o1;
             } else {
-                senv = new Environment(env);
+                senv = new Environment(env, in.slotLayout(n.scope));
                 in.declareLexicals(n.scope, senv);
                 in.instantiateBlockFunctions(n.scope, senv);
                 if (st != null) {
