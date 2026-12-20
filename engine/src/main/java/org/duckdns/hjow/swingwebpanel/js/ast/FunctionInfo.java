@@ -158,6 +158,41 @@ public final class FunctionInfo {
     public ScopeLayout nameLayout;
 
     /**
+     * Slot of each entry of {@link #paramNames} in {@link #layout} (plan item P66-03-c). Set when {@link #layout} is set.
+     * <p>
+     * {@link #paramNames} 항목마다의 {@link #layout} 칸(계획 항목 P66-03-c). {@link #layout} 과 함께 정한다.
+     */
+    public int[] paramSlots;
+
+    /**
+     * Slot of each var name of the body in the variable environment's layout.
+     * <p>
+     * 본문 var 이름마다의 변수 환경 배치의 칸.
+     */
+    public int[] varSlots;
+
+    /**
+     * Slot of each lexical name of the body in the variable environment's layout.
+     * <p>
+     * 본문 렉시컬 이름마다의 변수 환경 배치의 칸.
+     */
+    public int[] lexSlots;
+
+    /**
+     * Slot of each function declaration of the body in the variable environment's layout.
+     * <p>
+     * 본문 함수 선언마다의 변수 환경 배치의 칸.
+     */
+    public int[] functionSlots;
+
+    /**
+     * Slot of the <code>arguments</code> binding, or -1 if the function creates none.
+     * <p>
+     * <code>arguments</code> 바인딩의 칸. 만들지 않으면 -1.
+     */
+    public int argumentsSlot = -1;
+
+    /**
      * The source text of the whole script or module this function belongs to.
      * <p>
      * 이 함수가 속한 스크립트 또는 모듈의 전체 소스 텍스트.

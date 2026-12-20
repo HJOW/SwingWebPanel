@@ -483,8 +483,36 @@ final class ScopeResolver {
             info.varLayout = layoutOf(bodyNames);
             body = new Level(functionLevel, info.varLayout, null);
         }
+        // 호출이 이름 조회 없이 칸에 값을 넣을 수 있게 칸 번호를 기록한다.
+        info.paramSlots = slotsOf(info.layout, info.paramNames);
+        ScopeLayout bodyLayout = info.hasParamExpressions ? info.varLayout : info.layout;
+        info.varSlots = slotsOf(bodyLayout, scope.varNames);
+        info.lexSlots = slotsOf(bodyLayout, scope.lexNames);
+        info.functionSlots = new int[scope.functions.length];
+        for (int i = 0; i < scope.functions.length; i++) { // 함수 선언의 칸을 찾는다.
+            info.functionSlots[i] = bodyLayout.indexOf(scope.functions[i].a.name);
+        }
+        info.argumentsSlot = needsArguments(info) ? info.layout.indexOf("arguments") : -1;
         pushList(info.params, functionLevel);
         push(info.body, body);
+    }
+
+    /**
+     * Returns the slot of each name.
+     * <p>
+     * 이름마다의 칸을 반환한다.
+     *
+     * @param layout the layout that has all the names / 모든 이름을 가진 배치
+     * @param names  the names / 이름들
+     * @return the slots / 칸 번호들
+     */
+    private static int[] slotsOf(ScopeLayout layout, String[] names) {
+        int[] slots = new int[names.length];
+        // 이름을 하나씩 찾는다.
+        for (int i = 0; i < names.length; i++) {
+            slots[i] = layout.indexOf(names[i]);
+        }
+        return slots;
     }
 
     /**

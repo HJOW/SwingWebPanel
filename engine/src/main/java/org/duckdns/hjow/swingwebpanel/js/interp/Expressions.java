@@ -325,9 +325,9 @@ final class Expressions {
     JsValue identifierValue(Node n, Environment env, Ctx ctx) {
         ScopeRef ref = n.ref;
         if (ref != null && ref.layout != null) {
-            Binding b = env.resolve(ref);
-            if (b != null) {
-                return b.read(n.name);
+            Environment e = env.resolve(ref);
+            if (e != null) {
+                return e.readSlot(ref.slot, n.name);
             }
         }
         return identifierValue(n.name, env, ctx);
@@ -846,9 +846,9 @@ final class Expressions {
                 // typeof 는 해석되지 않는 참조에서 ReferenceError 를 던지지 않고 "undefined" 를 돌려준다.
                 if (st == null && optimizations.isEnabled(JsOptimizations.FAST_PATHS)) {
                     if (n.a.ref != null && n.a.ref.layout != null) {
-                        Binding b = env.resolve(n.a.ref);
-                        if (b != null) {
-                            return JsString.of(b.read(n.a.name).typeOf());
+                        Environment e = env.resolve(n.a.ref);
+                        if (e != null) {
+                            return JsString.of(e.readSlot(n.a.ref.slot, n.a.name).typeOf());
                         }
                     }
                     Environment e = env.lookup(n.a.name);
@@ -1191,9 +1191,9 @@ final class Expressions {
     private JsValue assignIdentifier(Node n, Environment env, Ctx ctx) {
         String name = n.a.name;
         if (n.a.ref != null && n.a.ref.layout != null) {
-            Binding b = env.resolve(n.a.ref);
-            if (b != null) {
-                return assignBinding(n, b, env, ctx);
+            Environment e = env.resolve(n.a.ref);
+            if (e != null) {
+                return assignSlot(n, e, env, ctx);
             }
         }
         Environment e = env.lookup(name);
@@ -1215,29 +1215,30 @@ final class Expressions {
     }
 
     /**
-     * Assigns to an identifier whose binding was found by its static slot (plan item P66-03-b).
+     * Assigns to an identifier whose environment was found by its static slot (plan item P66-03-b).
      * <p>
-     * 정적 칸으로 바인딩을 찾은 식별자에 대입한다(계획 항목 P66-03-b).
+     * 정적 칸으로 환경을 찾은 식별자에 대입한다(계획 항목 P66-03-b).
      *
-     * @param n   the ASSIGN node / ASSIGN 노드
-     * @param b   the binding, found before the right hand side is evaluated / 오른쪽을 평가하기 전에 찾은 바인딩
-     * @param env the environment / 환경
-     * @param ctx the context / 문맥
+     * @param n     the ASSIGN node / ASSIGN 노드
+     * @param owner the environment of the binding, found before the right hand side is evaluated / 오른쪽 평가 전에 찾은 바인딩 환경
+     * @param env   the environment / 환경
+     * @param ctx   the context / 문맥
      * @return the assigned value / 대입한 값
      */
-    private JsValue assignBinding(Node n, Binding b, Environment env, Ctx ctx) {
+    private JsValue assignSlot(Node n, Environment owner, Environment env, Ctx ctx) {
         String name = n.a.name;
+        int slot = n.a.ref.slot;
         JsValue value;
         if (n.op == 0) {
             value = isAnonymous(n.b) ? evalNamed(n.b, name, env, ctx) : eval(n.b, env, ctx);
         } else {
-            JsValue old = b.read(name);
+            JsValue old = owner.readSlot(slot, name);
             if (shortCircuits(n.op, old)) {
                 return old;
             }
             value = compound(n, old, env, ctx);
         }
-        b.assign(name, value, ctx.strict);
+        owner.writeSlot(slot, name, value, ctx.strict);
         return value;
     }
 
@@ -1297,12 +1298,12 @@ final class Expressions {
     private JsValue updateIdentifier(Node n, Environment env, Ctx ctx) {
         String name = n.a.name;
         if (n.a.ref != null && n.a.ref.layout != null) {
-            Binding b = env.resolve(n.a.ref);
-            if (b != null) {
-                JsValue current = b.read(name);
+            Environment e = env.resolve(n.a.ref);
+            if (e != null) {
+                JsValue current = e.readSlot(n.a.ref.slot, name);
                 JsValue old = current instanceof JsNumber ? current : Ops.toNumeric(current);
                 JsValue nv = stepped(n.op, old);
-                b.assign(name, nv, ctx.strict);
+                e.writeSlot(n.a.ref.slot, name, nv, ctx.strict);
                 return n.flag ? nv : old;
             }
         }
@@ -1619,10 +1620,10 @@ final class Expressions {
         JsValue thisValue;
         if (st == null && optimizations.isEnabled(JsOptimizations.FAST_PATHS) && callee.type == NodeType.IDENT) {
             // 식별자 호출은 Reference 와 this 배열 없이 바인딩을 읽는다(P66-02-c).
-            Binding binding = callee.ref != null && callee.ref.layout != null ? env.resolve(callee.ref) : null;
-            if (binding != null) {
+            Environment owner = callee.ref != null && callee.ref.layout != null ? env.resolve(callee.ref) : null;
+            if (owner != null) {
                 // 칸으로 찾은 바인딩은 객체 환경이 아니므로 this 는 undefined 이다.
-                func = binding.read(callee.name);
+                func = owner.readSlot(callee.ref.slot, callee.name);
                 thisValue = Js.UNDEFINED;
             } else {
                 Environment e = env.lookup(callee.name);

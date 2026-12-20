@@ -37,11 +37,16 @@ final class Environment {
     final ScopeLayout layout;
 
     /**
-     * The bindings of the layout names by slot (null until the first declaration); a null entry is a name not declared yet.
+     * The bindings of the layout names by slot (null until the first declaration). A null entry is a name not declared yet. An
+     * entry is either a {@link Binding} or, for an initialized mutable binding created by a call (parameters, var names and
+     * function declarations), the value itself; it is wrapped in a binding when something needs the binding object
+     * (plan item P66-03-c).
      * <p>
-     * 배치의 이름을 칸 번호로 담는 바인딩(첫 선언 전에는 null). null 칸은 아직 선언되지 않은 이름이다.
+     * 배치의 이름을 칸 번호로 담는 바인딩(첫 선언 전에는 null). null 칸은 아직 선언되지 않은 이름이다. 항목은 {@link Binding} 이거나,
+     * 호출이 만든 초기화된 가변 바인딩(매개변수, var 이름, 함수 선언)이면 값 자체이다. 바인딩 객체가 필요해지면 그때 감싼다
+     * (계획 항목 P66-03-c).
      */
-    Binding[] slots;
+    Object[] slots;
 
     /**
      * Bindings that are not in the layout, such as those a direct eval adds (null until the first one). An environment with
@@ -161,7 +166,7 @@ final class Environment {
         int slot = layout == null ? -1 : layout.indexOf(name);
         if (slot >= 0) {
             if (slots == null) {
-                slots = new Binding[layout.size()];
+                slots = new Object[layout.size()];
             }
             slots[slot] = b;
         } else {
@@ -192,16 +197,17 @@ final class Environment {
     }
 
     /**
-     * Returns the binding that a static reference expects, or null if the expectation does not hold here: an environment on
-     * the way has bindings or an object the parser could not see, or the environment reached has another layout.
+     * Returns the environment that a static reference expects to hold the name, with the slot declared, or null if the
+     * expectation does not hold here: an environment on the way has bindings or an object the parser could not see, the
+     * environment reached has another layout, or the slot is not declared yet.
      * <p>
-     * 정적 참조가 예상하는 바인딩을 반환한다. 여기서 예상이 맞지 않으면 null: 지나가는 환경에 파서가 볼 수 없던 바인딩이나 객체가 있거나,
-     * 도착한 환경의 배치가 다르다.
+     * 정적 참조가 이름을 가질 것으로 예상하며 그 칸이 선언된 환경을 반환한다. 여기서 예상이 맞지 않으면 null: 지나가는 환경에 파서가 볼 수
+     * 없던 바인딩이나 객체가 있거나, 도착한 환경의 배치가 다르거나, 칸이 아직 선언되지 않았다.
      *
      * @param ref the reference / 참조
-     * @return the binding or null / 바인딩 또는 null
+     * @return the environment or null / 환경 또는 null
      */
-    Binding resolve(ScopeRef ref) {
+    Environment resolve(ScopeRef ref) {
         Environment e = this;
         // 선언이 있을 환경까지 바깥쪽으로 올라간다. 동적인 환경을 만나면 이름으로 다시 찾게 한다.
         for (int i = ref.depth; i > 0; i--) {
@@ -213,7 +219,94 @@ final class Environment {
                 return null;
             }
         }
-        return e.layout == ref.layout && e.slots != null && ref.slot >= 0 ? e.slots[ref.slot] : null;
+        return e.layout == ref.layout && e.slots != null && ref.slot >= 0 && e.slots[ref.slot] != null ? e : null;
+    }
+
+    /**
+     * Reads a declared slot.
+     * <p>
+     * 선언된 칸을 읽는다.
+     *
+     * @param slot the slot / 칸 번호
+     * @param name the name for error messages / 오류 메시지용 이름
+     * @return the value / 값
+     */
+    JsValue readSlot(int slot, String name) {
+        Object o = slots[slot];
+        return o instanceof Binding ? ((Binding) o).read(name) : (JsValue) o;
+    }
+
+    /**
+     * Assigns a declared slot (SetMutableBinding).
+     * <p>
+     * 선언된 칸에 대입한다(SetMutableBinding).
+     *
+     * @param slot   the slot / 칸 번호
+     * @param name   the name for error messages / 오류 메시지용 이름
+     * @param v      the value / 값
+     * @param strict true in strict mode code / 엄격 모드 코드이면 true
+     */
+    void writeSlot(int slot, String name, JsValue v, boolean strict) {
+        Object o = slots[slot];
+        if (o instanceof Binding) {
+            ((Binding) o).assign(name, v, strict);
+        } else {
+            slots[slot] = v;
+        }
+    }
+
+    /**
+     * Initializes a declared slot (InitializeBinding).
+     * <p>
+     * 선언된 칸을 초기화한다(InitializeBinding).
+     *
+     * @param slot the slot / 칸 번호
+     * @param v    the value / 값
+     */
+    void initializeSlot(int slot, JsValue v) {
+        Object o = slots[slot];
+        if (o instanceof Binding) {
+            ((Binding) o).value = v;
+            ((Binding) o).initialized = true;
+        } else {
+            slots[slot] = v;
+        }
+    }
+
+    /**
+     * Returns the binding object of a slot, wrapping a plain value first.
+     * <p>
+     * 칸의 바인딩 객체를 반환한다. 값만 있으면 먼저 감싼다.
+     *
+     * @param slot the slot / 칸 번호
+     * @return the binding or null if the slot is not declared / 바인딩. 선언되지 않았으면 null
+     */
+    private Binding boxed(int slot) {
+        Object o = slots[slot];
+        if (o == null || o instanceof Binding) {
+            return (Binding) o;
+        }
+        Binding b = new Binding();
+        b.initialized = true;
+        b.value = (JsValue) o;
+        slots[slot] = b;
+        return b;
+    }
+
+    /**
+     * Tests whether this environment declares a name in its bindings (not its object).
+     * <p>
+     * 이 환경의 바인딩(객체 제외)에 이름이 선언되어 있는지 검사한다.
+     *
+     * @param name the name / 이름
+     * @return true if declared / 선언되어 있으면 true
+     */
+    private boolean declaresBinding(String name) {
+        int slot = layout == null ? -1 : layout.indexOf(name);
+        if (slot >= 0) {
+            return slots != null && slots[slot] != null;
+        }
+        return extra != null && extra.containsKey(name);
     }
 
     /**
@@ -227,7 +320,7 @@ final class Environment {
     Binding own(String name) {
         int slot = layout == null ? -1 : layout.indexOf(name);
         if (slot >= 0) {
-            return slots == null ? null : slots[slot];
+            return slots == null ? null : boxed(slot);
         }
         return extra == null ? null : extra.get(name);
     }
@@ -241,7 +334,7 @@ final class Environment {
      * @return true if bound / 바인딩이 있으면 true
      */
     boolean has(String name) {
-        if (own(name) != null) {
+        if (declaresBinding(name)) {
             return true;
         }
         if (objectRecord != null && objectRecord.hasProperty(name)) {
@@ -286,9 +379,9 @@ final class Environment {
      * @return the value / 값
      */
     JsValue get(String name, boolean strict) {
-        Binding b = own(name);
-        if (b != null) {
-            return b.read(name);
+        if (declaresBinding(name)) {
+            int slot = layout == null ? -1 : layout.indexOf(name);
+            return slot >= 0 ? readSlot(slot, name) : extra.get(name).read(name);
         }
         if (withEnv && !objectRecord.hasProperty(name)) {
             if (strict) {
@@ -309,9 +402,13 @@ final class Environment {
      * @param strict true in strict mode code / 엄격 모드 코드이면 true
      */
     void set(String name, JsValue v, boolean strict) {
-        Binding b = own(name);
-        if (b != null) {
-            b.assign(name, v, strict);
+        if (declaresBinding(name)) {
+            int slot = layout == null ? -1 : layout.indexOf(name);
+            if (slot >= 0) {
+                writeSlot(slot, name, v, strict);
+            } else {
+                extra.get(name).assign(name, v, strict);
+            }
             return;
         }
         if (!objectRecord.set(name, v) && strict) {

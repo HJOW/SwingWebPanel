@@ -81,13 +81,12 @@ final class Patterns {
         case NodeType.IDENT:
             if (target.ref != null && target.ref.layout != null) {
                 // 파서가 예상한 칸의 바인딩에 바로 쓴다(P66-03-b).
-                Binding slot = env.resolve(target.ref);
-                if (slot != null) {
+                Environment owner = env.resolve(target.ref);
+                if (owner != null) {
                     if (mode == INIT) {
-                        slot.value = value;
-                        slot.initialized = true;
+                        owner.initializeSlot(target.ref.slot, value);
                     } else {
-                        slot.assign(target.name, value, ctx.strict);
+                        owner.writeSlot(target.ref.slot, target.name, value, ctx.strict);
                     }
                     return;
                 }

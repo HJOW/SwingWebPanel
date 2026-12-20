@@ -818,6 +818,10 @@ public final class Interpreter {
         if (f.defaultConstructor || info.body == null) {
             return;
         }
+        if (fenv.layout != null && info.simpleParams && !info.hasParamExpressions) {
+            instantiateInSlots(f, fenv, args, ctx);
+            return;
+        }
         String[] params = info.paramNames;
         boolean simple = info.simpleParams;
         // 매개변수 이름을 바인딩한다. 단순 목록이면 바로 초기화하고 아니면 사각지대로 시작한다.
@@ -875,6 +879,57 @@ public final class Interpreter {
                 b.value = fn;
                 b.initialized = true;
             }
+        }
+    }
+
+    /**
+     * FunctionDeclarationInstantiation for a function with simple parameters and no parameter expressions, writing the values
+     * into the slots the parser assigned instead of looking the names up (plan item P66-03-c). The bindings it creates are the
+     * same as those of {@link #functionDeclarationInstantiation}.
+     * <p>
+     * 매개변수가 단순하고 매개변수 식이 없는 함수의 FunctionDeclarationInstantiation. 이름을 찾지 않고 파서가 정한 칸에 값을 넣는다
+     * (계획 항목 P66-03-c). 만드는 바인딩은 {@link #functionDeclarationInstantiation} 과 같다.
+     *
+     * @param f    the function / 함수
+     * @param fenv the function environment with the function's layout / 함수의 배치를 가진 함수 환경
+     * @param args the arguments / 인수
+     * @param ctx  the context / 문맥
+     */
+    private void instantiateInSlots(ScriptFunction f, Environment fenv, JsValue[] args, Ctx ctx) {
+        FunctionInfo info = f.info;
+        ScopeInfo scope = info.scope;
+        Object[] slots = fenv.layout.size() == 0 ? null : new Object[fenv.layout.size()];
+        fenv.slots = slots;
+        int[] params = info.paramSlots;
+        // 같은 이름의 매개변수는 같은 칸이며 마지막 인수가 남는다.
+        for (int i = 0; i < params.length; i++) {
+            slots[params[i]] = i < args.length ? args[i] : Js.UNDEFINED;
+        }
+        if (info.argumentsSlot >= 0) {
+            JsObject argsObj = createArguments(f, args, fenv);
+            Binding ab = fenv.declare("arguments", !info.strict, true, argsObj);
+            ab.mutable = !info.strict;
+        }
+        int[] vars = info.varSlots;
+        // var 이름은 아직 없으면 undefined 로 만든다.
+        for (int i = 0; i < vars.length; i++) {
+            if (slots[vars[i]] == null) {
+                slots[vars[i]] = Js.UNDEFINED;
+            }
+        }
+        ctx.varEnv = fenv;
+        int[] lexicals = info.lexSlots;
+        // 렉시컬 이름은 일시적 사각지대의 바인딩이 필요하다.
+        for (int i = 0; i < lexicals.length; i++) {
+            Binding b = new Binding();
+            b.mutable = !scope.lexConst[i];
+            b.lexical = true;
+            slots[lexicals[i]] = b;
+        }
+        int[] functions = info.functionSlots;
+        // 함수 선언은 var 환경의 이름에 할당한다.
+        for (int i = 0; i < functions.length; i++) {
+            fenv.writeSlot(functions[i], scope.functions[i].a.name, createClosure(scope.functions[i].b, fenv, null), false);
         }
     }
 
