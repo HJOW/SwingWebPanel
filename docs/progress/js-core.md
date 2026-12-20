@@ -175,6 +175,8 @@ realm 의 intrinsic 이름(`getIntrinsic`): `%Object%`, `%Function%`, `%Array%`,
 
 ### 변경 이력 (Core API)
 
+- 2026-12-20 (P66-04-a): `JsObject`의 protected 필드 `properties`를 없앴다. 저장 방식은 공유 키 배치(shape)와 자기 표 두 가지이며 하위 클래스는 `getOwnPropertySlot`, `storeProperty`, `removeProperty`, `ownKeys`만 쓴다. 새 공개 메서드 `writeOwnData(Object, JsValue)`는 일반 객체의 자체 쓰기 가능 데이터 프로퍼티를 쓴다. 다른 공개 메서드의 계약은 같다.
+
 - 2026-12-20 (P66-02-a): `JsObject.getIndex(int, JsValue)`와 `setIndex(int, JsValue, JsValue)` 추가. 결과는 항상 인덱스의 십진 문자열 키로 부른 `get`/`set`과 같아야 한다. 요소를 숫자로 저장하는 하위 클래스만 재정의한다(`TypedArrayObject`). `get`/`set`을 재정의한 이국적 객체는 기본 구현이 그 메서드를 부르므로 따로 고칠 필요가 없다. `PropertyKeys.fromIndex`는 0~1023의 키를 공유한다.
 - 2026-12-20 (P66-01-c): 새 공개 클래스 `JsOptimizations`(realm별 최적화 묶음, 시스템 속성 `swingwebpanel.js.optimizations`)와 `JsRealm.getOptimizations()` 추가. 기존 시그니처는 바뀌지 않았다. 이 시점에는 어떤 묶음도 동작을 바꾸지 않는다.
 - 2026-11-16: 최초 공개 (P12-01~04).

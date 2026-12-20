@@ -475,9 +475,7 @@ final class Expressions {
         if (base.getClass() == JsObject.class && optimizations.isEnabled(JsOptimizations.FAST_PATHS)) {
             // 내부 메서드를 재정의하지 않은 일반 객체의 자체 쓰기 가능 데이터 프로퍼티는 기술자를 만들지 않고 값만 바꾼다(P66-02-e).
             // OrdinarySet 이 getOwnProperty 와 값만 있는 defineOwnProperty 를 거친 결과와 같다.
-            Property own = ((JsObject) base).getOwnPropertySlot(key);
-            if (own != null && !own.accessor && own.writable) {
-                own.value = value;
+            if (((JsObject) base).writeOwnData(key, value)) {
                 return;
             }
         }

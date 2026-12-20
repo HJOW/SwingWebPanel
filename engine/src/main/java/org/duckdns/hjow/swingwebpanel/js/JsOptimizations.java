@@ -83,6 +83,14 @@ public final class JsOptimizations {
     private int enabled;
 
     /**
+     * The Object.prototype of the realm, which carries the {@link #OBJECT_SHAPES} setting to its objects; null until the
+     * realm has created its built-ins.
+     * <p>
+     * realm 의 Object.prototype. {@link #OBJECT_SHAPES} 설정을 객체들에 전한다. realm 이 내장 객체를 만들기 전에는 null.
+     */
+    private JsObject objectPrototype;
+
+    /**
      * Creates the setting of a new realm from the system property {@link #PROPERTY}.
      * <p>
      * 시스템 속성 {@link #PROPERTY} 로 새 realm 의 설정을 만든다.
@@ -208,6 +216,21 @@ public final class JsOptimizations {
             throw new IllegalArgumentException("not an optimization group: " + groups);
         }
         enabled = on ? (enabled | groups) : (enabled & ~groups);
+        attach(objectPrototype);
+    }
+
+    /**
+     * Connects the setting to the Object.prototype of its realm.
+     * <p>
+     * 설정을 realm 의 Object.prototype 에 연결한다.
+     *
+     * @param prototype the Object.prototype, or null before it exists / Object.prototype. 아직 없으면 null
+     */
+    void attach(JsObject prototype) {
+        objectPrototype = prototype;
+        if (prototype != null) {
+            prototype.shapesAllowed = isEnabled(OBJECT_SHAPES);
+        }
     }
 
     /**

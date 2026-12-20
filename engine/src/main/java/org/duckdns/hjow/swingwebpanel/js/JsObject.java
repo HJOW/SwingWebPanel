@@ -1,6 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,11 +50,44 @@ public class JsObject extends JsWeakKey {
     protected boolean extensible = true;
 
     /**
-     * Own property table in creation order (allocated on first use).
+     * The shared key layout of the own properties (plan item P66-04-a), or null when the object has no property yet or
+     * keeps its own table in {@link #table}.
      * <p>
-     * 생성 순서를 유지하는 자체 프로퍼티 표(처음 쓸 때 만든다).
+     * 자체 프로퍼티의 공유 키 배치(계획 항목 P66-04-a). 아직 프로퍼티가 없거나 {@link #table} 에 자기 표를 두면 null.
      */
-    protected LinkedHashMap<Object, Property> properties;
+    private Shape shape;
+
+    /**
+     * The values of the keys of {@link #shape}: a {@link JsValue} for a writable, enumerable and configurable data property,
+     * else a {@link Property}. A value becomes a Property when a caller asks for the property object.
+     * <p>
+     * {@link #shape} 의 키에 대한 값. 쓰기·열거·설정이 모두 가능한 데이터 프로퍼티는 {@link JsValue}, 그 밖은 {@link Property} 다.
+     * 호출자가 프로퍼티 객체를 요청하면 값을 Property 로 바꾼다.
+     */
+    private Object[] values;
+
+    /**
+     * Own property table in creation order for objects that do not use a shape (allocated on first use).
+     * <p>
+     * shape 를 쓰지 않는 객체의, 생성 순서를 유지하는 자체 프로퍼티 표(처음 쓸 때 만든다).
+     */
+    private LinkedHashMap<Object, Property> table;
+
+    /**
+     * The empty shape from which objects that have this object as prototype grow their shapes; created on first use.
+     * <p>
+     * 이 객체를 프로토타입으로 하는 객체들의 shape 가 자라는 빈 shape. 처음 쓸 때 만든다.
+     */
+    private Shape childRoot;
+
+    /**
+     * True only for the Object.prototype of a realm with {@link JsOptimizations#OBJECT_SHAPES} enabled: objects whose
+     * prototype chain ends here may use shapes.
+     * <p>
+     * {@link JsOptimizations#OBJECT_SHAPES} 가 켜진 realm 의 Object.prototype 에서만 true. 프로토타입 체인이 여기서 끝나는 객체는
+     * shape 를 쓸 수 있다.
+     */
+    boolean shapesAllowed;
 
     /**
      * Creates an object without a prototype.
@@ -242,7 +276,78 @@ public class JsObject extends JsWeakKey {
      * @return the property or null / 프로퍼티 또는 null
      */
     public Property getOwnPropertySlot(Object key) {
-        return properties == null ? null : properties.get(key);
+        return tableSlot(key);
+    }
+
+    /**
+     * Returns the property stored by this class for a key, ignoring virtual properties of exotic subclasses.
+     * <p>
+     * 이국적 하위 클래스의 가상 프로퍼티를 빼고 이 클래스가 저장한 키의 프로퍼티를 반환한다.
+     *
+     * @param key the key / 키
+     * @return the property or null / 프로퍼티 또는 null
+     */
+    private Property tableSlot(Object key) {
+        if (shape != null) {
+            int i = shape.indexOf(key);
+            return i < 0 ? null : boxed(i);
+        }
+        return table == null ? null : table.get(key);
+    }
+
+    /**
+     * Returns the property object of one position of the shape, creating it from the stored value.
+     * <p>
+     * shape 의 한 위치에 대한 프로퍼티 객체를 반환한다. 저장한 값으로 만들 수 있다.
+     *
+     * @param i the position / 위치
+     * @return the property, which stays in the values / values 에 남는 프로퍼티
+     */
+    private Property boxed(int i) {
+        Object v = values[i];
+        if (v instanceof Property) {
+            return (Property) v;
+        }
+        Property p = Property.data((JsValue) v, true, true, true);
+        values[i] = p;
+        return p;
+    }
+
+    /**
+     * Writes the value of an own writable data property of an ordinary object without creating a descriptor. The result is
+     * that of [[Set]] with this object as receiver.
+     * <p>
+     * 일반 객체의 자체 쓰기 가능 데이터 프로퍼티 값을 기술자를 만들지 않고 쓴다. 결과는 이 객체를 receiver 로 한 [[Set]] 과 같다.
+     *
+     * @param key   the key / 키
+     * @param value the value / 값
+     * @return false if the object is not ordinary or has no such property, and nothing was written / 일반 객체가 아니거나 그런
+     *         프로퍼티가 없어 아무것도 쓰지 않았으면 false
+     */
+    public final boolean writeOwnData(Object key, JsValue value) {
+        if (getClass() != JsObject.class) {
+            return false;
+        }
+        Property p;
+        if (shape != null) {
+            int i = shape.indexOf(key);
+            if (i < 0) {
+                return false;
+            }
+            Object v = values[i];
+            if (!(v instanceof Property)) {
+                values[i] = value;
+                return true;
+            }
+            p = (Property) v;
+        } else {
+            p = table == null ? null : table.get(key);
+        }
+        if (p == null || p.accessor || !p.writable) {
+            return false;
+        }
+        p.value = value;
+        return true;
     }
 
     /**
@@ -268,8 +373,7 @@ public class JsObject extends JsWeakKey {
      * @return true on success, false if the definition is rejected / 성공하면 true, 거부되면 false
      */
     public boolean defineOwnProperty(Object key, PropertyDescriptor desc) {
-        Property current = properties == null ? null : properties.get(key);
-        return validateAndApply(key, desc, current);
+        return validateAndApply(key, desc, tableSlot(key));
     }
 
     /**
@@ -381,10 +485,95 @@ public class JsObject extends JsWeakKey {
      * @param p   the property / 프로퍼티
      */
     protected void storeProperty(Object key, Property p) {
-        if (properties == null) {
-            properties = new LinkedHashMap<Object, Property>();
+        if (shape != null) {
+            int i = shape.indexOf(key);
+            if (i >= 0) {
+                values[i] = p;
+                return;
+            }
+            if (append(shape, key, p)) {
+                return;
+            }
+            toTable();
+        } else if (table == null) {
+            Shape root = prototype == null ? null : prototype.rootShape();
+            if (root != null && append(root, key, p)) {
+                return;
+            }
+            table = new LinkedHashMap<Object, Property>();
         }
-        properties.put(key, p);
+        table.put(key, p);
+    }
+
+    /**
+     * Appends a new key to a shape mode object.
+     * <p>
+     * shape 방식의 객체에 새 키를 더한다.
+     *
+     * @param from  the current shape, or the root for the first key / 현재 shape. 첫 키는 뿌리
+     * @param key   a key that the object does not have / 객체에 없는 키
+     * @param entry the value or property to store / 저장할 값 또는 프로퍼티
+     * @return false if the object has to use its own table / 객체가 자기 표를 써야 하면 false
+     */
+    private boolean append(Shape from, Object key, Object entry) {
+        // 배열 인덱스 키는 나열 순서가 달라 shape 에 두지 않는다.
+        if (key instanceof String && PropertyKeys.arrayIndex((String) key) >= 0) {
+            return false;
+        }
+        Shape next = from.add(key);
+        if (next == null) {
+            return false;
+        }
+        int n = next.keys.length;
+        if (values == null) {
+            values = new Object[2];
+        } else if (values.length < n) {
+            Object[] grown = new Object[n * 2];
+            System.arraycopy(values, 0, grown, 0, n - 1);
+            values = grown;
+        }
+        values[n - 1] = entry;
+        shape = next;
+        return true;
+    }
+
+    /**
+     * Returns the root shape for objects that have this object as prototype.
+     * <p>
+     * 이 객체를 프로토타입으로 하는 객체의 뿌리 shape 를 반환한다.
+     *
+     * @return the root, or null if they must use their own tables / 뿌리. 자기 표를 써야 하면 null
+     */
+    private Shape rootShape() {
+        if (childRoot == null) {
+            JsObject end = this;
+            // shape 를 허용하는지는 체인 끝의 Object.prototype 이 정한다.
+            while (end.prototype != null) {
+                end = end.prototype;
+            }
+            if (!end.shapesAllowed) {
+                return null;
+            }
+            childRoot = new Shape();
+        }
+        return childRoot;
+    }
+
+    /**
+     * Moves the properties of a shape mode object to its own table.
+     * <p>
+     * shape 방식 객체의 프로퍼티를 자기 표로 옮긴다.
+     */
+    private void toTable() {
+        Object[] keys = shape.keys;
+        LinkedHashMap<Object, Property> map = new LinkedHashMap<Object, Property>(keys.length * 2);
+        // 생성 순서대로 옮긴다.
+        for (int i = 0; i < keys.length; i++) {
+            map.put(keys[i], boxed(i));
+        }
+        table = map;
+        shape = null;
+        values = null;
     }
 
     /**
@@ -395,8 +584,14 @@ public class JsObject extends JsWeakKey {
      * @param key the key / 키
      */
     protected void removeProperty(Object key) {
-        if (properties != null) {
-            properties.remove(key);
+        if (shape != null) {
+            if (shape.indexOf(key) < 0) {
+                return;
+            }
+            toTable();
+        }
+        if (table != null) {
+            table.remove(key);
         }
     }
 
@@ -409,7 +604,8 @@ public class JsObject extends JsWeakKey {
      * @return true if the object or its prototype chain has the property / 객체나 프로토타입 체인에 있으면 true
      */
     public boolean hasProperty(Object key) {
-        if (getOwnPropertySlot(key) != null) {
+        // 일반 객체의 shape 방식에서는 프로퍼티 객체를 만들지 않고 검사한다. 재정의할 수 있는 hasOwnProperty 는 부르지 않는다.
+        if (shape != null && getClass() == JsObject.class ? shape.indexOf(key) >= 0 : getOwnPropertySlot(key) != null) {
             return true;
         }
         JsObject parent = getPrototypeOf();
@@ -425,6 +621,9 @@ public class JsObject extends JsWeakKey {
      * @return true if own property exists / 자체 프로퍼티가 있으면 true
      */
     public boolean hasOwnProperty(Object key) {
+        if (shape != null && getClass() == JsObject.class) {
+            return shape.indexOf(key) >= 0;
+        }
         return getOwnPropertySlot(key) != null;
     }
 
@@ -438,7 +637,22 @@ public class JsObject extends JsWeakKey {
      * @return the value or undefined / 값 또는 undefined
      */
     public JsValue get(Object key, JsValue receiver) {
-        Property p = getOwnPropertySlot(key);
+        Property p;
+        if (shape != null && getClass() == JsObject.class) {
+            // 일반 객체는 저장한 값을 프로퍼티 객체로 바꾸지 않고 읽는다.
+            int i = shape.indexOf(key);
+            if (i < 0) {
+                p = null;
+            } else {
+                Object v = values[i];
+                if (!(v instanceof Property)) {
+                    return (JsValue) v;
+                }
+                p = (Property) v;
+            }
+        } else {
+            p = getOwnPropertySlot(key);
+        }
         if (p == null) {
             JsObject parent = getPrototypeOf();
             if (parent == null) {
@@ -510,22 +724,27 @@ public class JsObject extends JsWeakKey {
      * @return false if the assignment is rejected (strict code throws a TypeError) / 거부되면 false(엄격 모드 코드는 TypeError)
      */
     public boolean set(Object key, JsValue value, JsValue receiver) {
+        if (receiver == this && writeOwnData(key, value)) {
+            return true;
+        }
         Property own = getOwnPropertySlot(key);
         if (own == null) {
             JsObject parent = getPrototypeOf();
             if (parent != null) {
                 return parent.set(key, value, receiver);
             }
-            own = Property.data(Js.UNDEFINED, true, true, true);
         }
-        if (!own.accessor) {
-            if (!own.writable) {
+        if (own == null || !own.accessor) {
+            if (own != null && !own.writable) {
                 return false;
             }
             if (!(receiver instanceof JsObject)) {
                 return false;
             }
             JsObject r = (JsObject) receiver;
+            if (r.getClass() == JsObject.class && !r.hasOwnProperty(key)) {
+                return r.createDataProperty(key, value);
+            }
             // receiver 에 이미 같은 키가 있으면 값만 바꾸고, 없으면 새 데이터 프로퍼티를 만든다.
             PropertyDescriptor existing = r.getOwnProperty(key);
             if (existing != null) {
@@ -602,13 +821,18 @@ public class JsObject extends JsWeakKey {
      */
     public List<Object> ownKeys() {
         List<Object> result = new ArrayList<Object>();
-        if (properties == null || properties.isEmpty()) {
+        Iterable<Object> stored;
+        if (shape != null) {
+            stored = Arrays.asList(shape.keys);
+        } else if (table != null) {
+            stored = table.keySet();
+        } else {
             return result;
         }
         List<Long> indices = null;
         List<Object> symbols = null;
         // 키를 인덱스, 문자열, 심볼로 나눈다.
-        for (Object k : properties.keySet()) {
+        for (Object k : stored) {
             if (k instanceof String) {
                 long idx = PropertyKeys.arrayIndex((String) k);
                 if (idx >= 0) {
@@ -653,6 +877,25 @@ public class JsObject extends JsWeakKey {
      * @return true on success / 성공하면 true
      */
     public final boolean createDataProperty(Object key, JsValue value) {
+        if (getClass() == JsObject.class && extensible && value != null && table == null) {
+            // 일반 객체의 shape 방식에서는 기술자와 프로퍼티 객체를 만들지 않는다.
+            if (shape != null) {
+                int i = shape.indexOf(key);
+                if (i < 0) {
+                    if (append(shape, key, value)) {
+                        return true;
+                    }
+                } else if (!(values[i] instanceof Property)) {
+                    values[i] = value;
+                    return true;
+                }
+            } else if (prototype != null) {
+                Shape root = prototype.rootShape();
+                if (root != null && append(root, key, value)) {
+                    return true;
+                }
+            }
+        }
         return defineOwnProperty(key, PropertyDescriptor.data(value, true, true, true));
     }
 
