@@ -539,6 +539,13 @@ final class Expressions {
      * @return the result / 결과
      */
     JsValue applyBinary(int op, JsValue l, JsValue r) {
+        if (l instanceof JsNumber && r instanceof JsNumber && optimizations.isEnabled(JsOptimizations.FAST_PATHS)) {
+            // 두 피연산자가 Number 이면 형 변환 없이 바로 계산한다(P66-02-b). in 과 instanceof 는 아래 일반 경로로 간다.
+            JsValue fast = numberBinary(op, ((JsNumber) l).getValue(), ((JsNumber) r).getValue());
+            if (fast != null) {
+                return fast;
+            }
+        }
         switch (op) {
         case Op.ADD: {
             JsValue sum = Ops.add(l, r);
@@ -669,6 +676,76 @@ final class Expressions {
     }
 
     /**
+     * Applies an arithmetic, bitwise, shift, relational or equality operator to two Numbers (plan item P66-02-b). The results
+     * are the ones of the general path in {@link #applyBinary(int, JsValue, JsValue)}.
+     * <p>
+     * 두 Number 에 산술·비트·시프트·관계·동등 연산자를 적용한다(계획 항목 P66-02-b). 결과는
+     * {@link #applyBinary(int, JsValue, JsValue)} 의 일반 경로와 같다.
+     *
+     * @param op the operator code / 연산자 코드
+     * @param x  the left number / 왼쪽 수
+     * @param y  the right number / 오른쪽 수
+     * @return the result, or null for operators that are not numeric / 결과. 수치 연산자가 아니면 null
+     */
+    private static JsValue numberBinary(int op, double x, double y) {
+        switch (op) {
+        case Op.ADD:
+            return JsNumber.of(x + y);
+        case Op.SUB:
+            return JsNumber.of(x - y);
+        case Op.MUL:
+            return JsNumber.of(x * y);
+        case Op.DIV:
+            return JsNumber.of(x / y);
+        case Op.MOD:
+            return JsNumber.of(x % y);
+        case Op.EXP:
+            return JsNumber.of(Math.pow(x, y));
+        case Op.SHL:
+            return JsNumber.of(int32(x) << (int32(y) & 31));
+        case Op.SHR:
+            return JsNumber.of(int32(x) >> (int32(y) & 31));
+        case Op.USHR:
+            return JsNumber.of((double) ((int32(x) & 0xFFFFFFFFL) >>> (int32(y) & 31)));
+        case Op.LT:
+            return JsBoolean.of(x < y);
+        case Op.GT:
+            return JsBoolean.of(x > y);
+        case Op.LE:
+            return JsBoolean.of(x <= y);
+        case Op.GE:
+            return JsBoolean.of(x >= y);
+        case Op.EQ:
+        case Op.SEQ:
+            return JsBoolean.of(x == y);
+        case Op.NE:
+        case Op.SNE:
+            return JsBoolean.of(x != y);
+        case Op.BITAND:
+            return JsNumber.of(int32(x) & int32(y));
+        case Op.BITOR:
+            return JsNumber.of(int32(x) | int32(y));
+        case Op.BITXOR:
+            return JsNumber.of(int32(x) ^ int32(y));
+        default:
+            return null;
+        }
+    }
+
+    /**
+     * ToInt32 of a number with a short path for values that already are 32-bit integers.
+     * <p>
+     * 수의 ToInt32. 이미 32비트 정수인 값은 짧은 경로로 처리한다.
+     *
+     * @param d the number / 수
+     * @return the 32-bit integer / 32비트 정수
+     */
+    private static int int32(double d) {
+        int i = (int) d;
+        return i == d ? i : Ops.toInt32(d);
+    }
+
+    /**
      * Requires both numeric values to be Number or both to be BigInt.
      * <p>
      * 두 수치 값이 모두 Number 이거나 모두 BigInt 이도록 요구한다.
@@ -749,14 +826,22 @@ final class Expressions {
         case Op.NOT:
             return JsBoolean.of(!Ops.toBoolean(memo(st, n.a, env, ctx)));
         case Op.NEG: {
-            JsValue value = Ops.toNumeric(memo(st, n.a, env, ctx));
+            JsValue operand = memo(st, n.a, env, ctx);
+            if (operand instanceof JsNumber && optimizations.isEnabled(JsOptimizations.FAST_PATHS)) {
+                return JsNumber.of(-((JsNumber) operand).getValue());
+            }
+            JsValue value = Ops.toNumeric(operand);
             return value instanceof JsBigInt ? JsBigInt.of(((JsBigInt) value).getValue().negate())
                     : JsNumber.of(-((JsNumber) value).getValue());
         }
         case Op.POS:
             return JsNumber.of(Ops.toNumber(memo(st, n.a, env, ctx)));
         case Op.BITNOT: {
-            JsValue value = Ops.toNumeric(memo(st, n.a, env, ctx));
+            JsValue operand = memo(st, n.a, env, ctx);
+            if (operand instanceof JsNumber && optimizations.isEnabled(JsOptimizations.FAST_PATHS)) {
+                return JsNumber.of(~int32(((JsNumber) operand).getValue()));
+            }
+            JsValue value = Ops.toNumeric(operand);
             return value instanceof JsBigInt ? JsBigInt.of(((JsBigInt) value).getValue().not())
                     : JsNumber.of(~Ops.toInt32(((JsNumber) value).getValue()));
         }
@@ -805,7 +890,9 @@ final class Expressions {
         if (replay(st)) {
             old = (JsValue) take(st);
         } else {
-            old = Ops.toNumeric(ref.getValue());
+            JsValue current = ref.getValue();
+            // Number 는 이미 수치 값이므로 변환을 건너뛴다(P66-02-b).
+            old = current instanceof JsNumber && optimizations.isEnabled(JsOptimizations.FAST_PATHS) ? current : Ops.toNumeric(current);
             save(st, old);
         }
         JsValue nv = old instanceof JsBigInt
