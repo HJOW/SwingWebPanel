@@ -598,6 +598,27 @@ final class Expressions {
     // ------------------------------------------------------------------ operators
 
     /**
+     * The <code>+</code> operator of operands that the number fast path did not take.
+     * <p>
+     * Number 빠른 경로를 타지 않은 피연산자의 <code>+</code> 연산.
+     *
+     * @param l the left value / 왼쪽 값
+     * @param r the right value / 오른쪽 값
+     * @return the sum or concatenation / 합 또는 연결
+     */
+    private JsValue addValues(JsValue l, JsValue r) {
+        JsValue sum = Ops.add(l, r);
+        if (sum instanceof JsString) {
+            in.limits.checkStringLength(((JsString) sum).length());
+            if (!optimizations.isEnabled(JsOptimizations.FAST_PATHS)) {
+                // 빠른 경로를 끄면 연결을 바로 만든다(P66-07).
+                ((JsString) sum).getValue();
+            }
+        }
+        return sum;
+    }
+
+    /**
      * Applies a binary operator to two evaluated operands.
      * <p>
      * 평가가 끝난 두 피연산자에 이항 연산자를 적용한다.
@@ -616,17 +637,8 @@ final class Expressions {
             }
         }
         switch (op) {
-        case Op.ADD: {
-            JsValue sum = Ops.add(l, r);
-            if (sum instanceof JsString) {
-                in.limits.checkStringLength(((JsString) sum).length());
-                if (!optimizations.isEnabled(JsOptimizations.FAST_PATHS)) {
-                    // 빠른 경로를 끄면 연결을 바로 만든다(P66-07).
-                    ((JsString) sum).getValue();
-                }
-            }
-            return sum;
-        }
+        case Op.ADD:
+            return addValues(l, r);
         case Op.SUB: {
             JsValue a = Ops.toNumeric(l);
             JsValue b = Ops.toNumeric(r);
