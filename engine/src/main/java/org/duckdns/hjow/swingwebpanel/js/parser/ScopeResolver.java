@@ -573,12 +573,12 @@ final class ScopeResolver {
                 return false;
             }
         }
-        for (int i = 0; i < scope.lexNames.length; i++) {
+        for (int i = 0; i < scope.lexNames.length; i++) { // 렉시컬 선언이 가리는지 확인한다.
             if ("arguments".equals(scope.lexNames[i])) {
                 return false;
             }
         }
-        for (int i = 0; i < scope.functions.length; i++) {
+        for (int i = 0; i < scope.functions.length; i++) { // 함수 선언이 가리는지 확인한다.
             if ("arguments".equals(scope.functions[i].a.name)) {
                 return false;
             }
