@@ -110,13 +110,6 @@ public final class Interpreter {
     private int depth;
 
     /**
-     * Default prototypes of the four function kinds, filled on first use (plan item P66-02-f).
-     * <p>
-     * 함수 종류 네 가지의 기본 프로토타입. 처음 쓸 때 채운다(계획 항목 P66-02-f).
-     */
-    private final JsObject[] functionPrototypes = new JsObject[4];
-
-    /**
      * Successfully loaded modules by resolved key and attributes, shared in this realm.
      * <p>
      * 해석된 키와 속성으로 찾는 불러온 모듈. 이 realm의 모든 import가 공유한다.
@@ -539,31 +532,9 @@ public final class Interpreter {
      */
     ScriptFunction createClosure(Node fnNode, Environment env, String nameHint) {
         FunctionInfo info = fnNode.fn;
-        JsObject proto = functionPrototype(info.generator, info.async);
+        JsObject proto = realm.getIntrinsic(functionPrototypeName(info.generator, info.async));
         String name = info.name.length() > 0 ? info.name : (nameHint != null ? nameHint : "");
         return new ScriptFunction(this, realm, proto == null ? realm.getFunctionPrototype() : proto, info, env, name);
-    }
-
-    /**
-     * Returns the default prototype of a function kind, caching it when the fast paths are on.
-     * <p>
-     * 함수 종류의 기본 프로토타입을 돌려준다. 빠른 경로가 켜져 있으면 기억해 둔다.
-     *
-     * @param generator whether the function yields / 함수의 yield 지원 여부
-     * @param async whether the function is asynchronous / 비동기 함수 여부
-     * @return the prototype or null if the intrinsic is not installed / 프로토타입. 내장 객체가 없으면 null
-     */
-    private JsObject functionPrototype(boolean generator, boolean async) {
-        if (!realm.getOptimizations().isEnabled(JsOptimizations.FAST_PATHS)) {
-            return realm.getIntrinsic(functionPrototypeName(generator, async));
-        }
-        int kind = (async ? 2 : 0) + (generator ? 1 : 0);
-        JsObject proto = functionPrototypes[kind];
-        if (proto == null) {
-            proto = realm.getIntrinsic(functionPrototypeName(generator, async));
-            functionPrototypes[kind] = proto;
-        }
-        return proto;
     }
 
     /**
