@@ -48,9 +48,11 @@ public final class JsOptimizations {
     public static final int OBJECT_SHAPES = 4;
 
     /**
-     * Specialized execution trees (plan item P66-05), name <code>exec-tree</code>.
+     * Specialized execution trees (plan item P66-05), name <code>exec-tree</code>. They were not implemented, so this group
+     * changes nothing; the name stays accepted.
      * <p>
-     * 특수화한 실행 트리(계획 항목 P66-05). 이름 <code>exec-tree</code>.
+     * 특수화한 실행 트리(계획 항목 P66-05). 이름 <code>exec-tree</code>. 구현하지 않았으므로 이 묶음은 아무것도 바꾸지 않으며 이름은 계속
+     * 받는다.
      */
     public static final int EXEC_TREE = 8;
 
