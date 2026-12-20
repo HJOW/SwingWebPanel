@@ -128,3 +128,8 @@ done
 - 같은 Java 6u24에서 실패한 탭 수거 사례를 독립 JVM으로 3회 실행하자 모두 12개 중 1개가 남았다(`build/lnx-01-lifecycle-repeat.log`). AWT 이벤트 큐에 빈 작업을 추가한 3회와 약한 참조 개수 확인을 별도 메서드로 분리한 3회도 모두 같은 실패였다(`build/lnx-01-lifecycle-{sentinel,count}-probe.log`). 단순히 대기나 검사 방법만 바꿔 통과시킨 결과는 없다.
 - 진단용 실행의 힙에서 강한 참조 경로 하나가 X11 커서 관리자의 정적 관리자 → 닫힌 개발자 도구 `JDialog` → 콘솔 → `DevToolsEvaluation` → `BrowserSession` → 탭 패널로 이어졌다(`build/lnx-01-lifecycle-jhat-roots.html`). 이는 해당 힙에서 관찰한 경로이며 다른 경로가 없다는 증거는 아니다. 개발자 도구의 탭 내용만 분리한 임시 수정도 같은 수거 실패를 보였고(`build/lnx-01-lifecycle-product-probe.log`), 검증되지 않아 제품 소스에서 되돌렸다. 분석용 힙 덤프와 로그는 `build/lnx-01-lifecycle-*`에 있으며 저장소 커밋에는 포함하지 않는다.
 - 사용자 요청으로 이 지점에서 작업을 일시 중지한다. 재개 시 닫힌 개발자 도구 창과 그 외 보유 경로를 더 분석하고 수거 및 개발자 도구 열기·닫기 회귀를 검증한 뒤 전체 회귀와 최신 배포 산출물을 다시 확인한다. 실제 물리 하드웨어 검증은 계속 제외하며 다음 기능 작업 P64-05-a는 P65보다 먼저 수행한다.
+
+### 2026-12-20 Windows PC에서의 재확인
+
+- 이 PC(Windows 10 Pro)에서 WSL `Ubuntu-26.04`는 한 번 시작됐으나(JDK 25만 있음), 같은 날 다시 시작하려 하자 `Wsl/Service/CreateInstance/CreateVm/HCS/ERROR_NO_SYSTEM_RESOURCES`로 두 번 실패했다(그때 물리 메모리 13.9 GB 중 4.5 GB 사용 가능).
+- Linux용 JDK 6은 이 PC와 WSL에 없다. 받으려면 사용자 허락이 필요하다. 따라서 LNX-01의 남은 항목은 이 PC에서 진행하지 못했고 미완료로 유지한다. P55-05-b2(실제 마이크)와 P63-05-a2-b3(JPEG XL 전체 규격)은 2026-12-16 사용자 결정에 따라 생략한 상태 그대로다.
