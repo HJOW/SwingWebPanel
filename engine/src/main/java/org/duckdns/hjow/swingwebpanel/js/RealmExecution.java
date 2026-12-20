@@ -7,17 +7,49 @@ package org.duckdns.hjow.swingwebpanel.js;
  */
 public final class RealmExecution {
 
-    /** Innermost executing realm for each thread. / 스레드마다 가장 안쪽에서 실행하는 realm. */
-    private static final ThreadLocal<JsRealm> ACTIVE = new ThreadLocal<JsRealm>();
+    /** Execution state of each thread, kept in one object so that entering a call reads a single thread local (P66-02-f).
+     * / 스레드마다의 실행 상태. 호출에 들어갈 때 스레드 로컬을 한 번만 읽도록 객체 하나에 둔다(P66-02-f). */
+    private static final ThreadLocal<State> STATE = new ThreadLocal<State>() {
+        /**
+         * Creates the empty state of a thread.
+         * <p>
+         * 스레드의 빈 상태를 만든다.
+         *
+         * @return the state / 상태
+         */
+        @Override
+        protected State initialValue() {
+            return new State();
+        }
+    };
 
-    /** Innermost executing ECMAScript code's realm. / 가장 안쪽에서 ECMAScript 코드를 실행하는 realm. */
-    private static final ThreadLocal<JsRealm> SCRIPT = new ThreadLocal<JsRealm>();
+    /**
+     * The mutable execution state of one thread. The fields are null outside execution scopes, so the object retains no realm
+     * after the scopes are restored.
+     * <p>
+     * 스레드 하나의 변경 가능한 실행 상태. 실행 범위 밖에서는 필드가 null 이므로 범위를 복원한 뒤에는 realm 을 붙잡지 않는다.
+     */
+    private static final class State {
+        /** Innermost executing realm. / 가장 안쪽에서 실행하는 realm. */
+        JsRealm active;
 
-    /** Innermost non-null script or module record. / 가장 안쪽의 null이 아닌 스크립트 또는 모듈 레코드. */
-    private static final ThreadLocal<ScriptReference> SCRIPT_SOURCE = new ThreadLocal<ScriptReference>();
+        /** Innermost executing ECMAScript code's realm. / 가장 안쪽에서 ECMAScript 코드를 실행하는 realm. */
+        JsRealm script;
 
-    /** Backup incumbent realm supplied by a browser job callback. / 브라우저 작업 콜백이 제공하는 예비 incumbent realm. */
-    private static final ThreadLocal<JsRealm> INCUMBENT = new ThreadLocal<JsRealm>();
+        /** Innermost non-null script or module record. / 가장 안쪽의 null이 아닌 스크립트 또는 모듈 레코드. */
+        ScriptReference source;
+
+        /** Backup incumbent realm supplied by a browser job callback. / 브라우저 작업 콜백이 제공하는 예비 incumbent realm. */
+        JsRealm incumbent;
+
+        /**
+         * Creates an empty state.
+         * <p>
+         * 빈 상태를 만든다.
+         */
+        State() {
+        }
+    }
 
     /** Static execution scope. / 정적 실행 범위. */
     private RealmExecution() {
@@ -31,7 +63,7 @@ public final class RealmExecution {
      * @return current realm / 현재 realm
      */
     public static JsRealm current() {
-        return ACTIVE.get();
+        return STATE.get().active;
     }
 
     /**
@@ -42,7 +74,7 @@ public final class RealmExecution {
      * @return current script realm, or null / 현재 스크립트 realm 또는 null
      */
     public static JsRealm currentScript() {
-        return SCRIPT.get();
+        return STATE.get().script;
     }
 
     /**
@@ -65,7 +97,7 @@ public final class RealmExecution {
      * @return the active record or null / 활성 레코드 또는 null
      */
     public static ScriptReference currentScriptReference() {
-        return SCRIPT_SOURCE.get();
+        return STATE.get().source;
     }
 
     /**
@@ -124,8 +156,8 @@ public final class RealmExecution {
      * @return the incumbent realm, or null / incumbent realm 또는 null
      */
     public static JsRealm currentIncumbent() {
-        JsRealm script = SCRIPT.get();
-        return script == null ? INCUMBENT.get() : script;
+        State state = STATE.get();
+        return state.script == null ? state.incumbent : state.script;
     }
 
     /**
@@ -138,11 +170,12 @@ public final class RealmExecution {
      * @return prior state for restoration / 복원할 이전 상태
      */
     public static CallbackScope enterJobCallback(JsRealm incumbent, ScriptReference source) {
-        CallbackScope previous = new CallbackScope(INCUMBENT.get(), SCRIPT_SOURCE.get());
-        INCUMBENT.set(incumbent);
+        State state = STATE.get();
+        CallbackScope previous = new CallbackScope(state.incumbent, state.source);
+        state.incumbent = incumbent;
         // 실제 스크립트가 없으면 호출자를 바꾸지 않고 예비 realm만 제공한다.
         if (source != null) {
-            SCRIPT_SOURCE.set(source);
+            state.source = source;
         }
         return previous;
     }
@@ -155,27 +188,9 @@ public final class RealmExecution {
      * @param previous the saved prior state / 저장한 이전 상태
      */
     public static void restoreJobCallback(CallbackScope previous) {
-        if (previous.incumbent == null) {
-            INCUMBENT.remove();
-        } else {
-            INCUMBENT.set(previous.incumbent);
-        }
-        setScriptSource(previous.source);
-    }
-
-    /**
-     * Replaces or clears the active record.
-     * <p>
-     * 활성 레코드를 교체하거나 지운다.
-     *
-     * @param source the new record or null / 새 레코드 또는 null
-     */
-    private static void setScriptSource(ScriptReference source) {
-        if (source == null) {
-            SCRIPT_SOURCE.remove();
-        } else {
-            SCRIPT_SOURCE.set(source);
-        }
+        State state = STATE.get();
+        state.incumbent = previous.incumbent;
+        state.source = previous.source;
     }
 
     /**
@@ -214,10 +229,9 @@ public final class RealmExecution {
      * @return previous realm, or null / 이전 realm 또는 null
      */
     public static JsRealm enter(JsRealm realm) {
-        JsRealm previous = ACTIVE.get();
-        if (previous != realm) {
-            ACTIVE.set(realm);
-        }
+        State state = STATE.get();
+        JsRealm previous = state.active;
+        state.active = realm;
         return previous;
     }
 
@@ -229,11 +243,7 @@ public final class RealmExecution {
      * @param previous previously returned realm, or null / 시작할 때 반환한 이전 realm 또는 null
      */
     public static void restore(JsRealm previous) {
-        if (previous == null) {
-            ACTIVE.remove();
-        } else if (ACTIVE.get() != previous) {
-            ACTIVE.set(previous);
-        }
+        STATE.get().active = previous;
     }
 
     /**
@@ -271,7 +281,8 @@ public final class RealmExecution {
      * @return previous state for restoration / 복원할 이전 상태
      */
     public static ScriptScope enterScriptRecord(JsRealm realm, ScriptReference source) {
-        return replaceScriptRecord(realm, source == null ? SCRIPT_SOURCE.get() : source);
+        State state = STATE.get();
+        return replaceScriptRecord(state, realm, source == null ? state.source : source);
     }
 
     /**
@@ -285,7 +296,7 @@ public final class RealmExecution {
      * @return previous state for restoration / 복원할 이전 상태
      */
     public static ScriptScope enterRecordlessCompilation(JsRealm realm) {
-        return replaceScriptRecord(realm, null);
+        return replaceScriptRecord(STATE.get(), realm, null);
     }
 
     /**
@@ -293,23 +304,21 @@ public final class RealmExecution {
      * <p>
      * 적용할 실행 상태를 설정하고 교체된 필드를 반환한다.
      *
+     * @param state the state of the current thread / 현재 스레드의 상태
      * @param realm entering realm / 실행할 렐름
      * @param source the effective record / 적용할 레코드
      * @return previous state for restoration / 복원할 이전 상태
      */
-    private static ScriptScope replaceScriptRecord(JsRealm realm, ScriptReference source) {
-        JsRealm previousScript = SCRIPT.get();
-        JsRealm previous = enter(realm);
-        ScriptReference previousSource = SCRIPT_SOURCE.get();
+    private static ScriptScope replaceScriptRecord(State state, JsRealm realm, ScriptReference source) {
+        JsRealm previousScript = state.script;
+        JsRealm previous = state.active;
+        ScriptReference previousSource = state.source;
         if (previous == realm && previousScript == realm && previousSource == source) {
             return null;
         }
-        if (previousScript != realm) {
-            SCRIPT.set(realm);
-        }
-        if (source != previousSource) {
-            setScriptSource(source);
-        }
+        state.active = realm;
+        state.script = realm;
+        state.source = source;
         return new ScriptScope(previous, previousScript, previousSource);
     }
 
@@ -322,15 +331,10 @@ public final class RealmExecution {
      */
     public static void restoreScript(ScriptScope scope) {
         if (scope != null) {
-            restore(scope.previous);
-            if (scope.previousScript == null) {
-                SCRIPT.remove();
-            } else if (SCRIPT.get() != scope.previousScript) {
-                SCRIPT.set(scope.previousScript);
-            }
-            if (SCRIPT_SOURCE.get() != scope.previousSource) {
-                setScriptSource(scope.previousSource);
-            }
+            State state = STATE.get();
+            state.active = scope.previous;
+            state.script = scope.previousScript;
+            state.source = scope.previousSource;
         }
     }
 

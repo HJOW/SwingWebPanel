@@ -83,10 +83,7 @@ public class StaticStateAuditTest {
         // 스레드 로컬: 호출이 끝나면 비우는 재진입 방지용 자료.
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.builtins.stringarray.ArrayMethods#JOINING", "ThreadLocal of arrays being joined (cycle detection), cleared when join returns");
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.host.PageScripts#ENTRY", "ThreadLocal of the page whose task runs outermost on the thread (the entry of the sandbox rules for navigation); set when a task starts and removed in its finally, so nothing stays after the task (P20-02)");
-        REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.RealmExecution#ACTIVE", "running realm restored or removed by the execution scope in finally");
-        REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.RealmExecution#SCRIPT", "running script realm restored or removed by the script scope in finally");
-        REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.RealmExecution#SCRIPT_SOURCE", "active script reference restored or removed when the script or Promise callback scope ends");
-        REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.RealmExecution#INCUMBENT", "callback incumbent restored or removed in the Promise callback scope's finally");
+        REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.RealmExecution#STATE", "per-thread holder of the running realms and script record; its fields are restored to the outer values (null outside scopes) in finally");
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.media.image.svg.SvgImage#NESTING", "ThreadLocal nesting depth counter, restored when the decode returns");
         // 코덱 등록부: 클래스 이름과 해독기 객체(상태 없음)만 있다.
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders#CODECS", "registry of stateless decoder factories, filled once");
