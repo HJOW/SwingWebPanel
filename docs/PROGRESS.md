@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P66-03 변수 슬롯 완료 (2026-12-20) ===
+
+현재 작업 번호: P66-03 완료(a~f).
+
+완료한 내용: (a) 파싱 뒤 스코프 해석으로 식별자마다 칸 위치를 정한다. (b) 값 배열 슬롯 환경. (c) 인수를 칸에 바로 넣는 호출 인스턴스화. (d) 클로저가 없는 `for (let)`의 환경 복사 생략. (e) 전역 이름의 직접 읽기·쓰기. (f) 판정. 함께 발견한 클래스 static 초기화 순서, 필드 함수 이름, 논리 대입 이름, 객체 키 중복 변환 결함을 고쳤다(`d6b96422`).
+
+변경 파일: engine의 parser/ScopeResolver.java, ast/{ScopeLayout,ScopeRef,ScopeInfo,FunctionInfo,Node}.java, interp/{Environment,Binding,Reference,Interpreter,Ctx,Statements,Expressions,Classes,ClassRuntime,Patterns,ModuleRecord}.java, 시험, AGENTS.md, docs/progress/js-perf.md, 이 문서.
+
+검증 결과(JDK 6u45): 엔진 992건 `all`·`none` 동일 통과, 브라우저 4,960·0·54, wasm WPT 2,291·16·0, Core 51,716, intlcheck 2,418·30·2,117, netstormparse 0, sourcecheck 0. 벤치마크 `suite` 101.8 → 72.6 ms, 실제 페이지의 가장 긴 콜백 2,617 → 1,688 ms, 프레임당 스크립트 12.71 → 10.01 ms. 상세는 조사 기록 14절.
+
+미해결 사항: `suite` 목표(58.0 ms)에 못 미쳤고 프레임당 9.8 ms 목표에 0.2 ms 모자란다. 남은 비용은 객체·함수 생성과 프로퍼티 접근이며 P66-04 뒤에 다시 판정한다.
+
+다음 작업 번호: P66-04-a(객체 shape 저장소).
+
 === P66-02 빠른 경로 완료 (d~g, 2026-12-20) ===
 
 현재 작업 번호: P66-02 완료(a~g).
