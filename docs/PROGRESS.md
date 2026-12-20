@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P66-04 객체 shape와 인라인 캐시 완료 (2026-12-20) ===
+
+현재 작업 번호: P66-04 완료(a~e).
+
+완료한 내용: (a) shape 저장소. (b) 함수의 `length`·`name`을 기술자 없이 저장. (c) 프로퍼티 인라인 캐시는 상한 실험(`suite` 약 1%)에 따라 채택하지 않음. (d) 형식화 배열 `length`의 getter 호출 생략. (e) 판정.
+
+변경 파일: engine의 js/{Shape,JsObject,JsFunction,JsOptimizations,JsRealm,Property}.java, builtins/typed/{TypedArrayMethods,TypedArrayObject,TypedLengthGetter(새 파일)}.java, interp/Expressions.java, 시험 2개(새 파일), AGENTS.md, docs/progress/{js-perf,js-core}.md, 이 문서.
+
+검증 결과(JDK 6u45): 엔진 998건 `all`·`none` 통과, 브라우저 4,960·0·54, wasm WPT 2,291·16·0, Core 51,716, intlcheck 2,418·30·2,117, netstormparse 0, sourcecheck 0. `shapes` 켬/끔 `suite` 65.9/72.1 ms, 실제 페이지 힙 245/263 MiB.
+
+미해결 사항: `suite` 58.0 ms(결과 65.4)와 프레임당 9.8 ms(결과 9.97) 목표에 못 미쳤다.
+
+다음 작업 번호: P66-05-a(실행 트리 특수화 착수 판단).
+
 === P66-04-a 객체 shape 저장소 (2026-12-20) ===
 
 현재 작업 번호: P66-04-a 완료.
