@@ -15,6 +15,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsBoolean;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsNumber;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
+import org.duckdns.hjow.swingwebpanel.js.JsOptimizations;
 import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsString;
 import org.duckdns.hjow.swingwebpanel.js.JsSymbol;
@@ -61,6 +62,13 @@ final class Expressions {
     final JsRealm realm;
 
     /**
+     * The optimization groups of the realm.
+     * <p>
+     * realm 의 최적화 묶음.
+     */
+    private final JsOptimizations optimizations;
+
+    /**
      * Template objects for live parse nodes in this realm. A compiled script may be shared by several realms.
      * <p>
      * 이 realm에서 살아 있는 파싱 노드의 템플릿 객체를 저장한다. 컴파일된 스크립트 하나를 여러 realm에서 공유할 수 있다.
@@ -77,6 +85,7 @@ final class Expressions {
     Expressions(Interpreter in) {
         this.in = in;
         this.realm = in.realm;
+        this.optimizations = in.realm.getOptimizations();
     }
 
     // ------------------------------------------------------------------ dispatch and memo helpers
@@ -362,8 +371,13 @@ final class Expressions {
                     if (v != null) {
                         return v;
                     }
-                } else if (base instanceof JsString && i < ((JsString) base).length()) {
-                    return JsString.of(String.valueOf(((JsString) base).charAt(i)));
+                } else if (base instanceof JsString) {
+                    if (i < ((JsString) base).length()) {
+                        return JsString.of(String.valueOf(((JsString) base).charAt(i)));
+                    }
+                } else if (base instanceof JsObject && optimizations.isEnabled(JsOptimizations.FAST_PATHS)) {
+                    // 정수 인덱스는 십진 문자열 키를 만들지 않고 객체의 인덱스 진입점으로 읽는다(P66-02-a).
+                    return ((JsObject) base).getIndex(i, base);
                 }
             }
         }
@@ -426,6 +440,16 @@ final class Expressions {
             double d = ((JsNumber) keyValue).getValue();
             int i = (int) d;
             if (i == d && i >= 0 && ((JsArray) base).setOwnElement(i, value)) {
+                return;
+            }
+        } else if (base instanceof JsObject && keyValue instanceof JsNumber && optimizations.isEnabled(JsOptimizations.FAST_PATHS)) {
+            double d = ((JsNumber) keyValue).getValue();
+            int i = (int) d;
+            if (i == d && i >= 0) {
+                // 정수 인덱스는 십진 문자열 키를 만들지 않고 객체의 인덱스 진입점으로 쓴다(P66-02-a).
+                if (!((JsObject) base).setIndex(i, value, base) && strict) {
+                    throw JsException.typeError("Cannot assign to read only property '" + PropertyKeys.fromIndex(i) + "' of object");
+                }
                 return;
             }
         }

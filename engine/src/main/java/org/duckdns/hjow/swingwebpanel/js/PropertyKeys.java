@@ -17,6 +17,13 @@ public final class PropertyKeys {
     public static final long MAX_ARRAY_LENGTH = 4294967295L;
 
     /**
+     * The decimal keys of the indices 0 to 1023, shared to avoid building the same strings again.
+     * <p>
+     * 인덱스 0 부터 1023 까지의 십진 키. 같은 문자열을 다시 만들지 않도록 공유한다.
+     */
+    private static final String[] SMALL_INDEX_KEYS = smallIndexKeys();
+
+    /**
      * Private constructor: static helper class.
      * <p>
      * 비공개 생성자: 정적 도우미 클래스이다.
@@ -67,7 +74,26 @@ public final class PropertyKeys {
      * @return the key / 키
      */
     public static String fromIndex(long index) {
+        if (index >= 0 && index < SMALL_INDEX_KEYS.length) {
+            return SMALL_INDEX_KEYS[(int) index];
+        }
         return Long.toString(index);
+    }
+
+    /**
+     * Builds the keys of the small indices once.
+     * <p>
+     * 작은 인덱스의 키를 한 번 만든다.
+     *
+     * @return the keys of 0 to 1023 / 0 부터 1023 까지의 키
+     */
+    private static String[] smallIndexKeys() {
+        String[] keys = new String[1024];
+        // 자주 쓰는 작은 인덱스의 십진 문자열을 미리 만든다.
+        for (int i = 0; i < keys.length; i++) {
+            keys[i] = Integer.toString(i);
+        }
+        return keys;
     }
 
     /**

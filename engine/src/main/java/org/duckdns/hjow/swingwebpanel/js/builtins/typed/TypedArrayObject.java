@@ -420,6 +420,40 @@ public class TypedArrayObject extends JsObject {
     }
 
     /**
+     * [[Get]] for an integer index without the string key; the same result as {@link #get(Object, JsValue)} with the decimal key.
+     * <p>
+     * 문자열 키 없이 정수 인덱스를 읽는 [[Get]]. 십진 키로 부른 {@link #get(Object, JsValue)} 과 결과가 같다.
+     *
+     * @param index    the index, 0 or greater / 0 이상의 인덱스
+     * @param receiver the receiver (not used for elements) / receiver(요소에는 쓰이지 않는다)
+     * @return the element or undefined outside the current length / 요소. 현재 길이 밖이면 undefined
+     */
+    public JsValue getIndex(int index, JsValue receiver) {
+        return index < getLength() ? getElementValue(index) : Js.UNDEFINED;
+    }
+
+    /**
+     * [[Set]] for an integer index without the string key; the same result as {@link #set(Object, JsValue, JsValue)} with the decimal key.
+     * The value is converted first, so its side effects happen for indices outside the length too.
+     * <p>
+     * 문자열 키 없이 정수 인덱스에 쓰는 [[Set]]. 십진 키로 부른 {@link #set(Object, JsValue, JsValue)} 과 결과가 같다.
+     * 값을 먼저 변환하므로 길이 밖의 인덱스에서도 변환의 부수 효과가 일어난다.
+     *
+     * @param index    the index, 0 or greater / 0 이상의 인덱스
+     * @param value    the value to store / 저장할 값
+     * @param receiver the receiver (not used for elements) / receiver(요소에는 쓰이지 않는다)
+     * @return always true / 항상 true
+     */
+    public boolean setIndex(int index, JsValue value, JsValue receiver) {
+        JsValue converted = convertElement(value);
+        // 변환 중 스크립트가 버퍼를 분리하거나 줄일 수 있으므로 길이는 변환 뒤에 확인한다.
+        if (index < getLength()) {
+            buffer.writeValue(type, byteOffset + index * type.getSize(), converted, true);
+        }
+        return true;
+    }
+
+    /**
      * [[Set]] (9.4.5.5): numeric keys write the buffer (invalid indices are ignored) and the assignment counts as successful.
      * <p>
      * [[Set]] (9.4.5.5): 숫자 키는 버퍼에 쓰며(올바르지 않은 인덱스는 무시) 대입은 성공한 것으로 본다.

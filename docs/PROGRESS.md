@@ -10,6 +10,24 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P66-02-a 정수 인덱스 접근 (2026-12-20) ===
+
+현재 작업 번호: P66-02-a 완료.
+
+완료한 내용: `JsObject`에 정수 인덱스 진입점 `getIndex`/`setIndex`를 두고 `TypedArrayObject`가 문자열 키 없이 버퍼를 읽고 쓰게 했다. 인터프리터의 원소 읽기·쓰기가 `fast-paths` 묶음이 켜져 있으면 이 진입점을 쓴다. 작은 인덱스 키 문자열을 공유한다.
+
+변경 파일: engine의 JsObject.java, PropertyKeys.java, builtins/typed/TypedArrayObject.java, interp/Expressions.java, 시험 interp/IndexedAccessTest.java(새 파일), AGENTS.md, docs/progress/{js-perf.md,js-core.md}, 이 문서.
+
+검증 결과(JDK 6u45):
+- 엔진 `mvn -B -o -ntp -pl engine verify`와 `-Djs.optimizations=none`: 961건 통과(실패·건너뜀 0), 시험별 결과 목록 동일. 경계 비교를 틀리게 한 변형에서 새 시험 3건 실패를 확인하고 원복했다.
+- 브라우저 `-pl browser -am verify`: 4,960 통과, 실패 0, 건너뜀 54. wasm WPT 2,291 통과·예상 실패 16·예상 밖 0, Core 150파일·51,716 단정. `tools/intlcheck` 2,418 통과·30 실패·2,117 건너뜀. `tools/netstormparse` 오류 0. 모두 이전 기록과 같다.
+- 벤치마크 3회 중앙값: 형식화 배열 읽기 174.1 → 141.6 ms, 쓰기 163.5 → 140.5 ms, `e04_typed` 117.1 → 98.3 ms. `suite` 기하 평균 115.9 → 114.1 ms.
+- 실제 페이지(JRE 6 `index`, 3회 중앙값): 가장 긴 콜백 3,643 → 2,871 ms, 프레임당 스크립트 14.01 → 13.44 ms, 메인 메뉴 도달 29.3 → 26.0초. 콘솔 오류 없음.
+
+미해결 사항: (1) `arguments`와 String 객체는 재정의하지 않았다(문자열 키 표에 저장하므로 이득이 없다. P66-04 대상). (2) 바꾼 경로와 무관한 벤치마크 다섯 개가 4~7% 변했다. JIT 배치 변동으로 보지만 확인하지 않았고 P66-02-g에서 다시 본다. (3) TLS·비디오·PDF·데스크톱 모듈 시험은 실행하지 않았다. (4) 작업 중 백그라운드 명령에 `git stash`가 섞인 것을 실행 전에 중단했다. 작업 트리와 stash에 영향이 없음을 확인했다.
+
+다음 작업 번호: P66-02-b(Number 연산 빠른 경로).
+
 === P66-01 측정 기준선과 차등 검증 장치 (2026-12-20) ===
 
 현재 작업 번호: P66-01 완료(a·b·c).

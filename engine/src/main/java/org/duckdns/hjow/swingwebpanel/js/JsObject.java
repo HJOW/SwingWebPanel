@@ -456,6 +456,38 @@ public class JsObject extends JsWeakKey {
     }
 
     /**
+     * [[Get]] for a non-negative integer index (plan item P66-02-a). The result is always the same as
+     * {@link #get(Object, JsValue)} with the canonical decimal string of the index; the default implementation does exactly
+     * that. Objects that store elements by number override this method to skip the string.
+     * <p>
+     * 0 이상의 정수 인덱스에 대한 [[Get]](계획 항목 P66-02-a). 결과는 항상 인덱스의 정규 십진 문자열로 부른
+     * {@link #get(Object, JsValue)} 과 같으며 기본 구현은 그대로 그렇게 한다. 요소를 숫자로 저장하는 객체는 문자열을 건너뛰도록 재정의한다.
+     *
+     * @param index    the index, 0 or greater / 0 이상의 인덱스
+     * @param receiver the receiver used as this for getters / getter 의 this 로 쓰이는 receiver
+     * @return the value or undefined / 값 또는 undefined
+     */
+    public JsValue getIndex(int index, JsValue receiver) {
+        return get(PropertyKeys.fromIndex(index), receiver);
+    }
+
+    /**
+     * [[Set]] for a non-negative integer index (plan item P66-02-a). The result is always the same as
+     * {@link #set(Object, JsValue, JsValue)} with the canonical decimal string of the index.
+     * <p>
+     * 0 이상의 정수 인덱스에 대한 [[Set]](계획 항목 P66-02-a). 결과는 항상 인덱스의 정규 십진 문자열로 부른
+     * {@link #set(Object, JsValue, JsValue)} 과 같다.
+     *
+     * @param index    the index, 0 or greater / 0 이상의 인덱스
+     * @param value    the value / 값
+     * @param receiver the receiver / receiver
+     * @return false if the assignment is rejected / 거부되면 false
+     */
+    public boolean setIndex(int index, JsValue value, JsValue receiver) {
+        return set(PropertyKeys.fromIndex(index), value, receiver);
+    }
+
+    /**
      * Gets a property with this object as receiver.
      * <p>
      * 이 객체를 receiver 로 프로퍼티를 읽는다.
