@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P66-02-c 대입·갱신·호출의 임시 객체 (2026-12-20) ===
+
+현재 작업 번호: P66-02-c 완료.
+
+완료한 내용: 중단될 수 없는 식별자·일반 멤버의 대입·갱신·`typeof`와 식별자·멤버 호출이 `Reference`와 this 배열 없이 실행된다(`fast-paths` 묶음).
+
+변경 파일: engine의 interp/Expressions.java, 시험 interp/AssignmentFastPathTest.java(새 파일), AGENTS.md, docs/progress/js-perf.md, 이 문서.
+
+검증 결과(JDK 6u45): 엔진 969건 `all`·`none` 동일 통과, 브라우저 4,960·0·54, wasm WPT 2,291·16·0, Core 51,716, intlcheck 2,418·30·2,117, netstormparse 0, sourcecheck 0. `suite` 기하 평균 110.3 → 101.6 ms, `micro` 130.5 → 118.6 ms. 실제 페이지 가장 긴 콜백 2,772 → 2,656 ms, 메인 메뉴 도달 25.2 → 24.7초.
+
+미해결 사항: 논리 대입의 익명 함수 이름 누락과 객체 키 복합 대입의 `toString` 두 번 호출을 발견했다(조사 기록 11.4절). 별도 커밋으로 고친다.
+
+다음 작업 번호: P66-02-d(완료 값).
+
 === P66-02-b Number 연산 빠른 경로 (2026-12-20) ===
 
 현재 작업 번호: P66-02-b 완료.
