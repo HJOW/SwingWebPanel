@@ -59,6 +59,29 @@ public class SafeStrokeTest {
     }
 
     /**
+     * Zero-length lines and dashes keep their round or square caps.
+     * <p>
+     * 길이 0 인 선과 점선은 둥근 끝이나 사각 끝 모양을 유지한다.
+     */
+    public void testZeroLengthCaps() {
+        Path2D.Float point = new Path2D.Float();
+        point.moveTo(20, 20);
+        point.lineTo(20, 20);
+        // 두 끝 모양은 선 굵기 크기의 점을 남긴다.
+        for (int cap : new int[] { BasicStroke.CAP_ROUND, BasicStroke.CAP_SQUARE }) {
+            Rectangle2D b = SafeStroke.outline(new BasicStroke(12f, cap, BasicStroke.JOIN_MITER), point).getBounds2D();
+            Check.isTrue(Math.abs(b.getWidth() - 12) < 1 && Math.abs(b.getHeight() - 12) < 1, "cap " + cap + " paints a mark: " + b);
+        }
+        Path2D.Float line = new Path2D.Float();
+        line.moveTo(10, 40);
+        line.lineTo(70, 40);
+        BasicStroke dotted = new BasicStroke(8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_MITER, 4f, new float[] { 0f, 14f }, 0f);
+        Shape dots = SafeStroke.outline(dotted, line);
+        Check.isTrue(dots.contains(10, 40) && dots.contains(24, 40), "a dot at each dash start: " + dots.getBounds2D());
+        Check.isFalse(dots.contains(17, 40), "gaps between the dots");
+    }
+
+    /**
      * The fallback itself keeps the closing segments of subpaths that have a length.
      * <p>
      * 대체 경로는 길이가 있는 부분 경로의 닫기를 유지한다.
@@ -71,7 +94,7 @@ public class SafeStrokeTest {
         triangle.closePath();
         BasicStroke stroke = new BasicStroke(2f);
         Shape direct = stroke.createStrokedShape(triangle);
-        Shape fallback = SafeStroke.withoutEmptyCloses(stroke, triangle);
+        Shape fallback = SafeStroke.repaired(stroke, triangle, false);
         Check.equal(direct.getBounds2D().toString(), fallback.getBounds2D().toString(), "the same outline");
         Check.isTrue(fallback.intersects(9, 9, 2, 2), "the closing diagonal is stroked");
     }
