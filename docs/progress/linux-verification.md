@@ -176,3 +176,21 @@ WebAssembly Core·WPT 시험(`tools/wasmtest`)은 Linux에서 실행하지 않�
 - 소리 출력, 물리 마이크·프린터는 확인하지 않았다(2026-12-16 사용자 결정).
 
 LNX-01은 위 회귀 실패가 남아 미완료로 유지한다.
+
+### 2026-12-23 OpenJDK 6 그리기 결함 네 건의 회피
+
+위 남은 실패 중 예외 세 건과 폭 0 한 건을 제품 코드에서 피했다. 같은 Zulu 6u119로 다시 확인했다.
+
+| 결함(OpenJDK 6) | 조건 | 회피 |
+| --- | --- | --- |
+| `IllegalPathStateException` | 길이가 있는 선분 없이 닫힌 부분 경로(`M Z`)의 `createStrokedShape` | `layout.SafeStroke`가 빈 닫기를 빼고 다시 그린다. SVG·캔버스·CSS shape·PDF가 쓴다 |
+| 길이 0 선·점선에 끝 모양이 없음(위 예외에 가려 있던 차이) | 둥근·사각 끝 | 이 JRE로 판정되면 `SafeStroke`가 점·사각형을 더하고 0 점선을 0.01로 그린다 |
+| `NullPointerException` | 빈 클립에서 채우기 | `pdf.PdfSafeFill`이 그리기를 건너뛴다 |
+| `RasterFormatException` | 안티앨리어싱 도형이 그림 오른쪽·아래 끝에 닿고 PDF 혼합 합성기를 쓸 때 | `PdfSafeFill`이 덮임을 임시 그림에 그린 뒤 합성한다. 다른 JRE의 경로는 그대로다 |
+| 결합 문자 묶음의 폭 0 | `Monospaced` 글꼴의 `getStringBounds` | `layout.CombiningMarks`가 배치 엔진 없이 글리프를 놓고 부호를 기본 글자 위에 겹친다 |
+
+회피를 처음 넣었을 때 그림 크기를 `getDeviceConfiguration().getBounds()`로 읽었는데, `BufferedImage`에서는 먼저 만든 같은 종류 그림의 크기를 돌려줄 수 있어 시험 순서에 따라 화소가 빠졌다. 그림 크기를 직접 넘기도록 고쳤고 `PdfSafeFillTest`를 더했다.
+
+Linux 결과(커밋 `325cf02b`): 엔진 1,004 통과, TLS 134 통과·5 건너뜀, 브라우저 4,943 통과·3 실패·74 건너뜀, 비디오 93 통과·2 건너뜀, PDF 443 통과·2 실패·4 건너뜀, 데스크톱 77 통과·1 실패. 로그는 WSL `~/swp-linux/logs/`다.
+
+남은 실패(모두 화소·화면 차이): `CanvasPathsTest.testStrokeShapes`(끝 화소 알파 223), `SvgReferenceTest.testPatterns`·`testShapesAndPaths`(큰 좌표), PDF 클립 화소 1건·ICC 색 1건, GTK 룩앤필 1건. 한 번의 실행에서만 `MixedDocumentsIntegrationTest.testSvgSmilTimeEvents`가 시간 초과였고 `SvgDecoderTest.testUseBombIsBounded`가 제한 20초를 0.3초 넘겼다. 뒤의 실행에서는 둘 다 통과했고 후자는 단독 실행에서도 통과했다.

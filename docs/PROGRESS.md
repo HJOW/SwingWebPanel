@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== LNX-01 OpenJDK 6 그리기 결함 네 건 회피 (2026-12-23) ===
+
+현재 작업 번호: LNX-01 미완료(Linux 화소·화면 실패 남음).
+
+완료한 내용: OpenJDK 6의 선 그리기 예외와 길이 0 선의 끝 모양 누락, PDF 채우기 예외 두 가지, 고정폭 결합 문자 폭 0을 피했다. 회피 경로는 문제가 있는 JRE나 입력에서만 쓴다.
+
+변경 파일: browser의 layout/{SafeStroke,CombiningMarks}.java(새 파일), SVG·캔버스·FloatShapes·TextMeasure·ControlSizes·TextRenderer 호출 위치, pdf의 PdfSafeFill.java(새 파일)·PdfGraphics·PdfType1Outline, 새 시험 3개, docs/progress/linux-verification.md, 이 문서.
+
+검증 결과(커밋 `325cf02b`): Windows JRE 6u45 `mvn -B -o clean verify` 종료 0(엔진 1,004, TLS 134·5 건너뜀, 브라우저 4,966·54 건너뜀, 비디오 93·2 건너뜀, PDF 449, 데스크톱 76·2 건너뜀, 실패 0). Linux Zulu 6u119는 브라우저 4,943·3 실패, PDF 443·2 실패, 데스크톱 77·1 실패, 나머지 실패 0.
+
+미해결 사항: Linux의 화소 차이 5건(브라우저 3, PDF 2)과 GTK 룩앤필 1건, PDF 쪽 번호 숫자 잘림, `Robot` 충돌, 간헐 실패 2건. 상세는 `docs/progress/linux-verification.md`.
+
+다음 작업 번호: LNX-01(남은 화소 실패의 처리 결정).
+
 === LNX-01 WSL Linux 검증 (2026-12-23) ===
 
 현재 작업 번호: LNX-01 미완료(Linux 회귀 실패 남음).
