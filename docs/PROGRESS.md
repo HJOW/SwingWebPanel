@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== LNX-01 WSL Linux 검증 (2026-12-23) ===
+
+현재 작업 번호: LNX-01 미완료(Linux 회귀 실패 남음).
+
+완료한 내용: 메모리 증설 뒤 WSL Ubuntu 26.04에서 Azul Zulu OpenJDK 6u119로 전체 회귀, 배포 조립·런처, 미디어 8개 조합, 데스크톱 화면을 확인했다. OpenJDK 6의 글리프 윤곽 좌표 결함을 피하도록 `TextRenderer`를 고치고, JDK 6 검사와 시험 4건의 환경 전제를 바로잡았다. 환경변수 설정은 바꾸지 않았다.
+
+변경 파일: pom.xml, browser의 render/TextRenderer.java와 시험 3개, engine의 js/date/DateTest.java, docs/progress/linux-verification.md, 이 문서.
+
+검증 결과: Linux는 엔진 1,004 통과, TLS 134 통과와 별도 상호운용 5 통과, 브라우저 4,934 통과·6 실패(밑줄 1건은 이후 고쳐 해당 스위트 통과), 비디오 93 통과, PDF 440 통과·4 실패, 데스크톱 77 통과·1 실패. 커밋 `42e4d6f5`의 Windows JRE 6u45 `mvn -B -o clean verify`는 종료 0(엔진 1,004, TLS 134·5 건너뜀, 브라우저 4,958·56 건너뜀, 비디오 93·2 건너뜀, PDF 448, 데스크톱 76·2 건너뜀, 실패 0).
+
+미해결 사항: Linux OpenJDK 6의 브라우저 5건(고정폭 결합 문자 폭 0, SVG 선 그리기 예외와 화소 3건, 캔버스 끝 화소), PDF 4건(렌더러 예외 포함), GTK 룩앤필, PDF 쪽 번호 숫자 잘림, `Robot` 충돌. 상세는 `docs/progress/linux-verification.md`.
+
+다음 작업 번호: LNX-01(위 실패의 회피 여부 결정). P55-05-b2와 P63-05-a2-b3은 이전 사용자 결정대로 생략.
+
 === P66 JavaScript 엔진 실행 성능 향상 완료 (2026-12-20) ===
 
 현재 작업 번호: P66-08 완료. P66 전체 완료.

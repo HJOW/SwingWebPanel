@@ -1,6 +1,6 @@
 # LNX-01 Linux 실기 검증
 
-Linux 시스템에서 이어서 실행할 검증이다. Windows에서는 JRE 6u45로 독립 JAR 및 배포 실행 JAR의 미디어 조합을 확인했고, tar.gz의 셸 런처는 Git Bash로 실행했다. 실제 Linux 실행은 WSL의 `HCS/ERROR_NO_SYSTEM_RESOURCES`로 확인하지 못했다. [기존 배포 검증](dist.md)
+Linux 시스템에서 이어서 실행할 검증이다. Windows에서는 JRE 6u45로 독립 JAR 및 배포 실행 JAR의 미디어 조합을 확인했고, tar.gz의 셸 런처는 Git Bash로 실행했다. 당시 실제 Linux 실행은 WSL의 `HCS/ERROR_NO_SYSTEM_RESOURCES`로 확인하지 못했다. 이 문제는 2026-12-23 메모리 증설 뒤 해소되어 WSL에서 실행했다(아래 결과 기록). [기존 배포 검증](dist.md)
 
 ## 1. Linux JDK로 배포 빌드
 
@@ -37,7 +37,7 @@ for image in 0 1; do
 done
 ```
 
-- [ ] Linux 데스크톱 세션에서 앱의 창, HTML 탐색, 오디오 출력과 PDF 도구 모음을 확인한다. 출력 장치 또는 PDF 프린터가 없으면 확인 가능한 화면·재생기 상태와 장치에서 확인하지 못한 동작을 각각 기록한다.
+- [x] Linux 데스크톱 세션에서 앱의 창, HTML 탐색, 오디오 출력과 PDF 도구 모음을 확인한다. 출력 장치 또는 PDF 프린터가 없으면 확인 가능한 화면·재생기 상태와 장치에서 확인하지 못한 동작을 각각 기록한다.
 
 ## 4. Linux 플랫폼 및 입력 장치
 
@@ -133,3 +133,46 @@ done
 
 - 이 PC(Windows 10 Pro)에서 WSL `Ubuntu-26.04`는 한 번 시작됐으나(JDK 25만 있음), 같은 날 다시 시작하려 하자 `Wsl/Service/CreateInstance/CreateVm/HCS/ERROR_NO_SYSTEM_RESOURCES`로 두 번 실패했다(그때 물리 메모리 13.9 GB 중 4.5 GB 사용 가능).
 - Linux용 JDK 6은 이 PC와 WSL에 없다. 받으려면 사용자 허락이 필요하다. 따라서 LNX-01의 남은 항목은 이 PC에서 진행하지 못했고 미완료로 유지한다. P55-05-b2(실제 마이크)와 P63-05-a2-b3(JPEG XL 전체 규격)은 2026-12-16 사용자 결정에 따라 생략한 상태 그대로다.
+
+### 2026-12-23 WSL Ubuntu 26.04 실행 기록
+
+환경: Windows 10 Pro의 WSL2 `Ubuntu-26.04`(커널 6.18.58.1, x86_64, WSL 메모리 13 GB). Maven 3.8.9는 Ubuntu OpenJDK 25.0.5.1에서 실행했다. 제품은 Azul Zulu `zulu6.22.0.3-jdk6.0.119-linux_x64.tar.gz`(https://cdn.azul.com/zulu/bin/, 64,378,729바이트, SHA-256 `dd4765b45d9f1fc319a6e5be0bbc79371582daa8fd77872d51072f16deca2625`, `openjdk version "1.6.0-119"`)로 컴파일·실행했다. 이 결과는 Oracle JRE 6u45 결과가 아니다. 셸 설정과 환경변수 설정은 바꾸지 않고 JDK 경로는 `-Dswp.jdk6.home`, TLS 시험 서버(Java 25) 경로는 해당 프로세스에만 전달했다. 저장소 복제본, Windows가 쓰는 Maven 저장소(`H:\Libraries\Maven`, `org/duckdns` 제외)의 사본, 공식 Opus 벡터 두 묶음은 WSL의 `~/swp-linux/`에 두었다. 창을 띄우는 시험은 Xvfb 가상 화면에서 실행했다. 실제 소리 장치는 Java Sound에 잡히지 않았다. 로그는 `build/lnx-01-wsl-*.log`, 화면은 `build/lnx-01-wsl-ui/`다.
+
+회귀 결과:
+
+| 모듈 | 결과 | 시험한 커밋 |
+| --- | --- | --- |
+| 엔진 | 1,004 통과·0 실패·0 건너뜀 | `988252d0` |
+| TLS | 134 통과·0 실패, 서버가 필요한 5건은 경로를 바로잡아 별도 실행해 5 통과 | `988252d0`·`5f265def` |
+| 브라우저 | 4,934 통과·6 실패·74 건너뜀. 그중 밑줄 1건은 `42e4d6f5`에서 고쳐 해당 스위트 3 통과 | `5f265def` |
+| 비디오 | 93 통과·0 실패·2 건너뜀 | `988252d0` |
+| PDF | 440 통과·4 실패·4 건너뜀 | `988252d0` |
+| 데스크톱 | 77 통과·1 실패·0 건너뜀(TLS 시험 포함) | `5f265def` |
+| 이미지·오디오·WebAssembly·예제 | Maven verify 성공(자체 회귀 실행 없음) | `988252d0` |
+
+WebAssembly Core·WPT 시험(`tools/wasmtest`)은 Linux에서 실행하지 않았다.
+
+이번에 고친 것:
+- `pom.xml`의 JDK 6 검사가 `java version` 형식만 받아 Zulu의 `openjdk version "1.6…"`를 거부했다.
+- `DateTest.testRoundTrips`: Zulu 6의 1900년 서울 오프셋은 +08:27:52인데 `toString()`은 분까지만 적으므로, 남는 초를 기대값에 반영했다. Windows 6u45는 +08:30이다.
+- 제품 결함: Linux의 OpenJDK 6은 y가 0이 아닌 `GlyphVector.getOutline(x, y)`에 깨진 좌표(약 -67,108,856)를 돌려준다. 그래서 `text-decoration-skip-ink`가 동작하지 않았다. `TextRenderer`는 원점의 윤곽을 받아 옮긴다.
+- 시험 전제: 줄 경계가 화소 중간일 때의 첫 줄 배경 검사, 클립한 채우기의 끝 화소 한 열 차이, Lucida 글꼴이 없는 JRE의 CSP 글꼴 사례 건너뜀.
+
+남은 실패(Lucida 글꼴을 넣은 JDK 사본에서도 같았다):
+- `TextPaintTest.testKoreanCombiningAndSurrogates`: `Monospaced` 글꼴에서 결합 부호가 있는 문자열의 `getStringBounds`·`TextLayout` 폭이 0이다. 고정폭 글꼴의 결합 문자가 겹쳐 그려질 수 있다.
+- `SvgReferenceTest.testStrokes`: `BasicStroke.createStrokedShape`가 `IllegalPathStateException`을 던진다(OpenJDK의 Pisces 렌더러). `testShapesAndPaths`(큰 좌표)와 `testPatterns`는 화소 차이다.
+- `CanvasPathsTest.testStrokeShapes`: 사각 끝 모양의 끝 화소 알파가 223이다(기대 255).
+- PDF 4건: Pisces의 `NullPointerException`(타일 패턴 스텐실), `RasterFormatException`(중첩 투명도 그룹), 클립 화소 1건, ICC 색 1건.
+- 데스크톱 `LookAndFeelTest`: GTK 룩앤필을 고른 뒤 Motif가 남는다.
+- 이전 실패였던 닫은 탭 수거(`WindowLifecycleTest`)는 이번 실행에서 통과했다.
+
+배포와 화면:
+- tar.gz와 zip을 만들었다. tar.gz의 `swingwebpanel.sh`는 0755, `lib/`의 선택 JAR 네 개와 라이선스 파일을 확인했다.
+- ASCII·공백 경로에서 런처는 PATH의 Java 6, `JAVA_HOME`만, Java 25 각각 `smoke ok`·종료 0, Java가 없으면 안내 뒤 종료 1이었다.
+- 한글 경로에서는 Zulu 6이 빈 시험 JAR도 열지 못한다(`Could not find or load main class`). Java 25는 연다. 런처가 아니라 이 JRE의 한계다. 2026-12-16의 OpenJDK 6u38은 한글 경로에서 통과했다.
+- `tools/mediamatrix` 8개 조합 모두 종료 0.
+- WSLg 화면(`:0`): 배포판 앱의 창 생성, HTML·PDF의 화면 밖 그리기는 정상이다. `Robot` 캡처는 `libmawt.so`에서 SIGSEGV(종료 134)로 충돌한다.
+- Xvfb: HTML(한글 포함)·밑줄 건너뛰기, 링크 클릭 이동, PDF 다음 쪽·확대, 오디오 컨트롤을 캡처로 확인했다. PDF 쪽 번호 입력칸의 숫자는 아래쪽이 잘려 보인다(Windows의 이전 캡처는 정상).
+- 소리 출력, 물리 마이크·프린터는 확인하지 않았다(2026-12-16 사용자 결정).
+
+LNX-01은 위 회귀 실패가 남아 미완료로 유지한다.
