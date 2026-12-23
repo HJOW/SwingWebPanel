@@ -279,7 +279,10 @@ public class DateTest {
             Check.equal(tv, Double.valueOf(DateParser.parse(DateFormatter.toISOString(tv), UTC)), "ISO round trip " + tv);
             Check.equal(sec, Double.valueOf(DateParser.parse(DateFormatter.toUTCString(tv), UTC)), "UTC string round trip " + tv);
             TimeZone zone = zones[i % zones.length];
-            Check.equal(sec, Double.valueOf(DateParser.parse(DateFormatter.toString(tv, zone), zone)), "toString round trip " + tv + " " + zone.getID());
+            // toString 은 오프셋을 분 단위까지만 적는다. 초 단위 지방 평균시를 가진 시간대 자료(예: OpenJDK 6 의
+            // 1900년 서울 +08:27:52)에서는 남는 초만큼 어긋나는 것이 정상이다.
+            double expected = sec + zone.getOffset((long) sec) % 60000;
+            Check.equal(expected, Double.valueOf(DateParser.parse(DateFormatter.toString(tv, zone), zone)), "toString round trip " + tv + " " + zone.getID());
         }
     }
 
