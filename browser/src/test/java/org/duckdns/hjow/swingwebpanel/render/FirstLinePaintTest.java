@@ -92,8 +92,10 @@ public class FirstLinePaintTest {
         int x1 = (int) Math.ceil(l1.getX() + l1.getWidth());
         int yellow1 = count(img, 0xFFFF00, x0, (int) l1.getY(), x1, (int) (l1.getY() + l1.getHeight()));
         int red1 = reddish(img, x0, (int) l1.getY(), x1, (int) (l1.getY() + l1.getHeight()));
-        int yellow2 = count(img, 0xFFFF00, x0, (int) l2.getY(), x1, (int) (l2.getY() + l2.getHeight()));
-        int red2 = reddish(img, x0, (int) l2.getY(), x1, (int) (l2.getY() + l2.getHeight()));
+        // 줄 경계가 화소 중간이면 그 화소 행은 첫 줄이 칠할 수 있으므로 둘째 줄은 첫 온전한 행부터 센다.
+        int top2 = (int) Math.ceil(l2.getY());
+        int yellow2 = count(img, 0xFFFF00, x0, top2, x1, (int) (l2.getY() + l2.getHeight()));
+        int red2 = reddish(img, x0, top2, x1, (int) (l2.getY() + l2.getHeight()));
         Check.isTrue(yellow1 > 100, "the first line has the yellow background: " + yellow1);
         Check.isTrue(red1 > 10, "the first line has red ink: " + red1);
         Check.equal(0, yellow2, "the second line has no yellow");

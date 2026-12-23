@@ -396,7 +396,7 @@ final class TextRenderer {
             return null;
         }
         if (letterSpacing == 0 && wordSpacing == 0) {
-            return font.createGlyphVector(FRC, text).getOutline((float) x, (float) baseline);
+            return movedOutline(font, text, x, baseline);
         }
         java.awt.geom.Path2D.Double all = new java.awt.geom.Path2D.Double();
         double cx = x;
@@ -405,11 +405,29 @@ final class TextRenderer {
         while (i < text.length()) {
             int end = clusterEnd(text, i);
             String cluster = text.substring(i, end);
-            all.append(font.createGlyphVector(FRC, cluster).getOutline((float) cx, (float) baseline), false);
+            all.append(movedOutline(font, cluster, cx, baseline), false);
             cx += advance(font, cluster) + letterSpacing + (cluster.equals(" ") ? wordSpacing : 0);
             i = end;
         }
         return all;
+    }
+
+    /**
+     * Returns the outline of the glyphs of a text with its origin at a position. The outline is taken at the origin and then moved, because
+     * <code>GlyphVector.getOutline(x, y)</code> of OpenJDK 6 on Linux returns broken coordinates if y is not zero.
+     * <p>
+     * 원점을 지정한 위치에 둔 글리프 윤곽을 반환한다. Linux 의 OpenJDK 6 은 y 가 0 이 아닌 <code>GlyphVector.getOutline(x, y)</code> 에 깨진 좌표를
+     * 돌려주므로 원점의 윤곽을 받아 옮긴다.
+     *
+     * @param font the font / 글꼴
+     * @param text the text / 텍스트
+     * @param x    origin x / 원점 x
+     * @param y    origin y (the baseline) / 원점 y(기준선)
+     * @return the outline / 윤곽
+     */
+    private static java.awt.Shape movedOutline(Font font, String text, double x, double y) {
+        java.awt.Shape atOrigin = font.createGlyphVector(FRC, text).getOutline();
+        return java.awt.geom.AffineTransform.getTranslateInstance(x, y).createTransformedShape(atOrigin);
     }
 
     /**

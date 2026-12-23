@@ -100,11 +100,14 @@ public final class MetaCspIntegrationTest {
      * 대기 중인 글꼴 또는 오디오 요청을 유지하면서 같은 URL의 새 사용을 제한한다.
      * @throws Exception on failure / 실패 시 */
     public void testPendingFontAndAudioRequestsKeepTheirStartPolicy() throws Exception {
+        final byte[] font = WebFontIntegrationTest.jreFont();
+        if (font == null) {
+            Check.skip("the JRE has no lib/fonts/LucidaSansRegular.ttf");
+            return;
+        }
         final TestHttpServer server = new TestHttpServer();
         final CountDownLatch fontStarted = new CountDownLatch(1);
         final CountDownLatch releaseFont = new CountDownLatch(1);
-        final byte[] font = WebFontIntegrationTest.jreFont();
-        Check.isTrue(font != null, "the JRE 6 font fixture is available");
         SwingWebPanel panel = FrameTestSupport.newPanel(370, 145);
         try {
             server.route("/font.ttf", new TestHttpServer.Handler() {
