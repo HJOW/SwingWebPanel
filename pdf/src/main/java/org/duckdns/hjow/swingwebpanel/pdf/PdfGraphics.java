@@ -513,7 +513,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                         mark.captured.solidSpace = background.space;
                         mark.captured.solidComponents = background.components;
                     }
-                    PdfSafeFill.fill(mark.graphics, mark.graphics.getClip());
+                    PdfSafeFill.fill(mark.graphics, mark.image(), mark.graphics.getClip());
                     mark.finish();
                 } finally {
                     mark.dispose();
@@ -1607,7 +1607,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             Mark mark = solidMark(false, shape, offset);
             if (mark != null) {
                 try {
-                    PdfSafeFill.fill(mark.graphics, shape);
+                    PdfSafeFill.fill(mark.graphics, mark.image(), shape);
                     mark.finish();
                 } finally {
                     mark.dispose();
@@ -1800,11 +1800,11 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                 Shape userPath = state.transform.isIdentity() ? source : state.transform.createInverse().createTransformedShape(source);
                 checkDashes(userPath, offset);
                 drawing.transform(state.transform);
-                PdfSafeFill.draw(drawing, userPath);
+                PdfSafeFill.draw(drawing, mark.image(), userPath);
             } catch (NoninvertibleTransformException e) {
                 if (state.width == 0) {
                     checkDashes(source, offset);
-                    PdfSafeFill.draw(drawing, source);
+                    PdfSafeFill.draw(drawing, mark.image(), source);
                 }
             }
             mark.finish();
@@ -2031,6 +2031,13 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             this.alpha = alpha;
             this.mask = mask;
             this.offset = offset;
+        }
+
+        /** Returns the image that {@link #graphics} paints into. / {@link #graphics} 가 칠하는 그림을 반환한다.
+         * @return captured layer image, or the page surface / 잡은 계층의 그림 또는 쪽 그림
+         */
+        BufferedImage image() {
+            return captured == null ? surface : captured.image;
         }
 
         /** Chooses native channels for a captured process raster. / 잡은 프로세스 래스터의 원래 채널을 선택한다.

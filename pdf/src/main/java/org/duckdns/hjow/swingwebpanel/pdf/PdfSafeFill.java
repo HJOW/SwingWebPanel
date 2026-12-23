@@ -5,7 +5,6 @@ import java.awt.BasicStroke;
 import java.awt.Composite;
 import java.awt.CompositeContext;
 import java.awt.Graphics2D;
-import java.awt.GraphicsConfiguration;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Shape;
@@ -41,11 +40,12 @@ final class PdfSafeFill {
      * <p>
      * 도형을 채운다.
      *
-     * @param target the graphics / 그래픽스
-     * @param shape  the shape in user space / 사용자 공간의 도형
+     * @param target  the graphics / 그래픽스
+     * @param surface the image the graphics paints into, or null if unknown / 그래픽스가 칠하는 그림. 모르면 null
+     * @param shape   the shape in user space / 사용자 공간의 도형
      */
-    static void fill(Graphics2D target, Shape shape) {
-        paint(target, shape, false);
+    static void fill(Graphics2D target, BufferedImage surface, Shape shape) {
+        paint(target, surface, shape, false);
     }
 
     /**
@@ -53,11 +53,12 @@ final class PdfSafeFill {
      * <p>
      * 현재 획으로 도형의 외곽선을 긋는다.
      *
-     * @param target the graphics / 그래픽스
-     * @param shape  the shape in user space / 사용자 공간의 도형
+     * @param target  the graphics / 그래픽스
+     * @param surface the image the graphics paints into, or null if unknown / 그래픽스가 칠하는 그림. 모르면 null
+     * @param shape   the shape in user space / 사용자 공간의 도형
      */
-    static void draw(Graphics2D target, Shape shape) {
-        paint(target, shape, true);
+    static void draw(Graphics2D target, BufferedImage surface, Shape shape) {
+        paint(target, surface, shape, true);
     }
 
     /**
@@ -65,28 +66,26 @@ final class PdfSafeFill {
      * <p>
      * 도형을 칠한다. 현재 합성기로 이 JRE 가 실패할 수 있으면 임시 그림을 거친다.
      *
-     * @param target the graphics / 그래픽스
-     * @param shape  the shape in user space / 사용자 공간의 도형
-     * @param stroke true to draw the outline / 외곽선을 그으면 true
+     * @param target  the graphics / 그래픽스
+     * @param surface the image the graphics paints into, or null / 그래픽스가 칠하는 그림. 없으면 null
+     * @param shape   the shape in user space / 사용자 공간의 도형
+     * @param stroke  true to draw the outline / 외곽선을 그으면 true
      */
-    private static void paint(Graphics2D target, Shape shape, boolean stroke) {
+    private static void paint(Graphics2D target, BufferedImage surface, Shape shape, boolean stroke) {
         Rectangle clip = target.getClipBounds();
         if (clip != null && clip.isEmpty()) {
             return;
         }
-        GraphicsConfiguration device = EDGE_FAULT && target.getComposite() instanceof PdfBlendComposite
-                && target.getRenderingHint(RenderingHints.KEY_ANTIALIASING) == RenderingHints.VALUE_ANTIALIAS_ON
-                        ? target.getDeviceConfiguration()
-                        : null;
-        if (device == null) {
-            if (stroke) {
-                target.draw(shape);
-            } else {
-                target.fill(shape);
-            }
-            return;
+        // 크기는 그림에서 읽는다. BufferedImage 의 GraphicsConfiguration 경계는 같은 종류의 첫 그림 크기를 돌려줄 수 있다.
+        boolean through = EDGE_FAULT && surface != null && target.getComposite() instanceof PdfBlendComposite
+                && target.getRenderingHint(RenderingHints.KEY_ANTIALIASING) == RenderingHints.VALUE_ANTIALIAS_ON;
+        if (through) {
+            paintThroughImage(target, new Rectangle(surface.getWidth(), surface.getHeight()), shape, stroke);
+        } else if (stroke) {
+            target.draw(shape);
+        } else {
+            target.fill(shape);
         }
-        paintThroughImage(target, device.getBounds(), shape, stroke);
     }
 
     /**
@@ -100,7 +99,7 @@ final class PdfSafeFill {
      * @param shape   the shape in user space / 사용자 공간의 도형
      * @param stroke  true to draw the outline / 외곽선을 그으면 true
      */
-    private static void paintThroughImage(Graphics2D target, Rectangle surface, Shape shape, boolean stroke) {
+    static void paintThroughImage(Graphics2D target, Rectangle surface, Shape shape, boolean stroke) {
         AffineTransform transform = target.getTransform();
         Shape clip = target.getClip();
         Rectangle area = transform.createTransformedShape(shape.getBounds2D()).getBounds();
