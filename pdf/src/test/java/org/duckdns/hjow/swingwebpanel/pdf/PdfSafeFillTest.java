@@ -34,6 +34,7 @@ public final class PdfSafeFillTest {
         // 모든 화소의 채널을 비교한다. 덮임을 알파에 먼저 곱하므로 가장자리에서 2 이내의 반올림 차이가 있다.
         for (int y = 0; y < direct.getHeight(); y++) {
             for (int x = 0; x < direct.getWidth(); x++) {
+                // 알파와 색 채널을 하나씩 비교한다.
                 for (int shift = 0; shift <= 24; shift += 8) {
                     int difference = (direct.getRGB(x, y) >>> shift & 255) - (through.getRGB(x, y) >>> shift & 255);
                     Check.isTrue(Math.abs(difference) <= 2, "pixel " + x + "," + y + " channel " + shift + " differs by " + difference);
