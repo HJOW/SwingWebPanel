@@ -207,7 +207,7 @@
                     <not>
                       <and>
                         <matches string="${swp.javac.version}${swp.javac.version.err}" pattern="^javac 1\.6(\.|$)"/>
-                        <matches string="${swp.java.version}${swp.java.version.err}" pattern="^java version &quot;1\.6(\.|&quot;)"/>
+                        <matches string="${swp.java.version}${swp.java.version.err}" pattern="^(java|openjdk) version &quot;1\.6(\.|&quot;)"/>
                       </and>
                     </not>
                   </condition>
