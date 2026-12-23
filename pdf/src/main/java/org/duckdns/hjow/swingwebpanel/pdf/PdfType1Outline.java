@@ -7,6 +7,8 @@ import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.io.IOException;
 
+import org.duckdns.hjow.swingwebpanel.layout.SafeStroke;
+
 /** Evaluates Type 1 charstrings into unhinted glyph paths and advances. / Type 1 charstring을 평가해 힌트 없는 글리프 경로와 전진값을 얻는다. */
 final class PdfType1Outline {
     /** Recursion bound for subroutines and composite glyphs. / 서브루틴과 복합 글리프의 재귀 한도. */
@@ -40,7 +42,7 @@ final class PdfType1Outline {
         interpreter.run(program, 0, false);
         Shape outline = interpreter.path;
         if (font.strokeWidth > 0) {
-            outline = new BasicStroke(font.strokeWidth).createStrokedShape(outline);
+            outline = SafeStroke.outline(new BasicStroke(font.strokeWidth), outline);
         }
         Point2D advance = font.matrix.deltaTransform(new Point2D.Double(interpreter.advanceX, interpreter.advanceY), null);
         return new PdfFont.Glyph(font.matrix.createTransformedShape(outline), advance.getX());

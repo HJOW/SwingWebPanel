@@ -345,6 +345,6 @@ final class ControlSizes {
         if (s == null || s.length() == 0) {
             return 0;
         }
-        return FontResolver.isComplex(s) ? FontResolver.simpleAdvance(f, s) : f.getStringBounds(s, FontResolver.FRC).getWidth();
+        return FontResolver.isComplex(s) ? FontResolver.simpleAdvance(f, s) : CombiningMarks.advance(f, s);
     }
 }

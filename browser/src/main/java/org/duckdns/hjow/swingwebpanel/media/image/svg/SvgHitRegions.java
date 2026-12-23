@@ -8,6 +8,7 @@ import java.awt.geom.NoninvertibleTransformException;
 import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.layout.SafeStroke;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 
 /** Evaluates SVG rectangle queries against the renderer's hit-sensitive regions. / 렌더러의 히트 감응 영역으로 SVG 사각형 질의를 평가한다. */
@@ -156,7 +157,7 @@ final class SvgHitRegions {
         if (stroke) {
             BasicStroke pen = renderer.strokeOf(style);
             if (pen != null) {
-                result.add(new Area(pen.createStrokedShape(shape)));
+                result.add(new Area(SafeStroke.outline(pen, shape)));
             }
         }
         return result;

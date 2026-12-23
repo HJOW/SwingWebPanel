@@ -20,6 +20,7 @@ import java.util.List;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.layout.FilterSpec;
+import org.duckdns.hjow.swingwebpanel.layout.SafeStroke;
 import org.duckdns.hjow.swingwebpanel.render.CanvasFilters;
 
 /**
@@ -1734,7 +1735,7 @@ public final class Context2D {
             return null;
         }
         Shape user = inverse.createTransformedShape(devicePath);
-        Shape stroked = makeStroke().createStrokedShape(user);
+        Shape stroked = SafeStroke.outline(makeStroke(), user);
         return state.ctm.createTransformedShape(stroked);
     }
 
@@ -1790,8 +1791,8 @@ public final class Context2D {
             }
             shape = state.ctm.createTransformedShape(p.path().copy(false));
         }
-        final Shape halo = new BasicStroke(3f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f).createStrokedShape(shape);
-        final Shape ring = new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f).createStrokedShape(shape);
+        final Shape halo = SafeStroke.outline(new BasicStroke(3f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f), shape);
+        final Shape ring = SafeStroke.outline(new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f), shape);
         render(halo.getBounds2D(), new Painter() {
             /**
              * Fills the halo and then the ring.

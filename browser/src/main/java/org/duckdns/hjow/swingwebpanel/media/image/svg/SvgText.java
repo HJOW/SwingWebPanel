@@ -21,6 +21,7 @@ import java.util.Map;
 
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.js.text.TextBoundaries;
+import org.duckdns.hjow.swingwebpanel.layout.SafeStroke;
 
 /**
  * Text drawing for SVG (plan item P18-04) with Java2D fonts: <code>text</code> with nested <code>tspan</code>, <code>a</code> and
@@ -471,7 +472,7 @@ final class SvgText {
         if (bs == null) {
             return;
         }
-        r.paintShape(bs.createStrokedShape(run.outline), stroke, run.style.opacity("stroke-opacity", 1), run.style, bb);
+        r.paintShape(SafeStroke.outline(bs, run.outline), stroke, run.style.opacity("stroke-opacity", 1), run.style, bb);
     }
 
     /**

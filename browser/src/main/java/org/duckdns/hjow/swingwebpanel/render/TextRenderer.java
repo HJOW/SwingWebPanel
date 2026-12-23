@@ -10,6 +10,8 @@ import java.awt.font.GlyphVector;
 import java.awt.geom.GeneralPath;
 import java.awt.geom.Rectangle2D;
 
+import org.duckdns.hjow.swingwebpanel.layout.CombiningMarks;
+
 /**
  * Draws text with Java2D in a way that cannot crash the JVM (plan items P09-04, P09-09). Finding on JRE 6u45 (Windows): for Hebrew,
  * <code>TextLayout</code> terminates the whole JVM and <code>drawString</code> of the whole string paints nothing; <code>GlyphVector</code>
@@ -127,6 +129,10 @@ final class TextRenderer {
             g.drawGlyphVector(gv, (float) x, (float) baseline);
             return;
         }
+        if (CombiningMarks.isLost(font, text)) {
+            CombiningMarks.draw(g, text, font, x, baseline, letterSpacing, wordSpacing);
+            return;
+        }
         if (letterSpacing == 0 && wordSpacing == 0) {
             g.drawString(text, (float) x, (float) baseline);
             return;
@@ -202,7 +208,7 @@ final class TextRenderer {
         if (s.length() == 0) {
             return 0;
         }
-        return font.getStringBounds(s, FRC).getWidth();
+        return CombiningMarks.advance(font, s);
     }
 
     /**
@@ -392,7 +398,7 @@ final class TextRenderer {
      * @return the outline or null / 윤곽. 없으면 null
      */
     static java.awt.Shape outline(String text, Font font, double x, double baseline, double letterSpacing, double wordSpacing) {
-        if (text == null || text.length() == 0 || isComplex(text)) {
+        if (text == null || text.length() == 0 || isComplex(text) || CombiningMarks.isLost(font, text)) {
             return null;
         }
         if (letterSpacing == 0 && wordSpacing == 0) {

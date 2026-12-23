@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.duckdns.hjow.swingwebpanel.layout.SafeStroke;
 import org.duckdns.hjow.swingwebpanel.media.DecodeLimits;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedFrame;
@@ -327,7 +328,7 @@ final class SvgRenderer {
             }
             if (stroke) {
                 BasicStroke pen = strokeOf(style);
-                return pen == null ? null : pen.createStrokedShape(shape);
+                return pen == null ? null : SafeStroke.outline(pen, shape);
             }
             if ("evenodd".equals(style.keyword("fill-rule"))) {
                 Path2D.Double evenOdd = new Path2D.Double(Path2D.WIND_EVEN_ODD);
@@ -1901,12 +1902,12 @@ final class SvgRenderer {
             try {
                 AffineTransform inv = ctm.createInverse();
                 Shape dev = ctm.createTransformedShape(shape);
-                outline = inv.createTransformedShape(bs.createStrokedShape(dev));
+                outline = inv.createTransformedShape(SafeStroke.outline(bs, dev));
             } catch (NoninvertibleTransformException ex) {
                 return;
             }
         } else {
-            outline = bs.createStrokedShape(shape);
+            outline = SafeStroke.outline(bs, shape);
         }
         paintShape(outline, stroke, st.opacity("stroke-opacity", 1), st, bbox);
     }

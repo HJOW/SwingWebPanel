@@ -20,6 +20,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.duckdns.hjow.swingwebpanel.layout.SafeStroke;
+
 /** Interprets PDF path-painting, clipping and basic graphics state operators. / PDF 경로 그리기·자르기·기본 그래픽 상태 연산자를 해석한다. */
 final class PdfGraphics implements PdfContent.ImageOperator {
 
@@ -511,7 +513,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                         mark.captured.solidSpace = background.space;
                         mark.captured.solidComponents = background.components;
                     }
-                    mark.graphics.fill(mark.graphics.getClip());
+                    PdfSafeFill.fill(mark.graphics, mark.graphics.getClip());
                     mark.finish();
                 } finally {
                     mark.dispose();
@@ -1605,7 +1607,7 @@ final class PdfGraphics implements PdfContent.ImageOperator {
             Mark mark = solidMark(false, shape, offset);
             if (mark != null) {
                 try {
-                    mark.graphics.fill(shape);
+                    PdfSafeFill.fill(mark.graphics, shape);
                     mark.finish();
                 } finally {
                     mark.dispose();
@@ -1630,11 +1632,11 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                 double scale = Math.sqrt(Math.abs(userToPixels.getDeterminant()));
                 BasicStroke hairline = hairline(scale, offset);
                 checkDashes(pixelPath, hairline.getDashArray(), offset);
-                return pixels.createInverse().createTransformedShape(hairline.createStrokedShape(pixelPath));
+                return pixels.createInverse().createTransformedShape(SafeStroke.outline(hairline, pixelPath));
             }
             Shape userPath = state.transform.createInverse().createTransformedShape(source);
             checkDashes(userPath, offset);
-            return state.transform.createTransformedShape(state.line().createStrokedShape(userPath));
+            return state.transform.createTransformedShape(SafeStroke.outline(state.line(), userPath));
         } catch (NoninvertibleTransformException e) {
             return null;
         }
@@ -1798,11 +1800,11 @@ final class PdfGraphics implements PdfContent.ImageOperator {
                 Shape userPath = state.transform.isIdentity() ? source : state.transform.createInverse().createTransformedShape(source);
                 checkDashes(userPath, offset);
                 drawing.transform(state.transform);
-                drawing.draw(userPath);
+                PdfSafeFill.draw(drawing, userPath);
             } catch (NoninvertibleTransformException e) {
                 if (state.width == 0) {
                     checkDashes(source, offset);
-                    drawing.draw(source);
+                    PdfSafeFill.draw(drawing, source);
                 }
             }
             mark.finish();

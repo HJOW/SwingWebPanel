@@ -37,7 +37,7 @@ final class TextMeasure {
         }
         Double w = m.get(s);
         if (w == null) {
-            w = Double.valueOf(FontResolver.isComplex(s) ? FontResolver.simpleAdvance(f, s) : f.getStringBounds(s, FontResolver.FRC).getWidth());
+            w = Double.valueOf(FontResolver.isComplex(s) ? FontResolver.simpleAdvance(f, s) : CombiningMarks.advance(f, s));
             if (m.size() < 20000) {
                 m.put(s, w);
             }

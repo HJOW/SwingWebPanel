@@ -171,7 +171,7 @@ final class FloatShapes {
         double m = s.resolve(Prop.SHAPE_MARGIN, cw);
         if (!Double.isNaN(m) && m > 0) {
             // 모양을 shape-margin 만큼 바깥으로 넓힌다(둥근 연결의 굵은 윤곽선을 합친다).
-            area.add(new Area(new BasicStroke((float) (2 * m), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND).createStrokedShape(shape)));
+            area.add(new Area(SafeStroke.outline(new BasicStroke((float) (2 * m), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND), shape)));
         }
         area.intersect(new Area(new Rectangle2D.Double(mx, my, mw, mh)));
         return area;
