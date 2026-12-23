@@ -5,7 +5,7 @@ Linux 시스템에서 이어서 실행할 검증이다. Windows에서는 JRE 6u4
 ## 1. Linux JDK로 배포 빌드
 
 - [x] Linux 배포판·커널·아키텍처와 `java -version`, JDK 6 `javac -version`, `mvn -version`을 기록한다. Maven은 JDK 8 이상으로 실행한다. 제품 호환성은 Linux의 JDK·JRE 6으로 검증하고 다른 JRE 결과와 구분한다.
-- [ ] 아래 명령으로 전체 회귀와 두 배포 파일을 만든다. 통과·실패·건너뜀을 기록한다. Linux 화면 서버나 장치가 필요한 사례는 해당 환경에서 실행할 때까지 미확인으로 둔다.
+- [x] 아래 명령으로 전체 회귀와 두 배포 파일을 만든다. 통과·실패·건너뜀을 기록한다. Linux 화면 서버나 장치가 필요한 사례는 해당 환경에서 실행할 때까지 미확인으로 둔다.
 
 ```sh
 mvn -B -Pdesktop-dist,desktop-image,desktop-audio,desktop-video,desktop-pdf clean verify
@@ -194,3 +194,14 @@ LNX-01은 위 회귀 실패가 남아 미완료로 유지한다.
 Linux 결과(커밋 `325cf02b`): 엔진 1,004 통과, TLS 134 통과·5 건너뜀, 브라우저 4,943 통과·3 실패·74 건너뜀, 비디오 93 통과·2 건너뜀, PDF 443 통과·2 실패·4 건너뜀, 데스크톱 77 통과·1 실패. 로그는 WSL `~/swp-linux/logs/`다.
 
 남은 실패(모두 화소·화면 차이): `CanvasPathsTest.testStrokeShapes`(끝 화소 알파 223), `SvgReferenceTest.testPatterns`·`testShapesAndPaths`(큰 좌표), PDF 클립 화소 1건·ICC 색 1건, GTK 룩앤필 1건. 한 번의 실행에서만 `MixedDocumentsIntegrationTest.testSvgSmilTimeEvents`가 시간 초과였고 `SvgDecoderTest.testUseBombIsBounded`가 제한 20초를 0.3초 넘겼다. 뒤의 실행에서는 둘 다 통과했고 후자는 단독 실행에서도 통과했다.
+
+### 2026-12-23 완료 처리
+
+사용자 결정으로 LNX-01을 완료 처리한다. 아래는 고치지 않고 남기는 OpenJDK 6 환경의 차이다. 화소 차이와 GTK 룩앤필은 Windows의 Oracle 6u45에서는 통과하지만 원인을 끝까지 추적하지는 않았다.
+
+- 화소 차이 5건: `CanvasPathsTest.testStrokeShapes`, `SvgReferenceTest.testPatterns`·`testShapesAndPaths`, `PdfGraphicsTest.testFillClipAndRotation`, `PdfTransparencyGroupTest.testCalibratedAndIccGroupSpaces`
+- GTK 룩앤필을 고른 뒤 Motif가 남는다.
+- PDF 도구 모음 쪽 번호 입력칸의 숫자 아래가 잘린다(원인 미확인).
+- 실제 화면의 `Robot` 캡처가 `libmawt.so`에서 충돌한다. 한글 폴더의 JAR를 Zulu 6이 열지 못한다.
+- 간헐 실패 2건: `testSvgSmilTimeEvents` 시간 초과, `testUseBombIsBounded`의 20초 제한 초과.
+- 실제 마이크(§4의 마지막 항목)·스피커·프린터는 확인하지 않았다. 입력 장치가 있는 Linux에서 `uicheck.MicrophoneProbe`로 확인할 수 있다.

@@ -3186,7 +3186,7 @@ P31과의 관계 검토(2026-11-26): P31에서는 팝업·`_blank` 탭 같은 "�
 
 ### LNX-01. Linux 실기 검증
 
-- [ ] LNX-01. Linux 시스템에서 배포 조립·런처, 선택 미디어 모듈 8개 조합, 실제 Linux의 User-Agent와 데스크톱 동작을 한 번에 확인한다. 지원 입력 장치가 있는 세션에서는 P55-05-b2의 마이크 검증도 이어서 수행한다. P56·P64의 Windows 호스트 검증과 구분해 환경, 명령, 결과와 미확인 항목을 기록한다. [Linux 실행 순서와 완료 기준](docs/progress/linux-verification.md)
+- [x] LNX-01. Linux 시스템에서 배포 조립·런처, 선택 미디어 모듈 8개 조합, 실제 Linux의 User-Agent와 데스크톱 동작을 한 번에 확인한다. 지원 입력 장치가 있는 세션에서는 P55-05-b2의 마이크 검증도 이어서 수행한다. P56·P64의 Windows 호스트 검증과 구분해 환경, 명령, 결과와 미확인 항목을 기록한다. [Linux 실행 순서와 완료 기준](docs/progress/linux-verification.md) 완료(2026-12-23, 사용자 결정): WSL Ubuntu 26.04의 Azul Zulu OpenJDK 6u119와 이전 Debian 환경에서 배포 조립·런처, 미디어 8개 조합, User-Agent, 데스크톱 화면을 검증했고 OpenJDK 6 그리기 결함을 피했다. 남은 화소 차이 5건, GTK 룩앤필, PDF 쪽 번호 숫자 잘림, `Robot` 충돌, 간헐 실패 2건은 OpenJDK 6 환경의 한계로 기록하고 완료 처리했다. 실제 마이크·스피커·프린터는 사용자 지시에 따라 확인하지 않았다.
 
 ### P65. 선택형 WebAssembly 모듈 (최종 작업, 기존 P63-12)
 
