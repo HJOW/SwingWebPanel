@@ -84,6 +84,15 @@ public final class CanvasFont {
     private final List<String> families;
 
     /**
+     * The Java fonts of the families followed by the fallback font, created when a text first needs them. Reusing the font
+     * object also reuses the line metrics that Java keeps in it.
+     * <p>
+     * 패밀리마다의 Java 글꼴과 그 뒤의 대체 글꼴. 텍스트가 처음 필요로 할 때 만든다. 글꼴 객체를 재사용하면 Java 가 그 안에 보관하는 줄 치수도
+     * 재사용한다.
+     */
+    private final Font[] fonts;
+
+    /**
      * Creates a font description.
      * <p>
      * 글꼴 기술을 만든다.
@@ -98,6 +107,7 @@ public final class CanvasFont {
         this.weight = weight;
         this.size = size;
         this.families = families;
+        this.fonts = new Font[families.size() + 1];
     }
 
     /**
@@ -439,19 +449,38 @@ public final class CanvasFont {
      * @return the font of the size of this description / 이 기술의 크기를 가진 글꼴
      */
     public Font resolve(String text) {
-        int style = (weight >= 600 ? Font.BOLD : Font.PLAIN) | (italic ? Font.ITALIC : Font.PLAIN);
-        float px = (float) Math.max(0.01, size);
         // 패밀리를 차례로 보며 텍스트를 모두 표시할 수 있는 첫 글꼴을 고른다.
         for (int i = 0; i < families.size(); i++) {
-            String name = javaName(families.get(i));
-            if (name == null) {
-                continue;
+            Font f = fonts[i];
+            if (f == null) {
+                String name = javaName(families.get(i));
+                if (name == null) {
+                    continue;
+                }
+                f = create(name);
+                fonts[i] = f;
             }
-            Font f = new Font(name, style, 1).deriveFont(px);
             if (text == null || text.length() == 0 || f.canDisplayUpTo(text) < 0) {
                 return f;
             }
         }
-        return new Font(Font.DIALOG, style, 1).deriveFont(px);
+        int last = families.size();
+        if (fonts[last] == null) {
+            fonts[last] = create(Font.DIALOG);
+        }
+        return fonts[last];
+    }
+
+    /**
+     * Creates the Java font of one family with the style and size of this font.
+     * <p>
+     * 이 글꼴의 스타일과 크기로 패밀리 하나의 Java 글꼴을 만든다.
+     *
+     * @param name the Java family name / Java 패밀리 이름
+     * @return the font / 글꼴
+     */
+    private Font create(String name) {
+        int style = (weight >= 600 ? Font.BOLD : Font.PLAIN) | (italic ? Font.ITALIC : Font.PLAIN);
+        return new Font(name, style, 1).deriveFont((float) Math.max(0.01, size));
     }
 }

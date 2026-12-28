@@ -59,31 +59,56 @@ final class ShadowBlur {
             kernel[i] = (float) (kernel[i] / sum);
         }
         float[] temp = new float[alpha.length];
-        // 가로 방향으로 한 번 번지게 한다.
+        int top = h;
+        int bottom = -1;
+        // 가로 방향으로 한 번 번지게 한다. 0 은 더해도 값이 바뀌지 않으므로 0 이 아닌 구간만 더한다.
         for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
+            int row = y * w;
+            int first = 0;
+            // 행에서 0 이 아닌 첫 값을 찾는다.
+            while (first < w && alpha[row + first] == 0) {
+                first++;
+            }
+            if (first == w) {
+                continue;
+            }
+            int last = w - 1;
+            // 행에서 0 이 아닌 마지막 값을 찾는다.
+            while (alpha[row + last] == 0) {
+                last--;
+            }
+            top = Math.min(top, y);
+            bottom = y;
+            int end = Math.min(w - 1, last + radius);
+            // 값이 닿는 화소마다 커널이 닿는 이웃의 가중합을 구한다.
+            for (int x = Math.max(0, first - radius); x <= end; x++) {
                 float acc = 0;
-                int from = Math.max(0, x - radius);
-                int to = Math.min(w - 1, x + radius);
-                // 커널이 닿는 이웃 화소의 가중합을 구한다.
+                int from = Math.max(first, x - radius);
+                int to = Math.min(last, x + radius);
+                int shift = radius - x;
+                // 왼쪽부터 차례로 더한다.
                 for (int k = from; k <= to; k++) {
-                    acc += alpha[y * w + k] * kernel[k - x + radius];
+                    acc += alpha[row + k] * kernel[k + shift];
                 }
-                temp[y * w + x] = acc;
+                temp[row + x] = acc;
             }
         }
-        // 세로 방향으로 한 번 번지게 한다.
+        float[] line = new float[w];
+        // 세로 방향으로 한 번 번지게 한다. 화소마다 위에서부터 더하는 순서를 지키면서 행 단위로 계산한다.
         for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                float acc = 0;
-                int from = Math.max(0, y - radius);
-                int to = Math.min(h - 1, y + radius);
-                // 세로로 이웃한 화소의 가중합을 구한다.
-                for (int k = from; k <= to; k++) {
-                    acc += temp[k * w + x] * kernel[k - y + radius];
+            java.util.Arrays.fill(line, 0);
+            int from = Math.max(top, y - radius);
+            int to = Math.min(bottom, y + radius);
+            // 커널이 닿는 행을 위에서부터 더한다.
+            for (int k = from; k <= to; k++) {
+                float weight = kernel[k - y + radius];
+                int row = k * w;
+                // 행의 화소마다 가중치를 곱해 더한다.
+                for (int x = 0; x < w; x++) {
+                    line[x] += temp[row + x] * weight;
                 }
-                alpha[y * w + x] = acc;
             }
+            System.arraycopy(line, 0, alpha, y * w, w);
         }
     }
 }

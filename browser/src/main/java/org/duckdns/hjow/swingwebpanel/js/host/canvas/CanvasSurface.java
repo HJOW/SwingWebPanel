@@ -67,6 +67,13 @@ public final class CanvasSurface {
     private CanvasImage transferredImage;
 
     /**
+     * The view that shares the pixels of {@link #bitmap}, kept while other canvases draw this one, or null.
+     * <p>
+     * {@link #bitmap} 의 화소를 공유하는 보기. 다른 캔버스가 이 캔버스를 그리는 동안 보관하며 없으면 null.
+     */
+    private CanvasImage shared;
+
+    /**
      * False once a pixel that scripts must not read was drawn.
      * <p>
      * 스크립트가 읽으면 안 되는 화소가 그려진 뒤에는 false.
@@ -534,7 +541,14 @@ public final class CanvasSurface {
             return null;
         }
         flattenIfOpaque();
-        return new CanvasImage(bitmap.getWidth(), bitmap.getHeight(), copy ? bitmap.pixels().clone() : bitmap.pixels(), originClean);
+        if (copy) {
+            return new CanvasImage(bitmap.getWidth(), bitmap.getHeight(), bitmap.pixels().clone(), originClean);
+        }
+        // 화소 배열을 공유하는 보기는 비트맵이나 오염 표시가 바뀔 때까지 다시 쓴다.
+        if (shared == null || shared.getPixels() != bitmap.pixels() || shared.isOriginClean() != originClean) {
+            shared = new CanvasImage(bitmap.getWidth(), bitmap.getHeight(), bitmap.pixels(), originClean);
+        }
+        return shared;
     }
 
     /**
@@ -546,6 +560,7 @@ public final class CanvasSurface {
         disposed = true;
         listener = null;
         cached = null;
+        shared = null;
         strongOwner = null;
         bitmap.dispose();
         bitmap = new CanvasBitmap(0, 0);

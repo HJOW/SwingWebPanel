@@ -175,4 +175,27 @@ final class TextSpacing {
     String serialize() {
         return NumberText.toString(value) + ("q".equals(unit) ? "Q" : unit);
     }
+
+    /**
+     * Tells whether another spacing has the same value and unit.
+     * <p>
+     * 다른 간격의 값과 단위가 같은지 알려 준다.
+     *
+     * @param other the other object / 다른 객체
+     * @return true if equal / 같으면 true
+     */
+    public boolean equals(Object other) {
+        return other instanceof TextSpacing && ((TextSpacing) other).value == value && ((TextSpacing) other).unit.equals(unit);
+    }
+
+    /**
+     * Returns a hash code that agrees with {@link #equals(Object)}.
+     * <p>
+     * {@link #equals(Object)} 와 맞는 해시 코드를 반환한다.
+     *
+     * @return the hash code / 해시 코드
+     */
+    public int hashCode() {
+        return Double.valueOf(value == 0 ? 0 : value).hashCode() * 31 + unit.hashCode();
+    }
 }

@@ -93,7 +93,56 @@ public final class Context2D {
      * <p>
      * 현재 그리기 상태.
      */
-    private DrawState state = new DrawState();
+    private DrawState state;
+
+    /**
+     * The fonts and laid out texts used recently.
+     * <p>
+     * 최근에 쓴 글꼴과 배치한 텍스트.
+     */
+    private final TextCache texts = new TextCache();
+
+    /**
+     * The font of a new drawing state.
+     * <p>
+     * 새 그리기 상태의 글꼴.
+     */
+    private final CanvasFont defaultFont = texts.font(CanvasFont.DEFAULT, 16);
+
+    /**
+     * Device rectangle found by {@link #wholePixels(double, double, double, double)}: left edge.
+     * <p>
+     * {@link #wholePixels(double, double, double, double)} 가 찾은 장치 사각형의 왼쪽 변.
+     */
+    private int left;
+
+    /**
+     * Device rectangle: top edge.
+     * <p>
+     * 장치 사각형의 위쪽 변.
+     */
+    private int top;
+
+    /**
+     * Device rectangle: right edge (exclusive).
+     * <p>
+     * 장치 사각형의 오른쪽 변(포함하지 않음).
+     */
+    private int right;
+
+    /**
+     * Device rectangle: bottom edge (exclusive).
+     * <p>
+     * 장치 사각형의 아래쪽 변(포함하지 않음).
+     */
+    private int bottom;
+
+    /**
+     * Largest device coordinate that the direct pixel paths accept.
+     * <p>
+     * 화소를 직접 쓰는 경로가 받는 가장 큰 장치 좌표.
+     */
+    private static final double MAX_DIRECT = 32767;
 
     /**
      * The saved states.
@@ -194,6 +243,7 @@ public final class Context2D {
      */
     Context2D(CanvasSurface surface) {
         this.surface = surface;
+        this.state = new DrawState(defaultFont);
     }
 
     /**
@@ -248,7 +298,7 @@ public final class Context2D {
      * 상태를 기본값으로 되돌린다(비트맵이 교체됨): 상태 스택, 행렬, 클립, 스타일, 경로.
      */
     void resetState() {
-        state = new DrawState();
+        state = new DrawState(defaultFont);
         stack.clear();
         path.reset();
         hitRegions = null;
@@ -824,6 +874,18 @@ public final class Context2D {
      */
     public void setFont(CanvasFont f) {
         state.font = f;
+    }
+
+    /**
+     * Parses a value of the <code>font</code> attribute for the element of this context.
+     * <p>
+     * 이 컨텍스트의 요소에 대해 <code>font</code> 속성 값을 해석한다.
+     *
+     * @param text the value / 값
+     * @return the font, or null if the value is not valid / 글꼴. 값이 올바르지 않으면 null
+     */
+    CanvasFont parseFont(String text) {
+        return texts.font(text, baseFontSize);
     }
 
     /**
@@ -1587,26 +1649,42 @@ public final class Context2D {
     private static void compose(CanvasBitmap bm, int[] layer, Rectangle lr, Rectangle region, int op, double alpha, byte[] mask, boolean whole) {
         int[] px = bm.pixels();
         int w = bm.getWidth();
-        // 영역의 화소를 하나씩 합성한다.
+        int[] scaled = null;
+        // 전역 알파가 있으면 알파 값마다 배율을 곱한 값을 미리 구한다.
+        if (alpha < 1) {
+            scaled = new int[256];
+            // 0~255 의 알파마다 계산한다.
+            for (int a = 0; a < scaled.length; a++) {
+                scaled[a] = CanvasColors.scaleAlpha(a << 24, alpha);
+            }
+        }
+        int regionRight = region.x + region.width;
+        // 영역의 화소를 행마다 합성한다.
         for (int y = region.y; y < region.y + region.height; y++) {
-            for (int x = region.x; x < region.x + region.width; x++) {
-                int s = 0;
-                if (layer != null && x >= lr.x && y >= lr.y && x < lr.x + lr.width && y < lr.y + lr.height) {
-                    s = layer[(y - lr.y) * lr.width + (x - lr.x)];
-                }
-                if (alpha < 1 && (s >>> 24) != 0) {
-                    s = CanvasColors.scaleAlpha(s, alpha);
+            boolean covered = layer != null && y >= lr.y && y < lr.y + lr.height;
+            // 레이어가 있는 구간. 없으면 빈 구간이다.
+            int from = covered ? Math.max(region.x, lr.x) : regionRight;
+            int to = covered ? Math.min(regionRight, lr.x + lr.width) : regionRight;
+            int layerRow = (y - lr.y) * lr.width - lr.x;
+            int row = y * w;
+            int end = whole ? regionRight : to;
+            // 투명한 원본이 의미가 없으면 레이어가 있는 구간만 본다.
+            for (int x = whole ? region.x : from; x < end; x++) {
+                int s = x >= from && x < to ? layer[layerRow + x] : 0;
+                if (scaled != null && (s >>> 24) != 0) {
+                    s = scaled[s >>> 24] | (s & 0xFFFFFF);
                 }
                 if ((s >>> 24) == 0 && !whole) {
                     continue;
                 }
-                int i = y * w + x;
+                int i = row + x;
                 int cov = mask == null ? 255 : (mask[i] & 0xFF);
                 if (cov == 0) {
                     continue;
                 }
                 int d = px[i];
-                int r = Composites.apply(op, s, d);
+                // 불투명한 원본이나 투명한 대상 위의 source-over 는 원본 그대로이다.
+                int r = op == Composites.SOURCE_OVER && ((s >>> 24) == 255 || (d >>> 24) == 0) ? s : Composites.apply(op, s, d);
                 px[i] = cov == 255 ? r : Composites.mix(d, r, cov);
             }
         }
@@ -1649,9 +1727,9 @@ public final class Context2D {
         double shadowAlpha = (s.shadowColor >>> 24) / 255.0;
         int rgb = s.shadowColor & 0xFFFFFF;
         int[] pix = new int[sw * sh];
-        // 번진 알파에 그림자 색의 알파를 곱해 그림자 화소를 만든다.
+        // 번진 알파에 그림자 색의 알파를 곱해 그림자 화소를 만든다. 음수가 없으므로 내림 대신 0 쪽으로 자르는 형 변환을 쓴다.
         for (int i = 0; i < pix.length; i++) {
-            int v = (int) Math.round(a[i] * shadowAlpha);
+            int v = (int) (a[i] * shadowAlpha + 0.5);
             pix[i] = (Math.min(255, v) << 24) | rgb;
         }
         Rectangle shadowRect = new Rectangle(src.x - ext + ox, src.y - ext + oy, sw, sh);
@@ -1960,6 +2038,112 @@ public final class Context2D {
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------------
+    // 화소를 직접 쓰는 경로 (P67-03)
+    // ---------------------------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Tells whether the current state paints opaque pixels without any further processing: source-over with full alpha, no
+     * shadow, no filter and no antialiased clip.
+     * <p>
+     * 현재 상태가 불투명한 화소를 다른 처리 없이 칠하는지 알려 준다: 알파가 1 인 source-over 이고 그림자, 필터, 안티앨리어싱한 클립이 없다.
+     *
+     * @return true if so / 그러면 true
+     */
+    private boolean paintsDirectly() {
+        DrawState s = state;
+        return s.composite == Composites.SOURCE_OVER && s.globalAlpha >= 1 && s.filterSpec == null && (s.clip == null || s.clipRect != null)
+                && !s.hasShadow();
+    }
+
+    /**
+     * Tells whether a number is a whole device coordinate that the direct paths accept.
+     * <p>
+     * 수가 직접 경로가 받는 정수 장치 좌표인지 알려 준다.
+     *
+     * @param v the number / 수
+     * @return true if so / 그러면 true
+     */
+    private static boolean whole(double v) {
+        return v >= -MAX_DIRECT && v <= MAX_DIRECT && v == (int) v;
+    }
+
+    /**
+     * Maps a user space rectangle to device space. If its edges are whole pixels, stores the device rectangle, cut to the
+     * bitmap and to the rectangular clip, in {@link #left}, {@link #top}, {@link #right} and {@link #bottom}. The caller has checked that there is no
+     * antialiased clip.
+     * <p>
+     * 사용자 공간의 사각형을 장치 공간으로 옮긴다. 변이 화소 경계에 맞으면 비트맵과 사각형 클립으로 자른 장치 사각형을 {@link #left}, {@link #top},
+     * {@link #right}, {@link #bottom} 에 저장한다. 안티앨리어싱한 클립이 없음은 호출자가 확인했다.
+     *
+     * @param x x / x
+     * @param y y / y
+     * @param w width / 너비
+     * @param h height / 높이
+     * @return true if the edges are whole pixels / 변이 화소 경계에 맞으면 true
+     */
+    private boolean wholePixels(double x, double y, double w, double h) {
+        AffineTransform m = state.ctm;
+        // 회전이나 기울임이 있으면 변이 축과 나란하지 않다.
+        if (m.getShearX() != 0 || m.getShearY() != 0) {
+            return false;
+        }
+        double x0 = x * m.getScaleX() + m.getTranslateX();
+        double x1 = (x + w) * m.getScaleX() + m.getTranslateX();
+        double y0 = y * m.getScaleY() + m.getTranslateY();
+        double y1 = (y + h) * m.getScaleY() + m.getTranslateY();
+        if (!whole(x0) || !whole(x1) || !whole(y0) || !whole(y1)) {
+            return false;
+        }
+        cut((int) Math.min(x0, x1), (int) Math.min(y0, y1), (int) Math.max(x0, x1), (int) Math.max(y0, y1));
+        return true;
+    }
+
+    /**
+     * Stores a device rectangle cut to the bitmap and to the rectangular clip.
+     * <p>
+     * 비트맵과 사각형 클립으로 자른 장치 사각형을 저장한다.
+     *
+     * @param x0 left / 왼쪽
+     * @param y0 top / 위
+     * @param x1 right / 오른쪽
+     * @param y1 bottom / 아래
+     */
+    private void cut(int x0, int y0, int x1, int y1) {
+        CanvasBitmap bm = surface.bitmap();
+        left = Math.max(0, x0);
+        top = Math.max(0, y0);
+        right = Math.min(bm.getWidth(), x1);
+        bottom = Math.min(bm.getHeight(), y1);
+        Rectangle c = state.clipRect;
+        if (c != null) {
+            left = Math.max(left, c.x);
+            top = Math.max(top, c.y);
+            right = (int) Math.min(right, (long) c.x + c.width);
+            bottom = (int) Math.min(bottom, (long) c.y + c.height);
+        }
+    }
+
+    /**
+     * Writes one color into the stored device rectangle.
+     * <p>
+     * 저장한 장치 사각형에 색 하나를 쓴다.
+     *
+     * @param argb the pixel / 화소
+     */
+    private void writePixels(int argb) {
+        CanvasBitmap bm = surface.bitmap();
+        int[] px = bm.pixels();
+        int w = bm.getWidth();
+        if (left < right) {
+            // 행마다 같은 값을 채운다.
+            for (int y = top; y < bottom; y++) {
+                java.util.Arrays.fill(px, y * w + left, y * w + right, argb);
+            }
+        }
+        surface.markChanged();
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------------------------
     // 사각형
     // ---------------------------------------------------------------------------------------------------------------------------------
 
@@ -1994,7 +2178,14 @@ public final class Context2D {
         if (!finite(x, y, w, h) || w == 0 || h == 0) {
             return;
         }
-        paintShape(rectPath(x, y, w, h), state.fillStyle);
+        Object style = state.fillStyle;
+        // 화소 경계에 맞는 불투명 단색 사각형은 화소를 바로 쓴다.
+        if (style instanceof Integer && ((Integer) style).intValue() >>> 24 == 255 && paintsDirectly() && !surface.bitmap().isEmpty()
+                && wholePixels(x, y, w, h)) {
+            writePixels(((Integer) style).intValue());
+            return;
+        }
+        paintShape(rectPath(x, y, w, h), style);
     }
 
     /**
@@ -2028,12 +2219,17 @@ public final class Context2D {
         if (!finite(x, y, w, h) || w == 0 || h == 0) {
             return;
         }
-        final Path2D.Double shape = rectPath(x, y, w, h);
         CanvasBitmap bm = surface.bitmap();
         if (bm.isEmpty()) {
             return;
         }
         DrawState s = state;
+        // 화소 경계에 맞는 사각형은 화소를 바로 지운다(지우기는 색, 알파, 그림자, 필터와 무관하다).
+        if (hitRegions == null && (s.clip == null || s.clipRect != null) && wholePixels(x, y, w, h)) {
+            writePixels(0);
+            return;
+        }
+        final Path2D.Double shape = rectPath(x, y, w, h);
         if (hitRegions != null) {
             // 같은 변환·클리핑을 적용해 투명하게 바뀐 화소만 히트 영역에서 뺀다.
             Area erased = new Area(shape);
@@ -2125,7 +2321,7 @@ public final class Context2D {
         if (!finite(x, y) || (maxWidth == maxWidth && maxWidth <= 0)) {
             return null;
         }
-        CanvasText.Laid laid = CanvasText.layout(text, state, maxWidth);
+        CanvasText.Laid laid = texts.layout(text, state, maxWidth);
         if (laid.outline == null) {
             return null;
         }
@@ -2143,7 +2339,7 @@ public final class Context2D {
      * @return the metrics / 측정값
      */
     public TextMetricsValue measureText(String text) {
-        return new TextMetricsValue(CanvasText.layout(text, state, Double.NaN).metrics);
+        return new TextMetricsValue(texts.layout(text, state, Double.NaN).metrics);
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------------
@@ -2222,6 +2418,10 @@ public final class Context2D {
             surface.taint();
         }
         final BufferedImage bi = img.toBufferedImage();
+        // 크기가 그대로이고 화소 경계에 맞는 이미지는 도형 클립과 보간 없이 복사한다.
+        if (fx == 1 && fy == 1 && whole(x0) && whole(y0) && whole(x1) && whole(y1) && copiesPixels(bi, cx0, cy0, cx1, cy1, x1 - x0, y1 - y0)) {
+            return;
+        }
         AffineTransform t = new AffineTransform(state.ctm);
         t.translate(x1, y1);
         t.scale(fx, fy);
@@ -2242,6 +2442,44 @@ public final class Context2D {
                 g.drawImage(bi, transform, null);
             }
         }, state.composite, state.globalAlpha, true);
+    }
+
+    /**
+     * Draws a part of an image without scaling if the state and the position allow a plain pixel copy.
+     * <p>
+     * 상태와 위치가 단순한 화소 복사를 허용하면 이미지의 일부를 크기 변화 없이 그린다.
+     *
+     * @param bi  the image / 이미지
+     * @param sx0 left edge of the part / 부분의 왼쪽 변
+     * @param sy0 top edge / 위쪽 변
+     * @param sx1 right edge / 오른쪽 변
+     * @param sy1 bottom edge / 아래쪽 변
+     * @param dx  user space distance from the image to the canvas / 이미지에서 캔버스까지의 사용자 공간 거리
+     * @param dy  vertical distance / 세로 거리
+     * @return true if the image was drawn / 그렸으면 true
+     */
+    private boolean copiesPixels(BufferedImage bi, double sx0, double sy0, double sx1, double sy1, double dx, double dy) {
+        AffineTransform m = state.ctm;
+        CanvasBitmap bm = surface.bitmap();
+        if (!paintsDirectly() || bm.isEmpty() || m.getScaleX() != 1 || m.getScaleY() != 1 || m.getShearX() != 0 || m.getShearY() != 0) {
+            return false;
+        }
+        double tx = dx + m.getTranslateX();
+        double ty = dy + m.getTranslateY();
+        if (!whole(m.getTranslateX()) || !whole(m.getTranslateY()) || !whole(sx0) || !whole(sy0) || !whole(sx1)
+                || !whole(sy1)) {
+            return false;
+        }
+        int ox = (int) tx;
+        int oy = (int) ty;
+        cut((int) sx0 + ox, (int) sy0 + oy, (int) sx1 + ox, (int) sy1 + oy);
+        if (left < right && top < bottom) {
+            Graphics2D g = bm.graphics();
+            g.setTransform(new AffineTransform());
+            g.drawImage(bi, left, top, right, bottom, left - ox, top - oy, right - ox, bottom - oy, null);
+        }
+        surface.markChanged();
+        return true;
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------------
@@ -2292,24 +2530,22 @@ public final class Context2D {
         int[] px = bm.pixels();
         int bw = bm.getWidth();
         int bh = bm.getHeight();
+        int firstX = (int) Math.min(w, Math.max(0L, -(long) x));
+        int lastX = (int) Math.min(w, (long) bw - x);
+        int firstY = (int) Math.min(h, Math.max(0L, -(long) y));
+        int lastY = (int) Math.min(h, (long) bh - y);
         // 비트맵 안에 있는 화소만 RGBA 바이트로 옮긴다. 밖은 0 으로 남는다.
-        for (int j = 0; j < h; j++) {
-            int by = y + j;
-            if (by < 0 || by >= bh) {
-                continue;
-            }
+        for (int j = firstY; j < lastY; j++) {
+            int in = (y + j) * bw + x;
+            int o = (j * w + firstX) * 4;
             // 행의 화소를 하나씩 옮긴다.
-            for (int i = 0; i < w; i++) {
-                int bx = x + i;
-                if (bx < 0 || bx >= bw) {
-                    continue;
-                }
-                int p = px[by * bw + bx];
-                int o = (j * w + i) * 4;
+            for (int i = firstX; i < lastX; i++) {
+                int p = px[in + i];
                 data[o] = (byte) (p >> 16);
                 data[o + 1] = (byte) (p >> 8);
                 data[o + 2] = (byte) p;
                 data[o + 3] = (byte) (p >>> 24);
+                o += 4;
             }
         }
         return new RawImage(w, h, data);
@@ -2349,27 +2585,22 @@ public final class Context2D {
             y0 += h0;
             h0 = -h0;
         }
-        int xa = Math.max(0, x0);
-        int ya = Math.max(0, y0);
-        int xb = (int) Math.min((long) iw, (long) x0 + w0);
-        int yb = (int) Math.min((long) ih, (long) y0 + h0);
         int[] px = bm.pixels();
         int bw = bm.getWidth();
         int bh = bm.getHeight();
+        // 이미지, 변경 사각형, 비트맵이 겹치는 범위를 이미지 좌표로 구한다.
+        int xa = (int) Math.min(iw, Math.max(Math.max(0, x0), -(long) dx));
+        int ya = (int) Math.min(ih, Math.max(Math.max(0, y0), -(long) dy));
+        int xb = (int) Math.min(Math.min((long) iw, (long) x0 + w0), (long) bw - dx);
+        int yb = (int) Math.min(Math.min((long) ih, (long) y0 + h0), (long) bh - dy);
         // 변경 사각형 안의 화소를 비트맵 범위 안에서 그대로 덮어쓴다.
         for (int j = ya; j < yb; j++) {
-            int by = dy + j;
-            if (by < 0 || by >= bh) {
-                continue;
-            }
+            int out = (dy + j) * bw + dx;
+            int o = (j * iw + xa) * 4;
             // 행의 화소를 하나씩 덮어쓴다.
             for (int i = xa; i < xb; i++) {
-                int bx = dx + i;
-                if (bx < 0 || bx >= bw) {
-                    continue;
-                }
-                int o = (j * iw + i) * 4;
-                px[by * bw + bx] = ((data[o + 3] & 0xFF) << 24) | ((data[o] & 0xFF) << 16) | ((data[o + 1] & 0xFF) << 8) | (data[o + 2] & 0xFF);
+                px[out + i] = ((data[o + 3] & 0xFF) << 24) | ((data[o] & 0xFF) << 16) | ((data[o + 1] & 0xFF) << 8) | (data[o + 2] & 0xFF);
+                o += 4;
             }
         }
         surface.markChanged();

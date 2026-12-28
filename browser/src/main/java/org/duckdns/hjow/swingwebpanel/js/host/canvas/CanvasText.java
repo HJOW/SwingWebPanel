@@ -150,9 +150,10 @@ final class CanvasText {
      * @param raw      the text as given by the script / 스크립트가 준 텍스트
      * @param state    the drawing state (font, alignment, baseline, direction) / 그리기 상태(글꼴, 정렬, 기준선, 방향)
      * @param maxWidth the maximum width, or NaN for none / 최대 너비. 없으면 NaN
+     * @param glyphs   the kept glyph outlines, or null to make every outline anew / 보관한 글리프 윤곽. null 이면 윤곽을 매번 새로 만든다
      * @return the result / 결과
      */
-    static Laid layout(String raw, DrawState state, double maxWidth) {
+    static Laid layout(String raw, DrawState state, double maxWidth, GlyphShapes glyphs) {
         String text = prepare(raw);
         Font font = state.font.resolve(text);
         boolean rtl = "rtl".equals(state.direction);
@@ -167,6 +168,7 @@ final class CanvasText {
         Laid out = new Laid();
         double advance = 0;
         GlyphVector gv = null;
+        boolean simple = false;
         // 빈 텍스트가 아니면 글리프를 배치한다.
         if (text.length() > 0) {
             // JRE 6 의 배치 엔진은 커닝에서 믿을 수 없으므로(KERNING_SUPPORTED 참고) 거기서는 커닝 요청을 무시한다.
@@ -183,7 +185,8 @@ final class CanvasText {
                     attrs.put(TextAttribute.KERNING, TextAttribute.KERNING_ON);
                     font = font.deriveFont(attrs);
                 }
-                gv = isComplex(text) || kern ? font.layoutGlyphVector(FRC, text.toCharArray(), 0, text.length(), rtl ? Font.LAYOUT_RIGHT_TO_LEFT
+                simple = !isComplex(text) && !kern;
+                gv = !simple ? font.layoutGlyphVector(FRC, text.toCharArray(), 0, text.length(), rtl ? Font.LAYOUT_RIGHT_TO_LEFT
                         : Font.LAYOUT_LEFT_TO_RIGHT) : font.createGlyphVector(FRC, text);
             }
             applySpacing(gv, laid, state.letterSpacing.pixels(size), state.wordSpacing.pixels(size));
@@ -205,7 +208,7 @@ final class CanvasText {
             AffineTransform at = new AffineTransform();
             at.translate(xOff, yOff);
             at.scale(scaleX, 1);
-            out.outline = at.createTransformedShape(gv.getOutline(0f, 0f));
+            out.outline = at.createTransformedShape(simple && glyphs != null ? glyphs.outline(font, gv) : gv.getOutline(0f, 0f));
             Rectangle2D vb = gv.getVisualBounds();
             // 잉크 상자가 비어 있지 않으면 정렬 기준점과 기준선에서의 거리를 계산한다.
             if (vb.getWidth() > 0 || vb.getHeight() > 0) {

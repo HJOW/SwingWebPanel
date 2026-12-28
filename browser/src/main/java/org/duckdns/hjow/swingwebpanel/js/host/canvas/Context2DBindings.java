@@ -707,7 +707,7 @@ final class Context2DBindings {
             JsValue run(Context2D c, JsValue[] a) {
                 String text = str(a, 0);
                 owner.refreshElementStyle(c, text);
-                CanvasFont f = CanvasFont.parse(text, c.getBaseFontSize());
+                CanvasFont f = c.parseFont(text);
                 if (f != null) {
                     c.setFont(f);
                 }

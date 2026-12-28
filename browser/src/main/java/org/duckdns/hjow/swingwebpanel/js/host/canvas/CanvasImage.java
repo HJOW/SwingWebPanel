@@ -49,6 +49,13 @@ public final class CanvasImage {
     private final boolean originClean;
 
     /**
+     * The Java2D view of the pixels, created on first use. It shares the pixel array, so it always shows the current pixels.
+     * <p>
+     * 화소의 Java2D 보기. 처음 쓸 때 만든다. 화소 배열을 공유하므로 항상 현재 화소를 보인다.
+     */
+    private BufferedImage view;
+
+    /**
      * Creates an image source.
      * <p>
      * 이미지 소스를 만든다.
@@ -117,10 +124,14 @@ public final class CanvasImage {
      * @return the image / 이미지
      */
     BufferedImage toBufferedImage() {
+        if (view != null) {
+            return view;
+        }
         DataBufferInt db = new DataBufferInt(pixels, pixels.length);
         WritableRaster r = Raster.createPackedRaster(db, width, height, width, new int[] { 0xff0000, 0xff00, 0xff, 0xff000000 }, null);
         ColorModel cm = new DirectColorModel(ColorSpace.getInstance(ColorSpace.CS_sRGB), 32, 0xff0000, 0xff00, 0xff, 0xff000000, false,
                 DataBuffer.TYPE_INT);
-        return new BufferedImage(cm, r, false, null);
+        view = new BufferedImage(cm, r, false, null);
+        return view;
     }
 }

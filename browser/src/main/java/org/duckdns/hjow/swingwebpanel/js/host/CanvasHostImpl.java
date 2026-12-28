@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.js.host;
 
+import java.util.Map;
+import java.util.WeakHashMap;
 import org.duckdns.hjow.swingwebpanel.css.cascade.StyleResolver;
 import org.duckdns.hjow.swingwebpanel.dom.Document;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
@@ -39,6 +41,51 @@ final class CanvasHostImpl implements CanvasHost {
      * 페이지.
      */
     private final PageScripts page;
+
+    /**
+     * What was drawn from the loaded images of the page. An entry goes away together with its image; the values do not refer to the keys.
+     * <p>
+     * 페이지의 로드된 이미지에서 그린 것. 항목은 이미지와 함께 없어지며 값은 키를 가리키지 않는다.
+     */
+    private final Map<ImageResource, View> views = new WeakHashMap<ImageResource, View>();
+
+    /**
+     * The pixels of a loaded image for the canvas and what the decision about its origin depended on.
+     * <p>
+     * 캔버스가 쓸 로드된 이미지의 화소와, 오리진 판정이 의존한 값.
+     */
+    private static final class View {
+
+        /**
+         * The selected source of the element. / 요소가 선택한 소스.
+         */
+        private final String src;
+
+        /**
+         * The <code>crossorigin</code> attribute or null. / <code>crossorigin</code> 속성 또는 null.
+         */
+        private final String cors;
+
+        /**
+         * The pixels. / 화소.
+         */
+        private final CanvasImage image;
+
+        /**
+         * Creates the view.
+         * <p>
+         * 보기를 만든다.
+         *
+         * @param src   the source / 소스
+         * @param cors  the attribute or null / 속성 또는 null
+         * @param image the pixels / 화소
+         */
+        View(String src, String cors, CanvasImage image) {
+            this.src = src;
+            this.cors = cors;
+            this.image = image;
+        }
+    }
 
     /**
      * Creates the adapter.
@@ -143,8 +190,15 @@ final class CanvasHostImpl implements CanvasHost {
         if (r.getState() == ImageResource.State.FAILED || r.getImage() == null) {
             throw DomException.invalidState("The HTMLImageElement provided is in the 'broken' state.");
         }
-        DecodedImage di = r.getImage();
-        return new CanvasImage(di.getWidth(), di.getHeight(), di.getFrames().get(0).getArgb(), isOriginClean(img, src, r));
+        String cors = img.getAttribute("crossorigin");
+        View view = views.get(r);
+        // 같은 이미지를 되풀이해 그리면 화소 보기와 오리진 판정을 다시 쓴다.
+        if (view == null || !view.src.equals(src) || !(cors == null ? view.cors == null : cors.equals(view.cors))) {
+            DecodedImage di = r.getImage();
+            view = new View(src, cors, new CanvasImage(di.getWidth(), di.getHeight(), di.getFrames().get(0).getArgb(), isOriginClean(img, src, r)));
+            views.put(r, view);
+        }
+        return view.image;
     }
 
     /**

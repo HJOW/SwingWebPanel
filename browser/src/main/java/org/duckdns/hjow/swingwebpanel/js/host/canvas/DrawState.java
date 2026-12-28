@@ -146,7 +146,7 @@ final class DrawState {
      * <p>
      * 글꼴.
      */
-    CanvasFont font = CanvasFont.parse(CanvasFont.DEFAULT, 16);
+    CanvasFont font;
 
     /**
      * The text alignment: start, end, left, right or center.
@@ -248,6 +248,17 @@ final class DrawState {
     String smoothingQuality = "low";
 
     /**
+     * Creates the default state.
+     * <p>
+     * 기본 상태를 만든다.
+     *
+     * @param font the font / 글꼴
+     */
+    DrawState(CanvasFont font) {
+        this.font = font;
+    }
+
+    /**
      * Creates a copy for <code>save()</code>; the clip is shared because it is immutable.
      * <p>
      * <code>save()</code> 를 위한 복사본을 만든다. 클립은 바뀌지 않으므로 공유한다.
@@ -255,7 +266,7 @@ final class DrawState {
      * @return the copy / 복사본
      */
     DrawState copy() {
-        DrawState s = new DrawState();
+        DrawState s = new DrawState(font);
         s.ctm = new AffineTransform(ctm);
         s.clip = clip;
         s.clipRect = clipRect;
@@ -274,7 +285,6 @@ final class DrawState {
         s.shadowBlur = shadowBlur;
         s.shadowOffsetX = shadowOffsetX;
         s.shadowOffsetY = shadowOffsetY;
-        s.font = font;
         s.textAlign = textAlign;
         s.textBaseline = textBaseline;
         s.direction = direction;

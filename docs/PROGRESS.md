@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P67-03 캔버스 호출 (2026-12-28) ===
+
+현재 작업 번호: P67-03 완료.
+
+완료한 내용: 사각형, 이미지, 글자, 합성, 그림자, 화소 데이터 호출을 빠르게 했다. 화소는 이전과 같다.
+
+변경 파일: browser의 js/host/canvas/{TextCache,GlyphShapes}.java(새 파일)·{Context2D,CanvasText,CanvasFont,CanvasImage,CanvasSurface,Composites,ShadowBlur,DrawState,TextSpacing,Context2DBindings}.java·js/host/CanvasHostImpl.java, 시험 CanvasFastPathTest·ReferenceComposites·ReferenceShadowBlur(새 파일), AGENTS.md, docs/{ARCHITECTURE.md,FEATURE_MATRIX.md,progress/canvas-perf.md}, 이 문서.
+
+검증 결과: JRE 6u45 `mvn -B -o -pl crypto,engine,browser verify` 종료 0(엔진 1,007, 브라우저 4,976·56 건너뜀, 실패 0). `CanvasFastPathTest`는 6u45, 7u80, 8u202, Zulu 25에서 통과했다. sourcecheck 0. 측정은 조사 기록 9절.
+
+미해결 사항: 없음.
+
+다음 작업 번호: P67-04.
+
 === P67-02 private 요소 저장소 (2026-12-28) ===
 
 현재 작업 번호: P67-02 완료.
