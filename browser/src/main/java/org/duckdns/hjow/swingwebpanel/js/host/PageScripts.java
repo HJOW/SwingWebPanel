@@ -1474,6 +1474,24 @@ public final class PageScripts {
     }
 
     /**
+     * Runs bookkeeping of the host under the page lock after a task. It is no script task: there is no checkpoint and no limit.
+     * <p>
+     * 작업 뒤의 호스트 정리를 페이지 잠금 아래에서 실행한다. 스크립트 작업이 아니므로 검사점과 실행 제한이 없다.
+     *
+     * @param work the work, which must not run scripts / 할 일. 스크립트를 실행하면 안 된다
+     */
+    void afterTask(Runnable work) {
+        lock.lock();
+        try {
+            if (!disposed) {
+                work.run();
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
      * Delivers jobs from other agents on the document queue even when it would otherwise be idle.
      * <p>
      * 문서 큐가 비어 있을 때도 다른 에이전트에서 온 작업을 문서 큐에서 실행한다.

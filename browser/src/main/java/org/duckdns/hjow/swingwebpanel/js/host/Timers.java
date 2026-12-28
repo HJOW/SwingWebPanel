@@ -108,6 +108,56 @@ final class Timers {
     private final Map<Integer, JsObject> frames = new LinkedHashMap<Integer, JsObject>();
 
     /**
+     * The callbacks of the frame that is being run which were not called yet.
+     * <p>
+     * 실행 중인 프레임에서 아직 부르지 않은 콜백.
+     */
+    private final Map<Integer, JsObject> running = new LinkedHashMap<Integer, JsObject>();
+
+    /**
+     * Distance between animation frames in nanoseconds.
+     * <p>
+     * 애니메이션 프레임의 간격(나노초).
+     */
+    private static final long FRAME_NANOS = 16000000L;
+
+    /**
+     * Planned time of the last scheduled frame in nanoseconds, if {@link #framePlanned} is set.
+     * <p>
+     * {@link #framePlanned} 이 참이면 마지막으로 예약한 프레임의 예정 시각(나노초).
+     */
+    private long frameDue;
+
+    /**
+     * True after the first frame was scheduled.
+     * <p>
+     * 첫 프레임을 예약한 뒤에는 true.
+     */
+    private boolean framePlanned;
+
+    /**
+     * True while the callbacks of a frame run.
+     * <p>
+     * 프레임의 콜백이 실행되는 동안 true.
+     */
+    private boolean inFrame;
+
+    /**
+     * True if the running frame asked for another one; it is scheduled when all callbacks are done, so that the drawing work that they
+     * queued comes first.
+     * <p>
+     * 실행 중인 프레임이 다음 프레임을 요청했으면 true. 콜백이 모두 끝난 뒤 예약하므로 콜백이 올린 그리기 작업이 먼저 실행된다.
+     */
+    private boolean frameWanted;
+
+    /**
+     * Time passed to the callbacks of the last frame; it never decreases.
+     * <p>
+     * 마지막 프레임의 콜백에 준 시각. 줄어들지 않는다.
+     */
+    private double frameTime;
+
+    /**
      * The next timer id.
      * <p>
      * 다음 타이머 id.
@@ -263,7 +313,10 @@ final class Timers {
              * @return undefined / undefined
              */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                frames.remove(Integer.valueOf((int) Ops.toInteger(Js.arg(args, 0))));
+                Integer id = Integer.valueOf((int) Ops.toInteger(Js.arg(args, 0)));
+                frames.remove(id);
+                // 지금 프레임에서 아직 부르지 않은 콜백도 취소한다.
+                running.remove(id);
                 return Js.UNDEFINED;
             }
         }));
@@ -499,33 +552,75 @@ final class Timers {
     }
 
     /**
-     * Schedules the next animation frame if none is pending (the frame of <code>requestAnimationFrame</code>, also used by Web Animations).
+     * Schedules the next animation frame unless one is scheduled. A frame that follows another one is planned one interval after the planned
+     * time of the last one, whatever its callbacks needed (plan item P67-05). A late frame does not cause several quick ones.
      * <p>
-     * 대기 중인 애니메이션 프레임이 없으면 다음 프레임을 예약한다(<code>requestAnimationFrame</code> 의 프레임이며 Web Animations 도 쓴다).
+     * 예약된 프레임이 없으면 다음 애니메이션 프레임을 예약한다. 다른 프레임에 이어지는 프레임은 콜백이 얼마나 걸렸든 앞 프레임의 예정 시각에서 한 간격 뒤로
+     * 정한다(계획 항목 P67-05). 늦은 프레임이 있어도 밀린 프레임을 몰아서 실행하지 않는다.
      */
     void scheduleFrame() {
+        if (inFrame) {
+            frameWanted = true;
+        } else {
+            postFrame(false);
+        }
+    }
+
+    /**
+     * Posts the next frame.
+     * <p>
+     * 다음 프레임을 올린다.
+     *
+     * @param follows true directly after the callbacks of a frame / 프레임의 콜백 바로 뒤이면 true
+     */
+    private void postFrame(boolean follows) {
         Scheduler s = page.getEnvironment().getScheduler();
-        if (s != null && frameHandle == null && !disposed) {
-            frameHandle = s.post(new Runnable() {
-                /**
-                 * Runs the frame as a page task.
-                 * <p>
-                 * 프레임을 페이지 작업으로 실행한다.
-                 */
-                public void run() {
+        if (s == null || frameHandle != null || disposed) {
+            return;
+        }
+        PreciseScheduler precise = s instanceof PreciseScheduler ? (PreciseScheduler) s : null;
+        long now = precise != null ? precise.nanoTime() : s.now() * 1000000L;
+        long due = frameDue + FRAME_NANOS;
+        // 시계의 값은 넘칠 수 있으므로 차이로 비교한다. 처음이거나 오래 쉬었으면 지금부터 한 간격 뒤, 콜백이 오래 걸려 늦었으면 바로 실행한다.
+        if (!framePlanned || due - now < 0) {
+            due = framePlanned && follows ? now : now + FRAME_NANOS;
+        }
+        frameDue = due;
+        framePlanned = true;
+        Runnable task = new Runnable() {
+            /**
+             * Runs the frame as a page task.
+             * <p>
+             * 프레임을 페이지 작업으로 실행한다.
+             */
+            public void run() {
+                try {
                     page.runTask(new Runnable() {
                         /**
-                         * Runs the frame callbacks.
+                         * Runs the callbacks.
                          * <p>
-                         * 프레임 콜백을 실행한다.
+                         * 콜백을 실행한다.
                          */
                         public void run() {
                             frame();
                         }
                     });
+                } finally {
+                    // 콜백 뒤의 마이크로태스크가 요청한 프레임까지 모아 한 번에 예약한다.
+                    page.afterTask(new Runnable() {
+                        /**
+                         * Schedules the wanted frame.
+                         * <p>
+                         * 요청된 프레임을 예약한다.
+                         */
+                        public void run() {
+                            endFrame();
+                        }
+                    });
                 }
-            }, 16);
-        }
+            }
+        };
+        frameHandle = precise != null ? precise.postNanos(task, due - now) : s.post(task, (due - now + 999999L) / 1000000L);
     }
 
     /**
@@ -603,7 +698,34 @@ final class Timers {
         if (disposed || !page.scripting()) {
             return;
         }
-        double now = page.getEnvironment().getScheduler() == null ? 0 : page.getEnvironment().getScheduler().now() - page.startTime();
+        inFrame = true;
+        runFrame();
+    }
+
+    /**
+     * Ends the frame after its callbacks and their microtasks, also when a script was aborted, and schedules the next one if it was wanted.
+     * <p>
+     * 콜백과 그 마이크로태스크가 끝난 뒤, 스크립트가 중단된 경우에도, 프레임을 끝내고 요청이 있었으면 다음 프레임을 예약한다.
+     */
+    private void endFrame() {
+        inFrame = false;
+        running.clear();
+        if (frameWanted) {
+            frameWanted = false;
+            postFrame(true);
+        }
+    }
+
+    /**
+     * Ticks the animations and calls the callbacks that were registered before this frame.
+     * <p>
+     * 애니메이션을 진행하고 이 프레임 전에 등록된 콜백을 부른다.
+     */
+    private void runFrame() {
+        double clock = page.getEnvironment().getScheduler() == null ? 0 : page.getEnvironment().getScheduler().now() - page.startTime();
+        // 시스템 시각이 뒤로 가도 콜백이 받는 시각은 줄어들지 않는다.
+        double now = Math.max(clock, frameTime);
+        frameTime = now;
         // 같은 시각으로 Web Animations 의 "update animations and send events" 를 애니메이션 프레임 콜백보다 먼저 실행한다(HTML "update the rendering").
         org.duckdns.hjow.swingwebpanel.js.host.anim.AnimationPage.FrameHook hook = animationHook;
         if (hook != null) {
@@ -613,12 +735,17 @@ final class Timers {
                 page.reportError(e);
             }
         }
-        List<JsObject> list = new ArrayList<JsObject>(frames.values());
+        running.putAll(frames);
         frames.clear();
-        // 이 프레임에 등록되어 있던 콜백을 등록 순서대로 부른다.
-        for (int i = 0; i < list.size(); i++) {
+        List<Integer> ids = new ArrayList<Integer>(running.keySet());
+        // 이 프레임에 등록되어 있던 콜백을 등록 순서대로 부른다. 앞 콜백이 취소한 것은 건너뛴다.
+        for (int i = 0; i < ids.size(); i++) {
+            JsObject callback = running.remove(ids.get(i));
+            if (callback == null) {
+                continue;
+            }
             try {
-                Ops.call(list.get(i), Js.UNDEFINED, new JsValue[] { Js.num(now) });
+                Ops.call(callback, Js.UNDEFINED, new JsValue[] { Js.num(now) });
             } catch (JsException e) {
                 page.reportError(e);
             }
@@ -640,6 +767,7 @@ final class Timers {
         }
         timers.clear();
         frames.clear();
+        running.clear();
         if (frameHandle != null) {
             frameHandle.cancel();
         }

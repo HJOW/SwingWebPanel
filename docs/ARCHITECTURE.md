@@ -413,6 +413,7 @@ blink의 그림은 기능 표의 정책에 따라 정적 텍스트이고 별도 
 핸들은 콜백·세션을 보관하지만 페이지 객체 그래프 안에만 강하게 남는다. ReferenceQueue 정리기가 1초마다 소유자가 수거된 먼 기한의 future도 제거한다.
 명시적 취소는 JRE 6 공개 API의 cancel(false)/remove로 future를 제거한다. close는 문서 스레드/EDT의 종료를 기다리지 않는다.
 Pending 상한은 기존 JS 타이머 한도와 같은 100000이며, 시간 공급원은 내부 진단에서만 교체 가능하다. 이 기반만으로 SwingWebPanel의 스크립트 실행이 연결된 것은 아니다.
+애니메이션 프레임은 `js.host.PreciseScheduler`(나노초 시계와 지연)로 예약한다. `Timers`가 앞 프레임의 예정 시각에서 16 ms 뒤를 다음 시각으로 정하고, 콜백과 마이크로태스크가 끝난 뒤 다음 프레임을 올려 그리기 작업이 먼저 실행되게 한다(P67-05).
 
 `PageScripts.requestDisposal()`는 페이지 잠금을 얻지 않고 disposed/실행 취소를 표시한다(P15-08-b-1). EDT에서는 이 요청만 수행하고 완전한 dispose는 정리 작업자에서 수행해야 한다.
 

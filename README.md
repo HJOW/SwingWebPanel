@@ -271,7 +271,7 @@ To embed a player without a browser document, add an `org.duckdns.hjow.swingwebp
 
 Web Audio includes `AudioContext`, `OfflineAudioContext`, media element sources for same-origin audio, node graphs, decoding and `AudioWorkletNode`. A real-time context advances silently if Java Sound cannot open an output. Override `createAudioOutputFactory()` for media elements or `createWebAudioOutputFactory()` for Web Audio. Automated tests verify PCM and playback state with a test output. Physical-device playback depends on the environment. [Media and Web Audio coverage](docs/FEATURE_MATRIX.md)
 
-2D Canvas includes drawing, image data and exports through `toDataURL()` and `toBlob()`. 3D acceleration, CSS 3D transforms, WebGL, WebGPU, emoji rendering and emoji-specific regular expression properties are unsupported. `getContext()` returns `null` for unsupported graphics contexts. External plugins such as Flash and Java applets display fallback content. [Feature coverage and exceptions](docs/FEATURE_MATRIX.md)
+2D Canvas includes drawing, image data and exports through `toDataURL()` and `toBlob()`. Animation frames run about 16 ms apart. Drawing is fastest for opaque solid rectangles and unscaled `drawImage` calls at whole-pixel positions. 3D acceleration, CSS 3D transforms, WebGL, WebGPU, emoji rendering and emoji-specific regular expression properties are unsupported. `getContext()` returns `null` for unsupported graphics contexts. External plugins such as Flash and Java applets display fallback content. [Feature coverage and exceptions](docs/FEATURE_MATRIX.md)
 
 ### Receiving console output
 

@@ -85,6 +85,7 @@ P09-08-b-2 같은 항목의 근거를 만든다. 제품 코드가 아니며 제�
 | (서버 페이지) `/form-adjustments.html` | number 증감과 날짜·시간·월·주·지역 날짜와 시간 선택기를 검증한다. `change` 값은 입력 id로 저장하며 `/echo/adjustments`와 `/echo/calendar`에 표준 입력값을 보낸다 |
 | (서버 페이지) `/edit-cancel.html` | x의 `keydown`, y의 `keypress`, z의 `beforeinput`을 취소한다. 실제 키 처리 뒤 `events`와 `value`에 DOM 이벤트 및 입력값을 저장한다 |
 | (서버 페이지) `/devtools.html` | 초기 콘솔 메시지와 Fetch 버튼을 제공한다. 페이지에 F12가 전달되면 기본 동작을 취소하고 세션 저장소 `pageF12`를 `yes`로 바꾼다. 데스크톱 개발자 도구 명령이 먼저 처리하면 `no`가 유지된다 |
+| (서버 페이지) `/canvas-animation.html` | 문단 600개와 움직이는 캔버스를 보인다. 저장소에 초당 프레임 `fps`(50 이상이면 `fps-ok`가 `yes`), 60프레임 구간의 최대 간격 `longest`, 캔버스 누름 `clicks`, 방향키 `keys`와 상자 위치 `box`, 입력란 값 `typed`, 입력 이벤트가 처리되기까지의 최대 지연 `delay`를 저장한다(P67-06) |
 | `--editor-type TEXT` | 현재 시험 패널에서 포커스를 가진 폼 편집기에 `KeyboardFocusManager.redispatchEvent`로 ASCII 영문자·숫자·공백의 키를 보낸다. 로봇 키 입력이 없으며 포커스가 패널 밖이면 실패한다 |
 
 실제 마우스 단계(`--realclick`/`--hover`/`--drag`/`--clickbutton`/`--wheel`)는 처음 포인터 위치를 기억해 끝날 때 되돌린다. 표준 출력은 플랫폼 기본 인코딩(이 PC 는 MS949)이므로 `iconv -f CP949 -t UTF-8` 로 읽는다.

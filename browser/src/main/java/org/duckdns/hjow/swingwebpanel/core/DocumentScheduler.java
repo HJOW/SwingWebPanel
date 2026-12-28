@@ -13,7 +13,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
-import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
+import org.duckdns.hjow.swingwebpanel.js.host.PreciseScheduler;
 
 /**
  * Page timer scheduler for the component's document queue (P15-08-a). Parsing may register timers, but none are delivered
@@ -24,7 +24,7 @@ import org.duckdns.hjow.swingwebpanel.js.host.Scheduler;
  * 공용 데몬 시계는 대기 작업을 약하게만 참조하여 버린 페이지·realm·세션·컴포넌트를 붙잡지 않는다. close는 문서 스레드나 EDT를 기다리지 않고
  * 예약·대기 작업을 취소한다. 모든 메서드는 스레드 안전하다.
  */
-final class DocumentScheduler implements Scheduler {
+final class DocumentScheduler implements PreciseScheduler {
     /** Injectable timer time source for deterministic queue-order tests. / 결정적 큐 순서 시험을 위한 타이머 시각 공급원. */
     interface Clock {
         /** Returns current milliseconds. / 현재 밀리초를 반환한다.
@@ -201,7 +201,47 @@ final class DocumentScheduler implements Scheduler {
      * @throws IllegalArgumentException for null / null이면
      * @throws RejectedExecutionException if the pending-task limit is exceeded / 대기 작업 한도 초과 시
      */
-    public synchronized Handle post(Runnable task, long delayMs) {
+    public Handle post(Runnable task, long delayMs) {
+        return post(task, delayMs, 0, false);
+    }
+
+    /**
+     * Returns the nanosecond clock of the runtime, or the test clock.
+     * <p>
+     * 런타임의 나노초 시계나 시험용 시계를 반환한다.
+     *
+     * @return nanoseconds / 나노초
+     */
+    public long nanoTime() {
+        return time == null ? System.nanoTime() : time.now() * 1000000L;
+    }
+
+    /**
+     * Schedules a task with a delay in nanoseconds. Before the page is confirmed the task waits like every other task.
+     * <p>
+     * 나노초 단위의 지연으로 작업을 예약한다. 페이지가 확정되기 전에는 다른 작업처럼 기다린다.
+     *
+     * @param task       the task / 작업
+     * @param delayNanos the delay / 지연
+     * @return the handle / 핸들
+     */
+    public Handle postNanos(Runnable task, long delayNanos) {
+        long delay = Math.max(0, delayNanos);
+        return post(task, (delay + 999999L) / 1000000L, nanoTime() + delay, true);
+    }
+
+    /**
+     * Schedules a task.
+     * <p>
+     * 작업을 예약한다.
+     *
+     * @param task     the task / 작업
+     * @param delayMs  the delay in milliseconds / 지연(ms)
+     * @param dueNanos the due time of a precise task / 정밀한 작업의 기한
+     * @param precise  true to wait until <code>dueNanos</code> / <code>dueNanos</code> 까지 기다리려면 true
+     * @return the handle / 핸들
+     */
+    private synchronized Handle post(Runnable task, long delayMs, long dueNanos, boolean precise) {
         if (task == null) {
             throw new IllegalArgumentException("task must not be null");
         }
@@ -214,7 +254,7 @@ final class DocumentScheduler implements Scheduler {
         long current = now();
         long delay = Math.max(0, delayMs);
         long due = delay > Long.MAX_VALUE - current ? Long.MAX_VALUE : current + delay;
-        Pending scheduled = new Pending(task, due);
+        Pending scheduled = new Pending(task, due, dueNanos, precise);
         pending.add(scheduled);
         if (activated) {
             schedule(scheduled);
@@ -268,7 +308,8 @@ final class DocumentScheduler implements Scheduler {
     private void schedule(Pending task) {
         PendingReference reference = new PendingReference(task);
         task.clockReference = reference;
-        reference.future = CLOCK.schedule(new Tick(reference), Math.max(0, task.due - now()), TimeUnit.MILLISECONDS);
+        reference.future = task.precise ? CLOCK.schedule(new Tick(reference), Math.max(0, task.dueNanos - nanoTime()), TimeUnit.NANOSECONDS)
+                : CLOCK.schedule(new Tick(reference), Math.max(0, task.due - now()), TimeUnit.MILLISECONDS);
     }
 
     /** Checks page lifetime under the scheduler lock. / 스케줄러 잠금 아래 페이지 수명을 확인한다.
@@ -304,16 +345,24 @@ final class DocumentScheduler implements Scheduler {
         private Runnable task;
         /** Absolute wall-clock deadline. / 절대 현재 시각 기준 기한. */
         private final long due;
+        /** Deadline of a precise task on the nanosecond clock. / 정밀한 작업의 나노초 시계 기준 기한. */
+        private final long dueNanos;
+        /** Whether {@link #dueNanos} decides the time. / {@link #dueNanos} 가 시각을 정하는지 여부. */
+        private final boolean precise;
         /** Weak clock entry to cancel/remove. / 취소·제거할 약한 시계 항목. */
         private PendingReference clockReference;
         /** Whether the handle has finished. / 핸들이 끝났는지 여부. */
         private boolean done;
         /** Creates the page-owned handle. / 페이지 소유 핸들을 만든다.
          * @param task callback / 콜백
-         * @param due deadline / 기한 */
-        Pending(Runnable task, long due) {
+         * @param due deadline / 기한
+         * @param dueNanos deadline on the nanosecond clock / 나노초 시계 기준 기한
+         * @param precise true to use the nanosecond clock / 나노초 시계를 쓰면 true */
+        Pending(Runnable task, long due, long dueNanos, boolean precise) {
             this.task = task;
             this.due = due;
+            this.dueNanos = dueNanos;
+            this.precise = precise;
         }
         /** Posts a weak delivery to the document queue. / 약한 전달을 문서 큐에 게시한다. */
         void enqueue() {

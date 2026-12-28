@@ -49,6 +49,8 @@
 
 같은 창에서 `--click 52 35 --editor-type axyzb --expect-storage value ab`를 실행하면 시험 패널의 폼 편집기에서만 Swing 키 이벤트를 처리합니다. `--editor-type`의 인수는 ASCII 영문자, 숫자와 공백입니다.
 
+`--serve --url '{base}canvas-animation.html'`은 캔버스 애니메이션이 도는 동안의 프레임 수와 입력 반응을 확인하는 페이지입니다. `--realclick`으로 캔버스를 누르면 흰 점이 찍히고 좌우 방향키로 초록 상자가 움직입니다. `--log`로 초당 프레임 수와 처리한 입력 수를 확인합니다.
+
 ## 독립 Chromium과 VP8 확인
 
 선택 비디오 프로필의 실행 JAR을 `SWP_CLASSES`에 지정하고 도구를 빌드합니다. 다음 예제에서 `[serve]`가 알린 루프백 주소의 `rtc-sender.html`을 별도 Chromium 브라우저로 엽니다. 화면은 캔버스 패턴으로 생성합니다. 카메라와 마이크를 사용하지 않습니다.

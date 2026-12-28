@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P67-05 애니메이션 프레임 간격 (2026-12-28) ===
+
+현재 작업 번호: P67-05 완료.
+
+완료한 내용: 애니메이션 프레임을 앞 프레임의 예정 시각에서 16 ms 뒤에 실행한다. 콜백 시간이 간격에 더해지지 않는다.
+
+변경 파일: browser의 js/host/PreciseScheduler.java(새 파일)·js/host/{Timers,PageScripts}.java·core/DocumentScheduler.java, 시험 AnimationFrameTest(새 파일), tools/uicheck(확인 페이지 `canvas-animation.html`과 문서), AGENTS.md, README.md, README.ko.md, docs/{ARCHITECTURE.md,FEATURE_MATRIX.md,progress/canvas-perf.md}, 이 문서.
+
+검증 결과: JRE 6u45 `mvn -B -o clean verify` 종료 0(엔진 1,007, TLS 134·5 건너뜀, 브라우저 4,988·56 건너뜀, WebAssembly 통과, 비디오 93·2 건너뜀, PDF 449, 데스크톱 76·2 건너뜀, 실패 0). 첫 실행은 아래 결함으로 중단되어 다시 실행했다. sourcecheck 0. 측정은 조사 기록 11절.
+
+미해결 사항: Oracle JRE 6u45는 결합 문자가 있는 글의 너비를 `Font.getStringBounds`로 잴 때 `fontmanager.dll` 접근 위반으로 가끔 종료된다. `CombiningMarksTest`만 따로 40번 실행하면 P67 이전 JAR에서 16번, 현재 JAR에서 10번 비정상 종료했다. P67이 만든 결함은 아니며 고치지 않았다. 실제 페이지에서도 `CombiningMarks.advance`가 같은 호출을 한다.
+
+다음 작업 번호: P67-06.
+
 === P67-04 디스플레이 리스트 재사용 (2026-12-28) ===
 
 현재 작업 번호: P67-04 완료.
