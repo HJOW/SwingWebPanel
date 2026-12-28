@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P67-04 디스플레이 리스트 재사용 (2026-12-28) ===
+
+현재 작업 번호: P67-04 완료.
+
+완료한 내용: 캔버스만 바뀐 프레임에서 배치와 나머지 그림 명령을 다시 쓴다.
+
+변경 파일: browser의 core/{PagePresentation,PageRuntime}.java·render/{DisplayCommands,DisplayList,DisplayListBuilder,RenderedPage}.java, 시험 CanvasListReuseTest(새 파일)·FrameRenderingTest, AGENTS.md, docs/{ARCHITECTURE.md,FEATURE_MATRIX.md,progress/canvas-perf.md}, 이 문서.
+
+검증 결과: JRE 6u45 `mvn -B -o -pl crypto,engine,browser verify` 종료 0(엔진 1,007, 브라우저 4,981·56 건너뜀, 실패 0). 첫 실행은 `CombiningMarksTest`에서 JRE 6u45의 알려진 `fontmanager.dll` 접근 위반(`SunLayoutEngine.nativeLayout`)으로 중단되어 다시 실행했다. 이 변경이 쓰지 않는 경로다. sourcecheck 0. 측정은 조사 기록 10절.
+
+미해결 사항: 없음.
+
+다음 작업 번호: P67-05.
+
 === P67-03 캔버스 호출 (2026-12-28) ===
 
 현재 작업 번호: P67-03 완료.

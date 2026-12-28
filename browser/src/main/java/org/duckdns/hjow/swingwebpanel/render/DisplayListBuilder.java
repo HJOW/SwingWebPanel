@@ -53,6 +53,21 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
     private long svgDelayMillis = Long.MAX_VALUE;
 
     /**
+     * True if the page has an <code>element()</code> image, which may show a canvas inside another command than its own
+     * {@link DisplayCommands.CanvasPicture}.
+     * <p>
+     * <code>element()</code> 이미지가 있으면 true. 그 이미지는 캔버스를 자신의 {@link DisplayCommands.CanvasPicture} 가 아닌 다른 명령 안에서 보여 줄 수 있다.
+     */
+    private boolean elementPictures;
+
+    /**
+     * The canvases that had no picture yet, so that no command was made for them.
+     * <p>
+     * 아직 그림이 없어서 명령을 만들지 않은 캔버스들.
+     */
+    private final List<Element> emptyCanvases = new ArrayList<Element>();
+
+    /**
      * The notice that is shown instead of a plug-in (<code>embed</code>, or an <code>object</code> without fallback content).
      * <p>
      * 플러그인(<code>embed</code>, 또는 대체 내용이 없는 <code>object</code>) 대신 보여 주는 안내.
@@ -208,6 +223,8 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
      * @return the picture or null / 그림 또는 null
      */
     public GeneratedImages.Picture elementPicture(String id, Node referrer) {
+        // 요소의 그림 안에는 캔버스가 있을 수 있으므로 이 목록은 그림만 바꿔 다시 쓰지 않는다.
+        elementPictures = true;
         if (doc == null || chain.size() >= MAX_PICTURE_NESTING * 2) {
             return null;
         }
@@ -388,7 +405,8 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
         b.run();
         double w = Math.max(result.getContentWidth(), result.getViewportWidth());
         double h = Math.max(result.getContentHeight(), result.getViewportHeight());
-        return new DisplayList(b.out, w, h, result.getViewportWidth(), result.getViewportHeight(), b.svgDelayMillis);
+        return new DisplayList(b.out, w, h, result.getViewportWidth(), result.getViewportHeight(), b.svgDelayMillis,
+                b.elementPictures ? null : b.emptyCanvases.toArray(new Element[b.emptyCanvases.size()]));
     }
 
     /**
@@ -1663,7 +1681,10 @@ final class DisplayListBuilder implements PaintWalker.Visitor, GeneratedImages.E
             // 캔버스는 스크립트가 그린 비트맵의 불변 스냅샷을 상자 크기로 그린다. 아직 그린 것이 없으면 투명하다.
             org.duckdns.hjow.swingwebpanel.media.image.DecodedImage picture = ((CanvasSource) images).getCanvasImage(e);
             if (picture != null) {
-                emit(new DisplayCommands.Image(x, y, w, h, picture, e));
+                emit(new DisplayCommands.CanvasPicture(x, y, w, h, picture, e));
+            } else {
+                // 나중에 그림이 생기면 이 자리에 명령을 더해야 하므로 기억해 둔다.
+                emptyCanvases.add(e);
             }
         } else if ("object".equals(tag) && c.getReplacedContent() instanceof ImageReplacedResolver.BitmapContent) {
             // 배치가 선택한 비트맵을 그린다. 이 사이에 리소스가 완료되더라도 이미 배치한 상자의 내용은 바뀌지 않는다.

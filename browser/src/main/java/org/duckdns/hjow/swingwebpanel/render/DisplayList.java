@@ -2,6 +2,8 @@ package org.duckdns.hjow.swingwebpanel.render;
 
 import java.util.Collections;
 import java.util.List;
+import org.duckdns.hjow.swingwebpanel.dom.Element;
+import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 
 /**
  * The immutable list of drawing commands of one page in paint order (plan items P09-04, P09-05). It is built once per layout on the document
@@ -15,6 +17,14 @@ import java.util.List;
 public final class DisplayList {
     /** Delay until the next inline SVG frame, or Long.MAX_VALUE for no pending frame. / 다음 인라인 SVG 프레임의 지연. 예정 프레임이 없으면 Long.MAX_VALUE. */
     private final long svgDelayMillis;
+
+    /**
+     * The canvases that had no picture when the list was built, or null if a new canvas picture may change other commands than those of
+     * the canvases.
+     * <p>
+     * 목록을 만들 때 그림이 없던 캔버스들. 새 캔버스 그림이 캔버스의 명령 말고 다른 명령도 바꿀 수 있으면 null.
+     */
+    private final Element[] emptyCanvases;
 
     /**
      * The commands in paint order.
@@ -74,15 +84,17 @@ public final class DisplayList {
      * @param viewportHeight height of the viewport / 뷰포트의 높이
      */
     DisplayList(List<DisplayCommand> list, double width, double height, double viewportWidth, double viewportHeight) {
-        this(list, width, height, viewportWidth, viewportHeight, Long.MAX_VALUE);
+        this(list, width, height, viewportWidth, viewportHeight, Long.MAX_VALUE, null);
     }
 
     /** Creates a list that also records the next requested SVG frame delay. / 다음에 요청할 SVG 프레임 지연을 함께 보관하는 리스트를 만든다. */
-    DisplayList(List<DisplayCommand> list, double width, double height, double viewportWidth, double viewportHeight, long svgDelayMillis) {
+    DisplayList(List<DisplayCommand> list, double width, double height, double viewportWidth, double viewportHeight, long svgDelayMillis,
+            Element[] emptyCanvases) {
         this.viewportWidth = viewportWidth;
         this.viewportHeight = viewportHeight;
         this.svgDelayMillis = svgDelayMillis;
         this.commands = list.toArray(new DisplayCommand[list.size()]);
+        this.emptyCanvases = emptyCanvases;
         boolean any = false;
         boolean scrolling = false;
         // 배경 필터가 있는 효과 그룹이 하나라도 있는지, 스크롤에 따라 그려지는 자리가 달라지는 그룹(fixed, sticky)이 있는지 본다.
@@ -99,6 +111,68 @@ public final class DisplayList {
         this.scrollDependent = scrolling;
         this.width = width;
         this.height = height;
+    }
+
+    /**
+     * Copies a list with other commands; everything else is shared.
+     * <p>
+     * 명령만 다른 목록의 사본을 만든다. 나머지는 공유한다.
+     *
+     * @param from     the original list / 원래 목록
+     * @param commands the commands / 명령
+     */
+    private DisplayList(DisplayList from, DisplayCommand[] commands) {
+        this.commands = commands;
+        svgDelayMillis = from.svgDelayMillis;
+        emptyCanvases = from.emptyCanvases;
+        width = from.width;
+        height = from.height;
+        backdrops = from.backdrops;
+        scrollDependent = from.scrollDependent;
+        viewportWidth = from.viewportWidth;
+        viewportHeight = from.viewportHeight;
+    }
+
+    /**
+     * Returns this list with the current pictures of the canvases (plan item P67-04). The list itself does not change; unchanged commands
+     * are shared.
+     * <p>
+     * 캔버스의 현재 그림을 넣은 목록을 반환한다(계획 항목 P67-04). 이 목록 자체는 바뀌지 않으며 바뀌지 않은 명령은 공유한다.
+     *
+     * @param source the pictures / 그림의 출처
+     * @return the list, this list if no shown picture changed, or null if the list must be built again / 목록. 보이는 그림이 바뀌지 않았으면 이
+     *         목록, 목록을 다시 만들어야 하면 null
+     */
+    DisplayList withCanvasPictures(CanvasSource source) {
+        // SVG 애니메이션은 목록을 만들 때의 시각으로 그려지므로 그런 페이지는 항상 다시 만든다.
+        if (emptyCanvases == null || svgDelayMillis != Long.MAX_VALUE) {
+            return null;
+        }
+        // 그림이 없던 캔버스에 그림이 생겼으면 새 명령이 필요하다.
+        for (int i = 0; i < emptyCanvases.length; i++) {
+            if (source.getCanvasImage(emptyCanvases[i]) != null) {
+                return null;
+            }
+        }
+        DisplayCommand[] changed = null;
+        // 캔버스 명령을 찾아 그림이 바뀐 것만 새 명령으로 바꾼다.
+        for (int i = 0; i < commands.length; i++) {
+            if (!(commands[i] instanceof DisplayCommands.CanvasPicture)) {
+                continue;
+            }
+            DisplayCommands.CanvasPicture old = (DisplayCommands.CanvasPicture) commands[i];
+            DecodedImage picture = source.getCanvasImage(old.getCanvas());
+            if (picture == null) {
+                return null;
+            }
+            if (picture != old.getImage()) {
+                if (changed == null) {
+                    changed = commands.clone();
+                }
+                changed[i] = old.withPicture(picture);
+            }
+        }
+        return changed == null ? this : new DisplayList(this, changed);
     }
 
     /** Returns the delay to the next inline SVG frame. / 다음 인라인 SVG 프레임까지의 지연을 반환한다. */

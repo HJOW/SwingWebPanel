@@ -1507,14 +1507,20 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
     }
 
     /**
-     * Passes a change of a canvas picture to the view: the display list is rebuilt from the retained layout and painted again.
+     * Passes a change of a canvas picture to the view: the display list gets the new picture and is painted again.
      * <p>
-     * 캔버스 그림의 변경을 뷰에 전달한다: 보관한 배치로 디스플레이 리스트를 다시 만들어 다시 그린다.
+     * 캔버스 그림의 변경을 뷰에 전달한다: 디스플레이 리스트에 새 그림을 넣어 다시 그린다.
      *
      * @param canvas the canvas element / 캔버스 요소
      */
     public void canvasChanged(Element canvas) {
-        if (!closed.get()) {
+        if (closed.get()) {
+            return;
+        }
+        // SVG 애니메이션과 하이라이트도 이 알림을 쓰므로 실제 캔버스일 때만 나머지 그림 명령을 유지한다.
+        if (canvas != null && "canvas".equals(canvas.getLocalName())) {
+            presentation.canvasPictureChanged();
+        } else {
             presentation.canvasChanged();
         }
     }

@@ -568,6 +568,7 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
         }
         boolean changed = dirty.getAndSet(false);
         boolean repaint = paintDirty.getAndSet(false);
+        boolean pictures = pictureDirty.getAndSet(false);
         boolean viewportChanged = width != layoutWidth || height != layoutHeight;
         // 전환과 애니메이션의 시간을 진행한다: 값이 움직이면 다시 배치한다(문서 스레드에서 이벤트도 발생한다).
         boolean animated = animations != null && animations.tick();
@@ -584,8 +585,15 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
             }
         }
         LayoutResult visual = parsing ? geometry : marquees.update(geometry, monotonicMillis());
-        // 캔버스 그림이나 marquee의 위치만 바뀌면 자연 배치를 그대로 두고 디스플레이 리스트만 갱신한다.
-        if (rendered == null || repaint || rendered.getLayout() != visual) {
+        boolean rebuild = rendered == null || repaint || rendered.getLayout() != visual;
+        // 캔버스의 그림만 바뀌었으면 디스플레이 리스트에서 캔버스 명령만 새 그림으로 바꾼다.
+        if (!rebuild && pictures) {
+            RenderedPage updated = rendered.withCanvasPictures(resources);
+            rebuild = updated == null;
+            rendered = rebuild ? rendered : updated;
+        }
+        // 다른 그림이나 marquee의 위치가 바뀌면 자연 배치를 그대로 두고 디스플레이 리스트를 다시 만든다.
+        if (rebuild) {
             svgEvents.prune();
             rendered = PageRenderer.fromLayout(visual, resources);
         }
@@ -668,6 +676,9 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
     /** True when only the picture of a canvas changed, so that the display list is rebuilt from the retained layout. / 캔버스 그림만 바뀌어 보관한 배치로 디스플레이 리스트만 다시 만들어야 하면 true. */
     private final AtomicBoolean paintDirty = new AtomicBoolean();
 
+    /** True when a script drew on a canvas and nothing else needs new display commands. / 스크립트가 캔버스에 그렸고 그 밖의 그림 명령은 새로 필요하지 않으면 true. */
+    private final AtomicBoolean pictureDirty = new AtomicBoolean();
+
     /**
      * Installs the source of the canvas pictures (the script host of the page) that the renderer paints.
      * <p>
@@ -725,6 +736,17 @@ final class PagePresentation implements DomMutationListener, PageResources.Liste
      */
     void canvasChanged() {
         paintDirty.set(true);
+        requestRendering();
+    }
+
+    /**
+     * Marks that only the pictures of canvases changed, so that the other display commands are kept, and asks the view to draw again
+     * (plan item P67-04).
+     * <p>
+     * 캔버스의 그림만 바뀌었음을 표시하여 다른 그림 명령을 유지하게 하고 뷰에 다시 그리기를 요청한다(계획 항목 P67-04).
+     */
+    void canvasPictureChanged() {
+        pictureDirty.set(true);
         requestRendering();
     }
 

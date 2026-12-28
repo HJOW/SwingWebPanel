@@ -179,6 +179,42 @@ public class FrameRenderingTest {
     }
 
     /**
+     * Drawings on a canvas in a frame and on a canvas of the page around it are shown, although only the pictures of the canvases change after
+     * the first display (plan item P67-04).
+     * <p>
+     * 첫 표시 뒤에 캔버스의 그림만 바뀌어도, 프레임 안의 캔버스와 바깥 페이지의 캔버스에 그린 것이 보인다(계획 항목 P67-04).
+     *
+     * @throws Exception if the server or a wait fails / 서버나 대기가 실패하면
+     */
+    public void testCanvasesInsideAndAroundAFrameAreRepainted() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(400, 300);
+        try {
+            String script = "<script>var g=document.getElementById('c').getContext('2d');function show(color){g.fillStyle=color;"
+                    + "g.fillRect(0,0,40,30)}show('#f00');</script>";
+            server.routeFixed("/inner.html", TestHttpServer.Response.html("<style>body{margin:0}canvas{display:block}</style>"
+                    + "<canvas id=c width=40 height=30></canvas>" + script));
+            serve(panel, server, "<!DOCTYPE html>" + RESET + "<style>canvas{display:block}</style><canvas id=c width=40 height=30></canvas>"
+                    + "<iframe id=f src='/inner.html' width=60 height=40></iframe><button style='height:24px;width:90px' onclick=\"n++;"
+                    + "if(n%2)document.getElementById('f').contentWindow.show(n==1?'#0a0':'#fa0');else show('#00f')\">draw</button>"
+                    + script.replace("var g", "var n=0,g"));
+            FrameTestSupport.awaitPixel(panel, 20, 15, 0xFF0000, "the canvas of the page");
+            FrameTestSupport.awaitPixel(panel, 20, 45, 0xFF0000, "the canvas in the frame");
+            FrameTestSupport.click(panel, 10, 80);
+            FrameTestSupport.awaitPixel(panel, 20, 45, 0x00AA00, "a new picture in the frame");
+            FrameTestSupport.awaitPixel(panel, 20, 15, 0xFF0000, "the page keeps its picture");
+            FrameTestSupport.click(panel, 10, 80);
+            FrameTestSupport.awaitPixel(panel, 20, 15, 0x0000FF, "a new picture in the page");
+            FrameTestSupport.awaitPixel(panel, 20, 45, 0x00AA00, "the frame keeps its picture");
+            FrameTestSupport.click(panel, 10, 80);
+            FrameTestSupport.awaitPixel(panel, 20, 45, 0xFFAA00, "another picture in the frame");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /**
      * The scripts of a frame run in the frame: they see their own document and location, and a frame without a src starts empty.
      * <p>
      * 프레임의 스크립트는 프레임 안에서 실행된다: 자기 문서와 location 을 본다. src 가 없는 프레임은 빈 문서로 시작한다.

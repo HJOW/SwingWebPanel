@@ -61,6 +61,41 @@ public final class RenderedPage {
     }
 
     /**
+     * Creates a page that differs from another one only in the pictures of its canvases.
+     * <p>
+     * 다른 페이지와 캔버스의 그림만 다른 페이지를 만든다.
+     *
+     * @param from        the other page / 다른 페이지
+     * @param displayList the display list / 디스플레이 리스트
+     */
+    private RenderedPage(RenderedPage from, DisplayList displayList) {
+        this.layout = from.layout;
+        this.displayList = displayList;
+        this.hitTester = from.hitTester;
+        // 컨트롤 명령은 그대로이므로 이미 모은 스냅샷 표도 함께 쓴다(만든 뒤에는 바뀌지 않는다).
+        synchronized (from) {
+            this.controls = from.controls;
+        }
+    }
+
+    /**
+     * Returns this page with the current pictures of the canvases (plan item P67-04). This page itself does not change.
+     * <p>
+     * 캔버스의 현재 그림을 넣은 페이지를 반환한다(계획 항목 P67-04). 이 페이지 자체는 바뀌지 않는다.
+     *
+     * @param source the pictures / 그림의 출처
+     * @return the page, this page if no shown picture changed, or null if the display list must be built again / 페이지. 보이는 그림이 바뀌지
+     *         않았으면 이 페이지, 디스플레이 리스트를 다시 만들어야 하면 null
+     */
+    public RenderedPage withCanvasPictures(CanvasSource source) {
+        DisplayList list = displayList.withCanvasPictures(source);
+        if (list == null) {
+            return null;
+        }
+        return list == displayList ? this : new RenderedPage(this, list);
+    }
+
+    /**
      * Returns the snapshot of the form control of an element as it was drawn in this page, or null if the element is not a drawn control
      * (or has no box). The Swing editors of the text controls take their position, font and colors from it.
      * <p>

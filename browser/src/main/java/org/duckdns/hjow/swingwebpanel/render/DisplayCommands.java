@@ -22,6 +22,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.Node;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedFrame;
 import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
@@ -611,7 +612,7 @@ final class DisplayCommands {
      * <p>
      * 디코딩된 이미지의 프레임을 상자 크기로 맞춰 그린다.
      */
-    static final class Image extends DisplayCommand {
+    static class Image extends DisplayCommand {
         /**
          * The decoded image.
          * <p>
@@ -670,6 +671,55 @@ final class DisplayCommands {
             if (scaled && old != null) {
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, old);
             }
+        }
+    }
+
+    /**
+     * Paints the picture of a canvas element. It is a command of its own so that a new picture can take the place of the old one
+     * without building the display list again (plan item P67-04).
+     * <p>
+     * 캔버스 요소의 그림을 그린다. 디스플레이 리스트를 다시 만들지 않고 새 그림으로 바꿀 수 있도록 명령을 따로 둔다(계획 항목 P67-04).
+     */
+    static final class CanvasPicture extends Image {
+
+        /**
+         * Creates the command.
+         * <p>
+         * 명령을 만든다.
+         *
+         * @param x      left / 왼쪽
+         * @param y      top / 위쪽
+         * @param w      width / 너비
+         * @param h      height / 높이
+         * @param image  the snapshot of the canvas / 캔버스의 스냅샷
+         * @param canvas the canvas element / 캔버스 요소
+         */
+        CanvasPicture(double x, double y, double w, double h, DecodedImage image, Element canvas) {
+            super(x, y, w, h, image, canvas);
+        }
+
+        /**
+         * Returns the canvas element.
+         * <p>
+         * 캔버스 요소를 반환한다.
+         *
+         * @return the element / 요소
+         */
+        Element getCanvas() {
+            return (Element) getNode();
+        }
+
+        /**
+         * Creates the same command with another picture.
+         * <p>
+         * 그림만 다른 같은 명령을 만든다.
+         *
+         * @param picture the new snapshot / 새 스냅샷
+         * @return the command / 명령
+         */
+        CanvasPicture withPicture(DecodedImage picture) {
+            Rectangle2D b = getBounds();
+            return new CanvasPicture(b.getX(), b.getY(), b.getWidth(), b.getHeight(), picture, getCanvas());
         }
     }
 
