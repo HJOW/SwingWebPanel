@@ -128,3 +128,18 @@ JDK 6u45로 컴파일한 `tools/uicheck`를 Windows 실제 화면의 JRE 6u45, 7
 실제 창 캡처 네 장을 확인했다. TLS 1.2 전용 페이지의 초록 본문과 탭 제목은 두 JVM에서 표시됐다. Java 6에서는 큰 본문 글자가 일부만 그려졌다. 800 ms 더 기다린 재촬영에서도 같은 표시였다.
 캡처는 작업 PC의 `build/p32-ui-1.6.0_45/`와 `build/p32-ui-1.7.0_80/`에 있다. 공개 서버와 협상한 TLS 버전은 `LiveProbe`에서 확인했다. [TLS 검증 기록](tls13.md)
 두 JRE에서 최종 조립한 `swingwebpanel-desktopapp.jar`를 클래스패스에 놓고도 같은 두 HTTPS 주소와 제목의 확인을 반복했다.
+
+## 2026-12-28 캔버스 애니메이션과 입력 (P67-06)
+
+환경: Windows 10 Pro, JRE 6u45. `tools/uicheck`가 `browser/target/swingwebpanel.jar`의 실제 Swing 창을 열고 내장 서버의 `canvas-animation.html`을 표시했다. 이 페이지에는 움직이는 캔버스와 문단 600개가 있다. 아래는 실제 창과 실제 마우스·키로 확인한 것이며 자동 시험과 구분한다.
+
+| 확인한 것 | 단계 | 결과 |
+| --- | --- | --- |
+| 화면 | `--shot` 두 번 | 그림, 더하는 합성, 글자와 캔버스 위의 반투명 DOM이 보이고 두 사진의 그림 위치가 다르다 (`2026-12-28-canvas-animation.png`) |
+| 애니메이션 중 마우스 | `--realclick 100 150`, `--realclick 300 100` | 누른 두 자리에 흰 점이 찍힌다 |
+| 애니메이션 중 방향키 | `--key RIGHT --key RIGHT --key LEFT` | 초록 상자가 이동한다(220 → 240) |
+| 애니메이션 중 입력란 편집 | `--realclick 100 290 --type "hello 67"` | 글이 빠짐없이 들어간다 |
+| 입력 이벤트 처리 지연 | 페이지가 잰 `performance.now() - event.timeStamp`의 최댓값 | 100 ms 미만 |
+| 초당 프레임 | 페이지가 60프레임마다 계산 | 입력 중 61, 입력 없이 62. 같은 페이지를 P67 이전 JAR로 열면 35 |
+
+확인하지 않은 것: 다른 화면 주사율, 원격 데스크톱, 한글 입력기로 애니메이션 중 입력하기.
