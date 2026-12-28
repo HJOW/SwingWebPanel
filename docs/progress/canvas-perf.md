@@ -187,3 +187,37 @@ Zulu 25에서는 콜백이 5 ms여도 간격이 17 ms였다. JRE 6과 8에서는
 | P67-05 `light` 프레임 간격 | 25.3 ms | 평균 17.5 ms 이하 |
 
 JRE 8과 25에서는 어느 사례도 기준선보다 10% 넘게 느려지지 않아야 한다.
+
+## 8. P67-02 private 요소 저장소 (2026-12-28)
+
+정적 맵 `ClassRuntime.INSTANCES`를 없애고 private 요소를 객체에 직접 붙였다. 클래스마다 저장소 하나를 두며 필드 값은 선언 순서의 배열 칸에 있다. 요소가 객체에 속하므로 스레드가 공유하는 상태가 없고, 값이 인스턴스를 되가리켜도 함께 수거된다.
+
+일반 객체가 커지지 않도록 드물게 쓰는 프로토타입용 shape 뿌리와 필드 하나를 나눠 쓴다. 힙에 남은 객체 30만 개로 잰 배열 칸을 포함한 크기다(Oracle 6u45).
+
+| 객체 | 이전(바이트) | 이후(바이트) |
+| --- | ---: | ---: |
+| `{}` | 38 | 38 |
+| 공개 필드 1개인 클래스 | 69 | 69 |
+| private 필드 2개인 클래스 | 596 | 101 |
+| private 메서드만 있는 클래스 | 532 | 77 |
+
+새 시험을 수정 전 엔진에 먼저 실행해 모두 실패하는 것을 확인했다.
+
+| 시험 | 수정 전 | 수정 후 |
+| --- | --- | --- |
+| `PrivateElementStoreTest.testIndependentRealmsOnThreads`(스레드 4개) | `TypeError: Receiver is not branded for this private member` | 통과 |
+| `PrivateElementStoreTest.testDiscardedRealmIsCollected` | 전역 인스턴스 하나만 있어도 realm이 남음 | 통과 |
+| `PageReleaseIntegrationTest.testPrivateElementsDoNotKeepThePage` | 교체한 페이지가 남음 | 통과 |
+| `StaticStateAuditTest` | 검토하지 않은 필드로 `INSTANCES`를 보고 | 통과 |
+
+`StaticStateAuditTest`는 이제 이름과 관계없이 정적 맵과 컬렉션을 모두 검토 목록과 비교한다. 엔진과 브라우저의 89개를 확인했다. 62개는 클래스를 초기화할 때만 채우는 상수 표이고, 나머지는 잠금 아래에서 쓰며 값이 키를 강하게 가리키지 않는다. 바꿀 수 있는 집합을 돌려주던 `PositionTryRule.acceptedLonghands()`는 수정할 수 없는 집합을 돌려주게 고쳤다. `RegExpBuiltins`의 취소 훅은 호스트가 넣는 값이다. 제품은 쓰지 않으며, 훅이 realm을 가리키면 그 realm이 남는다.
+
+속도는 `tools/jsbench`의 `suite`로 비교했다(Oracle 6u45, 이전과 이후를 번갈아 세 번 실행한 중앙값).
+
+| 스크립트 | 이전(ms) | 이후(ms) |
+| --- | ---: | ---: |
+| `e02_class_private` | 123.3 | 93.5 |
+| `e08_class_fields`(공개 필드) | 85.9 | 90.6 |
+| `suite` 기하 평균 | 66.8 | 65.5 |
+
+공개 필드만 쓰는 스크립트는 세 번 모두 4~7 ms 느렸다. 다른 스크립트를 앞에서 실행한 JIT 상태의 영향인지는 가려내지 않았다. 객체 크기는 같다.

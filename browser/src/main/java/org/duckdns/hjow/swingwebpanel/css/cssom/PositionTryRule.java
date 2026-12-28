@@ -55,7 +55,7 @@ public final class PositionTryRule extends CssRule {
      * <p>
      * 규칙의 블록이 받는 개별 속성 id 를 반환한다: 오프셋, 마진, 크기, 자기 정렬 속성과 <code>position-anchor</code>, <code>position-area</code> 의 개별 속성(CSS Anchor Positioning 1 6.4 절).
      *
-     * @return the ids (do not modify) / id(수정하지 말 것)
+     * @return the ids, not modifiable / id(수정할 수 없음)
      */
     public static Set<Integer> acceptedLonghands() {
         return Accepted.IDS;
@@ -68,7 +68,7 @@ public final class PositionTryRule extends CssRule {
      */
     private static final class Accepted {
         /** The ids of the accepted longhands. 받는 개별 속성의 id. */
-        static final Set<Integer> IDS = make();
+        static final Set<Integer> IDS = java.util.Collections.unmodifiableSet(make());
 
         /**
          * Collects the longhands of the accepted names.

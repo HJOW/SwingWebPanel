@@ -2,34 +2,115 @@ package org.duckdns.hjow.swingwebpanel.js.interp;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.WeakHashMap;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
-import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.PrivateElements;
 import org.duckdns.hjow.swingwebpanel.js.ast.Node;
 
 /**
  * Runtime storage for class fields and private elements. It is separate from ordinary object properties so private names,
- * brand checks and static private storage cannot be observed through property reflection.
+ * brand checks and static private storage cannot be observed through property reflection. The elements of an instance are
+ * attached to the instance itself (plan item P67-02).
  * <p>
  * 클래스 필드와 private 요소의 실행 저장소이다. 일반 객체 프로퍼티와 분리되어 private 이름, brand 검사,
- * static private 저장소를 프로퍼티 리플렉션으로 관찰할 수 없다.
+ * static private 저장소를 프로퍼티 리플렉션으로 관찰할 수 없다. 인스턴스의 요소는 인스턴스 자신에 붙인다(계획 항목 P67-02).
  */
 final class ClassRuntime {
 
     /**
-     * Private slot values of live objects, indexed by object identity and class brand.
+     * The private elements that one class added to one object, linked to those of the other classes.
      * <p>
-     * 살아 있는 객체의 private 슬롯 값. 객체와 클래스 brand 로 찾는다.
+     * 클래스 하나가 객체 하나에 추가한 private 요소. 다른 클래스의 요소와 연결된다.
      */
-    private static final Map<JsObject, Map<Brand, Map<String, JsValue>>> INSTANCES =
-            new WeakHashMap<JsObject, Map<Brand, Map<String, JsValue>>>();
+    private static final class Slots extends PrivateElements {
+
+        /**
+         * The class that added the elements.
+         * <p>
+         * 요소를 추가한 클래스.
+         */
+        private final Brand brand;
+
+        /**
+         * Field values at {@link PrivateDefinition#index}; null until the field has been added.
+         * <p>
+         * {@link PrivateDefinition#index} 자리의 필드 값. 필드를 추가하기 전에는 null.
+         */
+        private final JsValue[] values;
+
+        /**
+         * Elements that another class added later, or null.
+         * <p>
+         * 다른 클래스가 나중에 추가한 요소. 없으면 null.
+         */
+        private Slots next;
+
+        /**
+         * Creates the storage of one class.
+         * <p>
+         * 클래스 하나의 저장소를 만든다.
+         *
+         * @param brand the class / 클래스
+         */
+        private Slots(Brand brand) {
+            this.brand = brand;
+            this.values = brand.instanceFields == 0 ? NO_VALUES : new JsValue[brand.instanceFields];
+        }
+
+        /**
+         * Finds the storage of a class on an object.
+         * <p>
+         * 객체에서 클래스의 저장소를 찾는다.
+         *
+         * @param object the object / 객체
+         * @param brand  the class / 클래스
+         * @return the storage, or null if the class added nothing / 저장소. 그 클래스가 추가한 것이 없으면 null
+         */
+        static Slots find(JsObject object, Brand brand) {
+            Slots s = (Slots) of(object);
+            // 이 객체에 요소를 추가한 클래스를 차례로 비교한다.
+            while (s != null && s.brand != brand) {
+                s = s.next;
+            }
+            return s;
+        }
+
+        /**
+         * Adds an empty storage for a class that has none on the object.
+         * <p>
+         * 객체에 저장소가 없는 클래스의 빈 저장소를 더한다.
+         *
+         * @param object the object / 객체
+         * @param brand  the class / 클래스
+         * @return the storage / 저장소
+         */
+        static Slots add(JsObject object, Brand brand) {
+            Slots added = new Slots(brand);
+            Slots s = (Slots) of(object);
+            if (s == null) {
+                attach(object, added);
+                return added;
+            }
+            // 첫 저장소는 객체에 붙은 채로 두고 끝에 잇는다.
+            while (s.next != null) {
+                s = s.next;
+            }
+            s.next = added;
+            return added;
+        }
+    }
+
+    /**
+     * Shared empty value array of classes without private instance fields.
+     * <p>
+     * private 인스턴스 필드가 없는 클래스가 함께 쓰는 빈 값 배열.
+     */
+    private static final JsValue[] NO_VALUES = new JsValue[0];
 
     /**
      * No instances.
@@ -69,6 +150,9 @@ final class ClassRuntime {
 
         /** Whether this class declares private instance methods or accessors. / private 인스턴스 메서드나 접근자 선언 여부. */
         boolean hasInstancePrivateMethods;
+
+        /** Number of private instance fields declared by this class. / 이 클래스가 선언한 private 인스턴스 필드 수. */
+        int instanceFields;
 
         /**
          * Class constructor that owns static private slots.
@@ -203,6 +287,13 @@ final class ClassRuntime {
         boolean field;
 
         /**
+         * Position of a private instance field in the storage of its class.
+         * <p>
+         * 클래스 저장소에서 private 인스턴스 필드의 위치.
+         */
+        int index;
+
+        /**
          * Creates a declaration.
          * <p>
          * 선언을 만든다.
@@ -224,11 +315,10 @@ final class ClassRuntime {
      */
     static void addMethods(JsObject object, Brand brand) {
         object.ensureCanAddPrivateElement();
-        Map<Brand, Map<String, JsValue>> brands = INSTANCES.get(object);
-        if (brands != null && brands.containsKey(brand)) {
+        if (Slots.find(object, brand) != null) {
             throw JsException.typeError("Private methods already exist on this object");
         }
-        enter(object, brand);
+        Slots.add(object, brand);
     }
 
     /**
@@ -243,34 +333,15 @@ final class ClassRuntime {
      */
     static void addField(JsObject object, Brand brand, String name, JsValue value) {
         object.ensureCanAddPrivateElement();
-        Map<String, JsValue> slots = enter(object, brand);
-        if (slots.containsKey(name)) {
+        Slots slots = Slots.find(object, brand);
+        if (slots == null) {
+            slots = Slots.add(object, brand);
+        }
+        int index = brand.privates.get(name).index;
+        if (slots.values[index] != null) {
             throw JsException.typeError("Private field '" + name + "' already exists on this object");
         }
-        slots.put(name, value);
-    }
-
-    /**
-     * Returns the private storage for the receiver, creating it after the host check.
-     * <p>
-     * 수신자의 private 저장소를 반환한다. 호스트 검사 후 필요에 따라 저장소를 만든다.
-     *
-     * @param object receiver / 수신자
-     * @param brand class brand / 클래스 brand
-     * @return private field slots / private 필드 슬롯
-     */
-    private static Map<String, JsValue> enter(JsObject object, Brand brand) {
-        Map<Brand, Map<String, JsValue>> brands = INSTANCES.get(object);
-        if (brands == null) {
-            brands = new IdentityHashMap<Brand, Map<String, JsValue>>();
-            INSTANCES.put(object, brands);
-        }
-        Map<String, JsValue> slots = brands.get(brand);
-        if (slots == null) {
-            slots = new HashMap<String, JsValue>();
-            brands.put(brand, slots);
-        }
-        return slots;
+        slots.values[index] = value;
     }
 
     /**
@@ -288,7 +359,7 @@ final class ClassRuntime {
             throw JsException.typeError("Right-hand side of private in must be an object");
         }
         Brand owner = resolve(active, name);
-        return hasInstalled(owner, owner.privates.get(name), name, value);
+        return hasInstalled(owner, owner.privates.get(name), value);
     }
 
     /**
@@ -305,7 +376,7 @@ final class ClassRuntime {
     static JsValue get(Brand active, String name, JsValue receiver, JsValue callThis) {
         Brand owner = resolve(active, name);
         PrivateDefinition def = owner.privates.get(name);
-        if (!hasInstalled(owner, def, name, receiver)) {
+        if (!hasInstalled(owner, def, receiver)) {
             throw brandError();
         }
         if (def.getter != null) {
@@ -318,7 +389,7 @@ final class ClassRuntime {
             if (def.staticElement) {
                 return def.staticValue;
             }
-            return slots((JsObject) receiver, owner).get(name);
+            return Slots.find((JsObject) receiver, owner).values[def.index];
         }
         return Js.UNDEFINED;
     }
@@ -337,7 +408,7 @@ final class ClassRuntime {
     static void put(Brand active, String name, JsValue receiver, JsValue callThis, JsValue value) {
         Brand owner = resolve(active, name);
         PrivateDefinition def = owner.privates.get(name);
-        if (!hasInstalled(owner, def, name, receiver)) {
+        if (!hasInstalled(owner, def, receiver)) {
             throw brandError();
         }
         if (def.setter != null) {
@@ -348,25 +419,11 @@ final class ClassRuntime {
             if (def.staticElement) {
                 def.staticValue = value;
             } else {
-                slots((JsObject) receiver, owner).put(name, value);
+                Slots.find((JsObject) receiver, owner).values[def.index] = value;
             }
             return;
         }
         throw JsException.typeError("Private member '#" + name + "' is not writable");
-    }
-
-    /**
-     * Returns the slot map of an already-branded object.
-     * <p>
-     * 이미 brand 가 있는 객체의 슬롯 표를 반환한다.
-     */
-    private static Map<String, JsValue> slots(JsObject object, Brand owner) {
-        Map<Brand, Map<String, JsValue>> brands = INSTANCES.get(object);
-        Map<String, JsValue> slots = brands == null ? null : brands.get(owner);
-        if (slots == null) {
-            throw brandError();
-        }
-        return slots;
     }
 
     /**
@@ -376,11 +433,10 @@ final class ClassRuntime {
      *
      * @param owner class brand / 클래스 brand
      * @param def private declaration / private 선언
-     * @param name element name / 요소 이름
      * @param receiver candidate receiver / 수신자 후보
      * @return whether the private element is present / private 요소의 설치 여부
      */
-    private static boolean hasInstalled(Brand owner, PrivateDefinition def, String name, JsValue receiver) {
+    private static boolean hasInstalled(Brand owner, PrivateDefinition def, JsValue receiver) {
         if (def.staticElement) {
             // static 필드는 초기화 식이 끝나 추가되기 전에는 없는 것으로 본다.
             return receiver == owner.constructor && (!def.field || def.staticValue != null);
@@ -388,9 +444,8 @@ final class ClassRuntime {
         if (!(receiver instanceof JsObject)) {
             return false;
         }
-        Map<Brand, Map<String, JsValue>> brands = INSTANCES.get(receiver);
-        Map<String, JsValue> slots = brands == null ? null : brands.get(owner);
-        return slots != null && (!def.field || slots.containsKey(name));
+        Slots slots = Slots.find((JsObject) receiver, owner);
+        return slots != null && (!def.field || slots.values[def.index] != null);
     }
 
     /**

@@ -74,11 +74,14 @@ public class JsObject extends JsWeakKey {
     private LinkedHashMap<Object, Property> table;
 
     /**
-     * The empty shape from which objects that have this object as prototype grow their shapes; created on first use.
+     * Rarely used parts of the object, kept in one field so that ordinary objects do not grow: the empty {@link Shape} from
+     * which objects that have this object as prototype grow their shapes (created on first use), or the private class
+     * elements of this object ({@link PrivateElements}), which also hold that shape when both exist.
      * <p>
-     * 이 객체를 프로토타입으로 하는 객체들의 shape 가 자라는 빈 shape. 처음 쓸 때 만든다.
+     * 드물게 쓰는 부분. 일반 객체가 커지지 않도록 필드 하나에 둔다: 이 객체를 프로토타입으로 하는 객체들의 shape 가 자라는 빈
+     * {@link Shape}(처음 쓸 때 만든다), 또는 이 객체의 private 클래스 요소({@link PrivateElements}). 둘 다 있으면 요소가 그 shape 도 가진다.
      */
-    private Shape childRoot;
+    private Object rareParts;
 
     /**
      * True only for the Object.prototype of a realm with {@link JsOptimizations#OBJECT_SHAPES} enabled: objects whose
@@ -181,6 +184,30 @@ public class JsObject extends JsWeakKey {
      * HostEnsureCanAddPrivateElement를 구현한다. 기본 동작은 이 객체에 private 요소 추가를 허용한다.
      */
     public void ensureCanAddPrivateElement() {
+    }
+
+    /**
+     * Returns the private class elements of this object for {@link PrivateElements}.
+     * <p>
+     * {@link PrivateElements} 를 위해 이 객체의 private 클래스 요소를 반환한다.
+     *
+     * @return the elements, or null if none were added / 요소. 추가한 적이 없으면 null
+     */
+    final PrivateElements privateElements() {
+        Object rare = rareParts;
+        return rare instanceof PrivateElements ? (PrivateElements) rare : null;
+    }
+
+    /**
+     * Attaches the first private class elements to this object for {@link PrivateElements}.
+     * <p>
+     * {@link PrivateElements} 를 위해 이 객체에 첫 private 클래스 요소를 붙인다.
+     *
+     * @param elements the elements / 요소
+     */
+    final void attachPrivateElements(PrivateElements elements) {
+        elements.childRoot = (Shape) rareParts;
+        rareParts = elements;
     }
 
     /**
@@ -558,7 +585,10 @@ public class JsObject extends JsWeakKey {
      * @return the root, or null if they must use their own tables / 뿌리. 자기 표를 써야 하면 null
      */
     private Shape rootShape() {
-        if (childRoot == null) {
+        Object rare = rareParts;
+        PrivateElements elements = rare instanceof PrivateElements ? (PrivateElements) rare : null;
+        Shape root = elements == null ? (Shape) rare : elements.childRoot;
+        if (root == null) {
             JsObject end = this;
             // shape 를 허용하는지는 체인 끝의 Object.prototype 이 정한다.
             while (end.prototype != null) {
@@ -567,9 +597,15 @@ public class JsObject extends JsWeakKey {
             if (!end.shapesAllowed) {
                 return null;
             }
-            childRoot = new Shape();
+            root = new Shape();
+            // private 요소가 이미 있으면 그 안에, 없으면 필드에 바로 둔다.
+            if (elements == null) {
+                rareParts = root;
+            } else {
+                elements.childRoot = root;
+            }
         }
-        return childRoot;
+        return root;
     }
 
     /**

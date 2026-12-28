@@ -86,11 +86,36 @@ public class PageReleaseIntegrationTest {
      * @throws Exception on failure / 실패 시
      */
     public void testReplacedPageIsReleasedWhileTheComponentLives() throws Exception {
+        checkReleased("");
+    }
+
+    /**
+     * Private class elements that refer back to their instance and to the document do not keep the replaced page alive
+     * (plan item P67-02).
+     * <p>
+     * 인스턴스와 문서를 되가리키는 private 클래스 요소가 교체된 페이지를 살려 두지 않는다(계획 항목 P67-02).
+     *
+     * @throws Exception on failure / 실패 시
+     */
+    public void testPrivateElementsDoNotKeepThePage() throws Exception {
+        checkReleased("class Keeper { #self = this; #page = () => document; static #last; constructor() { Keeper.#last = this; }"
+                + " read() { return this.#self.#page(); } } const keeper = new Keeper(); if (keeper.read() !== document) throw new Error('page');");
+    }
+
+    /**
+     * Shows a page with resources and a script, moves on to another page and waits until the old page was released.
+     * <p>
+     * 리소스와 스크립트가 있는 페이지를 표시하고 다른 페이지로 넘어간 뒤 이전 페이지가 해제될 때까지 기다린다.
+     *
+     * @param script additional script of the old page / 이전 페이지에 더할 스크립트
+     * @throws Exception on failure / 실패 시
+     */
+    private static void checkReleased(String script) throws Exception {
         TestHttpServer server = new TestHttpServer();
         ByteArrayOutputStream png = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(40, 30, BufferedImage.TYPE_INT_RGB), "png", png);
         server.routeFixed("/rich", TestHttpServer.Response.html("<!doctype html><html><head><link rel=stylesheet href='a.css'></head><body>"
-                + "<img src='i.png'><script>setInterval(function () { document.title = String(Date.now()); }, 20);</script></body></html>"));
+                + "<img src='i.png'><script>setInterval(function () { document.title = String(Date.now()); }, 20);" + script + "</script></body></html>"));
         server.routeFixed("/a.css", TestHttpServer.Response.ok("text/css", "body { color: green }"));
         server.routeFixed("/i.png", new TestHttpServer.Response(200).bytes("image/png", png.toByteArray()));
         server.routeFixed("/plain", TestHttpServer.Response.html("<p>plain</p>"));

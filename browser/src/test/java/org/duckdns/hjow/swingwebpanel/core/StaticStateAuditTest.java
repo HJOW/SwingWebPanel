@@ -26,20 +26,20 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
  * the component that created it, so every static field that can hold changing state — a thread pool, a thread, a timer, a thread local, a
  * reference, a cache, a registry, a mutable singleton, a field that is not final — must be in the reviewed list below with the reason why it
  * does not hold on to a component, a page or a script realm. A new static field of that kind makes this test fail until somebody has looked at
- * it and written down why it is fine; a reviewed entry whose field is gone also fails, so the list cannot rot. Constant tables (final
- * arrays, sets and maps with an upper case name that are only filled once) are not listed.
+ * it and written down why it is fine; a reviewed entry whose field is gone also fails, so the list cannot rot. Every map and collection is
+ * listed whatever its name is, constant tables in a list of their own (plan item P67-02-c); constant arrays are not listed.
  * <p>
  * 제품 코드의 정적 상태 점검(계획 P21-05): 정적 필드는 객체가 그것을 만든 페이지와 컴포넌트보다 오래 살 수 있는 곳이므로, 바뀌는 상태를 가질 수 있는 정적
  * 필드(스레드 풀, 스레드, 타이머, 스레드 로컬, 참조, 캐시, 등록부, 바뀌는 싱글턴, final 이 아닌 필드)는 모두 아래의 검토 목록에 컴포넌트, 페이지, 스크립트
  * realm 을 붙잡지 않는 이유와 함께 있어야 한다. 그런 새 정적 필드가 생기면 누군가 살펴보고 괜찮은 이유를 적을 때까지 이 시험이 실패하고, 필드가 없어진
- * 검토 항목도 실패하므로 목록이 낡을 수 없다. 상수 표(한 번만 채우는 대문자 이름의 final 배열, 집합, 맵)는 목록에 없다.
+ * 검토 항목도 실패하므로 목록이 낡을 수 없다. 맵과 컬렉션은 이름과 관계없이 모두 목록에 있으며 상수 표는 따로 모았다(계획 항목 P67-02-c). 상수 배열은 목록에 없다.
  */
 public class StaticStateAuditTest {
 
     /**
-     * The name parts that mark a static field as runtime state even if it is final and written in capitals.
+     * The name parts that mark a static array or untyped holder as runtime state even if it is final and written in capitals.
      * <p>
-     * final 이고 대문자로 쓰였어도 실행 중 상태로 보는 이름 조각.
+     * final 이고 대문자로 쓰였어도 실행 중 상태로 보는 정적 배열과 형식 없는 보관 필드의 이름 조각.
      */
     private static final Pattern STATE_NAME = Pattern.compile(".*(CACHE|POOL|REGISTRY|CLOCK|WORKER|HOOKS|OWNERS|FLAGS|LIMITS|IMAGES|FILES|FONTS|METRICS|ZONES|NESTING|JOINING"
             + "|DECODERS|CODECS|INSTALLED).*");
@@ -85,6 +85,21 @@ public class StaticStateAuditTest {
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.host.PageScripts#ENTRY", "ThreadLocal of the page whose task runs outermost on the thread (the entry of the sandbox rules for navigation); set when a task starts and removed in its finally, so nothing stays after the task (P20-02)");
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.RealmExecution#STATE", "per-thread holder of the running realms and script record; its fields are restored to the outer values (null outside scopes) in finally");
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.media.image.svg.SvgImage#NESTING", "ThreadLocal nesting depth counter, restored when the decode returns");
+        // 실행 중에 바뀌는 컬렉션: 접근은 모두 잠금 아래에서 하고, 값에서 키로 되돌아가는 강한 참조가 없다.
+        REVIEWED.put("org.duckdns.hjow.swingwebpanel.dom.html.FileSnapshot$Cleanup#LIVE",
+                "phantom references and paths of temporary upload files, every access locks the set, an entry is removed when its snapshot was collected");
+        REVIEWED.put("org.duckdns.hjow.swingwebpanel.html.ParserNodeData#DUPLICATE_ATTRIBUTES",
+                "synchronized WeakHashMap keyed by element, the values are Boolean constants");
+        REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.builtins.meta.WeakReferenceBuiltins#REGISTRIES",
+                "synchronized WeakHashMap keyed by realm, the lists hold weak references only and are used on the thread of the realm");
+        REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.host.PageScripts#BY_REALM",
+                "WeakHashMap keyed by realm with weak values, every access locks the map");
+        REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.host.WindowProxy#WINDOWS",
+                "WeakHashMap keyed by browsing context with weak values, used in one static synchronized method");
+        REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.host.structured.SharedMemoryScope#SCOPES",
+                "WeakHashMap keyed by realm, every access locks the map, the values hold a detached cluster token and an origin but no realm");
+        REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.regexp.RegExpCharSet#UNICODE_PROPERTIES",
+                "cache of immutable character sets by property name, used in one static synchronized method and bounded by the known names");
         // 코덱 등록부: 클래스 이름과 해독기 객체(상태 없음)만 있다.
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders#CODECS", "registry of stateless decoder factories, filled once");
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders#DECODERS", "registry of stateless decoder factories, filled once");
@@ -108,6 +123,86 @@ public class StaticStateAuditTest {
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.js.parser.Parser#defaultRegExpValidator", "stateless validator");
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.layout.VerticalText#upright", "lazily built table of code point classes");
         REVIEWED.put("org.duckdns.hjow.swingwebpanel.storage.LocalStorageManager#instance", "process wide localStorage manager: holds stored data and weak listeners only, never a component (P16)");
+    }
+
+    /**
+     * The constant tables of strings, numbers and immutable values (class#field below the product package). Each was checked: it is filled
+     * while its class is initialized, is only read afterwards and does not leave its class in a modifiable form, so threads may share it and it
+     * refers to no page, component or realm.
+     * <p>
+     * 문자열, 수, 불변 값의 상수 표(제품 패키지 아래의 class#field). 하나씩 확인했다: 클래스를 초기화하는 동안 채우고 그 뒤에는 읽기만 하며, 바꿀 수 있는
+     * 형태로 클래스 밖에 나가지 않는다. 그래서 여러 스레드가 함께 쓸 수 있고 페이지, 컴포넌트, realm 을 가리키지 않는다.
+     */
+    private static final String[] TABLES = {
+        "content.ContentClassifier#UNSUPPORTED_TEXT",
+        "content.ContentClassifier#SHOWN_AS_TEXT",
+        "content.markdown.HtmlTags#BLOCK_NAMES",
+        "core.PageWebRequests#METHODS",
+        "css.anim.KeyframeEffectModel#NOT_ANIMATABLE",
+        "css.cssom.PositionTryRule$Accepted#IDS",
+        "css.props.QuirkyValues#LENGTH_PROPERTIES",
+        "css.props.QuirkyValues#COLOR_PROPERTIES",
+        "css.selector.PseudoClasses#TABLE",
+        "css.selector.PseudoClasses#ELEMENTS",
+        "css.selector.PseudoClasses#LEGACY_ELEMENTS",
+        "css.selector.SelectorMatcher#CASE_INSENSITIVE_VALUES",
+        "css.values.CssUnits#KINDS",
+        "css.values.NamedColors#COLORS",
+        "css.values.NamedColors#SYSTEM",
+        "css.values.NamedColors#SYSTEM_DARK",
+        "css.values.Terminals#TYPES",
+        "dom.Node#NO_NODES",
+        "dom.edit.Editor#BLOCKS",
+        "dom.edit.Editor#ATOMIC",
+        "dom.edit.Editor#CONTAINERS",
+        "dom.edit.Editor#FORMATS",
+        "dom.edit.Editor#FORMAT_TYPES",
+        "html.HtmlTags#IDS",
+        "html.TreeBuilderBase#SVG_ATTRIBUTES",
+        "html.TreeBuilderBase#SVG_ELEMENTS",
+        "html.TreeBuilderBase#FOREIGN_ATTRIBUTES",
+        "js.builtins.intl.CldrLocaleData$DateHolder#TABLES",
+        "js.builtins.intl.CldrLocaleData$DisplayHolder#TABLES",
+        "js.builtins.intl.CldrLocaleData$Holder#TABLES",
+        "js.builtins.intl.IntlCalendars$Eras#JAPANESE",
+        "js.builtins.intl.IntlTimeZone$Names#DATA",
+        "js.builtins.intl.IntlTimeZone$Names#JAVA_IDS",
+        "js.builtins.intl.IntlValues$Values#CURRENCIES",
+        "js.builtins.intl.LocaleBase$Aliases#COMPOUND",
+        "js.builtins.intl.LocaleBase$Aliases#LANGUAGE",
+        "js.dom.DomInterfaces#TAG_INTERFACES",
+        "js.host.ResizeObservers#REPLACED",
+        "js.host.web.CryptoApi#KEY_USAGES",
+        "js.regexp.CaseFold$FullUnicode#GROUPS",
+        "js.regexp.CaseFold$Legacy#GROUPS",
+        "js.text.BoundaryData$Holder#TABLES",
+        "js.text.UnicodeCase$FullMappings#UPPER",
+        "js.text.UnicodeCase$FullMappings#LOWER",
+        "js.text.UnicodeNormalization$Tables#COMBINING",
+        "js.text.UnicodeNormalization$Tables#DECOMPOSE",
+        "js.text.UnicodeNormalization$Tables#COMPOSE",
+        "js.text.UnicodeProperties#PROPERTIES",
+        "layout.CounterStyles#PREDEFINED",
+        "layout.MathOperatorSpacing#SCRIPTS",
+        "layout.MathOperatorSpacing#NON_GROUPING",
+        "media.audio.AudioDecoders#OPTIONAL_TYPES",
+        "media.image.svg.SvgColors#NAMED",
+        "media.image.svg.SvgCss#PRESENTATION",
+        "media.image.svg.SvgCss#KEYWORDS",
+        "media.image.svg.SvgStyle#INHERITED",
+        "media.speech.EnglishPronunciation$Dictionary#WORDS",
+        "net.ContentSecurityPolicy#HOST_DIRECTIVES",
+        "net.ContentSecurityPolicy#SOURCE_KEYWORDS",
+        "net.HttpFetcher#MANAGED",
+        "net.HttpFetcher#SENSITIVE",
+        "net.MimeTypes#TABLE"
+    };
+
+    static {
+        // 상수 표도 검토 목록에 넣어 새 컬렉션과 없어진 항목을 함께 찾게 한다.
+        for (int i = 0; i < TABLES.length; i++) {
+            REVIEWED.put("org.duckdns.hjow.swingwebpanel." + TABLES[i], "constant table, filled while the class is initialized");
+        }
     }
 
     /**
@@ -215,8 +310,11 @@ public class StaticStateAuditTest {
         if (!Modifier.isFinal(f.getModifiers())) {
             return t != String.class;
         }
-        boolean holder = Map.class.isAssignableFrom(t) || Collection.class.isAssignableFrom(t) || t == Object.class
-                || (t.isArray() && !t.getComponentType().isPrimitive());
+        // 컬렉션은 이름만으로 상수인지 알 수 없으므로 모두 검토한다.
+        if (Map.class.isAssignableFrom(t) || Collection.class.isAssignableFrom(t)) {
+            return true;
+        }
+        boolean holder = t == Object.class || (t.isArray() && !t.getComponentType().isPrimitive());
         return holder && STATE_NAME.matcher(f.getName().toUpperCase()).matches();
     }
 

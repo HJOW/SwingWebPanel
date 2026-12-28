@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P67-02 private 요소 저장소 (2026-12-28) ===
+
+현재 작업 번호: P67-02 완료.
+
+완료한 내용: private 요소를 정적 맵 대신 객체에 붙여 스레드 경합과 누수를 없앴다. 정적 상태 검사는 이제 모든 정적 맵과 컬렉션을 검토 목록과 비교한다.
+
+변경 파일: engine의 js/{PrivateElements(새 파일),JsObject}.java·js/interp/{ClassRuntime,Classes}.java, browser의 css/cssom/PositionTryRule.java, 시험 PrivateElementStoreTest(새 파일)·PageReleaseIntegrationTest·StaticStateAuditTest, AGENTS.md, docs/{FEATURE_MATRIX.md,progress/canvas-perf.md,progress/js-core.md}, 이 문서.
+
+검증 결과: JRE 6u45 `mvn -B -o -pl crypto,engine,tls13,browser,wasm verify` 종료 0(엔진 1,007, TLS 134·5 건너뜀, 브라우저 4,965·56 건너뜀, WebAssembly Core·API 통과, 실패 0). 새 시험은 수정 전 엔진에서 실패했다. sourcecheck 0. 측정은 조사 기록 8절.
+
+미해결 사항: 없음.
+
+다음 작업 번호: P67-03.
+
 === P67-01 측정 도구와 기준선 (2026-12-28) ===
 
 현재 작업 번호: P67-01 완료.

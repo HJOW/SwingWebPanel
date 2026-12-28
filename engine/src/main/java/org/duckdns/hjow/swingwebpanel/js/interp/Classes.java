@@ -215,6 +215,10 @@ final class Classes {
             }
             if (m.op == Op.PROP_FIELD) {
                 pd.field = true;
+                // 인스턴스 필드마다 저장소의 자리를 하나씩 정한다.
+                if (!m.flag) {
+                    pd.index = brand.instanceFields++;
+                }
             } else if (!m.flag) {
                 brand.hasInstancePrivateMethods = true;
             }
