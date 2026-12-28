@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>canvasbench light</title>
+<canvas id="c" width="320" height="200"></canvas>
+<script>
+/*HARNESS*/
+// 콜백이 몇 ms 걸리는 페이지의 프레임 간격을 본다. 시계 대신 정해진 양의 계산을 한다.
+var ctx = document.getElementById('c').getContext('2d');
+var total = 0;
+function frame(n) {
+  var sum = 0;
+  for (var i = 0; i < 60000; i++) sum = (sum + i * 7) % 1000;
+  total += sum;
+  ctx.fillRect(n % 300, 40, 20, 20);
+}
+requestAnimationFrame(benchTick);
+</script>

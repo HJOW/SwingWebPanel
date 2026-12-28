@@ -173,6 +173,7 @@ bat 는 MS949(현재는 ASCII 만 사용), sh/java/md 는 UTF-8 이다.
 | `tools/webfetch` | 규격/Chromium 소스 등 웹 자료 조회. 출처 URL, 조회 날짜, JRE 를 stderr 에 기록. JDK 6u45 의 HTTPS 는 실패하므로 `WEBFETCH_JAVA_HOME` 에 새 JRE 를 지정해 실행 | `tools/webfetch/AGENTS.md`, `README.md` |
 | `tools/pdfcheck` | JRE 6에서 PDF 쪽을 고정 DPI의 PNG로 출력하고 독립 참조와 화소를 비교한다. 연속 쪽의 시간과 힙 사용 통계도 읽는다(P61-08). | [사용법](../tools/pdfcheck/README.md) · [도구 계약](../tools/pdfcheck/AGENTS.md) |
 | `tools/netstormparse`, `tools/netstormrun` | 외부 NetStorm의 번들·모듈 파싱과 실제 Swing 페이지의 적재·프레임 계측. 샘플을 원래 경로에서 읽음. `netstormrun`의 `summary` 행이 상태 도달 시간, 메뉴 안정 구간의 프레임당 스크립트 시간, 수거 뒤 힙을 출력한다(P66-01-b) | `tools/netstormparse/AGENTS.md`, `tools/netstormrun/AGENTS.md` |
+| `tools/canvasbench` | 2D 캔버스 호출별 비용과 화소 CRC, 디스플레이 리스트 생성 시간, 시험 페이지의 프레임당 스크립트 시간과 프레임 간격 측정(P67-01). 제품 JAR만 쓴다. 기준선은 [캔버스 성능 조사 기록](progress/canvas-perf.md) | `tools/canvasbench/AGENTS.md`, `README.md` |
 | `tools/jsbench` | 자체 JavaScript 엔진의 벤치마크(종합 18개, 단위 비용 28개)와 큰 스크립트의 파싱 시간·힙 측정(P66-01-a). 엔진 JAR만 쓰고 다른 엔진을 호출하지 않는다. 기준선은 [성능 조사 기록](progress/js-perf.md) | `tools/jsbench/AGENTS.md`, `README.md` |
 | `tools/entitygen` | HTML 문자 참조와 인코딩 라벨 JSON에서 Java 상수 표 생성(P07-01/04). 입력 옆 메타데이터의 출처와 조회일을 생성 소스에 기록 | `tools/entitygen/AGENTS.md`, `README.md` |
 | `tools/vogen` | Unicode `VerticalOrientation.txt`(UAX #50)에서 세로쓰기 글자 방향 표를 생성(P10-03-e). 입력 판본 Unicode 18.0.0, 조회 2026-11-17. 사용법은 `tools/vogen/AGENTS.md`, `README.md` |

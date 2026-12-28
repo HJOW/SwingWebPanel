@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>canvasbench document</title>
+<canvas id="c" width="320" height="200"></canvas>
+<div id="text"></div>
+<script>
+/*HARNESS*/
+// 문단 3,000개가 있는 문서 안에서 작은 캔버스만 바뀐다.
+var html = '';
+for (var i = 0; i < 3000; i++) html += '<p>Paragraph <b>' + i + '</b> with some ordinary text.</p>';
+document.getElementById('text').innerHTML = html;
+var ctx = document.getElementById('c').getContext('2d');
+function frame(n) {
+  ctx.clearRect(0, 0, 320, 200);
+  ctx.fillStyle = '#3366cc';
+  ctx.fillRect(n % 300, 40, 20, 20);
+}
+requestAnimationFrame(benchTick);
+</script>

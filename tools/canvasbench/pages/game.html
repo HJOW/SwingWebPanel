@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>canvasbench game</title>
+<style>body { margin: 0 }</style>
+<canvas id="c" width="1280" height="720"></canvas>
+<script>
+/*HARNESS*/
+// 게임형 프레임: 지우기, 전체 배경, 스프라이트 400개(캔버스 200, 이미지 200), 작은 사각형 100개, 글자 20줄.
+var canvas = document.getElementById('c'), ctx = canvas.getContext('2d'), sprites = [];
+function sprite(k) {
+  var s = document.createElement('canvas');
+  s.width = s.height = 32;
+  var g = s.getContext('2d');
+  g.fillStyle = ['#c33', '#3c3', '#33c', '#cc3'][k];
+  if (k % 2) { g.fillRect(0, 0, 32, 32); } else { g.beginPath(); g.arc(16, 16, 15, 0, 7); g.fill(); }
+  return s;
+}
+function frame(n) {
+  var i;
+  ctx.clearRect(0, 0, 1280, 720);
+  ctx.fillStyle = '#204060';
+  ctx.fillRect(0, 0, 1280, 720);
+  for (i = 0; i < 400; i++) {
+    ctx.drawImage(sprites[i % sprites.length], (i * 37 + n) % 1248, (i * 53) % 688);
+  }
+  for (i = 0; i < 100; i++) {
+    ctx.fillStyle = i % 2 ? '#fff' : '#fa0';
+    ctx.fillRect((i * 61 + n * 2) % 1270, (i * 29) % 710, 6, 6);
+  }
+  ctx.fillStyle = '#fff';
+  ctx.font = '14px sans-serif';
+  for (i = 0; i < 20; i++) {
+    ctx.save();
+    ctx.translate(10, 20 + i * 18);
+    ctx.fillText(i ? 'Status line ' + i + ': ready' : 'Frame ' + n, 0, 0);
+    ctx.restore();
+  }
+}
+var waiting = 4;
+for (var k = 0; k < 4; k++) {
+  var s = sprite(k), im = new Image();
+  sprites[k] = s;
+  sprites[k + 4] = im;
+  im.onload = function () { if (--waiting === 0) requestAnimationFrame(benchTick); };
+  im.src = s.toDataURL();
+}
+</script>
