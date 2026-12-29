@@ -1,6 +1,13 @@
 package org.duckdns.hjow.swingwebpanel.nativebridge;
 
 import java.awt.Graphics2D;
+import java.awt.event.InputEvent;
+import java.awt.event.MouseEvent;
+import org.duckdns.hjow.swingwebpanel.download.DownloadHandle;
+import org.duckdns.hjow.swingwebpanel.download.DownloadRequest;
+import org.duckdns.hjow.swingwebpanel.download.DownloadControl;
+import org.duckdns.hjow.swingwebpanel.download.DownloadState;
+import org.duckdns.hjow.swingwebpanel.render.MediaControls;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.FileInputStream;
@@ -21,6 +28,38 @@ public final class SystemDocumentsTest {
     private static final class Host extends SwingWebPanel {
         /** Created on the event thread. / 이벤트 스레드에서 생성한다. */
         volatile SwingWebPanel popup;
+        /** Private test directory. / 시험 전용 디렉터리다. */
+        File directory;
+        /** Saved original file. / 저장한 원본 파일이다. */
+        volatile File saved;
+        /** Latest download outcome. / 최근 다운로드 상태다. */
+        volatile DownloadState state;
+
+        /** Supplies a private destination. / 전용 대상 경로를 제공한다. */
+        protected File getDownloadDirectory() { return directory; }
+
+        /** Observes the ordinary download manager without displaying a dialog.
+         * 대화상자를 표시하지 않고 일반 다운로드 관리자를 관찰한다.
+         * @param request resource / 리소스
+         * @param control transfer control / 전송 제어
+         * @return observer / 관찰자 */
+        protected DownloadHandle createDownloadPopup(DownloadRequest request, DownloadControl control) {
+            if (directory == null) throw new AssertionError("Unexpected download");
+            return new DownloadHandle() {
+                /** Records the destination. / 저장 경로를 기록한다. */
+                public void setTarget(File file) { saved = file; }
+                /** Ignores partial progress. / 중간 진행률은 무시한다. */
+                public void setProgress(long done, long total) { }
+                /** Records the transfer state. / 전송 상태를 기록한다. */
+                public void setState(DownloadState result, String text) { state = result; }
+                /** Keeps the selected file. / 선택한 파일을 유지한다. */
+                public File chooseTarget(File file) { return file; }
+                /** Prevents replacement. / 덮어쓰기를 막는다. */
+                public boolean confirmOverwrite(File existing) { return false; }
+                /** Owns no window. / 소유한 창이 없다. */
+                public void dispose() { }
+            };
+        }
 
         /** Permits the test page to open a child. / 시험 페이지의 자식 창 생성을 허용한다. */
         protected boolean canOpenPopupWindows() { return true; }
@@ -168,6 +207,65 @@ public final class SystemDocumentsTest {
             panel.dispose();
             server.stop();
             other.stop();
+        }
+    }
+
+    /** Clicks the video download control and compares the saved bytes with the response.
+     * 비디오 다운로드 컨트롤을 눌러 저장한 바이트를 응답과 대조한다.
+     * @throws Exception on transfer errors / 전송 오류 시 */
+    public void testBridgeDocumentsSave() throws Exception {
+        // 공개 다운로드 관리자는 헤드리스에서 저장을 시작하지 않는다.
+        if (java.awt.GraphicsEnvironment.isHeadless()) Check.skip("Graphical session required for downloads");
+        File file = new File("build/fixtures", "colors-vp8.webm");
+        SystemVideoProvider provider = SystemVideoProvider.create();
+        if (!file.isFile() || provider == null || provider.canPlayType("video/webm; codecs=vp8").length() == 0) {
+            Check.skip("Requires VP8 and test WebM");
+        }
+        byte[] bytes = NativeLibraryImage.read(new FileInputStream(file));
+        TestHttpServer server = new TestHttpServer();
+        final Host panel = new Host();
+        panel.directory = new File(System.getProperty("java.io.tmpdir"), "swp-save-" + java.util.UUID.randomUUID());
+        Check.isTrue(panel.directory.mkdir(), "temporary directory");
+        try {
+            server.routeFixed("/save.webm", new TestHttpServer.Response(200).bytes("video/webm", bytes)
+                    .header("Cache-Control", "no-store"));
+            server.routeFixed("/bad.webm", new TestHttpServer.Response(200).bytes("video/webm", new byte[] { 1, 2, 3 }));
+            server.start();
+            panel.setVideoModuleEnabled(true);
+            panel.setPage(server.url("/save.webm"));
+            picture(panel, server, "/save.webm");
+            SwingUtilities.invokeAndWait(new Runnable() {
+                public void run() {
+                    double[] button = MediaControls.layout(300, MediaControls.VIDEO_BAR_HEIGHT, true).download;
+                    int x = (int)(button[0] + button[2] / 2);
+                    int y = (int)(150 - MediaControls.VIDEO_BAR_HEIGHT / 2);
+                    long now = System.currentTimeMillis();
+                    panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, now,
+                            InputEvent.BUTTON1_DOWN_MASK, x, y, 1, false, MouseEvent.BUTTON1));
+                    panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_RELEASED, now, 0, x, y, 1, false, MouseEvent.BUTTON1));
+                }
+            });
+            long end = System.currentTimeMillis() + 5000;
+            // 다운로드가 끝나야 파일의 모든 바이트를 대조할 수 있다.
+            while (panel.state != DownloadState.COMPLETED && System.currentTimeMillis() < end) Thread.sleep(20);
+            Check.equal(DownloadState.COMPLETED, panel.state, "download state");
+            Check.isTrue(java.util.Arrays.equals(bytes, NativeLibraryImage.read(new FileInputStream(panel.saved))), "saved original");
+            Check.equal(server.url("/save.webm"), panel.getPage(), "no navigation");
+            // P58에서 명시한 주소 저장은 사용자 요청으로 실행된다. 재생 시 1회와 다운로드 1회를 구분한다.
+            Check.equal(2, server.count("/save.webm"), "playback and explicit no-store download");
+            panel.setPage(server.url("/bad.webm"));
+            end = System.currentTimeMillis() + 5000;
+            // 손상된 입력은 기존 미지원 표시로 돌아간다.
+            while (System.currentTimeMillis() < end) {
+                if (server.url("/bad.webm").equals(panel.getPage()) && (pixel(panel) & 0xffffff) == 0xf4f4f4) return;
+                Thread.sleep(20);
+            }
+            Check.fail("missing unsupported video placeholder");
+        } finally {
+            panel.dispose();
+            server.stop();
+            if (panel.saved != null && panel.directory.equals(panel.saved.getParentFile())) panel.saved.delete();
+            panel.directory.delete();
         }
     }
 

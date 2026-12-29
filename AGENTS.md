@@ -3382,12 +3382,12 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
 - [ ] P71-01. `SwingWebPanel.loadVideoProvider`와 `MediaPlayerPanel`에서 공통 선택 정책을 적용한다. 두 모듈이 모두 지원하면 `nativebridge`, 시스템에서 지원하지 않는 형식은 가능한 경우 `video`를 선택한다. 형식 조회, 실제 열기에서 확인한 미지원, 손상·취소·접근 거부를 구분한다. 모든 JAR 조합에서 재요청·중복 재생 없이 선택 결과를 확인한다.
   - [x] P71-01-a. `VideoProviders`, `SwingWebPanel` 및 공통 로더를 사용하는 `MediaPlayerPanel`에서 시스템 우선과 미지원 형식 대체를 구현한다. 모의 공급자로 동일 입력 재사용, 손상·취소·접근 실패 시 재시도 금지와 트랙·VP8 기능 유지를 검증한다.
   - [ ] P71-01-b. P69와 P70의 실제 공급자로 NB-01~06의 네 JAR 조합과 재요청 여부를 확인한다.
-- [ ] P71-02. `NetworkPageLoader`, HTML 미디어 요소, `VideoPlayer`와 재생 컨트롤을 연결한다. 같은 MP4·WebM을 `<video>`·`<source>`, 직접 탐색, iframe, 팝업, 독립 플레이어에서 연다. 브라우저가 허용해 받은 데이터만 사용하고 URL을 OS에서 다시 열지 않는다. 재생 이벤트, 트랙 선택, 탐색, 다운로드, 오류 표시와 캔버스의 교차 오리진 제한을 검증한다.
+- [x] P71-02. `NetworkPageLoader`, HTML 미디어 요소, `VideoPlayer`와 재생 컨트롤을 연결한다. 같은 MP4·WebM을 `<video>`·`<source>`, 직접 탐색, iframe, 팝업, 독립 플레이어에서 연다. 브라우저가 허용해 받은 데이터만 사용하고 URL을 OS에서 다시 열지 않는다. 재생 이벤트, 트랙 선택, 탐색, 다운로드, 오류 표시와 캔버스의 교차 오리진 제한을 검증한다.
   - [x] P71-02-a. `SystemVideoProvider`와 `SystemVideoSource`에서 지원 프로파일과 WebM 트랙 메타데이터를 확인한다. `WebmSwingTest`로 SDR·HDR 판정, 영상 트랙 전환과 녹화 재생을 비교한다.
   - [x] P71-02-b. `NetworkPageLoader` 및 공개 패널을 실제 MP4·WebM 서버에 연결해 직접 탐색·프레임·팝업에서 HTTP 재요청 없이 화면이 나오는지 확인한다.
-  - [ ] P71-02-c. 미디어 컨트롤의 저장과 오류 처리, 다른 오리진의 비디오를 그린 캔버스의 읽기 거부를 실제 공급자로 시험한다.
+  - [x] P71-02-c. 미디어 컨트롤의 저장과 오류 처리, 다른 오리진의 비디오를 그린 캔버스의 읽기 거부를 실제 공급자로 시험한다.
     - [x] P71-02-c1. `MediaElements`, `CanvasBindings`, `CanvasHostImpl`에 실제 비디오 화소를 연결한다. 같은 출처, 타 출처, 리디렉션 및 미준비 입력으로 화소와 SecurityError를 확인한다.
-    - [ ] P71-02-c2. `SystemDocumentsTest`에서 독립 영상 문서의 다운로드 버튼으로 저장한 내용과 원본을 대조하고 손상 또는 미지원 영상의 오류 표시를 확인한다.
+    - [x] P71-02-c2. `SystemDocumentsTest`에서 독립 영상 문서의 다운로드 버튼으로 저장한 내용과 원본을 대조하고 손상 또는 미지원 영상의 오류 표시를 확인한다.
 - [ ] P71-03. `AdaptiveStream`·`AdaptiveFormat`의 WebM 전용 판정과 WebRTC의 `LiveVideoProvider`·`LiveVideoEncoder` 사용처를 대조한다. 실제 처리 가능한 스트림만 광고하고 기존 `video`가 제공하는 VP8 송수신과 트랙 기능을 보존한다. 양 모듈 동시·단독·부재 구성의 기존 회귀와 P69·P70 실기 통합을 통과해야 한다.
   - [ ] P71-03-a. `AdaptiveStream`, `MediaPlayer`의 조립 중 WebM을 선별한다. 두 모듈을 함께 두고 DASH 및 MSE의 트랙 정보와 화면을 검증한다.
   - [ ] P71-03-b. `LiveVideoProvider`와 `LiveVideoEncoder`가 실제 구현된 경우에만 WebRTC와 MediaRecorder가 VP8을 사용하게 한다. 네 모듈 조합으로 송수신·재생을 대조한다.
