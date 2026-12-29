@@ -282,7 +282,8 @@ final class WebGLPrograms {
         if (clean != null) clean = WebGLShaderLoops.validate(clean, shader.es300);
         if (clean != null && !shader.es300 && shader.stage == 0x8b31) clean = WebGLUniforms.vertexIndices(clean);
         if (clean == null || clean.indexOf('#') >= 0 || !bounded(clean, shader.es300)
-                || java.util.regex.Pattern.compile("\\b(while|do)\\b|\\b_?webgl_").matcher(clean).find()) return;
+                || java.util.regex.Pattern.compile("\\b_?webgl_").matcher(clean).find()
+                || !shader.es300 && java.util.regex.Pattern.compile("\\b(while|do)\\b").matcher(clean).find()) return;
         // 다중 그리기 버퍼 확장을 제공하지 않으므로 출력은 첫 위치만 허용한다.
         if (clean.indexOf("gl_FragData") >= 0
                 && java.util.regex.Pattern.compile("\\bgl_FragData\\s*\\[(?!\\s*0\\s*\\])").matcher(clean).find()) return;
@@ -294,7 +295,8 @@ final class WebGLPrograms {
         String prefix = shader.es300 ? "#version 300 es\n" : "#version 100\n";
         if (preprocessor.invariantAll) prefix += "#pragma STDGL invariant(all)\n";
         String driver = WebGLNames.driver(clean, shader.es300);
-        if (prefix.length() + driver.length() > 65536) return;
+        if (shader.es300) driver = WebGLShaderLoops.guard(driver);
+        if (driver == null || prefix.length() + driver.length() > 65536) return;
         shader.compiled = gl.object(2, shader.id, 0, prefix + driver) == 1;
         if (shader.compiled) shader.compiledSource = clean;
         shader.log = gl.log(false, shader.id);

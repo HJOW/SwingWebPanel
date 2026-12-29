@@ -139,7 +139,9 @@ final class WebGLShaderLoops {
             // ES 1에서는 허용된 반복 변수 첨자를 ES 3에서는 거부한다.
             while (m.find()) checker.samplers.add(m.group(1));
         }
-        String code = checker.translate(source, 0, 1);
+        // ES 3의 일반 반복문은 최종 토큰에서 별도 실행 한도를 삽입한다.
+        String code = es300 && source.indexOf('[') < 0 ? source : checker.translate(source, 0, 1);
+        if (code == null && es300) code = source;
         if (code == null || code.indexOf('[') < 0) return code;
         Matcher index = INDEX.matcher(code);
         StringBuffer out = new StringBuffer();
@@ -152,6 +154,83 @@ final class WebGLShaderLoops {
         index.appendTail(out);
         if (out.length() > 65523) return null;
         return es300 ? WebGLArraySizes.resolve(out.toString()) : out.toString();
+    }
+
+    /** Loop starts in a comment-free ES 3.00 shader. / 주석이 제거된 ES 3.00의 반복문 시작이다. */
+    private static final Pattern ITERATION = Pattern.compile("\\b(for|while|do)\\b");
+    /** Counts loop bodies across calls, nested loops and all branches.
+     * 함수 호출과 중첩 반복문, 모든 분기의 본문 실행 횟수를 합산한다. */
+    private static final String CHARGE = "if(webgl_steps<=0)break;--webgl_steps;";
+
+    /** Skips whitespace between validated tokens. / 검증된 토큰 사이의 공백을 건너뛴다.
+     * @param s source / 소스
+     * @param at start / 시작 위치
+     * @return next position / 다음 위치 */
+    private static int skip(String s, int at) {
+        // 전처리 뒤 공백과 줄바꿈만 남는다.
+        while (at < s.length() && s.charAt(at) <= ' ') at++;
+        return at;
+    }
+
+    /** Returns the end of a parenthesized header. / 괄호로 묶인 머리부의 끝을 반환한다.
+     * @param s source / 소스
+     * @param at opening parenthesis / 여는 괄호
+     * @return next position or minus one / 다음 위치 또는 -1 */
+    private static int conditionEnd(String s, int at) {
+        if (at >= s.length() || s.charAt(at) != '(') return -1;
+        int level = 1;
+        // 조건 안의 함수 호출과 식의 괄호를 구분한다.
+        for (int i = at + 1; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '(') level++;
+            if (c == ')' && --level == 0) return i + 1;
+        }
+        return -1;
+    }
+
+    /** Inserts a private iteration limit at every ES 3 loop entry, including continue paths.
+     * continue 경로를 포함하여 모든 ES 3 반복문 본문 시작에 전용 실행 한도를 적용한다.
+     * @param s validated source after identifier translation / 이름 변환을 마친 검증된 소스
+     * @return bounded driver text or null / 실행 한도를 적용한 장치 소스 또는 null */
+    static String guard(String s) {
+        Matcher m = ITERATION.matcher(s);
+        if (!m.find()) return s;
+        StringBuilder out = new StringBuilder("highp int webgl_steps=" + MAX_TOTAL + ";\n");
+        java.util.Set<Integer> tails = new java.util.HashSet<Integer>();
+        int cursor = 0, count = 0;
+        // 사용자가 선언할 수 없는 webgl_ 이름으로 모든 함수가 한도를 공유한다.
+        do {
+            if (tails.remove(Integer.valueOf(m.start()))) continue;
+            if (++count > 128 || m.start() < cursor) return null;
+            boolean post = "do".equals(m.group(1));
+            int at = skip(s, m.end());
+            if (!post) {
+                at = conditionEnd(s, at);
+                if (at < 0) return null;
+                at = skip(s, at);
+            }
+            int end = endOfBody(s, at);
+            if (end < 0) return null;
+            boolean block = s.charAt(at) == '{';
+            if (post) {
+                int tail = skip(s, end);
+                if (!s.startsWith("while", tail)) return null;
+                int finish = conditionEnd(s, skip(s, tail + 5));
+                if (finish < 0 || !s.startsWith(";", skip(s, finish))) return null;
+                tails.add(Integer.valueOf(tail));
+            }
+            if (block) {
+                out.append(s.substring(cursor, at + 1)).append(CHARGE);
+                cursor = at + 1;
+            } else {
+                // 단일문 안쪽에 제어문이 다시 시작하면 경계가 모호하므로 거부한다.
+                if (ITERATION.matcher(s).region(at, end).find()) return null;
+                out.append(s.substring(cursor, at)).append('{').append(CHARGE).append(s.substring(at, end)).append('}');
+                cursor = end;
+            }
+        } while (m.find());
+        if (!tails.isEmpty()) return null;
+        return out.append(s.substring(cursor)).toString();
     }
 
     /** Reads the end of a compound statement or one simple statement.

@@ -2663,6 +2663,31 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks ES 3 loop side effects, short circuits, returns and the shared budget.
+     * ES 3 반복문의 부작용과 단락 평가, 반환, 공통 실행 한도를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2DynamicLoops() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],p=program(g,'uniform int n;int f(){int k=0;while(bool ok=(k<n)){++k;if(k<2)continue;return k;}return 0;}"
+                    + "void main(){int i=0;int x=0;do{x++;}while(i++<1);for(;i<n&&x++>0;){i++;}while(i++<n) x++;"
+                    + "color=vec4(float(f()-2),float(x-2),float(i-4),1.);}');g.uniform1i(g.getUniformLocation(p,'n'),3);r.push(pixel(),g.getError());"
+                    + "p=program(g,'uniform int n;void main(){int i=0;while(i<n){i++;}color=vec4(0.,float(i==3072),0.,1.);}');"
+                    + "g.uniform1i(g.getUniformLocation(p,'n'),10000);r.push(pixel(),g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0.255.0.255,0,0.255.0.255,0", result, "DynamicLoops");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
