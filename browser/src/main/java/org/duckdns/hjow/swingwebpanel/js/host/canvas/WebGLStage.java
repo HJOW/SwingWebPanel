@@ -11,7 +11,8 @@ import java.util.regex.Pattern;
  * 컴파일한 두 WebGL 셰이더 단계의 인터페이스를 비교한다. */
 final class WebGLStage {
     /** Top-level declarations and precision changes. / 최상위 선언과 정밀도 변경이다. */
-    private static final Pattern DECL = Pattern.compile("\\b(precision|invariant|varying|uniform)\\s+([^{};]+);");
+    private static final Pattern DECL = Pattern.compile("\\b(precision|invariant|varying|uniform)\\s+([^{};]+);"
+            + "|\\buniform\\s+([a-zA-Z_]\\w*)\\s*\\{([^{}]*)\\}");
     /** Type and optional precision preceding a list. / 목록 앞에 오는 자료형과 선택 정밀도다. */
     private static final Pattern TYPE = Pattern.compile("(?:(lowp|mediump|highp)\\s+)?([a-zA-Z_]\\w*)\\s+(.+)", Pattern.DOTALL);
     /** Names of the stage inputs or outputs marked invariant. / 불변으로 지정된 단계의 입력 또는 출력 이름이다. */
@@ -28,9 +29,11 @@ final class WebGLStage {
      * 장치 링크 전 컴파일마다 독립적으로 한정자를 읽는다.
      * @param text validated shader text / 검사한 셰이더 텍스트
      * @param vertex whether this is the vertex stage / 정점 단계인지 여부
+     * @param es300 true for ES 3.00 / ES 3.00 여부
      * @param all global invariance for outputs / 모든 출력의 불변 지정
      * @return stage description or null on invalid invariance / 단계 정보 또는 불변 지정 오류 시 null */
-    static WebGLStage read(String text, boolean vertex, boolean all) {
+    static WebGLStage read(String text, boolean vertex, boolean all, boolean es300) {
+        if (es300 && !vertex && all) return null;
         WebGLStage result = new WebGLStage();
         String floats = vertex ? "highp" : "", integers = vertex ? "highp" : "mediump";
         if (all && vertex) {
@@ -40,6 +43,27 @@ final class WebGLStage {
         Matcher d = DECL.matcher(text);
         // 선언 위치보다 뒤에서 바뀐 기본 정밀도는 소급하지 않는다.
         while (d.find()) {
+            if (d.group(3) != null) {
+                // 블록의 인스턴스 이름과 무관하게 선언 시점의 정밀도를 필드별로 기록한다.
+                for (String field : d.group(4).split(";")) {
+                    Matcher member = TYPE.matcher(field.trim());
+                    if (!member.matches()) continue;
+                    String kind = member.group(2), precision = member.group(1);
+                    if (precision == null) {
+                        if (kind.equals("float") || kind.startsWith("vec") || kind.startsWith("mat")) precision = floats;
+                        else if (kind.equals("int") || kind.equals("uint") || kind.startsWith("ivec")
+                                || kind.startsWith("uvec")) precision = integers;
+                    }
+                    if (precision == null) continue;
+                    // 같은 형식으로 묶은 멤버도 독립적으로 대조한다.
+                    for (String fieldName : member.group(3).split(",")) {
+                        int end = fieldName.indexOf('[');
+                        String name = (end < 0 ? fieldName : fieldName.substring(0, end)).trim();
+                        result.uniforms.put(d.group(3) + "." + name, precision);
+                    }
+                }
+                continue;
+            }
             String qualifier = d.group(1), rest = d.group(2).trim();
             if ("precision".equals(qualifier)) {
                 String[] fields = rest.split("\\s+");
@@ -49,6 +73,11 @@ final class WebGLStage {
                 continue;
             }
             boolean explicit = "invariant".equals(qualifier);
+            if (es300 && explicit) {
+                // ES 3.00은 정점 출력만 불변으로 지정하며 프래그먼트 입력과 일치를 요구하지 않는다.
+                if (!vertex) return null;
+                continue;
+            }
             if (explicit) {
                 if (!rest.matches("(?s)varying\\s+.*")) {
                     // 단독 선언은 앞서 선언한 varying과 허용된 내장 변수만 사용한다.

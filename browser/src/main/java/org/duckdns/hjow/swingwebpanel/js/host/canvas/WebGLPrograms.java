@@ -286,7 +286,7 @@ final class WebGLPrograms {
         // 다중 그리기 버퍼 확장을 제공하지 않으므로 출력은 첫 위치만 허용한다.
         if (clean.indexOf("gl_FragData") >= 0
                 && java.util.regex.Pattern.compile("\\bgl_FragData\\s*\\[(?!\\s*0\\s*\\])").matcher(clean).find()) return;
-        shader.declarations = WebGLStage.read(clean, shader.stage == 0x8b31, preprocessor.invariantAll);
+        shader.declarations = WebGLStage.read(clean, shader.stage == 0x8b31, preprocessor.invariantAll, shader.es300);
         if (shader.declarations == null) return;
         clean = WebGLDeclarations.initialize(clean, shader.es300);
         if (clean == null || !bounded(clean, shader.es300)) return;

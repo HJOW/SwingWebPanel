@@ -2636,6 +2636,33 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks ES 3 invariance and uniform block precision across stages.
+     * ES 3 불변 지정과 단계 간 uniform 블록의 정밀도를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Qualifiers() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[];function compile(stage,src){var s=g.createShader(stage);g.shaderSource(s,'#version 300 es\\n'+src);"
+                    + "g.compileShader(s);r.push(g.getShaderParameter(s,g.COMPILE_STATUS));return s}"
+                    + "var v=compile(g.VERTEX_SHADER,'invariant smooth centroid out lowp float x;uniform B{mediump vec4 a;};"
+                    + "void main(){gl_Position=a;x=1.;}');function test(p){var f=compile(g.FRAGMENT_SHADER,"
+                    + "'smooth centroid in lowp float x;uniform B{'+p+' vec4 a;};out highp vec4 y;void main(){y=a*x;}');"
+                    + "var h=g.createProgram();g.attachShader(h,v);g.attachShader(h,f);g.linkProgram(h);r.push(g.getProgramParameter(h,g.LINK_STATUS))}"
+                    + "test('mediump');test('highp');compile(g.FRAGMENT_SHADER,'#pragma STDGL invariant(all)\\nvoid main(){}');"
+                    + "compile(g.FRAGMENT_SHADER,'invariant in lowp float x;void main(){}');"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,true,true,true,false,false,false", result, "Qualifiers");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
