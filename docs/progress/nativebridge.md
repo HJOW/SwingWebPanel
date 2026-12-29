@@ -491,3 +491,24 @@ Windows Radeon ES 3에서 `bvec4`와 `bool`로 된 구조체 배열을 포함한
 
 - BridgeWebGL2BooleanRecord에서 참·거짓 화소, 활성 목록에 내부 필드가 없는지, 생성자의 원래 인자 개수를 확인했다. Windows x64 JRE 6u45, WSLg x64 JRE 17 모두 통과했다.
 - Windows SDK 2.0.0 uall200의 uniformapi 네 페이지가 모두 통과했다. info_query 52,883건, value_initial 26,079건, value_assigned 76,177건, random 12,618건이며 실패와 건너뜀이 없다.
+
+### P74-04-b2e3d3c 장시간 dEQP 대표 입력 (2026-12-29)
+
+SDK 2.0.0 Windows x64 JRE 6u45, Radeon. rep190은 12개 중 9개 통과, 1개 실패, 2개 시간 초과다. 페이지 대기는 400,000ms였고 하네스 전체는 1,472,316ms였다. 아래는 `tests/deqp/functional/gles3/` 기준 상대 경로다.
+
+| 입력 | rep190 | 추가 실행 |
+| --- | --- | --- |
+| draw/draw_arrays.html | 통과 14,975,210 | — |
+| fbocolorbuffer/tex2d_04.html | 시간 초과, 통과 보고 305,300 직후 10초 스크립트 한도 | task189b 진단에서만 통과 |
+| shaderindexing/vec4.html | 통과 3,001,173 | 앞 절 참조 |
+| shadermatrix/mul_uniform_highp.html | 대기 시간 초과, 통과 보고 1,994,600 | recheck197 통과 2,781,757 |
+| texturefiltering/2d_formats_01.html | 통과 2,021 | — |
+| textureformat/sized_color_2d_pot_02.html | 통과 337 | — |
+| textureshadow/2d_nearest_never.html | 통과 463 | — |
+| texturespecification/basic_teximage3d_2d_array_00.html | 통과 1,544,547 | — |
+| transformfeedback/point_size.html | 통과 151 | — |
+| uniformapi/value_assigned.html | 실패 334 | uall200 통과 76,177 |
+| uniformbuffers/multi_nested_struct.html | 통과 337 | — |
+| vertexarrays/single_attribute.output_type.int.html | 통과 4,290,477 | — |
+
+recheck197은 subscript195의 실행 복사본으로 페이지당 1,800,000ms를 허용했다. 별도로 고른 buffercopy.html도 99,876건 통과했고 두 페이지의 전체 시간은 401,784ms였다. 작업별 시간 한도를 올린 진단 기록은 원본 통과 수에서 제외한다.
