@@ -18,10 +18,15 @@ final class WebGLPrograms {
     private Program current;
     /** Live object count. / 살아 있는 객체 수다. */
     private int live;
+    /** Uniform operations for this context. / 이 문맥의 uniform 연산이다. */
+    private final WebGLUniforms uniforms;
 
     /** Creates the context's object table. / 컨텍스트의 객체 표를 만든다.
      * @param gl owner / 소유자 */
-    WebGLPrograms(WebGLContext gl) { this.gl = gl; }
+    WebGLPrograms(WebGLContext gl) {
+        this.gl = gl;
+        uniforms = new WebGLUniforms(gl, this);
+    }
 
     /** Script handle with an unforgeable Java identity. / 자바 객체로 식별하는 스크립트 핸들이다. */
     static abstract class Handle extends JsObject {
@@ -232,6 +237,10 @@ final class WebGLPrograms {
      * @return true if linked / 링크 성공 시 참 */
     boolean ready() { return current != null && current.linked; }
 
+    /** Returns the currently selected program. / 현재 선택한 프로그램을 반환한다.
+     * @return bound program or null / 연결 프로그램 또는 null */
+    Program selected() { return current; }
+
     /** Dispatches object operations after argument-count checks.
      * 인수 수 검사 후 객체 연산을 실행한다.
      * @param bridge owning realm / 소유 영역
@@ -239,6 +248,13 @@ final class WebGLPrograms {
      * @param args arguments / 인수
      * @return script result / 스크립트 결과 */
     JsValue call(DomBridge bridge, String name, JsValue[] args) {
+        if (name.startsWith("uniform")) {
+            uniforms.set(name, args);
+            return Js.UNDEFINED;
+        }
+        if (name.startsWith("getActive") || name.startsWith("getUniform")) {
+            return uniforms.query(bridge, name, args, (Program) handle(args[0], true, false));
+        }
         if ("createShader".equals(name) || "createProgram".equals(name)) {
             boolean program = name.equals("createProgram");
             int stage = program ? 0 : Ops.toInt32(args[0]);

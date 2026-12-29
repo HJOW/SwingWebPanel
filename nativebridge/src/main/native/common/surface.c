@@ -33,6 +33,16 @@
     X(void, EnableVertexAttribArray, (unsigned)) X(void, DisableVertexAttribArray, (unsigned)) \
     X(void, VertexAttribPointer, (unsigned, int, unsigned, unsigned char, int, const void *)) \
     X(void, DrawArrays, (unsigned, int, int)) X(void, DrawElements, (unsigned, int, unsigned, const void *)) \
+    X(void, GetActiveAttrib, (unsigned, unsigned, int, int *, int *, unsigned *, char *)) \
+    X(void, GetActiveUniform, (unsigned, unsigned, int, int *, int *, unsigned *, char *)) \
+    X(void, GetUniformiv, (unsigned, int, int *)) X(void, GetUniformfv, (unsigned, int, float *)) \
+    X(void, Uniform1fv, (int, int, const float *)) X(void, Uniform2fv, (int, int, const float *)) \
+    X(void, Uniform3fv, (int, int, const float *)) X(void, Uniform4fv, (int, int, const float *)) \
+    X(void, Uniform1iv, (int, int, const int *)) X(void, Uniform2iv, (int, int, const int *)) \
+    X(void, Uniform3iv, (int, int, const int *)) X(void, Uniform4iv, (int, int, const int *)) \
+    X(void, UniformMatrix2fv, (int, int, unsigned char, const float *)) \
+    X(void, UniformMatrix3fv, (int, int, unsigned char, const float *)) \
+    X(void, UniformMatrix4fv, (int, int, unsigned char, const float *)) \
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define FIELD(type, name, arguments) type (JNICALL *name) arguments;
@@ -311,6 +321,68 @@ static int drawVertices(JNIEnv *env, Surface *s, int indexed, const jint *v, jby
     return (int)s->GetError();
 }
 
+/* 변수 정보와 값은 한 위치 단위의 고정 크기 임시 배열로 반환한다. */
+static jint queryVariable(JNIEnv *env, Surface *s, int op, unsigned program, int index,
+        jintArray out, jbyteArray data) {
+    if (index < 0 || !data) return 0x0501;
+    int limit = (*env)->GetArrayLength(env, data);
+    if (op == 30 || op == 31) {
+        int length = 0, size = 0;
+        unsigned type = 0;
+        char name[1024] = { 0 };
+        if (op == 30) s->GetActiveAttrib(program, (unsigned)index, 1024, &length, &size, &type, name);
+        else s->GetActiveUniform(program, (unsigned)index, 1024, &length, &size, &type, name);
+        unsigned error = s->GetError();
+        if (error) return (jint)error;
+        if (length < 1 || length > limit || length >= 1024) return 0x0501;
+        jint info[2] = { (jint)size, (jint)type };
+        (*env)->SetIntArrayRegion(env, out, 0, 2, info);
+        (*env)->SetByteArrayRegion(env, data, 0, length, (const jbyte *)name);
+        return 0;
+    }
+    if (limit != 64) return 0x0501;
+    union { int i[16]; float f[16]; } values = { { 0 } };
+    if (op == 32) s->GetUniformfv(program, index, values.f);
+    else s->GetUniformiv(program, index, values.i);
+    unsigned error = s->GetError();
+    if (error) return (jint)error;
+    (*env)->SetByteArrayRegion(env, data, 0, 64, (const jbyte *)&values);
+    return 0;
+}
+
+/* 균일 변수의 성분 수와 배열 길이를 검사한 뒤 정렬된 저장소에서 전달한다. */
+static jint setVariable(JNIEnv *env, Surface *s, int op, int location, int width, jbyteArray data) {
+    if (!data || location < 0 || width < 1 || width > 4 || (op == 36 && width == 1)) return 0x0501;
+    int length = (*env)->GetArrayLength(env, data);
+    int step = 4 * (op == 36 ? width * width : width);
+    if (!length || length > 262144 || length % step) return 0x0501;
+    void *bytes = malloc((size_t)length);
+    if (!bytes) return 0x0505;
+    (*env)->GetByteArrayRegion(env, data, 0, length, (jbyte *)bytes);
+    if ((*env)->ExceptionCheck(env)) {
+        free(bytes);
+        return -1;
+    }
+    int n = length / step;
+    if (op == 34) {
+        if (width == 1) s->Uniform1fv(location, n, bytes);
+        else if (width == 2) s->Uniform2fv(location, n, bytes);
+        else if (width == 3) s->Uniform3fv(location, n, bytes);
+        else s->Uniform4fv(location, n, bytes);
+    } else if (op == 35) {
+        if (width == 1) s->Uniform1iv(location, n, bytes);
+        else if (width == 2) s->Uniform2iv(location, n, bytes);
+        else if (width == 3) s->Uniform3iv(location, n, bytes);
+        else s->Uniform4iv(location, n, bytes);
+    } else {
+        if (width == 2) s->UniformMatrix2fv(location, n, 0, bytes);
+        else if (width == 3) s->UniformMatrix3fv(location, n, 0, bytes);
+        else s->UniformMatrix4fv(location, n, 0, bytes);
+    }
+    free(bytes);
+    return (jint)s->GetError();
+}
+
 /* WebGLContext의 명령별 인수 크기와 조회 대상을 제한한다. */
 JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jintArray values,
         jbyteArray data, jstring text) {
@@ -369,6 +441,8 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             s->Viewport(v[0], v[1], v[2], v[3]);
             break;
         case 25: result = s->attributes; break;
+        case 30: case 31: case 32: case 33: return queryVariable(env, s, op, object, v[1], values, data);
+        case 34: case 35: case 36: return setVariable(env, s, op, v[0], v[1], data);
         default: return 0x0500;
     }
     if (source) (*env)->ReleaseStringUTFChars(env, text, source);

@@ -356,6 +356,43 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Checks uniforms through both driver readback and transformed pixels.
+     * 드라이버에서 되읽은 값과 변환한 화소로 uniform을 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLUniforms() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl',{preserveDrawingBuffer:true});if(!g)document.title='absent';else{"
+                    + "var p=g.createProgram();function stage(k,t){var s=g.createShader(k);g.shaderSource(s,t);g.compileShader(s);"
+                    + "if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(p,s)}"
+                    + "stage(g.VERTEX_SHADER,'attribute vec2 a;uniform mat4 m;void main(){gl_Position=m*vec4(a,0.,1.);}');"
+                    + "stage(g.FRAGMENT_SHADER,'precision mediump float;uniform vec4 tint;uniform int show;"
+                    + "void main(){gl_FragColor=show==1?tint:vec4(0.);}');"
+                    + "g.linkProgram(p);g.useProgram(p);var loc=g.getAttribLocation(p,'a'),b=g.createBuffer();"
+                    + "g.bindBuffer(g.ARRAY_BUFFER,b);g.bufferData(g.ARRAY_BUFFER,new Float32Array([-.4,-.8,.4,-.8,0,.8]),g.STATIC_DRAW);"
+                    + "g.vertexAttribPointer(loc,2,g.FLOAT,false,0,0);g.enableVertexAttribArray(loc);"
+                    + "var m=g.getUniformLocation(p,'m'),t=g.getUniformLocation(p,'tint'),i=g.getUniformLocation(p,'show');"
+                    + "var matrix=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,.5,0,0,1]);"
+                    + "g.uniformMatrix4fv(m,false,matrix);g.uniform4fv(t,[0,1,1,1]);g.uniform1i(i,1);"
+                    + "g.drawArrays(4,0,3);var d=new OffscreenCanvas(120,80).getContext('2d');d.drawImage(c,0,0);"
+                    + "var a=g.getActiveAttrib(p,0),u=g.getActiveUniform(p,0);var r=[g.getError(),"
+                    + "a.name,a.type===g.FLOAT_VEC2,u instanceof WebGLActiveInfo,g.getProgramParameter(p,g.ACTIVE_UNIFORMS),"
+                    + "m instanceof WebGLUniformLocation,g.getUniform(p,m)[12],g.getUniform(p,t).join('.'),g.getUniform(p,i),"
+                    + "d.getImageData(90,40,1,1).data.join('.'),d.getImageData(60,40,1,1).data[3]];"
+                    + "g.uniformMatrix4fv(m,true,matrix);r.push(g.getError());g.linkProgram(p);g.uniform4f(t,0,0,0,1);"
+                    + "r.push(g.getError());document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No accelerated device");
+            }
+            Check.equal("0,a,true,true,3,true,0.5,0.1.1.1,1,0.255.255.255,0,1281,1282", result, "uniforms");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Exercises both canvas types, settings and script-visible pixels.
      * 두 캔버스 형식과 설정, 스크립트에서 보는 화소를 시험한다.
      * @throws Exception on failure / 실패 시 */

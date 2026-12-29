@@ -173,6 +173,8 @@ final class WebGLContext {
             }
         });
         JsObject proto = info.getPrototype();
+        bridge.defineInterface("WebGLUniformLocation", null, WebGLUniforms.Location.class, new String[0]);
+        bridge.defineInterface("WebGLActiveInfo", null, WebGLUniforms.Active.class, new String[0]);
         bridge.defineInterface("WebGLBuffer", null, WebGLBuffers.Buffer.class, new String[0]);
         bridge.defineInterface("WebGLShader", null, WebGLPrograms.Shader.class, new String[0]);
         bridge.defineInterface("WebGLProgram", null, WebGLPrograms.Program.class, new String[0]);
@@ -189,7 +191,10 @@ final class WebGLContext {
                 "POINTS:0", "LINES:1", "LINE_LOOP:2", "LINE_STRIP:3", "TRIANGLES:4", "TRIANGLE_STRIP:5", "TRIANGLE_FAN:6",
                 "MAX_VERTEX_ATTRIBS:8869", "VERTEX_ATTRIB_ARRAY_BUFFER_BINDING:889f", "VERTEX_ATTRIB_ARRAY_ENABLED:8622",
                 "VERTEX_ATTRIB_ARRAY_SIZE:8623", "VERTEX_ATTRIB_ARRAY_STRIDE:8624", "VERTEX_ATTRIB_ARRAY_TYPE:8625",
-                "VERTEX_ATTRIB_ARRAY_NORMALIZED:886a", "VERTEX_ATTRIB_ARRAY_POINTER:8645", "VIEWPORT:ba2" }) {
+                "VERTEX_ATTRIB_ARRAY_NORMALIZED:886a", "VERTEX_ATTRIB_ARRAY_POINTER:8645", "VIEWPORT:ba2",
+                "FLOAT_VEC2:8b50", "FLOAT_VEC3:8b51", "FLOAT_VEC4:8b52", "INT:1404", "INT_VEC2:8b53", "INT_VEC3:8b54",
+                "INT_VEC4:8b55", "BOOL:8b56", "BOOL_VEC2:8b57", "BOOL_VEC3:8b58", "BOOL_VEC4:8b59",
+                "FLOAT_MAT2:8b5a", "FLOAT_MAT3:8b5b", "FLOAT_MAT4:8b5c", "SAMPLER_2D:8b5e", "SAMPLER_CUBE:8b60" }) {
             String key = pair.substring(0, pair.indexOf(':'));
             JsValue value = Js.num(Integer.parseInt(pair.substring(key.length() + 1), 16));
             proto.defineData(key, value, false, true, false);
@@ -216,7 +221,11 @@ final class WebGLContext {
                 "linkProgram1", "validateProgram1", "useProgram1", "bindAttribLocation3", "getAttribLocation2", "getParameter1",
                 "createBuffer0", "bindBuffer2", "bufferData3", "bufferSubData3", "isBuffer1", "deleteBuffer1",
                 "getBufferParameter2", "vertexAttribPointer6", "enableVertexAttribArray1", "disableVertexAttribArray1",
-                "getVertexAttrib2", "getVertexAttribOffset2", "drawArrays3", "drawElements4", "viewport4" }) {
+                "getVertexAttrib2", "getVertexAttribOffset2", "drawArrays3", "drawElements4", "viewport4",
+                "getActiveAttrib2", "getActiveUniform2", "getUniformLocation2", "getUniform2",
+                "uniform1f2", "uniform2f3", "uniform3f4", "uniform4f5", "uniform1i2", "uniform2i3", "uniform3i4", "uniform4i5",
+                "uniform1fv2", "uniform2fv2", "uniform3fv2", "uniform4fv2", "uniform1iv2", "uniform2iv2", "uniform3iv2", "uniform4iv2",
+                "uniformMatrix2fv3", "uniformMatrix3fv3", "uniformMatrix4fv3" }) {
             final int count = entry.charAt(entry.length() - 1) - '0';
             final String name = entry.substring(0, entry.length() - 1);
             proto.defineData(name, realm.newFunction(name, count, new NativeFunction.Call() {

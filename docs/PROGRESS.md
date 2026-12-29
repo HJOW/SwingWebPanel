@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-02-c (2026-12-29) ===
+
+현재 작업 번호: P73-02-c
+
+완료한 내용: 활성 정점 속성과 uniform을 조회하고 스칼라·벡터·행렬 값의 전달 및 재링크 후 위치 무효화를 구현했다.
+
+변경 파일: browser의 WebGLContext·WebGLPrograms·WebGLUniforms, nativebridge의 surface.c·네 바이너리·WebGLPageTest, docs/FEATURE_MATRIX.md, AGENTS.md, 이 문서.
+
+검증 결과: JRE 6 Canvas 빌드와 WebGLUniforms, WSLg JRE 17 WebGLPageTest 8건 통과. mat4로 오른쪽으로 이동한 청록색 삼각형과 빈 중심, 잘못된 전치·재링크 전 위치의 오류 확인. sourcecheck 36개 위반 0.
+
+미해결 사항: 전체 구조체와 중첩 배열을 포함한 uniform 적합성은 P73-05에서 대조해야 한다.
+
+다음 작업 번호: P73-03-a.
+
 === P73-02-b (2026-12-29) ===
 
 현재 작업 번호: P73-02-b
@@ -11528,6 +11542,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-02-c | 활성 정점 속성과 uniform을 조회하고 스칼라·벡터·행렬 값의 전달 및 재링크 후 위치 무효화를 구현했다.
 
 - 2026-12-29 | P73-02-b | WebGL 버퍼와 속성 연결, 부분 갱신, 전체 및 인덱스 그리기를 구현했다. 정점 범위를 Java와 JNI에서 각각 확인한다.
 

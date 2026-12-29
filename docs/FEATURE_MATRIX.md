@@ -879,6 +879,6 @@ SwingWebPanel 의 공개 API 만으로 만든 Swing 웹 브라우저 응용 프�
 | NB-GL1-CTX | HTML·OffscreenCanvas, 전용 Worker, 속성, clearColor·clear·scissor | WebGLPageTest, GraphicsWindowTest, WorkerCanvasTest | 부분 구현. 기본 색상 버퍼와 모드 선택 확인 |
 | NB-GL1-PROG | WebGLShader·WebGLProgram, 소스, 컴파일·링크·바인딩, 로그, 연결·삭제 | WebGLPrograms, WebGLPageTest.testBridgeWebGLPrograms | 부분 구현. GLSL ES 1.00의 일부만 허용한다. 반복문·매크로·확장 지시문, 64단계 초과 괄호와 긴 소스는 거부한다. |
 | NB-GL1-BUF | WebGLBuffer, bufferData·bufferSubData, 정점 속성, drawArrays·drawElements | WebGLBuffers, WebGLPageTest.testBridgeWebGLDraw | 부분 구현. 기본 속성 포인터와 배열 및 8·16비트 인덱스 출력, 범위 검사 확인 |
-| NB-GL1-VAR | WebGLUniformLocation, 활성 변수와 uniform | P73-02-c | 미구현 |
+| NB-GL1-VAR | WebGLUniformLocation, 활성 변수와 uniform | WebGLUniforms, WebGLPageTest.testBridgeWebGLUniforms | 부분 구현. 활성 변수와 위치 수명, int·vec4·mat4 출력 확인 |
 | NB-GL1-PIX | 텍스처·프레임버퍼·렌더버퍼·픽셀 입력과 출력 | P73-03 | 미구현 |
 | NB-GL1-STATE | 깊이·스텐실·블렌딩, 손실과 복원, 확장 및 전체 적합성 | P73-03~05 | 미구현 |
