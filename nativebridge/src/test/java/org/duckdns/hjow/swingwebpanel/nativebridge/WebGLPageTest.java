@@ -1105,6 +1105,35 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks all rectangular shapes, transpose and mismatches.
+     * 직사각 행렬 여섯 가지와 전치 및 형식 불일치를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Matrix() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],dims=['2x3','2x4','3x2','3x4','4x2','4x3'];for(var i=0;i<6;i++){"
+                    + "var d=dims[i],w=+d[0],h=+d[2],src='uniform mat'+d+' m;void main(){color=vec4(m[0][0],m[1][0]/2.,0.,1.);}';"
+                    + "var p=program(g,src),m=g.getUniformLocation(p,'m'),fn='uniformMatrix'+d+'fv',v=[0],out=[];"
+                    + "for(var j=1;j<=w*h;j++)v.push(j);for(var x=0;x<w;x++)for(var y=0;y<h;y++)out.push(y*w+x+1);"
+                    + "g[fn](m,true,v,1);var a=g.getUniform(p,m);r.push(a instanceof Float32Array&&a.join()==out.join()"
+                    + "&&g.getActiveUniform(p,0).type==g['FLOAT_MAT'+d]&&pixel()=='255.255.0.255'&&g.getError()==0);"
+                    + "g[fn](m,false,v,0,w*h);if(g.getUniform(p,m).join()!=v.slice(0,-1).join())throw Error(d);}"
+                    + "g.uniformMatrix4x3fv(m,false,[1]);r.push(g.getError());g.uniformMatrix3x4fv(m,false,v,1);r.push(g.getError());"
+                    + "g.uniformMatrix4x3fv(null,true,v,1);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,true,true,true,true,true,1281,1282,0", result, "Matrix");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

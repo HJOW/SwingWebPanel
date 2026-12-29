@@ -70,7 +70,13 @@
 #define GL3_API(X) \
     X(void, GetUniformuiv, (unsigned, int, unsigned *)) \
     X(void, Uniform1uiv, (int, int, const unsigned *)) X(void, Uniform2uiv, (int, int, const unsigned *)) \
-    X(void, Uniform3uiv, (int, int, const unsigned *)) X(void, Uniform4uiv, (int, int, const unsigned *))
+    X(void, Uniform3uiv, (int, int, const unsigned *)) X(void, Uniform4uiv, (int, int, const unsigned *)) \
+    X(void, UniformMatrix2x3fv, (int, int, unsigned char, const float *)) \
+    X(void, UniformMatrix2x4fv, (int, int, unsigned char, const float *)) \
+    X(void, UniformMatrix3x2fv, (int, int, unsigned char, const float *)) \
+    X(void, UniformMatrix3x4fv, (int, int, unsigned char, const float *)) \
+    X(void, UniformMatrix4x2fv, (int, int, unsigned char, const float *)) \
+    X(void, UniformMatrix4x3fv, (int, int, unsigned char, const float *))
 
 #define FIELD(type, name, arguments) type (JNICALL *name) arguments;
 typedef struct {
@@ -449,10 +455,14 @@ static jint queryVariable(JNIEnv *env, Surface *s, int op, unsigned program, int
 
 /* 균일 변수의 성분 수와 배열 길이를 검사한 뒤 정렬된 저장소에서 전달한다. */
 static jint setVariable(JNIEnv *env, Surface *s, int op, int location, int width, jbyteArray data) {
-    if (!data || location < 0 || width < 1 || width > 4 || (op == 36 && width == 1)) return 0x0501;
+    if (!data || location < 0) return 0x0501;
+    if (op == 39) {
+        if (!s->UniformMatrix2x3fv) return 0x0502;
+        if (width != 23 && width != 24 && width != 32 && width != 34 && width != 42 && width != 43) return 0x0501;
+    } else if (width < 1 || width > 4 || (op == 36 && width == 1)) return 0x0501;
     int length = (*env)->GetArrayLength(env, data);
     if (op == 38 && !s->Uniform1uiv) return 0x0502;
-    int step = 4 * (op == 36 ? width * width : width);
+    int step = 4 * (op == 39 ? (width / 10) * (width % 10) : op == 36 ? width * width : width);
     if (!length || length > 262144 || length % step) return 0x0501;
     void *bytes = malloc((size_t)length);
     if (!bytes) return 0x0505;
@@ -467,6 +477,13 @@ static jint setVariable(JNIEnv *env, Surface *s, int op, int location, int width
         else if (width == 2) s->Uniform2fv(location, n, bytes);
         else if (width == 3) s->Uniform3fv(location, n, bytes);
         else s->Uniform4fv(location, n, bytes);
+    } else if (op == 39) {
+        if (width == 23) s->UniformMatrix2x3fv(location, n, 0, bytes);
+        else if (width == 24) s->UniformMatrix2x4fv(location, n, 0, bytes);
+        else if (width == 32) s->UniformMatrix3x2fv(location, n, 0, bytes);
+        else if (width == 34) s->UniformMatrix3x4fv(location, n, 0, bytes);
+        else if (width == 42) s->UniformMatrix4x2fv(location, n, 0, bytes);
+        else if (width == 43) s->UniformMatrix4x3fv(location, n, 0, bytes);
     } else if (op == 38) {
         if (width == 1) s->Uniform1uiv(location, n, bytes);
         else if (width == 2) s->Uniform2uiv(location, n, bytes);
@@ -633,7 +650,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             break;
         case 25: result = s->attributes; break;
         case 30: case 31: case 32: case 33: case 37: return queryVariable(env, s, op, object, v[1], values, data);
-        case 34: case 35: case 36: case 38: return setVariable(env, s, op, v[0], v[1], data);
+        case 34: case 35: case 36: case 38: case 39: return setVariable(env, s, op, v[0], v[1], data);
         case 40: {
             // 교집합만 읽어 임시 배열에 복사한다. 영역 밖과 행 패딩은 Java에서 처리한다.
             if (count != 4 || !data || v[0] < 0 || v[1] < 0 || v[2] < 1 || v[3] < 1

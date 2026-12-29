@@ -20,7 +20,7 @@ final class WebGLUniforms {
     /** Simple declarations in the preprocessed WebGL 1 stage.
      * 전처리를 마친 WebGL 1 단계의 기본 자료형 선언이다. */
     private static final java.util.regex.Pattern DECLARATION = java.util.regex.Pattern.compile(
-            "\\buniform\\s+(?:(?:highp|mediump|lowp)\\s+)?(float|bool|u?int|[iub]?vec[234]|mat[234]|sampler2D|samplerCube)\\s+([^;{}]+);");
+            "\\buniform\\s+(?:(?:highp|mediump|lowp)\\s+)?(float|bool|u?int|[iub]?vec[234]|mat[234](?:x[234])?|sampler2D|samplerCube)\\s+([^;{}]+);");
 
     /** Declarator and optional bounded length. / 변수 이름과 선택적인 제한된 배열 길이다. */
     private static final java.util.regex.Pattern VARIABLE = java.util.regex.Pattern.compile(
@@ -129,7 +129,8 @@ final class WebGLUniforms {
             while (declarations.find()) {
                 String type = declarations.group(1);
                 int height = type.startsWith("mat") ? type.charAt(3) - '0' : 1;
-                int width = height > 1 ? (height == 3 ? 3 : 4)
+                int width = type.startsWith("mat") && type.length() == 6 ? type.charAt(5) - '0'
+                        : height > 1 ? (height == 3 ? 3 : 4)
                         : type.indexOf("vec") >= 0 ? type.charAt(type.length() - 1) - '0' : 1;
                 // 쉼표로 구분된 개별 선언마다 독립된 길이를 쓴다.
                 for (String item : declarations.group(2).split(",")) {
@@ -238,7 +239,8 @@ final class WebGLUniforms {
             Active a = active(bridge, p, i, false);
             if (a == null) return -1;
             int first = gl.object(15, p.id, 0, WebGLNames.driver(a.name));
-            int width = a.type >= 0x8b5a && a.type <= 0x8b5c ? a.type - 0x8b58 : 1;
+            int width = a.type >= 0x8b65 && a.type <= 0x8b6a ? 2 + (a.type - 0x8b65) / 2
+                    : a.type >= 0x8b5a && a.type <= 0x8b5c ? a.type - 0x8b58 : 1;
             if (first < 0 || first > limit - width) return -1;
             int mask = ((1 << width) - 1) << first;
             if ((mask & used) != 0) return -1;
@@ -344,6 +346,10 @@ final class WebGLUniforms {
         int n = bool ? t - 0x8b55 : t >= 0x8b50 && t <= 0x8b55 ? 2 + (t - 0x8b50) % 3 : 1;
         if (t >= 0x8dc6 && t <= 0x8dc8) n = t - 0x8dc4;
         if (t >= 0x8b5a && t <= 0x8b5c) n = (t - 0x8b58) * (t - 0x8b58);
+        if (t >= 0x8b65 && t <= 0x8b6a) {
+            floating = true;
+            n = new int[] { 6, 8, 6, 12, 8, 12 }[t - 0x8b65];
+        }
         byte[] data = new byte[64];
         if (!gl.vertex(unsigned ? 37 : floating ? 32 : 33, new int[] { p.id, loc.slot }, data)) return Js.NULL;
         ByteBuffer bytes = ByteBuffer.wrap(data).order(ByteOrder.nativeOrder());
@@ -368,6 +374,8 @@ final class WebGLUniforms {
         boolean unsigned = name.endsWith("ui") || name.endsWith("uiv");
         boolean integer = name.endsWith("i") || name.endsWith("iv");
         int width = name.charAt(matrix ? 13 : 7) - '0';
+        int rows = matrix ? name.charAt(14) == 'x' ? name.charAt(15) - '0' : width : 1;
+        boolean transpose = matrix && Ops.toBoolean(args[1]);
         int count = width;
         long offset = 0;
         JsObject array = null;
@@ -395,7 +403,7 @@ final class WebGLUniforms {
             }
             count = (int)length;
         }
-        if (matrix && Ops.toBoolean(args[1]) || count == 0 || count > 65536 || count % (matrix ? width * width : width) != 0) {
+        if (transpose && !gl.second || count == 0 || count > 65536 || count % (width * rows) != 0) {
             gl.fail(0x501);
             return;
         }
@@ -404,7 +412,12 @@ final class WebGLUniforms {
         for (int i = 0; i < count; i++) {
             JsValue v = array == null ? args[i + 1] : array.get(Long.toString(offset + i));
             if (integer) data.putInt(Ops.toInt32(v));
-            else data.putFloat((float) Ops.toNumber(v));
+            else if (transpose) {
+                // JS 원소는 순서대로 읽고 행 우선 행렬마다 열 우선 저장 위치만 바꾼다.
+                int at = i % (width * rows);
+                int dest = i - at + (at % width) * rows + at / width;
+                data.putFloat(dest * 4, (float) Ops.toNumber(v));
+            } else data.putFloat((float) Ops.toNumber(v));
         }
         if (args[0].isNullOrUndefined()) return;
         Location loc = check(args[0], programs.selected());
@@ -423,6 +436,7 @@ final class WebGLUniforms {
                 }
             }
         }
-        gl.vertex(matrix ? 36 : unsigned ? 38 : integer ? 35 : 34, new int[] { loc.slot, width }, data.array());
+        if (matrix && width != rows) gl.vertex(39, new int[] { loc.slot, width * 10 + rows }, data.array());
+        else gl.vertex(matrix ? 36 : unsigned ? 38 : integer ? 35 : 34, new int[] { loc.slot, width }, data.array());
     }
 }

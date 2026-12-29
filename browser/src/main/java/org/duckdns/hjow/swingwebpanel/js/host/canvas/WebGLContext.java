@@ -515,7 +515,8 @@ final class WebGLContext {
                 "NEAREST:2600", "LINEAR:2601", "NEAREST_MIPMAP_NEAREST:2700", "LINEAR_MIPMAP_NEAREST:2701",
                 "NEAREST_MIPMAP_LINEAR:2702", "LINEAR_MIPMAP_LINEAR:2703", "REPEAT:2901", "CLAMP_TO_EDGE:812f",
                 "MIRRORED_REPEAT:8370", "UNSIGNED_SHORT_4_4_4_4:8033", "UNSIGNED_SHORT_5_5_5_1:8034", "UNSIGNED_SHORT_5_6_5:8363" },
-                new String[] { "UNSIGNED_INT_VEC2:8dc6", "UNSIGNED_INT_VEC3:8dc7", "UNSIGNED_INT_VEC4:8dc8" })) {
+                new String[] { "UNSIGNED_INT_VEC2:8dc6", "UNSIGNED_INT_VEC3:8dc7", "UNSIGNED_INT_VEC4:8dc8",
+                "FLOAT_MAT2x3:8b65", "FLOAT_MAT2x4:8b66", "FLOAT_MAT3x2:8b67", "FLOAT_MAT3x4:8b68", "FLOAT_MAT4x2:8b69", "FLOAT_MAT4x3:8b6a" })) {
             String key = pair.substring(0, pair.indexOf(':'));
             JsValue value = Js.num(Integer.parseInt(pair.substring(key.length() + 1), 16));
             proto.defineData(key, value, false, true, false);
@@ -560,7 +561,8 @@ final class WebGLContext {
                 "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" },
                 new String[] { "uniform1ui2", "uniform2ui3", "uniform3ui4", "uniform4ui5",
-                "uniform1uiv2", "uniform2uiv2", "uniform3uiv2", "uniform4uiv2" })) {
+                "uniform1uiv2", "uniform2uiv2", "uniform3uiv2", "uniform4uiv2",
+                "uniformMatrix2x3fv3", "uniformMatrix2x4fv3", "uniformMatrix3x2fv3", "uniformMatrix3x4fv3", "uniformMatrix4x2fv3", "uniformMatrix4x3fv3" })) {
             final int count = entry.charAt(entry.length() - 1) - '0';
             final String name = entry.substring(0, entry.length() - 1);
             proto.defineData(name, realm.newFunction(name, count, new NativeFunction.Call() {
