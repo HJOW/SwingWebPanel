@@ -242,9 +242,10 @@ final class WebGLPrograms {
         }
         if (comment == 2) return;
         String clean = guards(text.toString().trim());
-        // 드라이버에 임의 확장이나 매크로를 넘기지 않는다. 반복문은 별도 검증 전까지 허용하지 않는다.
+        // 전처리로 선택된 본문만 대상으로 정수 반복문과 배열 인덱스를 검사한다.
+        if (clean != null) clean = WebGLShaderLoops.validate(clean);
         if (clean == null || clean.indexOf('#') >= 0 || !bounded(clean)
-                || java.util.regex.Pattern.compile("\\b(for|while|do|buffer|shared)\\b|\\b_?webgl_").matcher(clean).find()) return;
+                || java.util.regex.Pattern.compile("\\b(while|do|buffer|shared)\\b|\\b_?webgl_").matcher(clean).find()) return;
         shader.compiled = gl.object(2, shader.id, 0, "#version 100\n" + clean) == 1;
         shader.log = gl.log(false, shader.id);
     }

@@ -336,6 +336,34 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Checks fixed loop bounds and rejects mutation of the loop counter.
+     * 고정 반복 범위와 제어 변수 수정 거부를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLLoops() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + "var s=g.createShader(g.VERTEX_SHADER);function ok(loop){"
+                    + "g.shaderSource(s,'uniform int n; void main(){float x=0.;'+loop+'gl_Position=vec4(x);}');"
+                    + "g.compileShader(s);return g.getShaderParameter(s,g.COMPILE_STATUS)?1:0}"
+                    + "document.title=[ok('for(int i=0;i<4;++i){x+=float(i);}'),"
+                    + "ok('for(int i=3;i>=0;i--){x+=float(i);}'),ok('for(int i=0;i<4;i++){i=0;}'),"
+                    + "ok('for(int i=0;i<4;i--){x+=1.;}'),ok('for(int i=0;i<9999;i++){x+=1.;}'),"
+                    + "ok('for(int i=0;i<n;i++){x+=1.;}'),ok('while(true){x+=1.;}'),"
+                    + "ok('float b[4];for(int j=0;j<4;j++){b[j]=float(j);}x=b[3];'),"
+                    + "ok('float b[4];for(int j=0;j<5;j++){b[j]=float(j);}x=b[3];'),g.getError()].join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No accelerated device");
+            }
+            Check.equal("1,1,0,0,0,0,0,1,0,0", result, "loops");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Compares two real GPU draws and invalid buffer boundaries.
      * 실제 GPU 그리기 두 방식과 잘못된 버퍼 경계를 대조한다.
      * @throws Exception on failure / 실패 시 */

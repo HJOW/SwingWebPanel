@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d1 (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d1
+
+완료한 내용: GLSL ES 정수 for의 종료와 반복 상한을 검사하고 작은 배열 반복문의 정적 인덱스를 검증했다.
+
+변경 파일: WebGLPrograms, WebGLShaderLoops, WebGLPageTest, docs/FEATURE_MATRIX.md, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: sourcecheck 39개 위반 0. BridgeWebGLLoops Windows JRE 6과 WSLg 17 각 통과. Windows 원본 SDK 4개 페이지 34개 검사 성공.
+
+미해결 사항: 중첩과 일반 상수 식 미지원. 전체 SDK 최초 실행 중.
+
+다음 작업 번호: P73-05-b5d2.
+
 === P73-05-b5c (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5c
@@ -11780,6 +11794,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d1 | GLSL ES 정수 for의 종료와 반복 상한을 검사하고 작은 배열 반복문의 정적 인덱스를 검증했다.
 
 - 2026-12-29 | P73-05-b5c | 비활성 속성의 장치 바인딩 해제, 0 오프셋의 빈 바인딩과 속성 위치 오류 반환, bufferSubData 입력 종류 검사를 수정했다.
 

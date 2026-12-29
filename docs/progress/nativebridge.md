@@ -168,3 +168,8 @@ TestHttpServer에 ZIP 안의 원본 자료를 제공하고 별도의 부모 문�
 ```bat
 "C:\Program Files\Java\jdk1.6.0_45\bin\java" -Xmx1024m -Dswp.test.filter=BridgeKhronos -Dswp.test.timeout=36000000 -Dswp.khronos.zip=build/khronos/webgl.zip -Dswp.khronos.version=1.0.3 -Dswp.khronos.cases=state/gl-geterror -cp "target/classes;target/test-classes;../browser/target/swingwebpanel.jar;../engine/target/swingwebpanel-js-tests.jar;../video/target/swingwebpanel-video.jar" org.duckdns.hjow.swingwebpanel.testing.TestRunner --scan target/test-classes
 ```
+
+### P73-05-b5d1 정수 반복문
+
+[GLSL ES 1.00.17 부록 A](https://registry.khronos.org/OpenGL/specs/es/2.0/GLSL_ES_Specification_1.00.pdf) (2009-05-12, 2026-12-29 조회)의 제한된 반복문을 참고했다. 정수 리터럴의 시작·끝·증감에 한정하며, 전위 증감도 허용한다. 배열 참조를 포함하고 break·continue가 없는 16회 이내의 본문은 상수로 펼쳐 기존 인덱스 검사를 거친다. 중첩, float 제어 변수와 일반 상수 식은 미지원이다.
+Windows 6u45와 WSLg 17의 BridgeWebGLLoops 통과. Windows 고정 SDK 1.0.4의 compare-loop-index-to-uniform, init-array-with-loop, ogles/GL/acos와 atan 총 34개 검사 통과.
