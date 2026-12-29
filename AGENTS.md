@@ -3646,7 +3646,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [x] P74-04-b2c. WebGLShaderLoops와 WebGLPrograms에서 ES 3.00의 for·while·do 및 조건식 범위를 안전한 실행 한도 안에서 지원하고 원본 반복문·함수·범위 시험을 대조한다.
         - [x] P74-04-b2c1. WebGLShaderLoops·WebGLPrograms에서 ES 3.00 반복문의 조건·부작용과 단일·복합 본문, break·continue·return에 공통 반복 한도를 적용한다. functions·scoping, 단락 평가와 부작용 원본을 검사한다.
         - [x] P74-04-b2c2. WebGLConformanceTest로 shaderloop_for·while·do_while 실행을 대조하고 동적 반복과 정적 전개 차이 및 잔여 실패를 검증한다.
-      - [ ] P74-04-b2d. WebGLTextures와 WebGLConformanceTest에서 texturestatequery 등 상태 질의와 창·워커의 입력 사례를 대조하고 오류를 수정한다.
+      - [x] P74-04-b2d. WebGLTextures와 WebGLConformanceTest에서 texturestatequery 등 상태 질의와 창·워커의 입력 사례를 대조하고 오류를 수정한다.
         - [x] P74-04-b2d1. WebGLTextures에서 texParameterf 단계 반올림과 RGB8 불변 저장소의 논리 예약량을 검증하고 texturestatequery의 초기·변경 상태를 대조한다.
         - [x] P74-04-b2d2. WebGLTextures·WebGLFormats에서 크기·원본·형식 오류의 우선순위를 확인한다. tex-3d-size-limit·tex-image-with-bad-args·tex-input-validation 및 원본 차이 시험을 대조한다.
           - [x] P74-04-b2d2a. WebGLFormats·WebGLTextures의 외부 형식, 형식 조합, 버퍼 길이와 알파 복사 오류를 검증하고 원본 tex-input-validation 등과 대조한다.
@@ -3655,9 +3655,9 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
         - [x] P74-04-b2d4. WebGLTextures·surface.c에서 비영 기준 단계와 부분 밉맵의 축소 필터 결과를 점검한다. tex-mipmap-levels를 장치별로 대조한다.
           - [x] P74-04-b2d4a. surface.c에서 Windows AMD ES 3의 가변 RGBA8 부분 밉 체인을 읽기 전용 임시 프레임버퍼로 0단계부터 복사하고 장치 객체와 연결을 복구한다. 네 대상 빌드를 확인한다.
           - [x] P74-04-b2d4b. WebGLTextures와 WebGLPageTest에서 유효한 비영 기준 단계에만 보정을 선택하고 복사 후 필터·원본·읽기 연결을 검증한다. 두 x64와 SDK 원본을 대조한다.
-        - [ ] P74-04-b2d5. WebGLPrograms·WebGLDeclarations에서 ES 3의 삼항·순차 연산자 제약과 벡터·행렬 첨자를 검사한다. forbidden-operators·sequence-operator-returns-non-constant·vector-dynamic-indexing을 대조한다.
+        - [x] P74-04-b2d5. WebGLPrograms·WebGLDeclarations에서 ES 3의 삼항·순차 연산자 제약과 벡터·행렬 첨자를 검사한다. forbidden-operators·sequence-operator-returns-non-constant·vector-dynamic-indexing을 대조한다.
           - [x] P74-04-b2d5a. WebGLPrograms에서 ES 3.00 삼항 및 순차 연산 결과의 배열·구조체·void 제약과 상수식 문맥을 확인한다. forbidden-operators·sequence-operator-returns-non-constant와 허용 입력을 대조한다.
-          - [ ] P74-04-b2d5b. WebGLPrograms·WebGLArraySizes에서 벡터·행렬의 동적 첨자를 검사하고 경계를 제한한다. vector-dynamic-indexing의 읽기·쓰기·중첩 사례 및 배열 범위 회귀를 대조한다.
+          - [x] P74-04-b2d5b. WebGLPrograms·WebGLArraySizes에서 벡터·행렬의 동적 첨자를 검사하고 경계를 제한한다. vector-dynamic-indexing의 읽기·쓰기·중첩 사례 및 배열 범위 회귀를 대조한다.
       - [ ] P74-04-b2e. WebGLConformanceTest에서 변경 후 전체 실행 결과를 구간별로 합산하고 dEQP 기능별 실패와 시간 초과를 분리한다. docs/progress에 장치와 재실행 별도 결과를 기록한다.
         - [ ] P74-04-b2e1. WebGLConformanceTest와 PageRuntime에서 프레임의 작업 한도와 전체 페이지 대기를 구분하고 uninitialized-test-2 및 긴 공통 시험을 측정한다. 제품 기본 한도를 유지한다.
 

@@ -2856,6 +2856,35 @@ public final class WebGLPageTest {
 
 
 
+    /** Verifies bounded subscript reads and single evaluation on writes.
+     * 동적 첨자 읽기 범위와 쓰기에서의 한 번 평가를 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2VectorGuard() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],p=program(g,'uniform int i;uniform uint j;int calls=0;int index(){calls++;return i;}"
+                    + "void main(){mat2x3 m=mat2x3(0.);m[index()][j]=1.;vec2 v=vec2(0.);v[i]=m[0][2];"
+                    + "color=vec4(float(calls-1),v[0],v[1],1.);}');"
+                    + "g.uniform1i(g.getUniformLocation(p,'i'),-9);g.uniform1ui(g.getUniformLocation(p,'j'),4294967295);"
+                    + "r.push(pixel(),g.getError());function test(expr){var s=g.createShader(g.VERTEX_SHADER);"
+                    + "g.shaderSource(s,'#version 300 es\\nuniform int i;void main(){'+expr+'gl_Position=vec4(1.);}');"
+                    + "g.compileShader(s);r.push(g.getShaderParameter(s,g.COMPILE_STATUS))}"
+                    + "test('vec2 v;float f=v[-1];');test('vec2 v;float f=v[2];');test('vec2 v[2];vec2 f=v[i];');"
+                    + "test('vec2 v;float a[2];float f=v[int(a[i])];');test('vec2 v;v[webgl_at2(i)]=1.;');"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0.255.0.255,0,false,false,false,false,false", result, "VectorGuard");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
