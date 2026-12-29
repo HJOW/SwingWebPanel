@@ -320,3 +320,7 @@ SDK 1.0.4의 기본 출력과 스크립트 한도 그대로 재실행했다. con
 Windows JRE 6u45에서 동일 리비전 dEQP preprocessor의 실패가 매크로 재정의와 여러 줄 주석 수정 뒤 190건에서 164건, 정수 연산자 우선순위와 단락 평가 적용 뒤 24건, 파일·줄 번호와 pragma 적용 뒤 0건이 됐다. 성공한 컴파일 뒤 실행하는 검사까지 총 10,693건 통과했다. 원본 선택식 `glsl-function-nodes|vector-matrix-constructor-scalarization|conformance/glsl/preprocessor/|glsl/misc/.*(macro|define|comment)|shader-with-(256-character|version|gles|hex-int|long-line)|character-set|gl-min-(uniforms|textures)|glsl-built-ins|invarian|/shaders/preprocessor\.html` 26페이지 10,927건 통과(line092). Windows와 WSLg에서 WebGLPageTest의 ShaderBounds도 통과했다.
 
 치환은 32단계, 셰이더당 전개량 제한이 있으며 전처리 정수식의 길이는 4,096자, 중첩은 48단계로 제한한다. 드라이버에는 검증한 버전과 지원하는 invariant 지정만 보내고 나머지 pragma는 무시한다. 원본 시험 통과는 임의 크기의 셰이더 처리나 전체 GLSL 지원을 의미하지 않는다.
+
+### P73-05-b5d7d3b4 OGLES·dEQP 재검증
+
+2026-12-29 Windows x64 JRE 6u45, SDK 1.0.4 원본 `conformance/ogles/|tests/deqp/`, 20261229-092 소스 스냅샷(ogdeqp092). 기본 출력, 페이지별 완료 대기 155초, 스크립트 작업당 10초 한도로 508.94초 동안 실행했다. OGLES 141페이지와 dEQP 31페이지에서 181,806건 통과, 실패·건너뜀·미완료 모두 0. 별개 GLSL 시험의 연속 밑줄 차이는 남아 있다.
