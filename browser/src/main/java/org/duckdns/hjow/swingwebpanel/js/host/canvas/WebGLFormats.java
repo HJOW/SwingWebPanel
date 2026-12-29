@@ -67,6 +67,22 @@ final class WebGLFormats {
         }
     }
 
+    /** Tests external transfer enums independently of the internal storage combination.
+     * 내부 저장 형식과의 조합에 앞서 외부 전송 열거값을 확인한다.
+     * @param format external components / 외부 성분
+     * @param type element representation / 원소 표현
+     * @return true for recognized enums / 알려진 열거값이면 참 */
+    static boolean transfer(int format, int type) {
+        boolean components = format == 0x1906 || format == 0x1909 || format == 0x190a;
+        boolean element = false;
+        // 저장소 전용 식별자를 외부 성분 배열로 잘못 받지 않는다.
+        for (int[] row : FORMATS) {
+            if (row[1] == format) components = true;
+            if (row[2] == type) element = true;
+        }
+        return components && element;
+    }
+
     /** Returns a validated pixel size, allowing full precision input to half-float storage.
      * 반정밀도 저장소에 단정밀도 입력을 허용하여 화소 크기를 검사한다.
      * @param storage internal format / 내부 형식

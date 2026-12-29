@@ -2712,6 +2712,31 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks error precedence for undersized uploads and invalid enum combinations.
+     * 부족한 업로드 자료와 열거값 조합의 오류 순서를 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2TextureValidation() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],t=g.TEXTURE_2D_ARRAY,u=g.TEXTURE_2D,v=new Uint8Array(4);g.bindTexture(t,g.createTexture());"
+                    + "g.texImage3D(t,0,g.RGBA8,512,512,128,0,g.RGBA,g.UNSIGNED_BYTE,v);r.push(g.getError());"
+                    + "g.texImage3D(t,0,g.RGBA8,1,1,1,0,g.RG8,g.UNSIGNED_BYTE,v);r.push(g.getError());"
+                    + "g.bindTexture(u,g.createTexture());g.texImage2D(u,0,g.RGBA,1,1,0,g.RGBA,g.FLOAT,null);r.push(g.getError());"
+                    + "g.texImage2D(u,0,g.RGBA,1,1,0,g.RGBA,12345,null);r.push(g.getError());"
+                    + "g.texImage2D(u,0,g.RGBA8,1,1,0,g.RGBA,g.UNSIGNED_BYTE,v);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("1282,1280,1282,1280,0", result, "TextureValidation");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

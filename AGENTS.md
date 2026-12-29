@@ -3649,6 +3649,8 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [ ] P74-04-b2d. WebGLTextures와 WebGLConformanceTest에서 texturestatequery 등 상태 질의와 창·워커의 입력 사례를 대조하고 오류를 수정한다.
         - [x] P74-04-b2d1. WebGLTextures에서 texParameterf 단계 반올림과 RGB8 불변 저장소의 논리 예약량을 검증하고 texturestatequery의 초기·변경 상태를 대조한다.
         - [ ] P74-04-b2d2. WebGLTextures·WebGLFormats에서 크기·원본·형식 오류의 우선순위를 확인한다. tex-3d-size-limit·tex-image-with-bad-args·tex-input-validation 및 원본 차이 시험을 대조한다.
+          - [x] P74-04-b2d2a. WebGLFormats·WebGLTextures의 외부 형식, 형식 조합, 버퍼 길이와 알파 복사 오류를 검증하고 원본 tex-input-validation 등과 대조한다.
+          - [ ] P74-04-b2d2b. WebGLConformanceTest에서 같은 출처의 실패한 unit.js 시험 본문을 진단하고 두 버전의 texImage2DHTML 회귀와 원본 이미지·캔버스 업로드를 대조한다.
         - [ ] P74-04-b2d3. WebGLFramebuffers·WebGLState에서 정수 색상 버퍼 지우기와 연결 대상별 조회 오류를 검증하고 clear-func-buffer-type-match와 gl-object-get-calls를 대조한다.
         - [ ] P74-04-b2d4. WebGLTextures·surface.c에서 비영 기준 단계와 부분 밉맵의 축소 필터 결과를 점검한다. tex-mipmap-levels를 장치별로 대조한다.
         - [ ] P74-04-b2d5. WebGLPrograms·WebGLDeclarations에서 ES 3의 삼항·순차 연산자 제약과 벡터·행렬 첨자를 검사한다. forbidden-operators·sequence-operator-returns-non-constant·vector-dynamic-indexing을 대조한다.

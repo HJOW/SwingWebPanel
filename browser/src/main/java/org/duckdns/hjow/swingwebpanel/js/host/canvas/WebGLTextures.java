@@ -501,7 +501,7 @@ final class WebGLTextures {
             gl.fail(0x502);
             return 0;
         }
-        gl.fail(0x500);
+        gl.fail(gl.second && WebGLFormats.transfer(format, type) ? 0x502 : 0x500);
         return 0;
     }
 
@@ -834,6 +834,10 @@ final class WebGLTextures {
         }
         if (gl.second) {
             int storage = sub && old != null ? old.storage : internal;
+            if (!WebGLFormats.transfer(format, type) || image != null && storage == 0x906f) {
+                gl.fail(0x500);
+                return;
+            }
             bpp = WebGLFormats.bytes(storage, format, type, image != null);
             if (bpp < 0 && storage == format) bpp = size(format, type);
             if (bpp <= 0 || face == 0x806f && WebGLFormats.depth(storage)) {
@@ -851,7 +855,16 @@ final class WebGLTextures {
         }
         Level next = sub ? old : new Level(w, h, format, type, internal, depth);
         int total = reserved - charge(old) + charge(next);
-        if (total > BUDGET || (long)w * h * depth * bpp > BUDGET) {
+        long required = (long)w * h * depth * bpp;
+        // 입력 버퍼 자체가 모자란 경우 장치 메모리 한도보다 먼저 전송 오류를 보고한다.
+        if (gl.second && source instanceof TypedArrayObject) {
+            TypedArrayObject view = (TypedArrayObject)source;
+            if (required > view.getByteLength() - offset * view.getType().getSize()) {
+                gl.fail(0x502);
+                return;
+            }
+        }
+        if (total > BUDGET || required > BUDGET) {
             gl.fail(0x505);
             return;
         }
@@ -958,7 +971,9 @@ final class WebGLTextures {
         // 먼저 교집합을 확정한다. 같은 텍스처의 다른 단계를 재정의하면 원래 읽기 대상이 불완전해질 수 있다.
         int left = Math.max(x, 0), bottom = Math.max(y, 0);
         long right = Math.min((long)x + w, source.width), top = Math.min((long)y + h, source.height);
-        if (!gl.second && (source.format == 0x1907 || source.format == 0x8d62) && format != 0x1907 && format != 0x1909) {
+        boolean rgb = source.format == 0x1907 || source.storage == 0x8d62 || source.storage == 0x8051;
+        if (rgb && (gl.second ? format == 0x1908 || format == 0x190a || format == 0x1906
+                : format != 0x1907 && format != 0x1909)) {
             gl.fail(0x502);
             return;
         }

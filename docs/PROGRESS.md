@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-04-b2d2a (2026-12-29) ===
+
+현재 작업 번호: P74-04-b2d2a
+
+완료한 내용: WebGL 2 외부 전송 형식과 저장소의 조합 오류, 버퍼 길이와 알파 없는 색상 복사 검사를 보완했다.
+
+변경 파일: WebGLFormats, WebGLTextures, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: Windows JRE 6과 Linux JRE 17 x64 BridgeWebGL2TextureValidation 각각 1/1, SDK 2.0.0 validate182의 conformance2/textures 5/5, 1.0.4 v1182의 conformance/textures 3/3. sourcecheck 3개 및 diff 검사 통과.
+
+미해결 사항: 두 버전의 추가 texImage2DHTML에서 testTexImage2D가 계속 실패했다. BadArgs는 통과했다.
+
+다음 작업 번호: P74-04-b2d2b.
+
 === P74-04-b2d1 (2026-12-29) ===
 
 현재 작업 번호: P74-04-b2d1
@@ -13530,6 +13544,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-04-b2d2a | WebGL 2 외부 전송 형식과 저장소의 조합 오류, 버퍼 길이와 알파 없는 색상 복사 검사를 보완했다.
 
 - 2026-12-29 | P74-04-b2d1 | 텍스처 기준·최대 단계의 실수 입력을 반올림하고 RGB8의 3개 논리 채널로 저장량을 집계했다.
 
