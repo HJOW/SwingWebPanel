@@ -426,6 +426,8 @@ final class WebGLTextures {
         if (level == null) return 0;
         // 크기가 지정된 내부 형식은 전송 원소가 아닌 실제 저장 형식으로 계산한다.
         int size = level.storage == level.format && level.type == 0x1406 ? 16 : WebGLFormats.reserve(level.storage);
+        // 크기가 지정된 8비트 RGB는 알파가 없는 논리 채널 세 개를 예약한다.
+        if (level.storage == 0x8051 || level.storage == 0x8c41 || level.storage == 0x8d7d || level.storage == 0x8d8f) size = 3;
         long bytes = (long)level.width * level.height * level.depth * size;
         return (int)Math.min(BUDGET + 1, bytes);
     }
@@ -1146,7 +1148,9 @@ final class WebGLTextures {
         boolean query = "getTexParameter".equals(name);
         boolean lod = gl.second && (key == 0x813a || key == 0x813b);
         float limit = lod && !query && name.endsWith("f") ? (float)Ops.toNumber(args[2]) : 0;
-        int value = query || lod && name.endsWith("f") ? 0 : Ops.toInt32(args[2]);
+        boolean level = gl.second && (key == 0x813c || key == 0x813d);
+        int value = query || lod && name.endsWith("f") ? 0
+                : level && name.endsWith("f") ? Math.round((float)Ops.toNumber(args[2])) : Ops.toInt32(args[2]);
         Texture texture = binding(target);
         if (texture == null) return query ? Js.NULL : Js.UNDEFINED;
         if (lod) {
@@ -1160,7 +1164,7 @@ final class WebGLTextures {
         }
         if (gl.second && query && key == 0x912f) return Js.bool(texture.immutable != 0);
         if (gl.second && query && key == 0x82df) return Js.num(texture.immutable);
-        if (gl.second && (key == 0x813c || key == 0x813d)) {
+        if (level) {
             if (query) return Js.num(key == 0x813c ? texture.base : texture.max);
             if (value < 0) gl.fail(0x501);
             else if (gl.vertex(54, new int[] { target, key, value }, null)) {

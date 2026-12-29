@@ -2688,6 +2688,30 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks float to level conversion and immutable RGB8 storage.
+     * 실수 단계의 반올림과 불변 RGB8 저장 크기를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2LevelRounding() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],t=g.TEXTURE_2D_ARRAY,b=g.TEXTURE_BASE_LEVEL,m=g.TEXTURE_MAX_LEVEL,u=g.createTexture();"
+                    + "g.bindTexture(t,u);g.texParameterf(t,b,2.75);g.texParameterf(t,m,5.55);"
+                    + "r.push(g.getTexParameter(t,b),g.getTexParameter(t,m),g.getError());g.texParameterf(t,b,-0.25);"
+                    + "g.texStorage3D(t,8,g.RGB8,256,256,256);r.push(g.getTexParameter(t,g.TEXTURE_IMMUTABLE_LEVELS),g.getError());"
+                    + "g.deleteTexture(u);"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("3,6,0,8,0", result, "LevelRounding");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
