@@ -2,6 +2,9 @@ package org.duckdns.hjow.swingwebpanel.nativebridge;
 
 import org.duckdns.hjow.swingwebpanel.NativeBridgeProvider.Surface;
 import org.duckdns.hjow.swingwebpanel.NativeBridges;
+import org.duckdns.hjow.swingwebpanel.js.host.canvas.CanvasSurface;
+import org.duckdns.hjow.swingwebpanel.js.host.canvas.CanvasGraphics;
+import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Checks real device allocation without requiring a GPU for the default build.
@@ -124,6 +127,52 @@ public final class GraphicsTest {
             if (first != null) first.close();
             if (second != null) second.close();
             drained(initial);
+        }
+    }
+
+    /** Verifies frame orientation, color conversion and immutable Swing snapshots.
+     * 프레임 방향과 색 변환, 불변 Swing 스냅샷을 검증한다.
+     * @throws Exception on interruption / 중단 시 */
+    public void testBridgeGraphicsCanvas() throws Exception {
+        int initial = SystemGraphics.count();
+        final int[] notifications = new int[1];
+        // 일반 알파, 미리 곱한 알파, 불투명 모드를 비교한다.
+        for (int mode = 0; mode < 3; mode++) {
+            CanvasSurface canvas = new CanvasSurface(11, 7, new CanvasSurface.Listener() {
+                public void surfaceChanged() { notifications[0]++; }
+            });
+            try {
+                CanvasGraphics graphics = canvas.attachGraphics(NativeBridges.openGraphics(true, 2, 11, 7), mode != 2, mode == 1);
+                if (graphics == null) {
+                    if ("hardware".equals(System.getProperty("swp.test.gpu"))) Check.fail("no GPU for canvas");
+                    Check.skip("No hardware canvas");
+                }
+                Check.isNull(canvas.getContext(), "no second 2D mode");
+                canvas.snapshot();
+                notifications[0] = 0;
+                graphics.clear(1, 0, 0, 1);
+                graphics.scissor(true, 0, 0, 11, 3);
+                graphics.clear(0, mode == 1 ? 0.5f : 1, 0, 0.5f);
+                Check.equal(1, notifications[0], "one notification per frame");
+                DecodedImage image = canvas.snapshot();
+                int[] pixels = image.getFrames().get(0).getArgb();
+                Check.isTrue(image == canvas.snapshot(), "snapshot reused");
+                Check.equal(0xffff0000, pixels[43], "upper edge");
+                Check.equal(mode == 2 ? 0xff00ff00 : 0x8000ff00, pixels[44], "lower edge");
+                Check.equal(pixels[44], canvas.image(true).getPixels()[76], "image source");
+                canvas.resize(5, 4);
+                Check.equal(mode == 2 ? 0xff000000 : 0, canvas.snapshot().getFrames().get(0).getArgb()[19], "blank");
+                graphics.clear(0, 0, 1, 1);
+                Check.equal(0xff0000ff, canvas.snapshot().getFrames().get(0).getArgb()[19], "new output");
+                Check.equal(0xffff0000, image.getFrames().get(0).getArgb()[43], "published image unchanged");
+                canvas.dispose();
+                Check.isTrue(graphics.isLost(), "disposed");
+                graphics.clear(1, 1, 0, 1);
+                Check.isNull(canvas.snapshot(), "no stale frame");
+            } finally {
+                canvas.dispose();
+                drained(initial);
+            }
         }
     }
 

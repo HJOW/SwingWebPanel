@@ -297,7 +297,7 @@ final class OffscreenBindings {
                     if (fresh) {
                         ContextSettings.apply(s, args.length > 1 ? args[1] : Js.UNDEFINED);
                     }
-                    if (s.bitmapContext() != null) {
+                    if (s.bitmapContext() != null || s.graphics() != null) {
                         return Js.NULL;
                     }
                     Context2D ctx = s.getContext();

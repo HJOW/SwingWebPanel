@@ -63,6 +63,30 @@ public final class CanvasSurface {
     /** The mutually exclusive bitmap rendering context, if selected. / 비트맵 표시 모드를 선택했을 때의 컨텍스트. */
     private BitmapRenderingContext bitmapContext;
 
+    /** Optional accelerated context. / 선택형 가속 컨텍스트다. */
+    private CanvasGraphics graphics;
+
+    /** Adopts an isolated device only on an unclaimed surface. / 미선택 표면에만 독립 장치를 연결한다.
+     * @param device new device of matching dimensions / 같은 크기의 새 장치
+     * @param alpha allow transparency / 투명도 허용
+     * @param premultiplied use premultiplied colors / 알파를 미리 곱한 색 사용
+     * @return adopted context or null / 연결한 컨텍스트 또는 null */
+    public synchronized CanvasGraphics attachGraphics(org.duckdns.hjow.swingwebpanel.NativeBridgeProvider.Surface device,
+            boolean alpha, boolean premultiplied) {
+        if (device == null) return null;
+        if (disposed || hasContext() || bitmap.isTooLarge()) {
+            device.close();
+            return null;
+        }
+        graphics = new CanvasGraphics(this, device, premultiplied);
+        setOpaque(!alpha);
+        return graphics;
+    }
+
+    /** Returns the selected graphics mode. / 선택한 그래픽 모드를 반환한다.
+     * @return accelerated context or null / 가속 컨텍스트 또는 null */
+    synchronized CanvasGraphics graphics() { return graphics; }
+
     /** The transferred immutable picture, or null in blank mode. / 넘어온 불변 그림. 빈 비트맵 모드이면 null. */
     private CanvasImage transferredImage;
 
@@ -206,6 +230,7 @@ public final class CanvasSurface {
         if (disposed || bitmap.isEmpty()) {
             return;
         }
+        if (graphics != null) graphics.reset();
         bitmap.clear();
         // 불투명한 캔버스는 불투명한 검정으로 다시 시작한다.
         if (opaque) {
@@ -263,6 +288,7 @@ public final class CanvasSurface {
      * @return the context / 컨텍스트
      */
     public synchronized Context2D getContext() {
+        if (graphics != null || bitmapContext != null || disposed) return null;
         if (context == null) {
             context = new Context2D(this);
         }
@@ -277,7 +303,7 @@ public final class CanvasSurface {
      * @return true after the first {@link #getContext()} / 첫 {@link #getContext()} 뒤에는 true
      */
     public synchronized boolean hasContext() {
-        return context != null || bitmapContext != null;
+        return context != null || bitmapContext != null || graphics != null;
     }
 
     /** Gets the bitmap context without selecting a context mode. / 컨텍스트 모드를 선택하지 않고 비트맵 컨텍스트를 얻는다.
@@ -291,7 +317,7 @@ public final class CanvasSurface {
      * @return bitmap context or null if a 2D context already exists / 비트맵 컨텍스트. 2D 컨텍스트가 이미 있으면 null */
     synchronized BitmapRenderingContext selectBitmapContext(boolean alpha) {
         // 속성을 읽는 동안 다른 getContext가 먼저 모드를 정했을 수 있다.
-        if (context != null || disposed) {
+        if (context != null || graphics != null || disposed) {
             return null;
         }
         if (bitmapContext == null) {
@@ -352,6 +378,7 @@ public final class CanvasSurface {
         transferredImage = null;
         bitmap.dispose();
         bitmap = new CanvasBitmap(w, h);
+        if (graphics != null) graphics.reset();
         originClean = true;
         // 불투명 캔버스는 새 비트맵도 불투명한 검정으로 시작한다.
         if (opaque) {
@@ -566,6 +593,8 @@ public final class CanvasSurface {
         bitmap = new CanvasBitmap(0, 0);
         context = null;
         bitmapContext = null;
+        if (graphics != null) graphics.release();
+        graphics = null;
         transferredImage = null;
     }
 
