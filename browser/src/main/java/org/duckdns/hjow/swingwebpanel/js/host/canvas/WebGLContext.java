@@ -642,7 +642,7 @@ final class WebGLContext {
                 "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" },
                 new String[] { "createSampler0", "deleteSampler1", "bindSampler2", "isSampler1",
-                "getSamplerParameter2", "samplerParameteri3", "samplerParameterf3", "blitFramebuffera", "getInternalformatParameter3", "renderbufferStorageMultisample5", "readBuffer1", "drawBuffers1", "copyTexSubImage3D9", "texStorage2D5", "texStorage3D6", "framebufferTextureLayer5", "texImage3Da", "texSubImage3Db", "clearBufferiv3", "clearBufferuiv3", "clearBufferfv3", "clearBufferfi4",
+                "getSamplerParameter2", "samplerParameteri3", "samplerParameterf3", "invalidateFramebuffer2", "invalidateSubFramebuffer6", "blitFramebuffera", "getInternalformatParameter3", "renderbufferStorageMultisample5", "readBuffer1", "drawBuffers1", "copyTexSubImage3D9", "texStorage2D5", "texStorage3D6", "framebufferTextureLayer5", "texImage3Da", "texSubImage3Db", "clearBufferiv3", "clearBufferuiv3", "clearBufferfv3", "clearBufferfi4",
                 "createTransformFeedback0", "bindTransformFeedback2", "deleteTransformFeedback1", "isTransformFeedback1",
                 "beginTransformFeedback1", "pauseTransformFeedback0", "resumeTransformFeedback0", "endTransformFeedback0",
                 "transformFeedbackVaryings3", "getTransformFeedbackVarying2",

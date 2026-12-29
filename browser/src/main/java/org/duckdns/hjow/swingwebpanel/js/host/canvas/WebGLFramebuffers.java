@@ -797,12 +797,46 @@ final class WebGLFramebuffers {
 
 
 
+    /** Validates a discard hint while retaining the initialized image, as permitted by WebGL 2.
+     * WebGL 2가 허용하는 대로 초기화된 이미지를 유지하면서 버리기 힌트를 검증한다.
+     * @param sub includes a rectangle / 사각형 지정 여부
+     * @param args framebuffer and attachments / 프레임버퍼와 연결 목록 */
+    private void invalidate(boolean sub, JsValue[] args) {
+        int target = Ops.toInt32(args[0]);
+        if (!(args[1] instanceof JsObject)) throw JsException.typeError("Expected attachment sequence");
+        JsObject list = (JsObject)args[1];
+        double count = Ops.toLength(list.get("length"));
+        if (count > 1048576) throw JsException.rangeError("Too many attachments");
+        boolean validDefault = true, validUser = true;
+        // 요소 접근 중의 바인딩 변경을 반영하기 위해 두 대상별로 유효성을 모은다.
+        for (int i = 0; i < count; i++) {
+            int p = Ops.toInt32(list.get(Integer.toString(i)));
+            validDefault &= p >= 0x1800 && p <= 0x1802;
+            validUser &= p == 0x8d00 || p == 0x8d20 || p == 0x821a || p >= 0x8ce0 && p < 0x8ce0 + colors;
+        }
+        boolean negative = false;
+        if (sub) {
+            Ops.toInt32(args[2]);
+            Ops.toInt32(args[3]);
+            int width = Ops.toInt32(args[4]), height = Ops.toInt32(args[5]);
+            negative = width < 0 || height < 0;
+        }
+        Frame f = target == 0x8ca8 ? reader : frame;
+        if (target != 0x8d40 && target != 0x8ca8 && target != 0x8ca9) gl.fail(0x500);
+        else if (negative) gl.fail(0x501);
+        else if (f == null ? !validDefault : !validUser) gl.fail(0x500);
+    }
+
     /** Dispatches framebuffer and renderbuffer operations. / 프레임버퍼와 렌더버퍼 연산을 처리한다.
      * @param bridge script realm / 스크립트 영역
      * @param name operation / 연산
      * @param args arguments / 인수
      * @return result / 결과 */
     JsValue call(DomBridge bridge, String name, JsValue[] args) {
+        if (name.startsWith("invalidate")) {
+            invalidate(name.startsWith("invalidateSub"), args);
+            return Js.UNDEFINED;
+        }
         if ("blitFramebuffer".equals(name)) {
             blit(args);
             return Js.UNDEFINED;

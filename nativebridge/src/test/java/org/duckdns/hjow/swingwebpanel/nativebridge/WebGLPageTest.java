@@ -2326,6 +2326,31 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks discard hint validation and retained initialized color.
+     * 버리기 힌트 검증과 초기화된 색상 유지를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Invalidate() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],f=g.FRAMEBUFFER,t=g.TEXTURE_2D,k=g.COLOR_ATTACHMENT0;"
+                    + "g.invalidateFramebuffer(f,[g.COLOR,g.DEPTH]);r.push(g.getError());g.invalidateFramebuffer(f,[k]);r.push(g.getError());"
+                    + "g.bindFramebuffer(f,g.createFramebuffer());g.bindTexture(t,g.createTexture());g.texStorage2D(t,1,g.RGBA8,2,2);"
+                    + "g.framebufferTexture2D(f,k,t,g.getParameter(g.TEXTURE_BINDING_2D),0);g.clearColor(1,1,0,1);g.clear(g.COLOR_BUFFER_BIT);"
+                    + "g.invalidateSubFramebuffer(f,[k],0,0,1,-1);r.push(g.getError());g.invalidateSubFramebuffer(f,[k],-1,-1,2,2);"
+                    + "var v=new Uint8Array(4);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,v);r.push(v.join('.'),g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0,1280,1281,255.255.0.255,0", result, "Invalidate");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-03-c2c (2026-12-29) ===
+
+현재 작업 번호: P74-03-c2c
+
+완료한 내용: 프레임버퍼 무효화 힌트의 대상·목록·영역을 확인하고 초기화된 화소를 유지한다. 고정 WebGL 2 규격의 Framebuffer contents after invalidation에서 허용하는 동작이다.
+
+변경 파일: WebGLContext, WebGLFramebuffers, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: Windows 6u45·Linux 17 x64 BridgeWebGL2Invalidate 각 1/1, 2.0.1 invalidate-framebuffer 원본 41건, sourcecheck 3개와 diff 통과.
+
+미해결 사항: 장치의 버리기 최적화는 사용하지 않는다. ARM64 실기 미확인.
+
+다음 작업 번호: P74-03-c3a.
+
 === P74-03-c2b1 (2026-12-29) ===
 
 현재 작업 번호: P74-03-c2b1
@@ -13292,6 +13306,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-03-c2c | 프레임버퍼 무효화 힌트의 대상·목록·영역을 확인하고 초기화된 화소를 유지한다. 고정 WebGL 2 규격의 Framebuffer contents after invalidation에서 허용하는 동작이다.
 
 - 2026-12-29 | P74-03-c2b1 | blitFramebuffer에서 색상·깊이·스텐실과 멀티샘플 합성·형식·동일 이미지·범위 초과를 검사한다. 불투명 ES 3 기본 화면은 RGB8로 할당하고 잘린 선형 보간 가장자리를 보완했다.
 
