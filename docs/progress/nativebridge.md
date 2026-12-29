@@ -414,3 +414,9 @@ WebGL 2 문맥마다 질의와 동기화 지점을 각각 최대 4096개까지 �
 Windows x64 6u45의 2.0.0 초기 실행(es2base144)에서 canvas_sub_rectangle 도중부터 문맥 생성이 연속 실패했다. JDK 6 jstack으로 대기 중 GPU 스레드 16개를 확인했고 jmap -histo:live 직후 소유 스레드가 0개로 돌아왔다. 같은 원본 구간을 새 JVM(es2b171)에서 열면 문맥을 생성할 수 있었다. 이와 별도로 분리한 DOM 요소보다 텍스처가 오래 살아 있는 시험을 추가했다. BridgeWebGLDetachedDisposal은 Windows 6u45와 WSLg 17 양쪽에서 폐기 후에도 6개씩 남았다. GPU 표면을 요소 키와 독립된 약한 참조로 관리하자 두 환경 모두 0개로 돌아왔고 BridgeWebGL 97/97씩 통과했다. 처음 실행한 전체 목록은 여러 변경 전 자료이며, 그때의 모든 실패 원인을 한 가지로 단정하지 않는다.
 
 es2b171의 1850~2668번은 799/819 통과했다. 실패한 20개는 canvas_sub_rectangle에서 FLOAT를 전송하는 2D와 3D 시험이다. WebGLTextures의 예약량을 저장 형식으로 계산하고 참조 큐에서 회수한 뒤 float175의 해당 20개 모두 통과했다. 단일 문맥의 64 MiB 한도와 명시적인 삭제는 유지한다.
+
+### P74-04-b2d2b 이미지 준비 시점 (2026-12-29)
+
+위 고정 SDK의 `tests/conformance/more/functions/texImage2DHTML.html`은 다른 출처 이미지 i2의 비동기 완료만 기다리고 data PNG인 i의 완료를 확인하지 않은 채 그리기와 전송을 실행한다. Windows x64 JRE 6 단독 프로세스 반복에서 1.0.4는 4회 중 2회, 2.0.0은 진단용 7회 중 2회 통과했다. 후자의 실패 5회 모두 i에 대한 bitmapSource가 완전한 화소를 아직 받지 못해 INVALID_VALUE를 반환했다. 두 버전에서 i2 및 오염된 캔버스의 SecurityError 검사는 통과했다. 원본에 대기를 추가하거나 결과를 제외하지 않는다.
+
+WebGLPageTest의 BridgeWebGLImageReady는 두 버전에서 PNG를 할당한 직후 미완료 상태와 INVALID_VALUE를 검증한다. 이어서 같은 PNG의 load 이벤트를 기다려 이미지와 이를 그린 2D 캔버스 각각을 전송하고 프레임버퍼에서 빨간 화소를 읽는다. Windows x64와 Linux x64에서 모두 통과했다. 원본의 간헐 실패는 별도로 유지한다.

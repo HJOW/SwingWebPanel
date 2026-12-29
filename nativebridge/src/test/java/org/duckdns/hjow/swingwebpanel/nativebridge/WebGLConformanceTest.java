@@ -165,6 +165,10 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
                 + "var n=passed+failed+skipped;if(!done&&(!ok||n<32||n%100==0||n<1000&&n%8==0))"
                 + "document.title='RUN '+passed+' '+failed+' '+skipped+' '+String(msg).slice(0,140)+' '+first},"
                 + "notifyFinished:function(){if(done)failed++;done=true;"
+                // unit.js는 요약에 함수 이름만 보내므로 같은 출처의 실패 본문을 별도로 기록한다.
+                + "if(failed&&first.length<600)try{var f=document.getElementsByTagName('iframe')[0],"
+                + "h=f.contentDocument.getElementsByTagName('h3');for(var i=0;i<h.length&&i<64&&first.length<1200;i++)"
+                + "if(h[i].textContent.indexOf('FAIL:')===0)first+=' | '+h[i].parentNode.textContent.slice(0,400)}catch(e){}"
                 + "document.title=(failed?'FAIL':skipped?'SKIP':passed?'PASS':'EMPTY')+' '+passed+' '+failed+' '+skipped+' '+first}};"
                 + "</script><iframe width='640' height='480' src='" + url + "'></iframe>";
     }

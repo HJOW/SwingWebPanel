@@ -2737,6 +2737,37 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks image availability and uploaded pixels before and after the load event.
+     * 이미지 로드 이벤트 전후의 사용 가능 상태와 업로드 화소를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLImageReady() throws Exception {
+        int initial = SystemGraphics.count();
+        // WebGL 두 버전에서 준비되지 않은 이미지와 로드 완료된 원본을 대조한다.
+        for (int version = 1; version <= 2; version++) {
+            SwingWebPanel panel = new SwingWebPanel();
+            try {
+                String result = run(panel, "var g=c.getContext('" + (version == 1 ? "webgl" : "webgl2") + "');"
+                        + "if(!g)document.title='absent';else{var s=document.createElement('canvas'),i=new Image(),r=[];"
+                        + "s.width=s.height=2;var d=s.getContext('2d');d.fillStyle='red';d.fillRect(0,0,2,2);"
+                        + "g.bindTexture(g.TEXTURE_2D,g.createTexture());g.bindFramebuffer(g.FRAMEBUFFER,g.createFramebuffer());"
+                        + "function upload(v){g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,v);r.push(g.getError())}"
+                        + "function read(v){upload(v);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,"
+                        + "g.getParameter(g.TEXTURE_BINDING_2D),0);var a=new Uint8Array(4);"
+                        + "g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,a);r.push(a.join('.'),g.getError())}"
+                        + "i.onload=function(){r.push(i.complete,i.naturalWidth);read(i);d.drawImage(i,0,0);read(s);document.title=r.join(',')};"
+                        + "i.onerror=function(){document.title='image error'};i.src=s.toDataURL();d.clearRect(0,0,2,2);"
+                        + "r.push(i.complete);upload(i)}");
+                if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES device");
+                Check.equal("false,1281,true,2,0,255.0.0.255,0,0,255.0.0.255,0", result, "image readiness " + version);
+            } finally {
+                panel.disposeKeepingStorage();
+                drained(initial);
+            }
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

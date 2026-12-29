@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-04-b2d2b (2026-12-29) ===
+
+현재 작업 번호: P74-04-b2d2b
+
+완료한 내용: unit.js 원문 오류를 보고하고 이미지 준비 전후의 두 WebGL 버전과 2D 원본을 검증했다.
+
+변경 파일: WebGLConformanceTest, WebGLPageTest, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: BridgeWebGLImageReady Windows JRE 6과 Linux JRE 17 각각 1/1. 원본 단독 1.0.4 2/4, 2.0.0 진단 반복 2/7. sourcecheck 두 파일과 diff 통과.
+
+미해결 사항: texImage2DHTML의 첫 PNG가 미완료일 때만 전송 실패 재현. 원본 결과를 통과로 간주하지 않는다.
+
+다음 작업 번호: P74-04-b2d3.
+
 === P74-04-b2d2a (2026-12-29) ===
 
 현재 작업 번호: P74-04-b2d2a
@@ -13544,6 +13558,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-04-b2d2b | unit.js 원문 오류를 보고하고 이미지 준비 전후의 두 WebGL 버전과 2D 원본을 검증했다.
 
 - 2026-12-29 | P74-04-b2d2a | WebGL 2 외부 전송 형식과 저장소의 조합 오류, 버퍼 길이와 알파 없는 색상 복사 검사를 보완했다.
 
