@@ -14,6 +14,26 @@ import org.duckdns.hjow.swingwebpanel.testing.Check;
  * Linux 의 OpenJDK 6 이 너비를 0 으로 알리는 고정폭 글꼴을 포함한, 결합 문자 텍스트의 너비와 그리기.
  */
 public class CombiningMarksTest {
+    /** Rejects calls that would enter the affected font layout engine.
+     * 문제가 있는 글꼴 배치 엔진으로 진입하는 호출을 검출한다. */
+    public void testMarkedWidthAvoidsWindowsSixLayout() {
+        if (!"1.6".equals(System.getProperty("java.specification.version"))
+                || !System.getProperty("os.name", "").startsWith("Windows")) {
+            return;
+        }
+        Font font = new Font(Font.MONOSPACED, Font.PLAIN, 20) {
+            /** Rejects marked strings. / 결합 문자열 측정을 거부한다. */
+            public java.awt.geom.Rectangle2D getStringBounds(String text, java.awt.font.FontRenderContext context) {
+                if (MARKED.equals(text)) throw new AssertionError("unsafe native layout");
+                return super.getStringBounds(text, context);
+            }
+        };
+        Check.isTrue(CombiningMarks.isLost(font, MARKED), "manual drawing required");
+        Check.isTrue(!CombiningMarks.isLost(font, "ea"), "plain text unchanged");
+        Check.isTrue(Math.abs(CombiningMarks.advance(font, MARKED) - CombiningMarks.advance(font, "ea")) < 0.5,
+                "same advance for the two base glyphs");
+    }
+
     /** The test text: e and a with combining marks. 시험 텍스트: 결합 부호가 있는 e 와 a. */
     private static final String MARKED = "e" + (char) 0x301 + "a" + (char) 0x308;
 

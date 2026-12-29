@@ -15,6 +15,11 @@ import java.awt.font.GlyphVector;
  * 엔진 없이 글리프를 하나씩 놓고 부호를 기본 글자 위에 그린다.
  */
 public final class CombiningMarks {
+    /** Bypasses a Windows JRE 6 crash before measuring marked text.
+     * Windows JRE 6에서 결합 문자를 재기 전에 배치 엔진의 충돌을 피한다. */
+    private static final boolean MANUAL_MARKS = "1.6".equals(System.getProperty("java.specification.version"))
+            && System.getProperty("os.name", "").startsWith("Windows");
+
     /** No instances. 인스턴스를 만들지 않는다. */
     private CombiningMarks() {
     }
@@ -29,7 +34,8 @@ public final class CombiningMarks {
      * @return true if {@link #draw} and {@link #advance} must place the glyphs / {@link #draw} 와 {@link #advance} 가 글리프를 직접 놓아야 하면 true
      */
     public static boolean isLost(Font f, String s) {
-        return hasMark(s) && f.getStringBounds(s, FontResolver.FRC).getWidth() < baseAdvance(f, s) - 0.5;
+        // 문제가 있는 환경에서 그리기 경로를 선택할 때도 배치 엔진을 부르지 않는다.
+        return hasMark(s) && (MANUAL_MARKS || f.getStringBounds(s, FontResolver.FRC).getWidth() < baseAdvance(f, s) - 0.5);
     }
 
     /**
@@ -42,11 +48,15 @@ public final class CombiningMarks {
      * @return the advance in pixels / 진행 너비(px)
      */
     public static double advance(Font f, String s) {
-        double width = f.getStringBounds(s, FontResolver.FRC).getWidth();
         if (!hasMark(s)) {
-            return width;
+            return f.getStringBounds(s, FontResolver.FRC).getWidth();
         }
         double base = baseAdvance(f, s);
+        // 6u45의 fontmanager.dll이 기본 글자와 결합 부호를 함께 잴 때 JVM을 종료할 수 있다.
+        if (MANUAL_MARKS) {
+            return base;
+        }
+        double width = f.getStringBounds(s, FontResolver.FRC).getWidth();
         return width < base - 0.5 ? base : width;
     }
 
