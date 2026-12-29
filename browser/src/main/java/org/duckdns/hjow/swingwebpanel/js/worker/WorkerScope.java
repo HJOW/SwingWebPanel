@@ -34,6 +34,7 @@ import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.ScriptAbortedException;
 import org.duckdns.hjow.swingwebpanel.js.builtins.meta.PromiseInterop;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
+import org.duckdns.hjow.swingwebpanel.js.host.canvas.CanvasBindings;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomInterfaces;
 import org.duckdns.hjow.swingwebpanel.js.host.HostEnvironment;
 import org.duckdns.hjow.swingwebpanel.js.host.MessagingApi;
@@ -238,6 +239,13 @@ final class WorkerScope implements ScriptContext {
      * realm 의 DOM 브리지(이벤트 인터페이스만 있다).
      */
     private volatile DomBridge bridge;
+
+    /** Canvas state owned by this worker. / 이 워커가 소유한 캔버스 상태다. */
+    private final CanvasBindings canvases = new CanvasBindings(new WorkerCanvasHost(this));
+
+    /** Returns the canvas owner for message delivery. / 메시지 수신에 쓰는 캔버스 소유자를 반환한다.
+     * @return worker bindings / 워커 바인딩 */
+    CanvasBindings canvases() { return canvases; }
 
     /**
      * The event target behind <code>self</code>.
@@ -702,6 +710,7 @@ final class WorkerScope implements ScriptContext {
         global = new WorkerGlobal(this);
         timers = new WorkerTimers(this);
         WorkerGlobals.install(this);
+        canvases.installShared(r.getGlobalObject());
         web = WebApis.install(new WorkerWebHost(this, env, loop), isSecureContext());
         Origin workerOrigin = Origin.of(scriptUrl);
         web.installFileSystem(env, workerOrigin.isSameOrigin(ownerOrigin) ? ownerOrigin : Origin.opaque());
@@ -1257,6 +1266,7 @@ final class WorkerScope implements ScriptContext {
         if (w != null) {
             w.cancelAll();
         }
+        canvases.dispose();
         hub.removeContext(this);
         executor.shutdownNow();
         if (serviceWorker != null) {

@@ -701,9 +701,11 @@ public final class CanvasBindings implements CanvasSource {
     public void installShared(JsObject g) {
         bridge = host.bridge();
         realm = host.realm();
-        bridge.defineInterface("CanvasRenderingContext2D", null, Context2D.class, new String[0]);
+        // 워커에는 요소 전용 컨텍스트를 노출하지 않는다.
+        boolean window = host.document() != null;
+        if (window) bridge.defineInterface("CanvasRenderingContext2D", null, Context2D.class, new String[0]);
         bridge.defineInterface("OffscreenCanvasRenderingContext2D", null, Context2D.class, new String[0]);
-        installContextInstanceCheck();
+        if (window) installContextInstanceCheck();
         BitmapRenderingContext.install(bridge, realm);
         WebGLContext.install(host, bridge, realm);
         bridge.defineInterface("CanvasGradient", null, CanvasGradient.class, new String[0]);
@@ -748,7 +750,7 @@ public final class CanvasBindings implements CanvasSource {
             }
         });
         new Path2DBindings(host).install();
-        new Context2DBindings(this, host).install(bridge.getInterface("CanvasRenderingContext2D").getPrototype(), true);
+        if (window) new Context2DBindings(this, host).install(bridge.getInterface("CanvasRenderingContext2D").getPrototype(), true);
         new Context2DBindings(this, host).install(bridge.getInterface("OffscreenCanvasRenderingContext2D").getPrototype(), false);
         installGradient();
         installPattern();

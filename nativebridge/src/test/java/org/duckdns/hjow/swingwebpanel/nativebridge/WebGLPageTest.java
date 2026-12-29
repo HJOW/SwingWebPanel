@@ -5,6 +5,7 @@ import java.awt.image.BufferedImage;
 import javax.swing.SwingUtilities;
 import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
+import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
 /** Tests WebGL through actual script execution and Swing painting.
  * 실제 스크립트 실행과 Swing 그리기를 통해 WebGL을 시험한다. */
@@ -63,6 +64,49 @@ public final class WebGLPageTest {
         Check.equal(count, SystemGraphics.count(), "released after navigation");
     }
 
+    /** Checks a dedicated worker's independent canvas and release on termination.
+     * 전용 워커의 독립 캔버스와 종료 시 해제를 확인한다.
+     * @throws Exception on load failure / 로딩 실패 시 */
+    public void testBridgeWebGLWorker() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        TestHttpServer server = new TestHttpServer();
+        try {
+            server.routeFixed("/w.js", TestHttpServer.Response.ok("application/javascript",
+                    "var c=new OffscreenCanvas(9,5),d=new OffscreenCanvas(9,5),g=c.getContext('webgl'),ctx=d.getContext('2d');"
+                    + "if(g){g.clearColor(1,0,0,1);g.clear(g.COLOR_BUFFER_BIT);ctx.drawImage(c,0,0)}"
+                    + "else{ctx.fillStyle='red';ctx.fillRect(0,0,9,5)}"
+                    + "postMessage([!!g,typeof WebGLRenderingContext,typeof document,typeof CanvasRenderingContext2D,"
+                    + "ctx.getImageData(2,2,1,1).data[0]].join(','));"));
+            String html = "<script>var w=new Worker('/w.js');w.onmessage=function(e){document.title=e.data;w.terminate()};"
+                    + "w.onerror=function(e){document.title='error '+e.message}</script>";
+            server.routeFixed("/disabled", TestHttpServer.Response.html(html));
+            server.routeFixed("/enabled", TestHttpServer.Response.html(html));
+            server.start();
+            // 같은 스크립트를 두 번 읽고 소유 패널의 권한에 따른 차이를 확인한다.
+            for (int i = 0; i < 2; i++) {
+                panel.setNativeBridgeEnabled(i == 1);
+                String url = server.url(i == 1 ? "/enabled" : "/disabled");
+                panel.setPage(url);
+                long end = System.currentTimeMillis() + 6000;
+                // 문서가 확정되고 워커의 보고가 도착할 때까지 기다린다.
+                while ((!url.equals(panel.getPage()) || panel.getTitle().length() == 0)
+                        && System.currentTimeMillis() < end) Thread.sleep(10);
+                String absent = "false,undefined,undefined,undefined,255";
+                if (i == 1 && absent.equals(panel.getTitle()) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                    if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                    Check.skip("No worker GPU");
+                }
+                Check.equal(i == 0 ? absent : "true,function,undefined,undefined,255", panel.getTitle(), url);
+                drained(initial);
+            }
+        } finally {
+            panel.disposeKeepingStorage();
+            server.stop();
+            drained(initial);
+        }
+    }
+
     /** Exercises both canvas types, settings and script-visible pixels.
      * 두 캔버스 형식과 설정, 스크립트에서 보는 화소를 시험한다.
      * @throws Exception on failure / 실패 시 */
@@ -103,7 +147,14 @@ public final class WebGLPageTest {
                 Check.skip("No hardware context");
             }
             Check.equal("120,80,255,1281,0,undefined", result, "script result");
-            BufferedImage image = paint(panel);
+            BufferedImage image;
+            long deadline = System.currentTimeMillis() + 4000;
+            // 제목 확정과 EDT의 새 디스플레이 리스트 게시 사이에 이전 프레임이 보일 수 있다.
+            do {
+                image = paint(panel);
+                if (image.getRGB(50, 20) == 0xffff0000 && image.getRGB(50, 60) == 0xff0000ff) break;
+                Thread.sleep(10);
+            } while (System.currentTimeMillis() < deadline);
             Check.equal(0xffff0000, image.getRGB(50, 20), "red above");
             Check.equal(0xff0000ff, image.getRGB(50, 60), "blue below");
             panel.setNativeBridgeEnabled(false);
