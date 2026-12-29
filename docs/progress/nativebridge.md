@@ -644,3 +644,17 @@ Windows x64에서 루트 `mvn -B -o install`과 그 다음 nativebridge 디렉�
 [원본 재시험과 별도 진단 95개 경로](webgl2-limits-20261230.tsv)는 이전 표의 대소문자 포함 인덱스 및 경로와 일치한다. Windows JRE 6u45의 브라우저와 선택 JAR를 독립 폴더에 복사해 16개 이하씩 실행했다. 앞서 첫 보고가 없었던 44개 원본은 first218에서 23개 통과, 21개는 첫 보고 후 10초 스크립트 한도에 도달했다. `swp.khronos.ms=900000`, `swp.khronos.stallMs=45000`을 적용했다.
 
 그 21개와 이전 표에서 이미 스크립트 시간 한도를 확인한 51개만 diag219에서 별도로 실행했다. SDK 원본 ZIP은 그대로 두고 시험 클래스의 로컬 진단 수신기를 사용했다. `swp.khronos.diagnosticTaskMs=90000`, `swp.khronos.stallMs=105000`으로 로컬 시험 페이지의 한도만 조정했다. 60개가 완료됐고 12개는 2억 단계 한도에 걸렸다. 후자는 fbocolorbuffer 6개, texturefiltering 2개, vertexarrays 3개, shaderbuiltinvar다. 제품의 기본 실행 한도는 변경하지 않았고 진단 결과는 원본 통계에 더하지 않는다.
+
+### P74-04-c1 WebGL 2.0.0 장시간 재시험 (2026-12-30)
+
+[원본 2,669개 최종 대조표](webgl2-final-20261230.tsv)의 previous 열은 12월 29일 구간별 집계다. 시간 초과 589개 중 당시 스크립트 한도가 명시된 51개를 제외한 538개를 Windows x64 JRE 6u45와 Radeon에서 다시 실행했다. 독립 폴더의 동일한 JAR로 번호와 경로를 고정하고 16개 이하씩 새 JVM을 사용했다. `swp.khronos.ms=900000`, `swp.khronos.stallMs=45000`, `swp.khronos.quiet=true`, `swp.khronos.video=true`로 실행했다. 브라우저의 스크립트 한도와 SDK 원본은 유지했다.
+
+| 대상 | 페이지 | 통과 | 실패 | 스크립트 10초 중단 |
+| --- | ---: | ---: | ---: | ---: |
+| first218, 이전 중간 보고 없음 | 44 | 23 | 0 | 21 |
+| even218, 이전 중간 보고 있음·짝수 | 245 | 220 | 0 | 25 |
+| odd218, 이전 중간 보고 있음·홀수 | 249 | 230 | 0 | 19 |
+| 이 세 실행 | 538 | 473 | 0 | 65 |
+| 이전 결과와 경로별 합산 | 2,669 | 2,547 | 6 | 116 |
+
+대상 경로의 누락·중복이 없고, 116개 모두 스크립트의 시간 제한이 기록됐다. texturefiltering 33개, fbocolorbuffer 24개, vertexarrays 19개, texturespecification 13개, shadertexturefunction 12개, framebufferblit 7개, fbomultisample 3개, fborender 2개, shadermatrix 2개, shaderbuiltinvar 1개다. 6개 실패는 위 P74-04-b2e4b2에 기록한 경로와 같다. 903~1662번 dEQP 760개 중 643개가 통과했다. 이 집계는 장치·시점별 합산이고 WebGL 2 전체 적합성은 미완료다.
