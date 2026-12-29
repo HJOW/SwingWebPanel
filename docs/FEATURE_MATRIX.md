@@ -902,4 +902,7 @@ SwingWebPanel 의 공개 API 만으로 만든 Swing 웹 브라우저 응용 프�
 | NB-GL2-PIX | 행·층과 버퍼 오프셋, 정수 및 깊이·스텐실, 읽기와 부분 갱신 | WebGLPixels, WebGLFormats, WebGLTextures, WebGLFramebuffers | 부분 구현. 읽기 대상과 그리기 대상의 분리, 다중 출력은 별도 검증 대상 |
 | NB-GL2-TEX | 3D·배열·불변 텍스처와 층 복사, 샘플러·비교 모드 | WebGLTextures, WebGLSamplers, surface.c, WebGLPageTest | 부분 구현. 텍스처 총 예약 64 MiB, 변 길이 최대 4096, 장치 한도 추가 적용. [조합 검증](progress/nativebridge.md) |
 | NB-GL2-SYNC | 가시성·변환 피드백 질의, 동기화와 작업별 결과 공개 | WebGLQueries, WebGLContext, surface.c, WorkerGlobals | 부분 구현. 문맥마다 질의와 동기화 각 4096개, 클라이언트 대기 한도 0ns. [질의 및 동기화](progress/nativebridge.md) |
+| NB-GL2-SDK | WebGL 2.0.0 적합성 시험 | WebGLConformanceTest, [초기 전수](progress/webgl2-baseline-20261229.tsv), [실행 조건과 제약](progress/nativebridge.md) | 부분 구현. 초기 Windows x64 전수 1,020/2,669 통과. 문맥 해제 등 수정 전 결과이며 후속 실행과 구분한다. |
+
+
 | NB-GL2-FBO | 읽기와 그리기 대상, 복수 출력, 멀티샘플·복사, 기본 화면 표본 해소 | WebGLFramebuffers, WebGLStage, WebGLContext, surface.c | 부분 구현. 색상 연결은 장치 한도와 16 중 작은 값, 렌더버퍼 합계 64 MiB. [검증 및 기본 화면 한도](progress/nativebridge.md) |
