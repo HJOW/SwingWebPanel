@@ -69,6 +69,38 @@ public final class CanvasSurface {
     /** Selected WebGL state, independent of its script wrapper. / 스크립트 래퍼와 분리된 WebGL 상태다. */
     WebGLContext webgl;
 
+    /** Whether the requested dimensions fit the signed coordinates of this surface.
+     * 요청한 크기를 이 표면의 부호 있는 좌표로 나타낼 수 있는지 확인한다.
+     * @return false for saturated OffscreenCanvas sizes / OffscreenCanvas 크기가 포화되면 거짓 */
+    synchronized boolean scalable() {
+        return width >= 0 && height >= 0 && width < Integer.MAX_VALUE && height < Integer.MAX_VALUE;
+    }
+
+    /** Scales one axis with a common factor and bounds device storage.
+     * 공통 배율로 한 축의 장치 저장 크기를 제한한다.
+     * @param axis requested dimension / 요청한 크기
+     * @return actual device dimension / 실제 장치 크기 */
+    private int drawingSize(int axis) {
+        int longest = Math.max(width, height);
+        return Math.max(1, longest <= 4096 ? axis : (int) ((long) axis * 4096 / longest));
+    }
+
+    /** Returns the actual WebGL buffer width. / 실제 WebGL 버퍼 너비를 반환한다.
+     * @return device width / 장치 너비 */
+    synchronized int drawingWidth() { return drawingSize(width); }
+
+    /** Returns the actual WebGL buffer height. / 실제 WebGL 버퍼 높이를 반환한다.
+     * @return device height / 장치 높이 */
+    synchronized int drawingHeight() { return drawingSize(height); }
+
+    /** Allocates only the visible pixel copy of a bounded device.
+     * 제한한 장치의 표시 화소 복사본만 할당한다.
+     * @return presentation bitmap / 표시 비트맵 */
+    private CanvasBitmap deviceBitmap() {
+        if (!scalable() || width == 0 || height == 0) return new CanvasBitmap(0, 0);
+        return new CanvasBitmap(drawingWidth(), drawingHeight());
+    }
+
     /** Adopts an isolated device only on an unclaimed surface. / 미선택 표면에만 독립 장치를 연결한다.
      * @param device new device of matching dimensions / 같은 크기의 새 장치
      * @param alpha allow transparency / 투명도 허용
@@ -77,9 +109,13 @@ public final class CanvasSurface {
     public synchronized CanvasGraphics attachGraphics(org.duckdns.hjow.swingwebpanel.NativeBridgeProvider.Surface device,
             boolean alpha, boolean premultiplied) {
         if (device == null) return null;
-        if (disposed || hasContext() || bitmap.isTooLarge()) {
+        if (disposed || hasContext() || !scalable()) {
             device.close();
             return null;
+        }
+        if (bitmap.getWidth() != drawingWidth() || bitmap.getHeight() != drawingHeight()) {
+            bitmap.dispose();
+            bitmap = deviceBitmap();
         }
         graphics = new CanvasGraphics(this, device, premultiplied);
         setOpaque(!alpha);
@@ -382,7 +418,7 @@ public final class CanvasSurface {
         }
         transferredImage = null;
         bitmap.dispose();
-        bitmap = new CanvasBitmap(w, h);
+        bitmap = graphics == null ? new CanvasBitmap(w, h) : deviceBitmap();
         if (graphics != null) graphics.reset();
         originClean = true;
         // 불투명 캔버스는 새 비트맵도 불투명한 검정으로 시작한다.
@@ -596,9 +632,9 @@ public final class CanvasSurface {
     /** Recreates evicted storage after a successful device restoration.
      * 장치 복원 성공 후 회수했던 비트맵을 다시 만든다. */
     synchronized void restorePixels() {
-        if (bitmap.getWidth() != width || bitmap.getHeight() != height) {
+        if (bitmap.getWidth() != drawingWidth() || bitmap.getHeight() != drawingHeight()) {
             bitmap.dispose();
-            bitmap = new CanvasBitmap(width, height);
+            bitmap = deviceBitmap();
         }
         if (opaque) bitmap.fillOpaqueBlack();
         else bitmap.clear();

@@ -234,3 +234,8 @@ Windows JRE 6의 WebRequestApiTest.testXhrSynchronousNavigation에서 두 출처
 ### P73-05-b5d6b1 정수 정의와 최소 한도
 
 셰이더 전처리에서 한 번 정의한 최대 네 자리의 0 이상 십진 정수만 식별자 단위로 치환한다. 함수 매크로, 예약 이름, 중복과 자기 참조를 거부한다. P73-05-b5d1의 배열 반복 전개 한도를 16에서 256으로 올리되 펼친 결과의 길이와 인덱스 개수·범위 검사를 유지한다. Windows JRE 6의 SDK gl-min-attribs·textures·uniforms와 init-array-with-loop 14개 검사 통과. BridgeWebGLShaderBounds는 Windows와 WSLg에서 정상 입력, 중복·예약 매크로, 과도한 배열과 잘못된 구문을 검증했다.
+
+### P73-05-b5d6b3a~b 크기 변경
+
+같은 크기를 다시 지정한 WebGL의 색·깊이·스텐실을 유지한다. 2D의 기존 초기화 규칙은 유지한다. WebGL 장치의 긴 축은 4,096으로 제한하고 나머지 축은 같은 배율로 줄여 최소 1로 할당한다. HTML/OffscreenCanvas의 요청 크기는 보존하며 viewport 초기값, scissor, readPixels와 복사의 범위에는 실제 그리기 버퍼 크기를 사용한다. 포화된 정수 크기는 여전히 거부한다.
+이전 20,000 입력은 비례 축소 대상으로 바뀌어 별도로 정상 동작을 시험한다. 이전 강제 손실 시험은 정수 포화 입력 4,294,967,296을 사용한다. 1.0.4 SDK drawingbuffer 3개, render-after-resize, zero-sized-canvas에서 123개 검사 통과. WSLg에서 제목 갱신 직후 마지막 화상이 아직 그려지지 않은 경우가 있어 화면 반영을 최대 3초 확인하도록 했다.

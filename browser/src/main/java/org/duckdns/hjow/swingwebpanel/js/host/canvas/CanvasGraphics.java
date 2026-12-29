@@ -63,8 +63,8 @@ public final class CanvasGraphics {
     /** Clears and replaces the target on a dimension change. / 크기가 바뀌면 대상을 교체하고 지운다. */
     void reset() {
         // 크기가 0인 축에는 최소 버퍼만 두고 문서에는 빈 캔버스를 노출한다.
-        if (device != null && (canvas.bitmap().isTooLarge()
-                || !device.resize(Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight())))) release();
+        if (device != null && (!canvas.scalable()
+                || !device.resize(canvas.drawingWidth(), canvas.drawingHeight()))) release();
     }
 
     /** Updates the GPU clip rectangle. / GPU 자르기 영역을 갱신한다.

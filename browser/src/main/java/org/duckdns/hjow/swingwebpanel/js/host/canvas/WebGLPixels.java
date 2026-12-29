@@ -70,7 +70,7 @@ final class WebGLPixels {
      * @return readable color storage / 읽을 색상 저장 공간 */
     WebGLTextures.Level source() {
         if (gl.frames.custom()) return gl.frames.level(0);
-        return new WebGLTextures.Level(Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()),
+        return new WebGLTextures.Level(canvas.drawingWidth(), canvas.drawingHeight(),
                 canvas.isOpaque() ? 0x1907 : 0x1908, 0x1401);
     }
 
@@ -111,8 +111,8 @@ final class WebGLPixels {
         }
         int left = Math.max(0, x), bottom = Math.max(0, y);
         WebGLTextures.Level color = gl.frames.custom() ? gl.frames.level(0) : null;
-        int right = (int) Math.min(color == null ? Math.max(1, canvas.getWidth()) : color.width, (long)x + w);
-        int top = (int) Math.min(color == null ? Math.max(1, canvas.getHeight()) : color.height, (long)y + h);
+        int right = (int) Math.min(color == null ? canvas.drawingWidth() : color.width, (long)x + w);
+        int top = (int) Math.min(color == null ? canvas.drawingHeight() : color.height, (long)y + h);
         int width = Math.max(0, right - left), height = Math.max(0, top - bottom);
         byte[] data = null;
         if (width > 0 && height > 0) {

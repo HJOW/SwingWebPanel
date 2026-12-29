@@ -242,7 +242,7 @@ public final class WebGLPageTest {
             for (int i = 0; i < 4; i++) {
                 String state = run(other, "var d=new OffscreenCanvas(5,5),g=d.getContext('webgl');"
                         + "var t=c.getContext('2d');t.fillStyle='blue';t.fillRect(0,0,60,60);"
-                        + "d.width=20000;document.title=[g.isContextLost(),g.drawingBufferWidth,"
+                        + "d.width=4294967296;document.title=[g.isContextLost(),g.drawingBufferWidth,"
                         + "t.getImageData(1,1,1,1).data[2]," + i + "].join(',')");
                 Check.equal("true,0,255," + i, state, "isolated resource rejection");
                 Check.equal("running" + i, run(other, "var g=c.getContext('webgl'),i=0;"
@@ -297,7 +297,7 @@ public final class WebGLPageTest {
                 SwingWebPanel tab = new SwingWebPanel();
                 try {
                     String state = run(tab, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
-                            + "var x=new OffscreenCanvas(6,7),other=x.getContext('webgl');x.height=20000;"
+                            + "var x=new OffscreenCanvas(6,7),other=x.getContext('webgl');x.height=4294967296;"
                             + "document.title=other.isContextLost()&&!g.isContextLost()?'lost':'failed'}");
                     if ("absent".equals(state) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
                         Check.skip("No hardware device");
@@ -559,6 +559,32 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Checks bounded WebGL allocation without changing requested dimensions.
+     * 요청한 크기 변경 없이 제한한 WebGL 장치 할당을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLScaledBuffer() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "c.width=20000;c.height=500;var g=c.getContext('webgl');"
+                    + "if(!g)document.title='absent';else{var r=[c.width,c.height,g.drawingBufferWidth,g.drawingBufferHeight,"
+                    + "g.getParameter(g.VIEWPORT).join('.')];g.clearColor(0,1,0,1);g.clear(g.COLOR_BUFFER_BIT);"
+                    + "var a=new Uint8Array(8);g.readPixels(4095,101,2,1,g.RGBA,g.UNSIGNED_BYTE,a);r.push(a.join('.'));"
+                    + "c.width=12;c.height=8;r.push(g.drawingBufferWidth,g.drawingBufferHeight,g.getError());"
+                    + "var o=new OffscreenCanvas(5,20000),h=o.getContext('webgl');"
+                    + "r.push(o.height,h.drawingBufferHeight,h.drawingBufferWidth,h.isContextLost());document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                Check.skip("No accelerated device");
+            }
+            Check.equal("20000,500,4096,102,0.0.4096.102,0.255.0.255.0.0.0.0,12,8,0,20000,4096,1,false", result, "scaled buffer");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Checks that compositing leaves the Swing image, user FBO and masks intact.
      * 합성 후 Swing 그림, 사용자 FBO와 쓰기 마스크가 보존되는지 확인한다.
      * @throws Exception on failure / 실패 시 */
@@ -668,6 +694,12 @@ public final class WebGLPageTest {
             }
             Check.equal("255.0.0.0.255.0.0.0.255:0", result, "moving triangle");
             BufferedImage image = paint(panel);
+            long deadline = System.currentTimeMillis() + 3000;
+            // 제목 변경과 렌더러의 마지막 그림 반영은 별도 EDT 작업으로 도착할 수 있다.
+            while (image.getRGB(100, 40) != 0xffff0000 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10);
+                image = paint(panel);
+            }
             Check.equal(0xffff0000, image.getRGB(100, 40), "last triangle position");
             Check.isTrue(image.getRGB(20, 40) != 0xffff0000, "no stale triangle");
             panel.setPage("about:blank");
@@ -802,7 +834,7 @@ public final class WebGLPageTest {
                     + "v.push(g.getError(),g.isContextLost());postMessage(v.join(','))},0)});"
                     + "c.addEventListener('webglcontextrestored',function(){g.clearColor(0,0,1,1);g.clear(g.COLOR_BUFFER_BIT);"
                     + "var a=new Uint8Array(4);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,a);"
-                    + "v.push(g.drawingBufferWidth,a.join('.'));x.loseContext()});c.width=20000;v.push(g.drawingBufferWidth)}"));
+                    + "v.push(g.drawingBufferWidth,a.join('.'));x.loseContext()});c.width=4294967296;v.push(g.drawingBufferWidth)}"));
             server.routeFixed("/worker-loss", TestHttpServer.Response.html("<script>var w=new Worker('/loss.js');"
                     + "w.onmessage=function(e){document.title=e.data;w.terminate()};w.onerror=function(e){document.title='error '+e.message}</script>"));
             server.start();

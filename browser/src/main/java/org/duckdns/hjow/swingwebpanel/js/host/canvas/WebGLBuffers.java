@@ -77,7 +77,7 @@ final class WebGLBuffers {
      * @param canvas initial dimensions / 초기 크기 */
     WebGLBuffers(WebGLContext gl, CanvasSurface canvas) {
         this.gl = gl;
-        viewport = new int[] { 0, 0, Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()) };
+        viewport = new int[] { 0, 0, canvas.drawingWidth(), canvas.drawingHeight() };
         attributes = new Attribute[Math.max(0, Math.min(16, gl.object(25, 0, 0, null)))];
         // 장치가 지원하는 각 슬롯을 기본값으로 초기화한다.
         for (int i = 0; i < attributes.length; i++) attributes[i] = new Attribute();

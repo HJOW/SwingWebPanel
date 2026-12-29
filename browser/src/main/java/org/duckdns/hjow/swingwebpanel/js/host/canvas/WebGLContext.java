@@ -184,7 +184,7 @@ final class WebGLContext {
         this.pixels = new WebGLPixels(this, canvas);
         this.textures = new WebGLTextures(this, pixels, bindings);
         this.frames = new WebGLFramebuffers(this, textures);
-        box = new int[] { 0, 0, Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()) };
+        box = new int[] { 0, 0, canvas.drawingWidth(), canvas.drawingHeight() };
     }
 
     /** Opens a clean drawing buffer. / 초기화된 그리기 버퍼를 연다.
@@ -192,8 +192,8 @@ final class WebGLContext {
      * @param a creation attributes / 생성 속성
      * @return ready device or null / 준비된 장치 또는 null */
     private static Surface open(CanvasSurface canvas, Attributes a) {
-        if (canvas.bitmap().isTooLarge()) return null;
-        Surface device = NativeBridges.openGraphics(true, 2, Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()));
+        if (!canvas.scalable()) return null;
+        Surface device = NativeBridges.openGraphics(true, 2, canvas.drawingWidth(), canvas.drawingHeight());
         if (device == null) return null;
         if (device.command(60, new int[] { a.depth ? 1 : 0, a.stencil ? 1 : 0, a.alpha ? 0 : 1 }, null, null) != 0) {
             device.close();
@@ -349,8 +349,8 @@ final class WebGLContext {
             if (canvas.webgl != null) return bridge.toJs(canvas.webgl);
             if (canvas.hasContext() || canvas.isDisposed() || !host.graphicsEnabled() || bridge.getInterface(NAME) == null) return Js.NULL;
             Surface device = open(canvas, attributes);
-            if (device == null && !canvas.bitmap().isTooLarge()
-                    && bindings.retireDevice(Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()))) {
+            if (device == null && canvas.scalable()
+                    && bindings.retireDevice(canvas.drawingWidth(), canvas.drawingHeight())) {
                 device = open(canvas, attributes);
             }
             if (device == null) return Js.NULL;
@@ -468,7 +468,7 @@ final class WebGLContext {
                 public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
                     WebGLContext state = receiver(self);
                     if ("canvas".equals(key)) return ((Wrapper) self).element;
-                    int size = "drawingBufferWidth".equals(key) ? state.canvas.getWidth() : state.canvas.getHeight();
+                    int size = "drawingBufferWidth".equals(key) ? state.canvas.drawingWidth() : state.canvas.drawingHeight();
                     return Js.num(state.graphics.isLost() ? 0 : Math.max(1, size));
                 }
             }), null, true, true);
