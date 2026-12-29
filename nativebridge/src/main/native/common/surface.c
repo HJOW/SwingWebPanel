@@ -36,6 +36,8 @@
     X(void, BlendFuncSeparate, (unsigned, unsigned, unsigned, unsigned)) X(void, SampleCoverage, (float, unsigned char)) \
     X(void, PolygonOffset, (float, float)) X(void, LineWidth, (float)) X(void, Hint, (unsigned, unsigned)) \
     X(void, GetFloatv, (unsigned, float *)) X(void, Flush, (void)) X(void, Finish, (void)) \
+    X(void, GetShaderPrecisionFormat, (unsigned, unsigned, int *, int *)) \
+    X(void, VertexAttrib4f, (unsigned, float, float, float, float)) \
     X(void, ColorMask, (unsigned char, unsigned char, unsigned char, unsigned char)) \
     X(unsigned, CreateShader, (unsigned)) X(void, DeleteShader, (unsigned)) \
     X(void, ShaderSource, (unsigned, int, const char *const *, const int *)) \
@@ -522,10 +524,10 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     // 인수가 모자랄 때 나머지 칸을 암묵적인 0으로 해석하지 않는다.
     int arity = 2;
     switch (op) {
-        case 54: case 60: case 67: case 69: arity = 3; break;
+        case 54: case 60: case 67: case 69: case 102: arity = 3; break;
         case 22: case 23: case 24: case 40: case 83: case 90: case 91:
         case 92: case 94: arity = 4; break;
-        case 72: arity = 5; break;
+        case 72: case 103: arity = 5; break;
         case 20: arity = 6; break;
         case 55: case 56: arity = 8; break;
         default: break;
@@ -752,6 +754,31 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 100:
             if (object) s->Finish();
             else s->Flush();
+            break;
+        case 101: {
+            int limits[2] = { 0, 0 };
+            // MAX_VIEWPORT_DIMS 두 값과 단일 정수 한도만 허용한다.
+            if (object != 0x0d3a && object != 0x0d50 && object != 0x8dfb
+                    && object != 0x8dfc && object != 0x8dfd) return 0x500;
+            s->GetIntegerv(object, limits);
+            v[0] = limits[0];
+            v[1] = limits[1];
+            (*env)->SetIntArrayRegion(env, values, 0, 2, v);
+            return (jint)s->GetError();
+        }
+        case 102: {
+            int precision[3] = { 0, 0, 0 };
+            if ((object != 0x8b30 && object != 0x8b31) || param < 0x8df0 || param > 0x8df5) return 0x500;
+            s->GetShaderPrecisionFormat(object, param, precision, precision + 2);
+            v[0] = precision[0];
+            v[1] = precision[1];
+            v[2] = precision[2];
+            (*env)->SetIntArrayRegion(env, values, 0, 3, v);
+            return (jint)s->GetError();
+        }
+        case 103:
+            if (object >= (unsigned)s->attributes) return 0x501;
+            s->VertexAttrib4f(object, realValue(v[1]), realValue(v[2]), realValue(v[3]), realValue(v[4]));
             break;
         default: return 0x0500;
     }

@@ -66,6 +66,8 @@ final class WebGLBuffers {
         boolean normalized;
         /** Array enabled. / 배열 활성 여부다. */
         boolean enabled;
+        /** Generic value when the array is disabled. / 배열을 끌 때 사용하는 기본값이다. */
+        float[] generic = { 0, 0, 0, 1 };
         /** Last uploaded revision. / 마지막으로 올린 변경 번호다. */
         long uploaded = -1;
     }
@@ -294,6 +296,31 @@ final class WebGLBuffers {
         if (prepare(last)) gl.vertex(indexed ? 23 : 22, new int[] { mode, count, first, type }, data);
     }
 
+    /** Sets a constant vertex attribute without altering its captured buffer.
+     * 캡처한 버퍼를 유지한 채 상수 정점 값을 지정한다.
+     * @param index attribute index / 속성 인덱스
+     * @param name method / 메소드
+     * @param args arguments / 인수 */
+    private void constant(int index, String name, JsValue[] args) {
+        int width = name.charAt(12) - '0';
+        float[] next = { 0, 0, 0, 1 };
+        JsObject array = null;
+        if (name.endsWith("v")) {
+            if (!(args[1] instanceof JsObject)) throw JsException.typeError("Expected a vertex sequence");
+            array = (JsObject)args[1];
+            if (Ops.toLength(array.get("length")) < width) {
+                gl.fail(0x501);
+                return;
+            }
+        }
+        // 생략한 성분은 이전 값과 무관하게 기본값으로 돌아간다.
+        for (int i = 0; i < width; i++) {
+            next[i] = (float)Ops.toNumber(array == null ? args[i + 1] : array.get(Integer.toString(i)));
+        }
+        if (gl.vertex(103, new int[] { index, Float.floatToIntBits(next[0]), Float.floatToIntBits(next[1]),
+                Float.floatToIntBits(next[2]), Float.floatToIntBits(next[3]) }, null)) attributes[index].generic = next;
+    }
+
     /** Dispatches buffer and geometry calls. / 버퍼와 도형 호출을 처리한다.
      * @param bridge realm bridge / 영역 브리지
      * @param name method / 메서드
@@ -326,6 +353,7 @@ final class WebGLBuffers {
                 return Js.num(0);
             }
             if (key == 0x889f) return a.buffer == null ? Js.NULL : a.buffer;
+            if (key == 0x8626) return WebGLState.vector(bridge.getRealm(), a.generic, null);
             if (key == 0x8622) return Js.bool(a.enabled);
             if (key == 0x8623) return Js.num(a.size);
             if (key == 0x8624) return Js.num(a.stride);
@@ -352,6 +380,10 @@ final class WebGLBuffers {
                 a.uploaded = -1;
             }
         } else {
+            if (name.startsWith("vertexAttrib")) {
+                constant(index, name, args);
+                return Js.UNDEFINED;
+            }
             a.enabled = name.startsWith("enable");
             if (!a.enabled) {
                 gl.vertex(21, new int[] { index, 0 }, null);

@@ -10,6 +10,8 @@ import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.builtins.typed.ElementType;
+import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrays;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
 import org.duckdns.hjow.swingwebpanel.js.dom.HostObject;
 
@@ -58,6 +60,19 @@ final class WebGLContext {
     WebGLFramebuffers frames;
     /** Rasterization state. / 래스터화 상태다. */
     private WebGLState state;
+
+    /** Reports the actual numeric range of a shader stage. / 셰이더 단계의 실제 수 범위를 보고한다. */
+    private static final class Precision extends JsObject {
+        /** Exposes a fresh read-only precision report. / 읽기 전용 정밀도 결과를 만든다.
+         * @param bridge script bridge / 스크립트 브리지
+         * @param v minimum, maximum, precision / 최소, 최대, 정밀도 */
+        Precision(DomBridge bridge, int[] v) {
+            super(bridge.getInterface("WebGLShaderPrecisionFormat").getPrototype());
+            defineData("rangeMin", Js.num(v[0]), false, true, false);
+            defineData("rangeMax", Js.num(v[1]), false, true, false);
+            defineData("precision", Js.num(v[2]), false, true, false);
+        }
+    }
 
     /** Converted Web IDL settings. / 변환한 Web IDL 설정이다. */
     private static final class Attributes {
@@ -319,6 +334,7 @@ final class WebGLContext {
         JsObject proto = info.getPrototype();
         bridge.defineInterface("WebGLUniformLocation", null, WebGLUniforms.Location.class, new String[0]);
         bridge.defineInterface("WebGLActiveInfo", null, WebGLUniforms.Active.class, new String[0]);
+        bridge.defineInterface("WebGLShaderPrecisionFormat", null, Precision.class, new String[0]);
         bridge.defineInterface("WebGLTexture", null, WebGLTextures.Texture.class, new String[0]);
         bridge.defineInterface("WebGLFramebuffer", null, WebGLFramebuffers.Frame.class, new String[0]);
         bridge.defineInterface("WebGLRenderbuffer", null, WebGLFramebuffers.Render.class, new String[0]);
@@ -333,6 +349,10 @@ final class WebGLContext {
         // 생성자와 프로토타입에 동일한 상수를 설치한다.
         for (String pair : new String[] { "COLOR_BUFFER_BIT:4000", "DEPTH_BUFFER_BIT:100", "STENCIL_BUFFER_BIT:400",
                 "RED_BITS:d52", "GREEN_BITS:d53", "BLUE_BITS:d54", "ALPHA_BITS:d55", "DEPTH_BITS:d56", "STENCIL_BITS:d57",
+                "CURRENT_VERTEX_ATTRIB:8626", "MAX_VIEWPORT_DIMS:d3a", "SUBPIXEL_BITS:d50", "COMPRESSED_TEXTURE_FORMATS:86a3",
+                "UNSIGNED_INT:1405", "DEPTH_COMPONENT:1902", "MAX_VERTEX_UNIFORM_VECTORS:8dfb", "MAX_VARYING_VECTORS:8dfc",
+                "MAX_FRAGMENT_UNIFORM_VECTORS:8dfd", "SHADING_LANGUAGE_VERSION:8b8c", "VENDOR:1f00", "RENDERER:1f01", "VERSION:1f02",
+                "LOW_FLOAT:8df0", "MEDIUM_FLOAT:8df1", "HIGH_FLOAT:8df2", "LOW_INT:8df3", "MEDIUM_INT:8df4", "HIGH_INT:8df5",
                 "FRAMEBUFFER:8d40", "RENDERBUFFER:8d41", "FRAMEBUFFER_BINDING:8ca6", "RENDERBUFFER_BINDING:8ca7",
                 "TEXTURE:1702", "COLOR_ATTACHMENT0:8ce0", "DEPTH_ATTACHMENT:8d00", "STENCIL_ATTACHMENT:8d20",
                 "DEPTH_STENCIL_ATTACHMENT:821a", "FRAMEBUFFER_COMPLETE:8cd5", "FRAMEBUFFER_INCOMPLETE_ATTACHMENT:8cd6",
@@ -422,6 +442,8 @@ final class WebGLContext {
                 "createBuffer0", "bindBuffer2", "bufferData3", "bufferSubData3", "isBuffer1", "deleteBuffer1",
                 "getBufferParameter2", "vertexAttribPointer6", "enableVertexAttribArray1", "disableVertexAttribArray1",
                 "getVertexAttrib2", "getVertexAttribOffset2", "drawArrays3", "drawElements4", "viewport4",
+                "vertexAttrib1f2", "vertexAttrib2f3", "vertexAttrib3f4", "vertexAttrib4f5", "getShaderPrecisionFormat2",
+                "vertexAttrib1fv2", "vertexAttrib2fv2", "vertexAttrib3fv2", "vertexAttrib4fv2",
                 "getActiveAttrib2", "getActiveUniform2", "getUniformLocation2", "getUniform2",
                 "uniform1f2", "uniform2f3", "uniform3f4", "uniform4f5", "uniform1i2", "uniform2i3", "uniform3i4", "uniform4i5",
                 "uniform1fv2", "uniform2fv2", "uniform3fv2", "uniform4fv2", "uniform1iv2", "uniform2iv2", "uniform3iv2", "uniform4iv2",
@@ -560,6 +582,10 @@ final class WebGLContext {
             }
         } else {
             // 나머지 연산은 준비된 컨텍스트에서만 처리한다.
+            if ("getShaderPrecisionFormat".equals(name)) {
+                int[] v = { Ops.toInt32(args[0]), Ops.toInt32(args[1]), 0 };
+                return vertex(102, v, null) ? new Precision(bridge, v) : Js.NULL;
+            }
             if (state.call(name, args)) return Js.UNDEFINED;
             if ("pixelStorei".equals(name)) {
                 pixels.set(Ops.toInt32(args[0]), Ops.toInt32(args[1]));
@@ -572,6 +598,18 @@ final class WebGLContext {
             if ("getParameter".equals(name)) {
                 int key = Ops.toInt32(args[0]);
                 if (key == 0x8b8d) return programs.current();
+                // 장치 식별 문자열은 직접 노출하지 않는다.
+                if (key == 0x1f00) return Js.str("SwingWebPanel");
+                if (key == 0x1f01) return Js.str("WebGL hardware renderer");
+                if (key == 0x1f02) return Js.str("WebGL 1.0 (SwingWebPanel)");
+                if (key == 0x8b8c) return Js.str("WebGL GLSL ES 1.0 (SwingWebPanel)");
+                if (key == 0x86a3) return TypedArrays.newTypedArray(r, ElementType.UINT32,
+                        TypedArrays.newArrayBuffer(r, new byte[0]), 0, 0);
+                if (key == 0xd50 || key >= 0x8dfb && key <= 0x8dfd) return Js.num(object(101, key, 0, null));
+                if (key == 0xd3a) {
+                    int[] limits = { key, 0 };
+                    return vertex(101, limits, null) ? WebGLState.vector(r, null, limits) : Js.NULL;
+                }
                 if (key >= 0xd52 && key <= 0xd57) return Js.num(object(73, key, 0, null));
                 if (key == 0xc11) return Js.bool(clipped);
                 if (key == 0xc10) return WebGLState.vector(r, null, box);
@@ -588,7 +626,7 @@ final class WebGLContext {
             }
             if (name.indexOf("ramebuffer") >= 0 || name.indexOf("enderbuffer") >= 0) return frames.call(bridge, name, args);
             if (name.indexOf("Buffer") >= 0 || name.startsWith("buffer") || name.indexOf("VertexAttrib") >= 0
-                    || "vertexAttribPointer".equals(name) || name.startsWith("draw") || "viewport".equals(name)) {
+                    || name.startsWith("vertexAttrib") || name.startsWith("draw") || "viewport".equals(name)) {
                 return buffers.call(bridge, name, args, programs);
             }
             if (name.endsWith("Texture") || name.startsWith("tex") || "getTexParameter".equals(name) || "generateMipmap".equals(name)) {

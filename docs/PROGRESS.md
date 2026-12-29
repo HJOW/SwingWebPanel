@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b1 (2026-12-29) ===
+
+현재 작업 번호: P73-05-b1
+
+완료한 내용: WebGL 상수 19개와 장치 한도·셰이더 정밀도·버전 조회 및 상수 정점 속성 8개 메소드를 추가했다.
+
+변경 파일: WebGLContext, WebGLBuffers, WebGLPageTest, surface.c, 4종 바이너리, AGENTS.md, 이 문서.
+
+검증 결과: Windows JRE 6 Khronos 1.0.3 constants-and-properties 4건, gl-get-calls 312건, gl-getstring 7건 통과. Windows 6u45·WSLg 17의 BridgeWebGLConstants에서 노란 삼각형 확인. Maven Canvas 112건, sourcecheck 36개 위반 0건.
+
+미해결 사항: Windows JNI와 GL의 정수 포인터 형식을 분리한 뒤 네 대상을 재빌드했다. 전체 적합성은 초기 빌드로 실행 중이다.
+
+다음 작업 번호: P73-05-b2.
+
 === P73-05-a (2026-12-29) ===
 
 현재 작업 번호: P73-05-a
@@ -11710,6 +11724,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b1 | WebGL 상수 19개와 장치 한도·셰이더 정밀도·버전 조회 및 상수 정점 속성 8개 메소드를 추가했다.
 
 - 2026-12-29 | P73-05-a | 고정한 Khronos WebGL 시험 목록 파서와 원본 iframe 실행·결과 수집을 독립 모듈 시험에 추가했다.
 
