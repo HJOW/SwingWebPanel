@@ -298,3 +298,11 @@ JRE 6u45에서 SDK 1.0.4 선택식 `ogles/GL/(array/|build/|control_flow/|mat/|s
 기본 자료형, 상수 길이 배열과 구조체의 일반 변수 선언을 분해해 초기화한다. 지역 변수는 선언 직후, 별도 실행이 필요한 전역 변수는 main 진입 시 파일 끝에 정의한 내부 함수에서 순서대로 초기화한다. uniform 등 외부 입력과 구조체 필드 선언 자체에는 대입을 삽입하지 않는다. 임의 전역 호출을 허용하지 않으며, 선언 형태와 생성 길이에 제한이 있다. 모든 GLSL 문법의 초기화를 지원하는 단계는 아니다.
 
 Windows SDK 1.0.4 `uniform-structs|struct-specifiers|empty-declaration|fragcolor-fragdata|uninitialized-local-global|global-variable-init|shaders/fragdata|ogles/GL/build/build_0(01|09|17)|glsl-function-texture2dprojlod` 11페이지 268건 통과. 중간에 확인된 구조체 필드·빈 선언·gl_FragData invariant와 main 뒤의 전역 선언 문제를 수정한 뒤의 결과다. BridgeWebGLInitialization에서 드로우마다 달라지는 uniform과 지역·전역 영 초기화를 실제 화소로 확인했다(Windows 6u45, WSLg 17).
+
+### P73-05-b5d7d2b·c1 셰이더 선언과 이름
+
+Windows JRE 6u45에서 SDK 1.0.4의 `invarian|precision-mismatch|uniform-structs|precision-qual|gl-min-uniform|function-scoped|functional-scoping|struct-nesting|struct-unary|struct-specifiers|global-variable-init|uninitialized-local-global|ogles/GL/build/build_0(01|09|17)` 20페이지 372건 통과. 단계마다 정밀도와 불변 지정을 분리하고 링크 전에 비교한다. 함수 매개변수를 같은 범위에서 재선언하거나 구조체를 다섯 단계로 중첩한 경우도 검사했다.
+
+ES 1.00 식별자가 후속 판과 드라이버의 예약어에 걸리면 컴파일·속성 지정·위치 조회에서 같은 이름으로 치환하고 활성 변수 경로는 원래 이름으로 복원한다. 외부의 이름 길이 제한은 256자를 유지한다. Windows와 WSLg의 BridgeWebGL 35/35에서 구조체 필드 X__Xu와 uint 속성, buffer uniform, length 내장 함수 및 내부 이름 조회 차단을 확인했다. 네 대상 라이브러리를 다시 빌드했다.
+
+SDK의 shader-with-non-reserved-words 8페이지 2,472건 통과. shader-with-double-underscore의 정점 셰이더는 통과했다. 같은 페이지의 프래그먼트 셰이더는 정점 전용 `attribute vec4 foo__bar;`를 선언하며 컴파일 성공을 요구한다. 현재 드라이버가 단계 오류로 거부하여 원본 결과는 FAIL이다. 원본이나 단계 검사를 완화하지 않았다.

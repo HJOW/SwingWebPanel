@@ -560,7 +560,8 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     int result = 0;
     const char *source = NULL;
     if (op == 2 || (op >= 14 && op <= 16)) {
-        if (!text || (*env)->GetStringLength(env, text) > (op == 2 ? 65536 : 256)) return 0x0501;
+        /* Java의 공개 이름은 256자까지다. 내부 치환 후에도 활성 이름 버퍼 안에서만 허용한다. */
+        if (!text || (*env)->GetStringLength(env, text) > (op == 2 ? 65536 : 1023)) return 0x0501;
         source = (*env)->GetStringUTFChars(env, text, NULL);
         if (!source) return -1;
     }

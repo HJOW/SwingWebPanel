@@ -209,7 +209,7 @@ final class WebGLPrograms {
         if (clean != null) clean = WebGLShaderLoops.validate(clean);
         if (clean != null && shader.stage == 0x8b31) clean = WebGLUniforms.vertexIndices(clean);
         if (clean == null || clean.indexOf('#') >= 0 || !bounded(clean)
-                || java.util.regex.Pattern.compile("\\b(while|do|buffer|shared)\\b|\\b_?webgl_").matcher(clean).find()) return;
+                || java.util.regex.Pattern.compile("\\b(while|do)\\b|\\b_?webgl_").matcher(clean).find()) return;
         // 다중 그리기 버퍼 확장을 제공하지 않으므로 출력은 첫 위치만 허용한다.
         if (clean.indexOf("gl_FragData") >= 0
                 && java.util.regex.Pattern.compile("\\bgl_FragData\\s*\\[(?!\\s*0\\s*\\])").matcher(clean).find()) return;
@@ -218,10 +218,10 @@ final class WebGLPrograms {
         clean = WebGLDeclarations.initialize(clean);
         if (clean == null || !bounded(clean)) return;
 
-
         String prefix = preprocessor.invariantAll ? "#version 100\n#pragma STDGL invariant(all)\n" : "#version 100\n";
-        if (prefix.length() + clean.length() > 65536) return;
-        shader.compiled = gl.object(2, shader.id, 0, prefix + clean) == 1;
+        String driver = WebGLNames.driver(clean);
+        if (prefix.length() + driver.length() > 65536) return;
+        shader.compiled = gl.object(2, shader.id, 0, prefix + driver) == 1;
         if (shader.compiled) shader.compiledSource = clean;
         shader.log = gl.log(false, shader.id);
     }
@@ -379,9 +379,9 @@ final class WebGLPrograms {
             if (key.length() > 256 || !key.matches("[a-zA-Z_0-9.\\[\\]]*")) gl.fail(0x501);
             else if (name.startsWith("bind")) {
                 if (key.startsWith("gl_") || key.startsWith("webgl_") || key.startsWith("_webgl_")) gl.fail(0x502);
-                else gl.object(14, p.id, param, key);
+                else gl.object(14, p.id, param, WebGLNames.driver(key));
             } else if (!p.linked) gl.fail(0x502);
-            else return Js.num(gl.object(15, p.id, 0, key));
+            else if (!key.startsWith("webgl_")) return Js.num(gl.object(15, p.id, 0, WebGLNames.driver(key)));
             return name.startsWith("bind") ? Js.UNDEFINED : Js.num(-1);
         }
         if ("deleteProgram".equals(name)) {

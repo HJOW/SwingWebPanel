@@ -221,7 +221,7 @@ final class WebGLUniforms {
         StringBuilder name = new StringBuilder();
         // 이름은 ASCII 범위다. 널 문자 전까지만 읽는다.
         for (int i = 0; i < bytes.length && bytes[i] != 0; i++) name.append((char)(bytes[i] & 127));
-        return new Active(bridge.getInterface("WebGLActiveInfo").getPrototype(), name.toString(), values[0], values[1]);
+        return new Active(bridge.getInterface("WebGLActiveInfo").getPrototype(), WebGLNames.original(name.toString()), values[0], values[1]);
     }
 
     /** Checks actual attribute slots, counting each matrix column.
@@ -237,7 +237,7 @@ final class WebGLUniforms {
         for (int i = 0; i < count; i++) {
             Active a = active(bridge, p, i, false);
             if (a == null) return -1;
-            int first = gl.object(15, p.id, 0, a.name);
+            int first = gl.object(15, p.id, 0, WebGLNames.driver(a.name));
             int width = a.type >= 0x8b5a && a.type <= 0x8b5c ? a.type - 0x8b58 : 1;
             if (first < 0 || first > limit - width) return -1;
             int mask = ((1 << width) - 1) << first;
@@ -268,7 +268,7 @@ final class WebGLUniforms {
             for (int j = 0; j < length; j++) {
                 String key = j == 0 ? a.name : pos < 0 ? a.name + "[" + j + "]"
                         : a.name.substring(0, pos) + "[" + j + "]" + a.name.substring(pos + 3);
-                int location = gl.object(16, p.id, 0, key);
+                int location = gl.object(16, p.id, 0, WebGLNames.driver(key));
                 if (location < 0) return null;
                 slots[next++] = location;
                 slots[next++] = a.type;
@@ -321,7 +321,8 @@ final class WebGLUniforms {
                 gl.fail(0x501);
                 return Js.NULL;
             }
-            int slot = gl.object(16, p.id, 0, key);
+            if (key.startsWith("webgl_") || key.indexOf(".webgl_") >= 0) return Js.NULL;
+            int slot = gl.object(16, p.id, 0, WebGLNames.driver(key));
             if (slot < 0) return Js.NULL;
             int count = gl.object(11, p.id, 0x8b86, null);
             // 배열 요소는 드라이버가 보고한 첫 원소와 같은 형식을 사용한다.

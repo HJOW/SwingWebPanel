@@ -754,6 +754,33 @@ public final class WebGLPageTest {
             + "function draw(d,x,y,b,t){g.uniform1f(z,d);g.uniform4f(paint,x,y,b,t);g.drawArrays(g.TRIANGLES,0,3)}"
             + "function pixel(){var bytes=new Uint8Array(4);g.readPixels(60,40,1,1,g.RGBA,g.UNSIGNED_BYTE,bytes);return bytes.join('.')}";
 
+    /** Checks name translation across pre-link binding and active variable queries.
+     * 링크 전 속성 지정과 활성 변수 조회에서 이름 치환을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLShaderNames() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + "var p=g.createProgram();function add(k,t){var s=g.createShader(k);g.shaderSource(s,t);"
+                    + "g.compileShader(s);g.attachShader(p,s);return g.getShaderSource(s)==t}"
+                    + "g.bindAttribLocation(p,3,'uint');var same=add(g.VERTEX_SHADER,'attribute vec4 uint;"
+                    + "void main(){gl_Position=uint*length(uint);}');add(g.FRAGMENT_SHADER,'precision mediump float;"
+                    + "struct S{vec4 X__Xu;};uniform S buffer;void main(){gl_FragColor=buffer.X__Xu;}');"
+                    + "g.linkProgram(p);g.useProgram(p);var u=g.getUniformLocation(p,'buffer.X__Xu');"
+                    + "g.uniform4f(u,1,2,3,4);document.title=[same,g.getActiveAttrib(p,0).name,g.getAttribLocation(p,'uint'),"
+                    + "g.getAttribLocation(p,'webgl_Nuint'),g.getActiveUniform(p,0).name,g.getUniform(p,u)[2],"
+                    + "g.getUniformLocation(p,'webgl_Nbuffer.X__Xu')===null,g.getError()].join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                Check.skip("No accelerated device");
+            }
+            Check.equal("true,uint,3,-1,buffer.X__Xu,3,true,0", result, "public shader names");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Links alternating stages to check qualifier lifetime and rejected redeclarations.
      * 한정자의 수명과 재선언 거부를 확인하려고 셰이더 단계를 번갈아 링크한다.
      * @throws Exception on failure / 실패 시 */
