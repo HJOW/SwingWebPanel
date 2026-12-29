@@ -1976,6 +1976,35 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks floating depth uploads and subimages without altering caller memory.
+     * 호출자 메모리를 보존하며 실수 깊이의 전체와 부분 전송을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2DepthClamp() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],p=program(g,'uniform highp sampler2D s;void main(){"
+                    + "float a=texelFetch(s,ivec2(0,0),0).r,b=texelFetch(s,ivec2(1,0),0).r;"
+                    + "color=vec4(a==0.?1.:0.,b==1.?1.:0.,b==.5?1.:0.,1.);}');"
+                    + "var t=g.TEXTURE_2D,d=g.DEPTH_COMPONENT,v=new Float32Array([-2,3,.5]);"
+                    + "g.bindTexture(t,g.createTexture());g.texParameteri(t,g.TEXTURE_MIN_FILTER,g.NEAREST);"
+                    + "g.texParameteri(t,g.TEXTURE_MAG_FILTER,g.NEAREST);"
+                    + "g.texImage2D(t,0,g.DEPTH_COMPONENT32F,2,1,0,d,g.FLOAT,v);r.push(pixel(),g.getError());"
+                    + "g.texSubImage2D(t,0,1,0,1,1,d,g.FLOAT,v,2);r.push(pixel(),g.getError());"
+                    + "g.bindBuffer(g.PIXEL_UNPACK_BUFFER,g.createBuffer());g.bufferData(g.PIXEL_UNPACK_BUFFER,v,g.STATIC_DRAW);"
+                    + "g.texSubImage2D(t,0,1,0,1,1,d,g.FLOAT,4);r.push(pixel(),g.getError());"
+                    + "var a=new Float32Array(3);g.getBufferSubData(g.PIXEL_UNPACK_BUFFER,0,a);"
+                    + "r.push(a.join('/'),v.join('/'),g.getError());document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("255.255.0.255,0,255.0.255.255,0,255.255.0.255,0,-2/3/0.5,-2/3/0.5,0", result, "DepthClamp");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Checks depth samples and shadow comparisons.
      * 깊이 표본과 그림자 비교를 확인한다.
      * @throws Exception on failure / 실패 시 */

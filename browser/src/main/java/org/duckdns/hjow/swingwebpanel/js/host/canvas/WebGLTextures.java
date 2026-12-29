@@ -669,6 +669,16 @@ final class WebGLTextures {
                 System.arraycopy(data, origin + rows[1] * i, result, pos, row);
             }
         }
+        // ES 3.0 §3.8.3의 깊이 변환은 실수 형식에도 적용한다. 스텐실과 원본 버퍼는 보존한다.
+        if (format == 0x1902 && type == 0x1406 || format == 0x84f9 && type == 0x8dad) {
+            java.nio.ByteBuffer packed = java.nio.ByteBuffer.wrap(result).order(java.nio.ByteOrder.nativeOrder());
+            // 각 화소의 첫 번째 32비트가 깊이 성분이다.
+            for (int i = 0; i < result.length; i += bpp) {
+                float value = packed.getFloat(i);
+                if (value < 0 || value > 1) packed.putFloat(i, value < 0 ? 0f : 1f);
+            }
+        }
+
         boolean hasAlpha = format == 0x1908 || format == 0x190a || format == 0x8c42 || format == 0x8d99;
         if (pixels.multiply && hasAlpha && type == 0x140b) {
             java.nio.ByteBuffer packed = java.nio.ByteBuffer.wrap(result).order(java.nio.ByteOrder.LITTLE_ENDIAN);

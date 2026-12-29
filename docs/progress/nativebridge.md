@@ -512,3 +512,9 @@ SDK 2.0.0 Windows x64 JRE 6u45, Radeon. rep190은 12개 중 9개 통과, 1개 �
 | vertexarrays/single_attribute.output_type.int.html | 통과 4,290,477 | — |
 
 recheck197은 subscript195의 실행 복사본으로 페이지당 1,800,000ms를 허용했다. 별도로 고른 buffercopy.html도 99,876건 통과했고 두 페이지의 전체 시간은 401,784ms였다. 작업별 시간 한도를 올린 진단 기록은 원본 통과 수에서 제외한다.
+
+### P74-04-b2e3d3d1 실수 깊이 텍스처 (2026-12-29)
+
+[OpenGL ES 3.0.6](https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf) 2019-11-01 판 §3.8.3, 인쇄 126쪽을 2026-12-29 tools/webfetch JRE 25로 확인했다. 전송할 깊이값은 0~1로 제한한다. WebGLTextures.typed에서 정렬과 행·층 선택을 마친 사본의 실수 깊이에만 적용한다. 스텐실 워드와 일반 실수 색상은 그대로 둔다.
+
+Windows JRE 6u45 및 WSLg JRE 17의 WebGL2DepthClamp·DepthAttach·DepthSample 각 3개 통과. DEPTH_COMPONENT32F에 -2, 3, 0.5를 전송해 셰이더에서 각각 0, 1, 0.5와 같은지 검증했다. 부분 입력 오프셋과 픽셀 버퍼 오프셋을 적용한 뒤에도 JS 배열과 버퍼 원본은 변하지 않았다. SDK 2.0.0 shadowquick202는 두 페이지 모두 실수 깊이 비교 오류 1건을 보고한 뒤 스크립트 10초 제한에 도달했다. 전송 단계 수정만으로는 원본 그림자 시험을 해결하지 못했다.
