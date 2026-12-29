@@ -66,6 +66,9 @@ public final class CanvasSurface {
     /** Optional accelerated context. / 선택형 가속 컨텍스트다. */
     private CanvasGraphics graphics;
 
+    /** Selected WebGL state, independent of its script wrapper. / 스크립트 래퍼와 분리된 WebGL 상태다. */
+    WebGLContext webgl;
+
     /** Adopts an isolated device only on an unclaimed surface. / 미선택 표면에만 독립 장치를 연결한다.
      * @param device new device of matching dimensions / 같은 크기의 새 장치
      * @param alpha allow transparency / 투명도 허용
@@ -595,6 +598,7 @@ public final class CanvasSurface {
         bitmapContext = null;
         if (graphics != null) graphics.release();
         graphics = null;
+        webgl = null;
         transferredImage = null;
     }
 

@@ -18,6 +18,9 @@ import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
  * 캔버스 패키지는 스크립트 호스트의 내부에 의존하지 않는다.
  */
 public interface CanvasHost {
+    /** Reads the graphics setting of this document. / 이 문서의 그래픽 설정을 읽는다.
+     * @return permission for new contexts / 새 컨텍스트 허용 여부 */
+    boolean graphicsEnabled();
 
     /**
      * Returns the realm of the page (use it only while the page lock is held, that is inside script calls).

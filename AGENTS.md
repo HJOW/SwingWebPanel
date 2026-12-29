@@ -3413,7 +3413,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
 선행 작업은 P72이다. P68-01에서 고정한 Khronos WebGL 1.0·GLSL ES 규격과 적합성 시험의 리비전을 사용한다. JavaScript와 DOM 연결은 `browser`에, 그래픽 API 호출과 필요한 셰이더 변환은 `nativebridge`에 둔다.
 
 - [ ] P73-01. `CanvasBindings`, `OffscreenBindings`와 `CanvasSurface`에 `webgl`·`experimental-webgl`을 연결한다. 같은 캔버스의 재요청, 2D·bitmaprenderer와의 모드 충돌, 속성, 전역 인터페이스, Worker 전송을 확인한다. 지원하지 않는 환경에서는 기존 null 반환과 인터페이스 미노출을 유지한다.
-  - [ ] P73-01-a. P72-02-b의 실제 문서 입력을 위해 `CanvasBindings`, `OffscreenBindings`, `CanvasGraphics`에 선택형 WebGL 1의 컨텍스트·속성·지우기와 가위 영역을 먼저 연결한다. 두 ID의 동일성, 2D와 bitmaprenderer 독점, 초기 화소 및 설정을 끈 경우를 검증한다.
+  - [x] P73-01-a. P72-02-b의 실제 문서 입력을 위해 `CanvasBindings`, `OffscreenBindings`, `CanvasGraphics`에 선택형 WebGL 1의 컨텍스트·속성·지우기와 가위 영역을 먼저 연결한다. 두 ID의 동일성, 2D와 bitmaprenderer 독점, 초기 화소 및 설정을 끈 경우를 검증한다.
   - [ ] P73-01-b. `Worker`의 OffscreenCanvas 생성·이전과 이미 컨텍스트가 있는 객체의 전송 거부, 종료 후 소유권을 검사한다.
   - [ ] P73-01-c. `DomBridge`에서 가속 가능 여부와 전역 객체 노출, 속성 변환 오류, 설정 변경 뒤의 기존·새 컨텍스트를 대조한다.
 - [ ] P73-02. WebGL 객체와 메서드를 기능 표에 나누고 버퍼, 정점 속성, 셰이더 컴파일·링크, 프로그램과 uniform을 구현한다. 정상·오류 셰이더와 인덱스 삼각형으로 상태 조회·로그·오류 코드와 출력 화소를 대조한다.

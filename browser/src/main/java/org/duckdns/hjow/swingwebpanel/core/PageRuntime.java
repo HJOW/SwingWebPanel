@@ -1558,6 +1558,10 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
         return view.getAudioOutputFactory();
     }
 
+    /** Reads the panel preference for each new GPU request. / 새 GPU 요청마다 패널 설정을 읽는다.
+     * @return current permission / 현재 허용 여부 */
+    public boolean graphicsEnabled() { return view.isNativeBridgeEnabled(); }
+
     /** Returns the owning component's video provider. / 소유 컴포넌트의 비디오 공급자를 반환한다. */
     public org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider getVideoProvider() {
         return view.getVideoProvider();

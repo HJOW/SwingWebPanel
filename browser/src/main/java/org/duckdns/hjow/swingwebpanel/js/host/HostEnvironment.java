@@ -373,6 +373,10 @@ public abstract class HostEnvironment {
         return true;
     }
 
+    /** Checks permission for new accelerated canvases. / 새 가속 캔버스의 사용 권한을 확인한다.
+     * @return false for detached hosts / 분리된 호스트이면 거짓 */
+    public boolean graphicsEnabled() { return false; }
+
     /** Returns the provider for new video loads. / 새 비디오 로드의 공급자를 반환한다.
      * @return provider or null if disabled / 공급자 또는 비활성 상태이면 null
      */

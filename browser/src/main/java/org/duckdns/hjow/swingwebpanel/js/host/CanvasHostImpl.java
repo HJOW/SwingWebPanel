@@ -34,6 +34,9 @@ import org.duckdns.hjow.swingwebpanel.render.ImageResource;
  * 모든 이미지를 외부 것으로 본다. 애니메이션 이미지는 첫 프레임을 그린다.
  */
 final class CanvasHostImpl implements CanvasHost {
+    /** Checks the current panel policy. / 현재 패널 정책을 확인한다.
+     * @return permission for new contexts / 새 컨텍스트 허용 여부 */
+    public boolean graphicsEnabled() { return page.getEnvironment().graphicsEnabled(); }
 
     /**
      * The page.

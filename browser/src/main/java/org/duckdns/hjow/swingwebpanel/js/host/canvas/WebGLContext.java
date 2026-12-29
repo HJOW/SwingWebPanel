@@ -1,0 +1,269 @@
+package org.duckdns.hjow.swingwebpanel.js.host.canvas;
+
+import org.duckdns.hjow.swingwebpanel.NativeBridgeProvider.Surface;
+import org.duckdns.hjow.swingwebpanel.NativeBridges;
+import org.duckdns.hjow.swingwebpanel.js.Js;
+import org.duckdns.hjow.swingwebpanel.js.JsException;
+import org.duckdns.hjow.swingwebpanel.js.JsObject;
+import org.duckdns.hjow.swingwebpanel.js.JsRealm;
+import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
+import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
+import org.duckdns.hjow.swingwebpanel.js.dom.HostObject;
+
+/** Shared WebGL state for element and offscreen canvases.
+ * 요소와 오프스크린 캔버스가 공통으로 쓰는 WebGL 상태다. */
+final class WebGLContext {
+    /** Script interface name. / 스크립트 인터페이스 이름이다. */
+    private static final String NAME = "WebGLRenderingContext";
+    /** Hardware probe result for this class loader. / 클래스 로더별 가속 시험 결과다. */
+    private static Boolean available;
+    /** Canvas that owns the context. / 컨텍스트를 소유한 캔버스다. */
+    private final CanvasSurface canvas;
+    /** Accelerated drawing buffer. / 가속 그리기 버퍼다. */
+    private final CanvasGraphics graphics;
+    /** Requested attributes. / 요청한 속성이다. */
+    private final Attributes attributes;
+    /** Current color for clear. / 지우기에 쓸 현재 색이다. */
+    private final float[] color = new float[4];
+    /** Current scissor rectangle. / 현재 자르기 영역이다. */
+    private final int[] box;
+    /** Whether scissoring is active. / 자르기 활성 여부다. */
+    private boolean clipped;
+    /** First outstanding error. / 아직 소비하지 않은 첫 오류다. */
+    private int error;
+
+    /** Converted Web IDL settings. / 변환한 Web IDL 설정이다. */
+    private static final class Attributes {
+        /** Whether to allow transparency. / 투명도 허용 여부다. */
+        final boolean alpha;
+        /** Premultiplied colors. / 알파를 미리 곱한 색인지 여부다. */
+        final boolean premultiplied;
+        /** Drawing buffer retention. / 그리기 버퍼 보존 여부다. */
+        final boolean preserve;
+        /** Requested power preference. / 전력 선호 설정이다. */
+        final String power;
+        /** Reads options before claiming the context. / 컨텍스트 선택 전에 설정을 읽는다.
+         * @param value options dictionary / 설정 사전 */
+        Attributes(JsValue value) {
+            if (!(value instanceof JsObject) && !value.isUndefined() && !value.isNull()) {
+                throw JsException.typeError("Expected WebGLContextAttributes");
+            }
+            JsObject o = value instanceof JsObject ? (JsObject) value : null;
+            alpha = flag(o, "alpha", true);
+            flag(o, "antialias", true);
+            flag(o, "depth", true);
+            flag(o, "desynchronized", false);
+            flag(o, "failIfMajorPerformanceCaveat", false);
+            JsValue p = o == null ? Js.UNDEFINED : o.get("powerPreference");
+            power = p.isUndefined() ? "default" : Ops.toString(p);
+            if (!"default".equals(power) && !"low-power".equals(power) && !"high-performance".equals(power)) {
+                throw JsException.typeError("Invalid WebGLPowerPreference");
+            }
+            premultiplied = flag(o, "premultipliedAlpha", true);
+            preserve = flag(o, "preserveDrawingBuffer", false);
+            flag(o, "stencil", false);
+        }
+        /** Converts an optional flag. / 선택 플래그를 변환한다.
+         * @param o options / 설정
+         * @param key property / 속성
+         * @param fallback default / 기본값
+         * @return converted value / 변환한 값 */
+        private boolean flag(JsObject o, String key, boolean fallback) {
+            JsValue v = o == null ? Js.UNDEFINED : o.get(key);
+            return v.isUndefined() ? fallback : Ops.toBoolean(v);
+        }
+        /** Describes actual buffers in a fresh object. / 실제 버퍼 구성을 새 객체로 설명한다.
+         * @param realm script realm / 스크립트 영역
+         * @return settings / 설정 */
+        JsObject snapshot(JsRealm realm) {
+            JsObject o = realm.newObject();
+            o.defineData("alpha", Js.bool(alpha), true, true, true);
+            o.defineData("premultipliedAlpha", Js.bool(premultiplied), true, true, true);
+            o.defineData("preserveDrawingBuffer", Js.bool(preserve), true, true, true);
+            o.defineData("powerPreference", Js.str(power), true, true, true);
+            // 현재 기본 프레임버퍼에 실제로 할당한 색상 버퍼만 보고한다.
+            for (String key : new String[] { "depth", "stencil", "antialias", "desynchronized", "failIfMajorPerformanceCaveat" }) {
+                o.defineData(key, Js.bool(false), true, true, true);
+            }
+            return o;
+        }
+    }
+
+    /** Keeps the element alive while its script context is reachable.
+     * 스크립트 컨텍스트를 참조하는 동안 요소를 보관한다. */
+    private static final class Wrapper extends HostObject {
+        /** Canvas in the caller's realm. / 호출 영역의 캔버스다. */
+        final JsValue element;
+        /** Wraps a context. / 컨텍스트를 감싼다.
+         * @param bridge DOM bridge / DOM 브리지
+         * @param proto prototype / 프로토타입
+         * @param context state / 상태 */
+        Wrapper(DomBridge bridge, JsObject proto, WebGLContext context) {
+            super(bridge, proto, context);
+            element = bridge.toJs(context.canvas.getOwner());
+        }
+    }
+
+    /** Binds the initial dimensions. / 초기 크기를 연결한다.
+     * @param canvas owning canvas / 소유 캔버스
+     * @param graphics hardware target / 하드웨어 대상
+     * @param attributes options / 설정 */
+    private WebGLContext(CanvasSurface canvas, CanvasGraphics graphics, Attributes attributes) {
+        this.canvas = canvas;
+        this.graphics = graphics;
+        this.attributes = attributes;
+        box = new int[] { 0, 0, Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()) };
+    }
+
+    /** Probes only when explicitly enabled by the host. / 호스트가 허용할 때만 조사한다.
+     * @return true for a verified device / 검증한 장치이면 참 */
+    private static synchronized boolean supported() {
+        if (available == null) {
+            Surface probe = NativeBridges.openGraphics(true, 2, 1, 1);
+            available = Boolean.valueOf(probe != null);
+            if (probe != null) probe.close();
+        }
+        return available.booleanValue();
+    }
+
+    /** Selects a hardware context without changing an existing canvas mode.
+     * 기존 모드를 바꾸지 않고 하드웨어 컨텍스트를 선택한다.
+     * @param host canvas services / 캔버스 서비스
+     * @param bridge DOM bridge / DOM 브리지
+     * @param canvas surface / 표면
+     * @param options creation dictionary / 생성 사전
+     * @return wrapper or null / 래퍼 또는 null */
+    static JsValue select(CanvasHost host, DomBridge bridge, CanvasSurface canvas, JsValue options) {
+        synchronized (canvas) {
+            if (canvas.webgl != null) return bridge.toJs(canvas.webgl);
+            if (canvas.hasContext() || canvas.isDisposed() || !host.graphicsEnabled()) return Js.NULL;
+        }
+        Attributes attributes = new Attributes(options);
+        install(host, bridge, bridge.getRealm());
+        synchronized (canvas) {
+            // 속성 접근자가 다른 컨텍스트를 선택했거나 설정이 바뀌었을 수 있다.
+            if (canvas.webgl != null) return bridge.toJs(canvas.webgl);
+            if (canvas.hasContext() || canvas.isDisposed() || !host.graphicsEnabled() || bridge.getInterface(NAME) == null) return Js.NULL;
+            Surface device = NativeBridges.openGraphics(true, 2, Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()));
+            CanvasGraphics target = canvas.attachGraphics(device, attributes.alpha, attributes.premultiplied);
+            if (target == null) return Js.NULL;
+            canvas.webgl = new WebGLContext(canvas, target, attributes);
+            return bridge.toJs(canvas.webgl);
+        }
+    }
+
+    /** Installs the device-dependent interface. / 장치에 따라 인터페이스를 설치한다.
+     * @param host canvas services / 캔버스 서비스
+     * @param bridge DOM bridge / DOM 브리지
+     * @param realm script realm / 스크립트 영역 */
+    static void install(CanvasHost host, DomBridge bridge, JsRealm realm) {
+        if (!host.graphicsEnabled() || bridge.getInterface(NAME) != null || !supported()) return;
+        DomBridge.InterfaceInfo info = bridge.defineInterface(NAME, null, WebGLContext.class, new String[0]);
+        bridge.setFactory(NAME, new DomBridge.Factory() {
+            /** Wraps one context. / 컨텍스트 하나를 감싼다. */
+            public HostObject create(DomBridge owner, JsObject prototype, Object context) {
+                return new Wrapper(owner, prototype, (WebGLContext) context);
+            }
+        });
+        JsObject proto = info.getPrototype();
+        // 생성자와 프로토타입에 동일한 상수를 설치한다.
+        for (String pair : new String[] { "COLOR_BUFFER_BIT:4000", "DEPTH_BUFFER_BIT:100", "STENCIL_BUFFER_BIT:400",
+                "SCISSOR_TEST:c11", "NO_ERROR:0", "INVALID_ENUM:500", "INVALID_VALUE:501", "INVALID_OPERATION:502",
+                "OUT_OF_MEMORY:505", "INVALID_FRAMEBUFFER_OPERATION:506", "CONTEXT_LOST_WEBGL:9242" }) {
+            String key = pair.substring(0, pair.indexOf(':'));
+            JsValue value = Js.num(Integer.parseInt(pair.substring(key.length() + 1), 16));
+            proto.defineData(key, value, false, true, false);
+            info.getConstructor().defineData(key, value, false, true, false);
+        }
+        // 캔버스와 크기는 매번 현재 상태에서 조회한다.
+        for (final String key : new String[] { "canvas", "drawingBufferWidth", "drawingBufferHeight" }) {
+            proto.defineAccessor(key, realm.newFunction("get " + key, 0, new NativeFunction.Call() {
+                /** Reads one property. / 속성 하나를 읽는다. */
+                public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                    WebGLContext state = receiver(self);
+                    if ("canvas".equals(key)) return ((Wrapper) self).element;
+                    int size = "drawingBufferWidth".equals(key) ? state.canvas.getWidth() : state.canvas.getHeight();
+                    return Js.num(state.graphics.isLost() ? 0 : Math.max(1, size));
+                }
+            }), null, true, true);
+        }
+        // Web IDL의 필수 인수 수와 함수 length를 함께 지정한다.
+        for (String entry : new String[] { "getContextAttributes0", "isContextLost0", "clearColor4", "clear1",
+                "enable1", "disable1", "isEnabled1", "scissor4", "getError0" }) {
+            final int count = entry.charAt(entry.length() - 1) - '0';
+            final String name = entry.substring(0, entry.length() - 1);
+            proto.defineData(name, realm.newFunction(name, count, new NativeFunction.Call() {
+                /** Validates the receiver and dispatches. / 수신자를 확인한 뒤 실행한다. */
+                public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                    WebGLContext state = receiver(self);
+                    if (args.length < count) throw JsException.typeError("Not enough arguments for " + name);
+                    return state.call(r, name, args);
+                }
+            }), true, true, true);
+        }
+    }
+
+    /** Checks the receiver brand. / 수신자 종류를 확인한다.
+     * @param self receiver / 수신자
+     * @return context / 컨텍스트 */
+    private static WebGLContext receiver(JsValue self) {
+        WebGLContext context = (WebGLContext) DomBridge.targetOf(self, WebGLContext.class);
+        if (context == null || !(self instanceof Wrapper)) throw JsException.typeError("Illegal invocation");
+        return context;
+    }
+
+    /** Records an error for getError. / getError로 조회할 오류를 기록한다.
+     * @param code GL error / GL 오류 */
+    private void fail(int code) { if (error == 0) error = code; }
+
+    /** Executes a validated operation. / 검증한 연산을 실행한다.
+     * @param r realm / 스크립트 영역
+     * @param name method / 메서드
+     * @param args arguments / 인수
+     * @return script result / 스크립트 결과 */
+    private JsValue call(JsRealm r, String name, JsValue[] args) {
+        if ("getContextAttributes".equals(name)) return graphics.isLost() ? Js.NULL : attributes.snapshot(r);
+        if ("isContextLost".equals(name)) return Js.bool(graphics.isLost());
+        if ("getError".equals(name)) {
+            int result = error;
+            error = 0;
+            return Js.num(result);
+        }
+        if ("clearColor".equals(name)) {
+            float[] next = new float[4];
+            // 인수 변환 중 예외가 나면 기존 색을 유지한다.
+            for (int i = 0; i < 4; i++) {
+                double value = Ops.toNumber(args[i]);
+                next[i] = value > 0 ? (float) Math.min(1, value) : 0;
+            }
+            System.arraycopy(next, 0, color, 0, 4);
+        } else if ("clear".equals(name)) {
+            int bits = Ops.toInt32(args[0]);
+            if ((bits & ~0x4500) != 0) fail(0x501);
+            else if ((bits & 0x4000) != 0) graphics.clear(color[0], color[1], color[2], color[3]);
+        } else if ("scissor".equals(name)) {
+            int x = Ops.toInt32(args[0]), y = Ops.toInt32(args[1]), w = Ops.toInt32(args[2]), h = Ops.toInt32(args[3]);
+            if (w < 0 || h < 0) fail(0x501);
+            else {
+                box[0] = x;
+                box[1] = y;
+                box[2] = w;
+                box[3] = h;
+                graphics.scissor(clipped, x, y, w, h);
+            }
+        } else {
+            int cap = Ops.toInt32(args[0]);
+            if (cap != 0xc11) {
+                fail(0x500);
+                if ("isEnabled".equals(name)) return Js.bool(false);
+            } else {
+                if ("isEnabled".equals(name)) return Js.bool(clipped);
+                clipped = "enable".equals(name);
+                graphics.scissor(clipped, box[0], box[1], box[2], box[3]);
+            }
+        }
+        return Js.UNDEFINED;
+    }
+}

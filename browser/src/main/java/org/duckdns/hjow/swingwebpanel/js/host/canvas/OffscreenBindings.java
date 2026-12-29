@@ -41,7 +41,7 @@ final class OffscreenBindings {
      * <p>
      * 열거형 <code>OffscreenRenderingContextId</code> 의 값.
      */
-    private static final String[] CONTEXT_IDS = { "2d", "bitmaprenderer", "webgl", "webgl2", "webgpu" };
+    private static final String[] CONTEXT_IDS = { "2d", "bitmaprenderer", "webgl", "experimental-webgl", "webgl2", "webgpu" };
 
     /**
      * The owner of the bindings.
@@ -287,7 +287,9 @@ final class OffscreenBindings {
                 if ("bitmaprenderer".equals(id)) {
                     return BitmapRenderingContext.select(bridge, s, Js.arg(args, 1));
                 }
-                // WebGL과 WebGPU 요청에는 컨텍스트를 제공하지 않는다.
+                if ("webgl".equals(id) || "experimental-webgl".equals(id)) {
+                    return WebGLContext.select(host, bridge, s, Js.arg(args, 1));
+                }
                 if (!"2d".equals(id)) {
                     return Js.NULL;
                 }

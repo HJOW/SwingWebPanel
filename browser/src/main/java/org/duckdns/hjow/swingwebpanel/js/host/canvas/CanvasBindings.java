@@ -35,9 +35,9 @@ import org.duckdns.hjow.swingwebpanel.render.CanvasSource;
  * (<code>width</code>, <code>height</code>, <code>getContext</code>, <code>toDataURL</code>, <code>toBlob</code>), <code>CanvasRenderingContext2D</code>,
  * <code>CanvasGradient</code>, <code>CanvasPattern</code>, <code>TextMetrics</code> and <code>ImageData</code>, owns the {@link CanvasSurface} of every
  * canvas element that a script touched, and answers the renderer as a {@link CanvasSource}. <code>getContext("2d")</code> returns the one
- * 2D drawing context of the canvas; <code>getContext("bitmaprenderer")</code> selects the bitmap presentation context. Other context types
- * return null. No WebGL or WebGPU interface object is defined and <code>navigator.gpu</code> does not
- * exist, because 3D acceleration is not supported by this project. Setting the <code>width</code> or <code>height</code> attribute, even to the
+ * 2D drawing context of the canvas. <code>getContext("bitmaprenderer")</code> selects the bitmap presentation context.
+ * Optional hardware rendering needs the bridge and a verified GPU. WebGPU is unavailable.
+ * For 2D, setting the <code>width</code> or <code>height</code> attribute, even to the
  * same value, replaces the bitmap with a transparent one and resets the context. Reading pixels back from a canvas that drew cross-origin
  * images without permission (<code>getImageData</code>, <code>toDataURL</code>, <code>toBlob</code>) throws <code>SecurityError</code>.
  * <p>
@@ -45,8 +45,7 @@ import org.duckdns.hjow.swingwebpanel.render.CanvasSource;
  * <code>toDataURL</code>, <code>toBlob</code>), <code>CanvasRenderingContext2D</code>, <code>CanvasGradient</code>, <code>CanvasPattern</code>,
  * <code>TextMetrics</code>, <code>ImageData</code> 의 스크립트 인터페이스를 설치하고, 스크립트가 건드린 모든 canvas 요소의 {@link CanvasSurface} 를
  * 소유하며, {@link CanvasSource} 로서 렌더러에 답한다. <code>getContext("2d")</code> 는 2D 그리기, <code>getContext("bitmaprenderer")</code>는
- * 비트맵 표시 모드를 선택한다. 다른 컨텍스트 형식은 null 을
- * 반환한다. 이 프로젝트는 3D 가속을 지원하지 않으므로 WebGL 이나 WebGPU 인터페이스 객체도 <code>navigator.gpu</code> 도 정의하지 않는다.
+ * 비트맵 표시 모드를 선택한다. 선택형 가속 모드는 브리지와 검증한 GPU가 필요하다. WebGPU는 제공하지 않는다. 2D에서
  * <code>width</code> 나 <code>height</code> 속성을 (같은 값이라도) 지정하면 비트맵이 투명한 새것으로 바뀌고 컨텍스트가 초기화된다. 허락 없이 다른 오리진의
  * 이미지를 그린 캔버스에서 화소를 읽어 오면(<code>getImageData</code>, <code>toDataURL</code>, <code>toBlob</code>) <code>SecurityError</code> 를 던진다.
  */
@@ -706,6 +705,7 @@ public final class CanvasBindings implements CanvasSource {
         bridge.defineInterface("OffscreenCanvasRenderingContext2D", null, Context2D.class, new String[0]);
         installContextInstanceCheck();
         BitmapRenderingContext.install(bridge, realm);
+        WebGLContext.install(host, bridge, realm);
         bridge.defineInterface("CanvasGradient", null, CanvasGradient.class, new String[0]);
         bridge.defineInterface("CanvasPattern", null, CanvasPattern.class, new String[0]);
         bridge.defineInterface("TextMetrics", null, TextMetricsValue.class, new String[] { "a:width", "a:actualBoundingBoxLeft",
@@ -731,6 +731,8 @@ public final class CanvasBindings implements CanvasSource {
                     return "OffscreenCanvas";
                 } else if (target instanceof ImageBitmapValue) {
                     return "ImageBitmap";
+                } else if (target instanceof WebGLContext) {
+                    return "WebGLRenderingContext";
                 } else if (target instanceof BitmapRenderingContext) {
                     return "ImageBitmapRenderingContext";
                 } else if (target instanceof CanvasGradient) {
@@ -992,9 +994,9 @@ public final class CanvasBindings implements CanvasSource {
         installSize(proto, "height", CanvasSizes.DEFAULT_HEIGHT);
         method(proto, "getContext", 1, new NativeFunction.Call() {
             /**
-             * Returns the 2D context, and null for every other context type (WebGL and WebGPU are not supported).
+             * Returns the chosen context or null when unavailable.
              * <p>
-             * 2D 컨텍스트를 반환하고, 다른 모든 컨텍스트 형식(WebGL 과 WebGPU 는 지원하지 않음)에는 null 을 반환한다.
+             * 선택한 컨텍스트를 반환하며 사용할 수 없으면 null을 반환한다.
              *
              * @param r    the realm / realm
              * @param self this value / this 값
@@ -1011,6 +1013,9 @@ public final class CanvasBindings implements CanvasSource {
                     throw bridge.domError(DomException.invalidState("Cannot get context from a canvas that has transferred its control to offscreen."));
                 }
                 String id = Ops.toString(args[0]);
+                if ("webgl".equals(id) || "experimental-webgl".equals(id)) {
+                    return WebGLContext.select(host, bridge, surfaceOf(e), Js.arg(args, 1));
+                }
                 if ("bitmaprenderer".equals(id)) {
                     return BitmapRenderingContext.select(bridge, surfaceOf(e), Js.arg(args, 1));
                 }

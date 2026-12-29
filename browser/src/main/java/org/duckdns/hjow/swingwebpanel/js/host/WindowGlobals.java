@@ -39,13 +39,13 @@ import org.duckdns.hjow.swingwebpanel.storage.WebStorage;
  * <code>screen</code>, <code>performance</code>, <code>atob</code>/<code>btoa</code>, the dialog functions, the document members that depend on
  * the page (<code>cookie</code>, <code>readyState</code>, <code>write</code> ...) and <code>localStorage</code>/<code>sessionStorage</code> with
  * their <code>storage</code> events. Navigation requests go to the {@link HostEnvironment}; the page never navigates by itself. Nothing of
- * the Java side is reachable, and <code>navigator.gpu</code>, WebGL and WebGPU objects do not exist (project requirement).
+ * the Java side is reachable, and <code>navigator.gpu</code>, and WebGPU objects do not exist (project requirement).
  * <p>
  * 한 페이지의 브라우저 객체를 realm 에 설치한다(계획 P15-01, P15-08(훅), P15-09, P16-01, P16-08): 전역 객체의 <code>window</code> 프로퍼티,
  * <code>location</code>, <code>navigator</code>, <code>history</code>, <code>screen</code>, <code>performance</code>,
  * <code>atob</code>/<code>btoa</code>, 대화 상자 함수, 페이지에 의존하는 document 멤버(<code>cookie</code>, <code>readyState</code>,
  * <code>write</code> 등), <code>localStorage</code>/<code>sessionStorage</code> 와 <code>storage</code> 이벤트. 이동 요청은
- * {@link HostEnvironment} 로 가며 페이지가 스스로 이동하지 않는다. Java 쪽은 전혀 닿지 않으며 <code>navigator.gpu</code>, WebGL, WebGPU 객체는
+ * {@link HostEnvironment} 로 가며 페이지가 스스로 이동하지 않는다. Java 쪽은 전혀 닿지 않으며 <code>navigator.gpu</code>, WebGPU 객체는
  * 존재하지 않는다(프로젝트 요구).
  */
 final class WindowGlobals {

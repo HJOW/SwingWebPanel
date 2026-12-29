@@ -728,7 +728,7 @@ AGENTS.md 상단 "목표 - 지원 기능"의 각 행이 이 표의 어느 기능
 | CSS Fonts / Font Loading | `@font-face`, `FontFace`, `document.fonts` | 구현함 | CSS-13, CSS-43 |
 | SVG | 인라인 `svg` 그리기, SVG 이미지, SVG DOM | 부분 구현 | 그림은 구현(HTML-08, IMG-07). `SVGSVGElement`와 하위 트리 탐색을 지원한다(HEI-09). 실시간 루트 기하 특성과 객체 경계를 지원한다. SVG 전용 행렬과 선택 경계 옵션은 미구현이다 |
 | Canvas 2D(REC 4.12) | `CanvasRenderingContext2D`, `Path2D`, `ImageData` | 구현함 | WEB-05, WEB-05c~i(`OffscreenCanvas`/`ImageBitmap`, `DOMMatrix`, `filter`, 텍스트 확장 속성, `crossorigin` 이미지, `drawFocusIfNeeded`, 히트 영역) |
-| WebGL / WebGPU | `getContext('webgl')` | 예외 | EXC-02: `null` 반환, 전역 객체 없음 |
+| WebGL / WebGPU | `getContext('webgl')` | 기본 예외 | WebGL은 선택 모듈의 NB-GL1·2 참조. WebGPU는 항상 미지원 |
 | WebVTT와 텍스트 트랙(W3C WebVTT CR 2026-05-20, HTML LS 4.8.11.11 의 현행 판본) | `TextTrack`, `TextTrackList`, `TextTrackCue`, `VTTCue`, `VTTRegion`, `TrackEvent`, `textTracks`, `addTextTrack` | 구현함(`audio` 요소) | VID-02(`media.vtt.*`, `js.host.TextTracks*`). 선택 비디오 재생은 VID-03에 있으며 자막의 화면 합성은 미구현이다 |
 | Media controllers(REC 4.8.10.11) | `mediaGroup`, `MediaController` | 범위 밖 | 이후 규격에서 삭제된 기능 |
 | Drag and drop(REC 7.9) | `DataTransfer`, `DragEvent`, `draggable` | 부분 구현 | HTML-18, EVT-09 및 EVT-09a. 내부 링크·텍스트와 운영체제 파일 받기를 검증했다 |
@@ -866,6 +866,6 @@ SwingWebPanel 의 공개 API 만으로 만든 Swing 웹 브라우저 응용 프�
 | NB-LOAD | 네 대상 선택 로딩·격리 | [계약 5.70](API_CONTRACT.md#570-선택형-nativebridge-p68) | SwingWebPanel, nativebridge/NativeBridgeLoader | NB-01~04, 07 | 부분 구현 | x64 JNI 확인, ARM64 교차 빌드 |
 | NB-POLICY | 패널별 허용 설정과 비디오 탐색 | [계약 5.70](API_CONTRACT.md#570-선택형-nativebridge-p68) | SwingWebPanel.setNativeBridgeEnabled, isNativeBridgeEnabled, isVideoModuleAvailable(boolean), PageView | NativeBridgesTest, NB-01·02·07 | 부분 구현 | 새 요청에 적용, 그래픽과 시스템 재생 경로 검증 대기 |
 | NB-VIDEO | 시스템 재생 우선·CPU 대체 | [OS별 기준](progress/nativebridge.md) | VideoProviders, SystemVideoProvider, SystemVideoSource, MediaPlayerPanel | NB-02~06, WindowsVideoTest, LinuxVideoTest, VideoProvidersTest | 부분 구현 | Windows x64에서 H.264 MP4와 VP8·VP9·AV1 WebM, WSL x64의 별도 GStreamer 구성에서 VP8·VP9·Opus WebM 확인. HEVC·ARM64 재생 미검증 |
-| NB-GL1 | 하드웨어 WebGL 1 | [WebGL 1.0.3 및 고정 리비전](progress/nativebridge.md) | CanvasBindings, OffscreenBindings, CanvasSurface | NB-03, 07, 09 | 미구현 | GPU 필요 |
+| NB-GL1 | 하드웨어 WebGL 1 | [WebGL 1.0.3 및 고정 리비전](progress/nativebridge.md) | CanvasBindings, OffscreenBindings, CanvasSurface, WebGLContext | WebGLPageTest, GraphicsTest | 부분 구현 | 가속 장치에서 컨텍스트·색상 지우기·가위 영역 및 Swing 화소. 전체 그리기와 적합성은 미완료 |
 | NB-GL2 | 하드웨어 WebGL 2 | [WebGL 2.0.0 및 고정 리비전](progress/nativebridge.md) | CanvasBindings, OffscreenBindings, CanvasSurface | NB-03, 07, 09 | 미구현 | WebGPU 제외 |
 | NB-DESK | 설정과 선택 배포 | [구성별 기대값](progress/nativebridge.md) | Settings, SettingsDialog, BrowserTab, desktopapp/dist.* | NB-02, 06, 08 | 미구현 | 비디오 선호와 독립 |

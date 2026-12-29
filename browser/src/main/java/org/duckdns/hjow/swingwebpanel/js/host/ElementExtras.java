@@ -28,13 +28,13 @@ import org.duckdns.hjow.swingwebpanel.js.dom.StyleObject;
  * <code>CSSStyleDeclaration</code>, <code>dataset</code>, <code>innerText</code>, <code>click()</code>, <code>focus()</code>,
  * <code>getBoundingClientRect()</code> and the <code>offset*</code>/<code>client*</code> sizes (answered by the layout hook of the
  * environment, zero until layout exists), <code>HTMLTemplateElement.content</code>, the canvas interfaces (installed by the
- * {@link org.duckdns.hjow.swingwebpanel.js.host.canvas.CanvasBindings} of the page; WebGL and WebGPU are never available), image state and
+ * {@link org.duckdns.hjow.swingwebpanel.js.host.canvas.CanvasBindings} of the page; WebGL requires optional acceleration), image state and
  * <code>getComputedStyle</code>.
  * <p>
  * 페이지 환경이 필요한 HTML 요소 인터페이스의 멤버(계획 P15-03): <code>style</code> 과 <code>CSSStyleDeclaration</code>, <code>dataset</code>,
  * <code>innerText</code>, <code>click()</code>, <code>focus()</code>, <code>getBoundingClientRect()</code>, <code>offset*</code>/<code>client*</code>
  * 크기(환경의 레이아웃 훅이 답하며 레이아웃이 생기기 전에는 0), <code>HTMLTemplateElement.content</code>, 캔버스 인터페이스(페이지의
- * {@link org.duckdns.hjow.swingwebpanel.js.host.canvas.CanvasBindings} 가 설치한다. WebGL 과 WebGPU 는 절대 제공하지 않는다), 이미지 상태, <code>getComputedStyle</code>.
+ * {@link org.duckdns.hjow.swingwebpanel.js.host.canvas.CanvasBindings} 가 설치한다. WebGL에는 선택형 가속이 필요하다), 이미지 상태, <code>getComputedStyle</code>.
  */
 final class ElementExtras {
 
@@ -648,7 +648,7 @@ final class ElementExtras {
                 return bridge.toJs(f);
             }
         }, null);
-        // 캔버스 요소와 2D 컨텍스트(getContext, toDataURL, ImageData 등)는 canvas 패키지가 설치한다. WebGL 과 WebGPU 는 null 이다.
+        // 캔버스 요소와 2D 컨텍스트(getContext, toDataURL, ImageData 등)는 canvas 패키지가 설치한다. WebGPU는 null 이다.
         page.canvases().install(g);
         installImage(g);
         new MediaBindings(page, page.media()).install(g);

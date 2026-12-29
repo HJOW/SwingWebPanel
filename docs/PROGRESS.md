@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-01-a (2026-12-29) ===
+
+현재 작업 번호: P73-01-a
+
+완료한 내용: 웹 문서와 OffscreenCanvas에 WebGL 1의 선택형 컨텍스트와 색상·잘림 영역을 연결하고 모드 충돌과 초기 화면을 대조했다.
+
+변경 파일: browser의 PageRuntime, HostEnvironment, CanvasHost와 구현, CanvasBindings, OffscreenBindings, CanvasSurface, WebGLContext와 관련 설명, nativebridge의 WebGLPageTest, docs/FEATURE_MATRIX.md·progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: DOM 분류기 누락으로 발생한 500 오류를 수정했다. Windows JRE 6, WSLg의 GPU와 소프트웨어 환경에서 WebGLPageTest 각 1통과. 기본 Canvas 111통과. sourcecheck 12개 위반 0.
+
+미해결 사항: 현재 색상 버퍼와 기본 컨텍스트만 연결했다. Worker·그리기·컨텍스트 손실 및 적합성은 미완료다.
+
+다음 작업 번호: P72-02-b, P73-01-b·c.
+
 === P72-02-a (2026-12-29) ===
 
 현재 작업 번호: P72-02-a
@@ -11430,6 +11444,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-01-a | 웹 문서와 OffscreenCanvas에 WebGL 1의 선택형 컨텍스트와 색상·잘림 영역을 연결하고 모드 충돌과 초기 화면을 대조했다.
 
 - 2026-12-29 | P72-02-a | GPU 화소를 CanvasSurface의 스냅샷과 캔버스 이미지에 연결하고 2D·비트맵 모드 충돌과 폐기를 처리했다.
 
