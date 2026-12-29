@@ -6,6 +6,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.num.Float16;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.ElementType;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrayObject;
@@ -149,7 +150,7 @@ final class WebGLTextures {
         java.util.List<JsValue> names = new java.util.ArrayList<JsValue>();
         names.add(Js.str("WEBGL_lose_context"));
         if (!gl.second) names.add(Js.str("OES_vertex_array_object"));
-        if ((floatCaps & 1) != 0) names.add(Js.str("OES_texture_float"));
+        if (!gl.second && (floatCaps & 1) != 0) names.add(Js.str("OES_texture_float"));
         if ((floatCaps & 2) != 0) names.add(Js.str("OES_texture_float_linear"));
         if (!gl.second && (floatCaps & 4) != 0) names.add(Js.str("EXT_sRGB"));
         return realm.newArray(names.toArray(new JsValue[names.size()]));
@@ -171,7 +172,7 @@ final class WebGLTextures {
             }
             return srgb;
         }
-        if ("OES_texture_float".equalsIgnoreCase(name) && (floatCaps & 1) != 0) {
+        if (!gl.second && "OES_texture_float".equalsIgnoreCase(name) && (floatCaps & 1) != 0) {
             if (floating == null) floating = realm.newObject();
             return floating;
         }
@@ -193,7 +194,7 @@ final class WebGLTextures {
     private boolean complete(Texture t) {
         Level base = t.levels[0];
         if (base == null || base.width == 0 || base.height == 0) return false;
-        if (base.type == 0x1406 && linear == null
+        if ((gl.second ? WebGLFormats.fullFloat(base.storage) : base.type == 0x1406) && linear == null
                 && (t.mag != 0x2600 || t.min != 0x2600 && t.min != 0x2700)) return false;
         boolean mips = t.min != 0x2600 && t.min != 0x2601;
         if (!gl.second && (Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
@@ -301,7 +302,7 @@ final class WebGLTextures {
     /** Accounts for one level. / 한 단계의 크기를 계산한다.
      * @param level existing level or null / 이전 단계 또는 null
      * @return byte charge / 예약량 */
-    private int charge(Level level) { return level == null ? 0 : level.width * level.height * (level.type == 0x1406 ? 16 : 4); }
+    private int charge(Level level) { return level == null ? 0 : level.width * level.height * (level.type == 0x1406 ? 16 : level.type == 0x140b ? 8 : 4); }
 
     /** Generates and accounts for the complete mip chain. / 전체 밉 체인을 만들고 크기를 반영한다.
      * @param texture bound texture / 연결한 텍스처 */
@@ -314,7 +315,8 @@ final class WebGLTextures {
             int start = i * 13;
             Level base = next[start];
             // WebGL 1의 EXT_sRGB 형식에서는 ES 3 드라이버가 허용해도 자동 밉맵을 생성하지 않는다.
-            if (base == null || base.type == 0x1406 || base.width == 0 || base.height == 0 || base.storage == 0x8c41
+            if (base == null || base.type == 0x1406 || base.type == 0x140b || base.type == 0x1400
+                    || base.width == 0 || base.height == 0 || base.storage == 0x8c41
                     || !gl.second && (base.format == 0x8c40 || base.format == 0x8c42
                     || Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
                     || base.width != next[0].width || base.height != next[0].height
@@ -377,6 +379,7 @@ final class WebGLTextures {
 
     /** Copies typed input into a tightly packed buffer. / 형식 배열을 연속 버퍼에 복사한다.
      * @param input source / 원본
+     * @param format external format / 외부 형식
      * @param w width / 너비
      * @param h height / 높이
      * @param bpp bytes per pixel / 화소당 바이트
@@ -384,7 +387,7 @@ final class WebGLTextures {
      * @param sub partial update / 부분 갱신 여부
      * @param offset starting element or buffer byte / 시작 원소 또는 버퍼 바이트
      * @return initialized bytes or null / 초기화한 자료 또는 null */
-    private byte[] typed(JsValue input, int w, int h, int bpp, int type, boolean sub, long offset) {
+    private byte[] typed(JsValue input, int format, int w, int h, int bpp, int type, boolean sub, long offset) {
         WebGLBuffers.Buffer pbo = gl.second ? gl.buffers.bound(0x88ec) : null;
         int row = w * bpp, start, length;
         byte[] data;
@@ -394,7 +397,7 @@ final class WebGLTextures {
                 gl.fail(0x502);
                 return null;
             }
-            int unit = type == 0x1401 ? 1 : type == 0x1406 ? 4 : 2;
+            int unit = WebGLFormats.element(type).getSize();
             if (offset < 0 || offset % unit != 0) {
                 gl.fail(offset < 0 ? 0x501 : 0x502);
                 return null;
@@ -410,7 +413,7 @@ final class WebGLTextures {
             if (!(input instanceof TypedArrayObject)) throw JsException.typeError("Expected texture array");
             TypedArrayObject view = (TypedArrayObject) input;
             boolean compatible = type == 0x1401 ? view.getType() == ElementType.UINT8 || view.getType() == ElementType.UINT8_CLAMPED
-                    : view.getType() == (type == 0x1406 ? ElementType.FLOAT32 : ElementType.UINT16);
+                    : view.getType() == WebGLFormats.element(type);
             long skip = offset * view.getType().getSize();
             if (view.getBuffer().isDetached() || view.isOutOfBounds() || !compatible || skip > view.getByteLength()) {
                 gl.fail(0x502);
@@ -428,7 +431,19 @@ final class WebGLTextures {
             int pos = (pixels.flip ? h - i - 1 : i) * row;
             System.arraycopy(data, start + rows[0] + rows[1] * i, result, pos, row);
         }
-        if (pixels.multiply && type == 0x1406 && (bpp == 16 || bpp == 8)) {
+        boolean hasAlpha = format == 0x1908 || format == 0x190a || format == 0x8c42;
+        if (pixels.multiply && hasAlpha && type == 0x140b) {
+            java.nio.ByteBuffer packed = java.nio.ByteBuffer.wrap(result).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            // 반정밀도 값을 정규화하지 않고 색 성분에 알파를 곱한다.
+            for (int i = 0; i < result.length; i += bpp) {
+                double a = Float16.decode(packed.getShort(i + bpp - 2) & 65535);
+                // 알파 앞의 모든 색 성분을 갱신한다.
+                for (int j = i; j < i + bpp - 2; j += 2) {
+                    packed.putShort(j, (short)Float16.encode(Float16.decode(packed.getShort(j) & 65535) * a));
+                }
+            }
+        }
+        if (pixels.multiply && hasAlpha && type == 0x1406) {
             java.nio.ByteBuffer packed = java.nio.ByteBuffer.wrap(result).order(java.nio.ByteOrder.LITTLE_ENDIAN);
             // 정규화 범위를 넘는 실수 성분도 자르지 않고 알파를 곱한다.
             for (int i = 0; i < result.length; i += bpp) {
@@ -454,7 +469,7 @@ final class WebGLTextures {
                 }
             }
         }
-        if (pixels.multiply && type == 0x1401 && (bpp == 4 || bpp == 2)) {
+        if (pixels.multiply && hasAlpha && type == 0x1401) {
             // RGBA 또는 휘도와 알파 조합에만 투명도를 곱한다.
             for (int i = 0; i < result.length; i += bpp) {
                 int a = result[i + bpp - 1] & 255;
@@ -499,7 +514,19 @@ final class WebGLTextures {
                     g = (g * a + 127) / 255;
                     b = (b * a + 127) / 255;
                 }
-                if (type == 0x1406) {
+                if (type == 0x140b || format == 0x1903 || format == 0x8227) {
+                    int count = bpp / WebGLFormats.element(type).getSize();
+                    // RED·RG는 알파 대신 앞쪽 성분만 저장한다.
+                    for (int j = 0; j < count; j++) {
+                        int value = j == 0 ? r : j == 1 ? g : j == 2 ? b : a;
+                        if (type == 0x1406) pos = channel(out, pos, value);
+                        else if (type == 0x140b) {
+                            int bits = Float16.encode(value / 255.0);
+                            out[pos++] = (byte)bits;
+                            out[pos++] = (byte)(bits >> 8);
+                        } else out[pos++] = (byte)value;
+                    }
+                } else if (type == 0x1406) {
                     if (format == 0x1907 || format == 0x1908) {
                         pos = channel(out, pos, r);
                         pos = channel(out, pos, g);
@@ -580,14 +607,14 @@ final class WebGLTextures {
             gl.fail(0x500);
             return;
         }
-        int bpp = size(format, type);
-        if (bpp == 0) return;
-        boolean sized = gl.second && type == 0x1401
-                && ((internal == 0x8058 || internal == 0x8c43) && format == 0x1908
-                || (internal == 0x8051 || internal == 0x8c41) && format == 0x1907);
-        if (!sub && internal != format && !sized) {
-            gl.fail(0x502);
-            return;
+        int bpp = -1;
+        if (!gl.second) {
+            bpp = size(format, type);
+            if (bpp == 0) return;
+            if (!sub && internal != format) {
+                gl.fail(0x502);
+                return;
+            }
         }
         if (level < 0 || level > 12 || border != 0 || w < 0 || h < 0 || w > (4096 >> level) || h > (4096 >> level)
                 || x < 0 || y < 0 || !sub && cube && w != h
@@ -599,7 +626,16 @@ final class WebGLTextures {
         if (texture == null) return;
         int slot = (cube ? (face - 0x8515) * 13 : 0) + level;
         Level old = texture.levels[slot];
-        if (sub && (old == null || format != old.format || type != old.type)) {
+        if (gl.second) {
+            int storage = sub && old != null ? old.storage : internal;
+            bpp = WebGLFormats.bytes(storage, format, type, image != null);
+            if (bpp < 0 && storage == format) bpp = size(format, type);
+            if (bpp <= 0) {
+                gl.fail(0x502);
+                return;
+            }
+        }
+        if (sub && (old == null || format != old.format || type != old.type && old.storage == old.format)) {
             gl.fail(0x502);
             return;
         }
@@ -622,7 +658,7 @@ final class WebGLTextures {
         // DOM 입력은 동일한 RGB(A) 성분 순서로 전달하고 장치의 표본 추출 시 선형화한다.
         int channels = format == 0x8c40 ? 0x1907 : format == 0x8c42 ? 0x1908 : format;
         byte[] bytes = image != null ? convert(image, channels, type, bpp, w, h, DomBridge.targetOf(source, ImageBitmapValue.class) != null)
-                : typed(source, w, h, bpp, type, sub, offset);
+                : typed(source, format, w, h, bpp, type, sub, offset);
         // 일부 ES 장치가 ALPHA 실수 저장을 거부하므로 실제 저장은 동일한 (0,0,0,A) 표본을 갖는 RGBA로 한다.
         if (bytes != null && format == 0x1906 && type == 0x1406) {
             byte[] expanded = new byte[bytes.length * 4];

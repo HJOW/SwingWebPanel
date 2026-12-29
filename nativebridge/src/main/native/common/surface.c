@@ -594,10 +594,17 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
     /* ES 3은 sRGB 저장 형식과 선형 입력 성분의 열거값을 구분한다. */
     unsigned storage = format;
     if (sized) {
-        if (!s->GetInteger64v || sub || type != UNSIGNED_BYTE ||
-                !(((sized == 0x8051 || sized == 0x8c41) && format == 0x1907)
-                || ((sized == 0x8058 || sized == 0x8c43) && format == RGBA))) return 0x502;
-        storage = sized;
+        if (!s->GetInteger64v || sub) return 0x502;
+        // 포인터로 읽을 크기는 입력 성분으로 정하며 저장소 열거값도 허용 목록으로 제한한다.
+        switch (sized) {
+            case 0x8229: case 0x822b: case 0x8051: case 0x8058: case 0x8c41: case 0x8c43:
+            case 0x8f94: case 0x8f95: case 0x8f96: case 0x8f97:
+            case 0x822d: case 0x822e: case 0x822f: case 0x8230:
+            case 0x8814: case 0x8815: case 0x881a: case 0x881b:
+                storage = sized;
+                break;
+            default: return 0x502;
+        }
     }
     if (format == 0x8c40 || format == 0x8c42) {
         if (!(s->textureCaps & 4) || type != UNSIGNED_BYTE) return 0x0500;
@@ -606,8 +613,11 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
     }
     int size = format == RGBA ? 4 : format == 0x1907 ? 3 : format == 0x190a ? 2
             : (format == 0x1906 || format == 0x1909) ? 1 : 0;
+    if (s->GetInteger64v && (format == 0x1903 || format == 0x8227)) size = format == 0x1903 ? 1 : 2;
     if (!size) return 0x0500;
-    if (type == 0x1406 && (s->textureCaps & 1)) {
+    if (s->GetInteger64v && type == 0x140b) size *= 2;
+    else if (s->GetInteger64v && type == 0x1400) { /* 부호 있는 정규화 바이트 */ }
+    else if (type == 0x1406 && (s->textureCaps & 1)) {
         size *= 4;
         if ((int64_t)w * h * 16 > 67108864) return 0x0505;
     } else if (type != UNSIGNED_BYTE) {
@@ -619,6 +629,7 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
     s->GetIntegerv(target == TEXTURE_2D ? 0x8069 : 0x8514, &binding);
     if (!binding || (unsigned)binding == s->texture) return 0x0502;
     int length = w * h * size;
+    if (length > 67108864) return 0x505;
     if (!data || (*env)->GetArrayLength(env, data) != length) return 0x0501;
     jbyte *bytes = length ? (*env)->GetByteArrayElements(env, data, NULL) : NULL;
     if (length && !bytes) return -1;

@@ -1860,6 +1860,35 @@ public final class WebGLPageTest {
 
 
 
+    /** Samples normalized and floating point texture formats.
+     * 정규화와 실수 저장 형식의 텍스처 표본을 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2FloatFormats() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],p=program(g,'uniform highp sampler2D tex;void main(){color=texture(tex,vec2(.5));}'),t=g.TEXTURE_2D;"
+                    + "g.bindTexture(t,g.createTexture());g.texParameteri(t,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(t,g.TEXTURE_MAG_FILTER,g.NEAREST);"
+                    + "function test(i,f,k,v){g.texImage2D(t,0,i,1,1,0,f,k,v);r.push(pixel(),g.getError())}"
+                    + "r.push(g.getExtension('OES_texture_float')===null);test(g.R8,g.RED,g.UNSIGNED_BYTE,new Uint8Array([45]));"
+                    + "test(g.RG8_SNORM,g.RG,g.BYTE,new Int8Array([-127,127]));test(g.RGBA16F,g.RGBA,g.HALF_FLOAT,new Uint16Array([15360,0,0,15360]));"
+                    + "g.texSubImage2D(t,0,0,0,1,1,g.RGBA,g.FLOAT,new Float32Array([0,1,0,1]));r.push(pixel(),g.getError());"
+                    + "test(g.RGB32F,g.RGB,g.FLOAT,new Float32Array([0,0,1]));var v=document.createElement('canvas').getContext('2d').createImageData(1,1);"
+                    + "v.data.set([64,128,255,255]);test(g.RG16F,g.RG,g.HALF_FLOAT,v);"
+                    + "g.texImage2D(t,0,g.RGBA32F,1,1,0,g.RGBA,g.UNSIGNED_BYTE,null);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,45.0.0.255,0,0.255.0.255,0,255.0.0.255,0,0.255.0.255,0,0.0.255.255,0,64.128.0.255,0,1282", result, "FloatFormats");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

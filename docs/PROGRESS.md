@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-03-a3b1 (2026-12-29) ===
+
+현재 작업 번호: P74-03-a3b1
+
+완료한 내용: WebGLFormats에서 RED·RG·RGB·RGBA의 8비트 정규화 및 부호 정규화, 반정밀도와 단정밀도 저장과 전송 조합을 검사한다. DOM·배열 변환, 필터와 프레임버퍼 허용 범위, WebGL 1 전용 확장 노출을 구분했다.
+
+변경 파일: WebGLFormats·WebGLTextures·WebGLFramebuffers, surface.c, DLL·SO 4종, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: 네 대상 빌드, Windows JRE 6·Linux JRE 17 x64 BridgeWebGL2FloatFormats 통과. Khronos 1.0.4 float147v1 7/7, 2.0.1 float147c 4/5 통과. sourcecheck 4개 및 diff 검사 통과.
+
+미해결 사항: ext-color-buffer-float의 남은 저장 조합은 압축 실수 지원 뒤 재확인한다. ARM64 실기 미확인.
+
+다음 작업 번호: P74-03-a3b2.
+
 === P74-03-a3a1 (2026-12-29) ===
 
 현재 작업 번호: P74-03-a3a1
@@ -13040,6 +13054,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-03-a3b1 | WebGLFormats에서 RED·RG·RGB·RGBA의 8비트 정규화 및 부호 정규화, 반정밀도와 단정밀도 저장과 전송 조합을 검사한다. DOM·배열 변환, 필터와 프레임버퍼 허용 범위, WebGL 1 전용 확장 노출을 구분했다.
 
 - 2026-12-29 | P74-03-a3a1 | Windows에서 복호 저장 높이와 유효 영상 영역을 구분하여 1088행에 저장된 1080p H.264 영상의 형식 전환과 업로드를 지원한다.
 
