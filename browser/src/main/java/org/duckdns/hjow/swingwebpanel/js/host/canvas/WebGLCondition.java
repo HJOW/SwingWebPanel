@@ -117,6 +117,26 @@ final class WebGLCondition {
         return a;
     }
 
+    /** Reads the line number and optional source string index for #line.
+     * #line의 줄 번호와 선택적인 소스 문자열 번호를 읽는다.
+     * @param text expanded operands / 전개한 피연산자
+     * @param file previous source index / 이전 소스 번호
+     * @return line and file or null for invalid input / 줄·파일 번호 또는 잘못된 입력이면 null */
+    static int[] location(String text, int file) {
+        if (text == null || text.length() > 4096) return null;
+        try {
+            WebGLCondition parser = new WebGLCondition(text);
+            int line = parser.expression(1, true, 0);
+            if (parser.token.length() != 0) file = parser.expression(1, true, 0);
+            if (line < 0 || line > Integer.MAX_VALUE - 65536 || file < 0 || parser.token.length() != 0) return null;
+            return new int[] { line, file };
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        } catch (ArithmeticException invalid) {
+            return null;
+        }
+    }
+
     /** Parses a complete expression. / 식 전체를 해석한다.
      * @param text expanded source / 전개한 입력
      * @return computed value or null on failure / 계산 결과 또는 실패 시 null */

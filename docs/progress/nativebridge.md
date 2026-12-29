@@ -314,3 +314,9 @@ SDK의 shader-with-non-reserved-words 8페이지 2,472건 통과. shader-with-do
 SDK 1.0.4의 기본 출력과 스크립트 한도 그대로 재실행했다. conversions_vector_combine 31,957건, functions 13,045건 모두 통과해 앞서 functions에서 관측한 실패는 재현되지 않았다. preprocessor 7,139건 통과·190건 실패, shader-with-reserved-words 753건 통과·8건 실패로 네 페이지 모두 종료했다. 실행 시 `-Dswp.khronos.quiet=true`로 원본의 quiet=1을 선택할 수 있다. 중단 시 마지막 진행 수와 진단을 기록한다.
 
 [고정한 WebGL 1.0 본문](https://github.com/KhronosGroup/WebGL/blob/2b9666b8a8d14939e0f3133b6b1e74f0e41b8d4b/specs/latest/1.0/index.html#DOUBLE_UNDERSCORE_IN_SHADER_IDENTIFIERS)의 Double-Underscore in Shader Identifiers는 연속 밑줄을 허용한다(2026-12-29 원본 ZIP 대조). 기존 shader-with-reserved-words는 __foo와 foo__bar를 네 종류의 위치마다 금지한다. 본문을 따르고 8건을 실패로 유지한다. 후속 shader-with-double-underscore의 프래그먼트 단계 오류도 별도로 남겨 둔다.
+
+### P73-05-b5d7d3b3 전처리 지시문
+
+Windows JRE 6u45에서 동일 리비전 dEQP preprocessor의 실패가 매크로 재정의와 여러 줄 주석 수정 뒤 190건에서 164건, 정수 연산자 우선순위와 단락 평가 적용 뒤 24건, 파일·줄 번호와 pragma 적용 뒤 0건이 됐다. 성공한 컴파일 뒤 실행하는 검사까지 총 10,693건 통과했다. 원본 선택식 `glsl-function-nodes|vector-matrix-constructor-scalarization|conformance/glsl/preprocessor/|glsl/misc/.*(macro|define|comment)|shader-with-(256-character|version|gles|hex-int|long-line)|character-set|gl-min-(uniforms|textures)|glsl-built-ins|invarian|/shaders/preprocessor\.html` 26페이지 10,927건 통과(line092). Windows와 WSLg에서 WebGLPageTest의 ShaderBounds도 통과했다.
+
+치환은 32단계, 셰이더당 전개량 제한이 있으며 전처리 정수식의 길이는 4,096자, 중첩은 48단계로 제한한다. 드라이버에는 검증한 버전과 지원하는 invariant 지정만 보내고 나머지 pragma는 무시한다. 원본 시험 통과는 임의 크기의 셰이더 처리나 전체 GLSL 지원을 의미하지 않는다.

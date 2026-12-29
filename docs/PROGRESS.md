@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d7d3b3c (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d7d3b3c
+
+완료한 내용: 전처리기 줄과 파일 번호, 함수 매크로의 닫는 위치, pragma 처리까지 검증했다.
+
+변경 파일: WebGLPreprocessor, WebGLCondition, WebGLPageTest, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: Windows JRE 6u45 SDK 1.0.4 line092 26/26페이지 10,927건 통과(dEQP preprocessor 10,693건 포함). BridgeWebGLShaderBounds Windows·WSLg 통과, sourcecheck 3파일 위반 0.
+
+미해결 사항: OGLES·dEQP 전체 재검증 중이다. 예약어 원본 충돌과 텍스처 등은 별도 미해결이다.
+
+다음 작업 번호: P73-05-b5d7d3b4·b5d8a.
+
 === P73-05-b5d7d3b3b (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d7d3b3b
@@ -12270,6 +12284,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d7d3b3c | 전처리기 줄과 파일 번호, 함수 매크로의 닫는 위치, pragma 처리까지 검증했다.
 
 - 2026-12-29 | P73-05-b5d7d3b3b | 전처리 조건식의 정수 연산자와 우선순위, 정수 리터럴·정의 검사 및 단락 평가를 구현했다. 연산자 수와 깊이를 제한한다.
 

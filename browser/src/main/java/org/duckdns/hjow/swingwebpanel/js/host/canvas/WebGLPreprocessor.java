@@ -44,6 +44,14 @@ final class WebGLPreprocessor {
      * WebGL에 노출한 상한과 값이 일치해야 하는 드라이버 상수다. */
     private final Map<String, String> limits = new HashMap<String, String>();
 
+    /** Built-in tokens tied to a source position. / 소스 위치에 대응하는 내장 토큰이다. */
+    private static final Pattern POSITION = Pattern.compile("\\b__(LINE|FILE)__\\b");
+    /** Logical source line after #line adjustment. / #line으로 보정한 소스 줄이다. */
+    private int lineNumber = 1;
+    /** Current source index. / 현재 소스 번호다. */
+    private int fileNumber;
+    /** Logical position of the pending source block. / 대기 중인 소스 블록의 논리 시작 위치다. */
+    private int baseLine = 1;
     /** Current branch selection. / 현재 분기 선택 상태다. */
     private final boolean[] enabled = new boolean[33];
     /** True if a previous branch matched. / 앞선 분기가 일치한 경우 참이다. */
@@ -177,7 +185,12 @@ final class WebGLPreprocessor {
                 if (replacement == null) return null;
                 remaining -= 1 + replacement.length() + i - begin;
                 if (remaining < 0) return null;
-                result.append(line, start, begin).append(' ').append(replacement).append(' ');
+                result.append(line, start, begin);
+                // 여러 줄에 걸친 매크로의 치환 본문은 닫는 괄호 위치에 놓는다.
+                for (int k = begin; k < i; k++) {
+                    if (line.charAt(k) == '\n') result.append('\n');
+                }
+                result.append(' ').append(replacement).append(' ');
                 if (result.length() > 65523) return null;
                 start = i;
                 changed = true;
@@ -193,6 +206,27 @@ final class WebGLPreprocessor {
         return null;
     }
 
+    /** Expands source coordinates at the point of use.
+     * 사용 위치에서 소스 좌표를 전개한다.
+     * @param text source fragment / 소스 조각
+     * @param line first logical line / 첫 논리 줄
+     * @return substituted source / 치환한 소스 */
+    private String positions(String text, int line) {
+        if (text == null || text.indexOf("__") < 0) return text;
+        Matcher m = POSITION.matcher(text);
+        StringBuffer out = new StringBuffer();
+        int cursor = 0;
+        // 매크로 인수의 직접 참조는 치환 전에, 치환 본문은 호출이 닫힌 뒤에 위치를 판정한다.
+        while (m.find()) {
+            // 이미 센 부분은 다시 읽지 않는다.
+            while (cursor < m.start()) {
+                if (text.charAt(cursor++) == '\n') line++;
+            }
+            m.appendReplacement(out, " " + ("LINE".equals(m.group(1)) ? line : fileNumber) + " ");
+        }
+        return m.appendTail(out).toString();
+    }
+
     /** Processes consecutive active lines before a directive changes macro definitions.
      * 지시문이 매크로 정의를 바꾸기 전에 연속된 활성 줄을 처리한다.
      * @param pending active lines / 활성 줄
@@ -200,7 +234,7 @@ final class WebGLPreprocessor {
      * @return true if expansion stayed within bounds / 한도 안에서 전개하면 참 */
     private boolean flush(StringBuilder pending, StringBuilder output) {
         if (pending.length() == 0) return true;
-        String expanded = calls(pending.toString());
+        String expanded = positions(calls(pending.toString()), baseLine);
         pending.setLength(0);
         if (expanded != null && !limits.isEmpty()) expanded = expand(expanded, limits);
         if (expanded == null || expanded.length() + output.length() > 65523) return false;
@@ -211,7 +245,9 @@ final class WebGLPreprocessor {
     /** Checks both kinds of definitions. / 두 종류의 정의를 모두 확인한다.
      * @param name macro name / 매크로 이름
      * @return true if present / 존재하면 참 */
-    private boolean defined(String name) { return values.containsKey(name) || functions.containsKey(name); }
+    private boolean defined(String name) {
+        return values.containsKey(name) || functions.containsKey(name) || "__LINE__".equals(name) || "__FILE__".equals(name);
+    }
 
     /** Tests a conditional directive without evaluating unrestricted expressions.
      * 임의 식을 실행하지 않고 조건 지시문을 판정한다.
@@ -230,7 +266,7 @@ final class WebGLPreprocessor {
             String name = m.group(1) == null ? m.group(2) : m.group(1);
             m.appendReplacement(prepared, defined(name) ? " 1 " : " 0 ");
         }
-        Integer result = WebGLCondition.evaluate(calls(m.appendTail(prepared).toString()));
+        Integer result = WebGLCondition.evaluate(positions(calls(m.appendTail(prepared).toString()), lineNumber));
         return result == null ? null : Boolean.valueOf(result.intValue() != 0);
     }
 
@@ -271,7 +307,15 @@ final class WebGLPreprocessor {
                 invariantAll = true;
                 return true;
             }
-            if (op.length() == 0) return true;
+            // 구현이 모르는 pragma는 무시하며 원문 지시문은 장치로 넘기지 않는다.
+            if ("pragma".equals(op) || op.length() == 0) return true;
+            if ("line".equals(op)) {
+                int[] location = WebGLCondition.location(positions(calls(rest), lineNumber), fileNumber);
+                if (location == null) return false;
+                lineNumber = location[0] - 1;
+                fileNumber = location[1];
+                return true;
+            }
             if ("extension".equals(op)) {
                 // 지원하지 않는 확장의 필수 요청은 거부하고 선택 요청은 드라이버에 전달하지 않는다.
                 String[] setting = rest.split("\\s*:\\s*", -1);
@@ -338,9 +382,11 @@ final class WebGLPreprocessor {
             if (enabled[depth] && !valid(lines[i])) return null;
             if (line.startsWith("#")) {
                 if (!flush(pending, output) || !directive(line.substring(1).trim(), first)) return null;
+                baseLine = lineNumber;
             } else if (enabled[depth]) {
-                pending.append(lines[i]);
+                pending.append(positions(lines[i], lineNumber));
             }
+            lineNumber++;
             if (line.length() > 0) first = false;
             if (pending.length() + output.length() > 65523) return null;
         }
