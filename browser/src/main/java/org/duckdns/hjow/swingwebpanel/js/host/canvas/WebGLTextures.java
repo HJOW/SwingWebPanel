@@ -57,6 +57,16 @@ final class WebGLTextures {
         int base;
         /** Last permitted level. / 허용하는 마지막 단계다. */
         int max = 1000;
+        /** Immutable level count, or zero for mutable storage. / 불변 단계 수이며 가변 저장소에서 0이다. */
+        int immutable;
+
+        /** Computes the clamped first level. / 범위를 제한한 첫 단계를 구한다.
+         * @return effective base / 유효 시작 단계 */
+        int first() { return immutable == 0 ? base : Math.min(base, immutable - 1); }
+
+        /** Computes the clamped last level. / 범위를 제한한 마지막 단계를 구한다.
+         * @return effective maximum / 유효 마지막 단계 */
+        int last() { return immutable == 0 ? max : Math.max(first(), Math.min(max, immutable - 1)); }
         /** Depth comparison mode. / 깊이 비교 모드다. */
         int compare;
         /** Thirteen levels per face. / 면마다 열세 단계다. */
@@ -213,8 +223,9 @@ final class WebGLTextures {
      * @param t bound texture / 바인딩한 텍스처
      * @return whether sampling is valid / 표본 읽기 가능 여부 */
     private boolean complete(Texture t) {
-        if (t.base > 12 || t.base > t.max) return false;
-        Level base = t.levels[t.base];
+        int first = t.first(), last = t.last();
+        if (first > 12 || first > last) return false;
+        Level base = t.levels[first];
         if (base == null || base.width == 0 || base.height == 0 || base.depth == 0) return false;
         if (((gl.second ? WebGLFormats.fullFloat(base.storage) : base.type == 0x1406) && linear == null
                 || WebGLFormats.integer(base.storage) != 0 || WebGLFormats.depth(base.storage) && t.compare == 0)
@@ -226,10 +237,10 @@ final class WebGLTextures {
         for (int i = 0; i < (t.target == 0x8513 ? 6 : 1); i++) {
             int w = base.width, h = base.height, d = base.depth;
             // 배열의 층 수는 유지하고 입체 텍스처의 깊이는 매 단계에서 줄인다.
-            for (int j = t.base; ; j++) {
+            for (int j = first; ; j++) {
                 Level l = t.levels[i * 13 + j];
                 if (l == null || l.width != w || l.height != h || l.depth != d || l.storage != base.storage || l.type != base.type) return false;
-                if (!mips || j == t.max || w == 1 && h == 1 && (t.target != 0x806f || d == 1)) break;
+                if (!mips || j == last || w == 1 && h == 1 && (t.target != 0x806f || d == 1)) break;
                 if (t.target == 0x806f) d = Math.max(1, d / 2);
                 w = Math.max(1, w / 2);
                 h = Math.max(1, h / 2);
@@ -261,9 +272,9 @@ final class WebGLTextures {
             types[unit] = type;
             Texture t = units[unit][target - 1];
             // 정수 샘플러와 실제 저장소의 부호는 기본 단계에서 판정한다.
-            if (t != null && t.base <= 12 && t.levels[t.base] != null && complete(t)) {
+            if (t != null && complete(t)) {
                 int kind = type >= 0x8dd2 ? 2 : type >= 0x8dca ? 1 : 0;
-                int storage = t.levels[t.base].storage;
+                int storage = t.levels[t.first()].storage;
                 boolean shadow = type == 0x8b62 || type == 0x8dc4 || type == 0x8dc5;
                 if (WebGLFormats.integer(storage) != kind || shadow != (WebGLFormats.depth(storage) && t.compare != 0)) {
                     gl.fail(0x502);
@@ -356,7 +367,8 @@ final class WebGLTextures {
     /** Generates and accounts for the complete mip chain. / 전체 밉 체인을 만들고 크기를 반영한다.
      * @param texture bound texture / 연결한 텍스처 */
     private void generate(Texture texture) {
-        if (texture.base > 12 || texture.base > texture.max) {
+        int startLevel = texture.first(), endLevel = texture.last();
+        if (startLevel > 12 || startLevel > endLevel) {
             gl.fail(0x502);
             return;
         }
@@ -365,7 +377,7 @@ final class WebGLTextures {
         int total = reserved;
         // 큐브의 모든 면이 같은 기본 크기와 형식을 가져야 한다.
         for (int i = 0; i < faces; i++) {
-            int start = i * 13 + texture.base;
+            int start = i * 13 + startLevel;
             Level base = next[start];
             // WebGL 1의 EXT_sRGB 형식에서는 ES 3 드라이버가 허용해도 자동 밉맵을 생성하지 않는다.
             if (base == null || WebGLFormats.integer(base.storage) != 0 || WebGLFormats.depth(base.storage)
@@ -373,13 +385,13 @@ final class WebGLTextures {
                     || base.width == 0 || base.height == 0 || base.depth == 0 || base.storage == 0x8c41
                     || !gl.second && (base.format == 0x8c40 || base.format == 0x8c42
                     || Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
-                    || base.width != next[texture.base].width || base.height != next[texture.base].height
-                    || base.storage != next[texture.base].storage || base.type != next[texture.base].type) {
+                    || base.width != next[startLevel].width || base.height != next[startLevel].height
+                    || base.storage != next[startLevel].storage || base.type != next[startLevel].type) {
                 gl.fail(0x502);
                 return;
             }
             // 각 축이 1이 될 때까지 반씩 줄인다.
-            for (int level = 1; texture.base + level <= Math.min(12, texture.max)
+            for (int level = 1; startLevel + level <= Math.min(12, endLevel)
                     && ((base.width >> (level - 1)) > 1 || (base.height >> (level - 1)) > 1
                     || texture.target == 0x806f && (base.depth >> (level - 1)) > 1); level++) {
                 Level mip = new Level(Math.max(1, base.width >> level), Math.max(1, base.height >> level), base.format, base.type, base.storage,
@@ -389,7 +401,8 @@ final class WebGLTextures {
             }
         }
         // 1×1 배열의 층 수는 밉맵 축이 아니다. 생성할 단계가 없으면 장치 명령도 생략한다.
-        Level first = next[texture.base];
+        Level first = next[startLevel];
+        if (startLevel == endLevel) return;
         if (first.width == 1 && first.height == 1 && (texture.target != 0x806f || first.depth == 1)) return;
         if (total > BUDGET) gl.fail(0x505);
         else if (gl.vertex(57, new int[] { texture.target, 0 }, null)) {
@@ -747,6 +760,10 @@ final class WebGLTextures {
         if (texture == null) return;
         int slot = (cube ? (face - 0x8515) * 13 : 0) + level;
         Level old = texture.levels[slot];
+        if (!sub && texture.immutable != 0) {
+            gl.fail(0x502);
+            return;
+        }
         if (gl.second) {
             int storage = sub && old != null ? old.storage : internal;
             bpp = WebGLFormats.bytes(storage, format, type, image != null);
@@ -795,7 +812,7 @@ final class WebGLTextures {
         int[] command = { face, level, x, y, w, h, format, type };
         // 일부 ES 장치는 나머지 면이 없으면 첫 면 이외의 전체 교체도 부분 갱신으로 처리하지 못한다.
         // 기존 크기와 형식이 일치하는 전체 면일 때만 같은 저장 형식으로 다시 정의한다.
-        boolean replaceFace = sub && cube && x == 0 && y == 0 && w == old.width && h == old.height;
+        boolean replaceFace = sub && texture.immutable == 0 && cube && x == 0 && y == 0 && w == old.width && h == old.height;
         int op = sub && !replaceFace ? 56 : 55;
         if (volume) {
             op = sub ? 132 : 131;
@@ -851,7 +868,7 @@ final class WebGLTextures {
         if (texture == null || !gl.frames.ready(true)) return;
         int slot = (cube ? (face - 0x8515) * 13 : 0) + level;
         Level old = texture.levels[slot];
-        if (sub && (old == null || old.type == 0x1406) || gl.frames.writes(texture) && level == 0 && gl.frames.face() == face) {
+        if (!sub && texture.immutable != 0 || sub && (old == null || old.type == 0x1406) || gl.frames.writes(texture) && level == 0 && gl.frames.face() == face) {
             gl.fail(0x502);
             return;
         }
@@ -892,12 +909,67 @@ final class WebGLTextures {
                 (int)right - left, (int)top - bottom }, null);
     }
 
+    /** Allocates immutable, zeroed storage for the requested mip chain.
+     * 요청한 밉 체인에 0으로 초기화한 불변 저장소를 할당한다.
+     * @param volume true for a 3D or array target / 입체 또는 배열 대상이면 참
+     * @param args script arguments / 스크립트 인수 */
+    private void storage(boolean volume, JsValue[] args) {
+        int target = Ops.toInt32(args[0]), levels = Ops.toInt32(args[1]), storage = Ops.toInt32(args[2]);
+        int w = Ops.toInt32(args[3]), h = Ops.toInt32(args[4]), d = volume ? Ops.toInt32(args[5]) : 1;
+        int[] descriptor = WebGLFormats.find(storage);
+        if (descriptor == null || point(target) < 0 || volume != (point(target) >= 2)) {
+            gl.fail(0x500);
+            return;
+        }
+        boolean cube = target == 0x8513, spatial = target == 0x806f;
+        int limit = spatial ? Math.min(4096, gl.object(101, 0x8073, 0, null)) : 4096;
+        int layers = target == 0x8c1a ? Math.min(4096, gl.object(101, 0x88ff, 0, null)) : limit;
+        if (levels < 1 || w < 1 || h < 1 || d < 1 || w > limit || h > limit || d > layers || cube && w != h) {
+            gl.fail(0x501);
+            return;
+        }
+        Texture t = binding(target);
+        if (t == null) return;
+        if (t.immutable != 0 || levels > 32 - Integer.numberOfLeadingZeros(Math.max(Math.max(w, h), spatial ? d : 1))
+                || spatial && WebGLFormats.depth(storage)) {
+            gl.fail(0x502);
+            return;
+        }
+        Level[] next = new Level[t.levels.length];
+        int total = reserved;
+        // 이전의 가변 저장소 전체를 교체한다.
+        for (Level old : t.levels) total -= charge(old);
+        // 모든 면과 단계의 합계를 계산하고 한도를 넘으면 할당 전에 멈춘다.
+        for (int i = 0; i < levels; i++) {
+            Level level = new Level(Math.max(1, w >> i), Math.max(1, h >> i), descriptor[1], descriptor[2],
+                    storage, spatial ? Math.max(1, d >> i) : d);
+            total += charge(level) * (cube ? 6 : 1);
+            if (total > BUDGET) {
+                gl.fail(0x505);
+                return;
+            }
+            // 모든 면은 같은 불변 단계 정보를 사용한다.
+            for (int face = 0; face < (cube ? 6 : 1); face++) next[face * 13 + i] = level;
+        }
+        if (gl.vertex(134, new int[] { target, levels, storage, w, h, d, descriptor[1], descriptor[2] }, null)) {
+            t.immutable = levels;
+            reserved = total;
+            System.arraycopy(next, 0, t.levels, 0, next.length);
+        }
+    }
+
+
+
     /** Dispatches texture commands. / 텍스처 명령을 처리한다.
      * @param bridge realm bridge / 영역 브리지
      * @param name operation / 연산
      * @param args script arguments / 스크립트 인수
      * @return result / 결과 */
     JsValue call(DomBridge bridge, String name, JsValue[] args) {
+        if (name.startsWith("texStorage")) {
+            storage(name.endsWith("3D"), args);
+            return Js.UNDEFINED;
+        }
         if (name.startsWith("copyTex")) {
             copy("copyTexSubImage2D".equals(name), args);
             return Js.UNDEFINED;
@@ -970,6 +1042,8 @@ final class WebGLTextures {
         int value = query ? 0 : Ops.toInt32(args[2]);
         Texture texture = binding(target);
         if (texture == null) return query ? Js.NULL : Js.UNDEFINED;
+        if (gl.second && query && key == 0x912f) return Js.bool(texture.immutable != 0);
+        if (gl.second && query && key == 0x82df) return Js.num(texture.immutable);
         if (gl.second && (key == 0x813c || key == 0x813d)) {
             if (query) return Js.num(key == 0x813c ? texture.base : texture.max);
             if (value < 0) gl.fail(0x501);

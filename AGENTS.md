@@ -3604,7 +3604,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [x] P74-03-b1i. WebGLTextures·WebGLPixels·WebGLContext와 surface.c에서 TEXTURE_3D 및 TEXTURE_2D_ARRAY의 형식 배열·픽셀 버퍼 업로드와 층별 밉맵 검사를 연결한다. 층별 표본 및 건너뛰기, 초과 위치를 확인한다.
       - [x] P74-03-b1ii. WebGLTextures의 DOM 이미지 층별 잘라내기와 WebGLFramebuffers의 framebufferTextureLayer를 연결한다. 각 층의 실제 화소와 원본 tex-unpack-params 세 페이지를 비교한다.
     - [ ] P74-03-b2. WebGLTextures와 장치에 texStorage2D·3D와 불변 단계 질의, 부분 갱신·복사 제한을 구현한다. 재할당 실패와 밉맵·층별 결과를 확인한다.
-      - [ ] P74-03-b2a. WebGLTextures·WebGLContext·surface.c의 texStorage2D/3D에 크기·단계 제한과 초기화, 불변 질의를 적용한다. WebGLPageTest에서 재할당과 부분 갱신·개별 층의 초기값, tex-storage-2d 및 tex-storage-and-subimage-3d 원본을 대조한다.
+      - [x] P74-03-b2a. WebGLTextures·WebGLContext·surface.c의 texStorage2D/3D에 크기·단계 제한과 초기화, 불변 질의를 적용한다. WebGLPageTest에서 재할당과 부분 갱신·개별 층의 초기값, tex-storage-2d 및 tex-storage-and-subimage-3d 원본을 대조한다.
       - [ ] P74-03-b2b. WebGLTextures·WebGLFramebuffers와 surface.c의 copyTexSubImage3D, 저장 형식이 지정된 2D 복사와 같은 저장소의 읽기·쓰기 제한을 검증한다. WebGLPageTest의 층별 복사와 immutable-tex-render-feedback 원본을 대조한다.
     - [ ] P74-03-b3. WebGLContext·WebGLTextures와 장치에 샘플러의 생성·바인딩·설정·삭제를 구현하고 단위별 표본, 필터 제한, 문맥 복원 후 무효화를 확인한다.
       - [ ] P74-03-b3a. WebGLSamplers·WebGLTextures·surface.c에서 샘플러 생성·삭제·소유권과 설정·필터 우선순위·복원을 대조한다.

@@ -2100,6 +2100,33 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks immutable mip allocation and protected redefinition.
+     * 불변 단계의 초기값과 재정의 금지 및 부분 갱신을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Storage() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],a=g.TEXTURE_2D_ARRAY,t=g.TEXTURE_2D,k=g.COLOR_ATTACHMENT0,f=g.FRAMEBUFFER,v=new Uint8Array(4);"
+                    + "var b=g.createTexture();g.bindTexture(a,b);g.texStorage3D(a,2,g.RGBA8,2,2,4);"
+                    + "r.push(g.getTexParameter(a,g.TEXTURE_IMMUTABLE_FORMAT),g.getTexParameter(a,g.TEXTURE_IMMUTABLE_LEVELS),g.getError());"
+                    + "g.texStorage3D(a,1,g.R8,1,1,1);r.push(g.getError());g.texImage3D(a,0,g.RGBA8,1,1,1,0,g.RGBA,g.UNSIGNED_BYTE,null);r.push(g.getError());"
+                    + "g.bindFramebuffer(f,g.createFramebuffer());function read(){g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,v);r.push(v.join('.'),g.getError())}"
+                    + "g.framebufferTextureLayer(f,k,b,1,3);read();g.texSubImage3D(a,1,0,0,3,1,1,1,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array([9,8,7,6]));read();"
+                    + "g.framebufferTextureLayer(f,k,b,1,2);read();b=g.createTexture();g.bindTexture(t,b);g.texStorage2D(t,1,g.RGBA8,4,4);"
+                    + "g.framebufferTexture2D(f,k,t,b,0);read();g.copyTexImage2D(t,0,g.RGBA,0,0,1,1,0);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,2,0,1282,1282,0.0.0.0,0,9.8.7.6,0,0.0.0.0,0,0.0.0.0,0,1282", result, "Storage");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

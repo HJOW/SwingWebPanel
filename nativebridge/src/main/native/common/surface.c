@@ -68,6 +68,8 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void, TexStorage2D, (unsigned, int, unsigned, int, int)) \
+    X(void, TexStorage3D, (unsigned, int, unsigned, int, int, int)) \
     X(void, FramebufferTextureLayer, (unsigned, unsigned, unsigned, int, int)) \
     X(void, TexImage3D, (unsigned, int, int, int, int, int, int, unsigned, unsigned, const void *)) \
     X(void, TexSubImage3D, (unsigned, int, int, int, int, int, int, int, unsigned, unsigned, const void *)) \
@@ -665,15 +667,48 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
     if (!binding || (unsigned)binding == s->texture) return 0x0502;
     if ((int64_t)w * h * d * size > 67108864) return 0x505;
     int length = w * h * d * size;
-    if (!data || (*env)->GetArrayLength(env, data) != length) return 0x0501;
-    jbyte *bytes = length ? (*env)->GetByteArrayElements(env, data, NULL) : NULL;
+    if (sub != 2 && (!data || (*env)->GetArrayLength(env, data) != length)) return 0x0501;
+    jbyte *bytes = sub == 2 ? (jbyte *)calloc((size_t)length, 1)
+            : length ? (*env)->GetByteArrayElements(env, data, NULL) : NULL;
     if (length && !bytes) return -1;
     if (volume && sub) s->TexSubImage3D(target, level, x, y, z, w, h, d, format, type, bytes);
     else if (volume) s->TexImage3D(target, level, (int)storage, w, h, d, 0, format, type, bytes);
     else if (sub) s->TexSubImage2D(target, level, x, y, w, h, format, type, bytes);
     else s->TexImage2D(target, level, (int)storage, w, h, 0, format, type, bytes);
-    if (bytes) (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
+    if (sub == 2) free(bytes);
+    else if (bytes) (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
     return (int)s->GetError();
+}
+
+/* Allocate immutable storage and initialize every face and slice before returning.
+ * 불변 저장소의 모든 면과 층을 초기화한 후에만 호출자에게 돌려준다. */
+static int immutableTexture(JNIEnv *env, Surface *s, const jint *v) {
+    unsigned target = (unsigned)v[0], storage = (unsigned)v[2];
+    int levels = v[1], w = v[3], h = v[4], d = v[5], binding = 0;
+    int volume = target == 0x806f || target == 0x8c1a;
+    int cube = target == 0x8513;
+    if (!s->TexStorage2D || (!volume && !cube && target != TEXTURE_2D)) return 0x0500;
+    if (levels < 1 || levels > 13 || w < 1 || w > 4096 || h < 1 || h > 4096 || d < 1 || d > 4096
+            || (!volume && d != 1) || (cube && w != h) || (int64_t)w * h * d * (cube ? 6 : 1) > 16777216) return 0x0501;
+    s->GetIntegerv(volume ? (target == 0x806f ? 0x806a : 0x8c1d) : (cube ? 0x8514 : 0x8069), &binding);
+    if (!binding || (unsigned)binding == s->texture) return 0x0502;
+    if (volume) s->TexStorage3D(target, levels, storage, w, h, d);
+    else s->TexStorage2D(target, levels, storage, w, h);
+    int error = (int)s->GetError();
+    if (error) return error;
+    // 할당 이후 실패하면 초기화되지 않은 저장소를 다시 사용하지 않도록 문맥을 폐기한다.
+    for (int level = 0; level < levels; level++) {
+        jint params[11] = { (jint)target, level, 0, 0, w, h, v[6], v[7], 0, 0, d };
+        // 배열은 한 번에 모든 층을 채우고 큐브는 면마다 한 번씩 채운다.
+        for (int i = 0; i < (cube ? 6 : 1); i++) {
+            if (cube) params[0] = 0x8515 + i;
+            if (uploadTexture(env, s, 2, params, NULL, 0, volume)) return -1;
+        }
+        if (w > 1) w /= 2;
+        if (h > 1) h /= 2;
+        if (target == 0x806f && d > 1) d /= 2;
+    }
+    return 0;
 }
 
 /* 저장 후 임시 대상에 붙여 초기화한다. 부분 실패한 저장 공간은 절대로 사용하지 않는다. */
@@ -762,7 +797,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 92: case 94: arity = 4; break;
         case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
         case 128: case 20: arity = 6; break;
-        case 129: case 55: case 56: case 104: arity = 8; break;
+        case 134: case 129: case 55: case 56: case 104: arity = 8; break;
         case 113: arity = 9; break;
         case 131: case 132: arity = 11; break;
         default: break;
@@ -1037,6 +1072,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             break;
         case 55: case 56: return uploadTexture(env, s, op == 56, v, data, 0, 0);
         case 113: return v[8] ? uploadTexture(env, s, 0, v, data, (unsigned)v[8], 0) : 0x0500;
+        case 134: return immutableTexture(env, s, v);
         case 131: case 132: return uploadTexture(env, s, op == 132, v, data, (unsigned)v[8], 1);
         case 57: s->GenerateMipmap(object); break;
         case 58:
