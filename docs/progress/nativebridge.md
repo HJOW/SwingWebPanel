@@ -638,3 +638,9 @@ Windows x64에서 루트 `mvn -B -o install`과 그 다음 nativebridge 디렉�
 | native/linux-x64/libswpbridge.so | `9b7c974518427b4b3b3eb717775aa8b5fd899889b12cb0b186780b2f19d2c972` |
 | native/windows-arm64/swpbridge.dll | `4be87d15c64cd7f154760dfef1c28ae6765e17efe612c71f8d3791e646f24ab1` |
 | native/windows-x64/swpbridge.dll | `23a3dd243f33fd4d8aae3e696f015b0558b8d21ec0fe15619dcd2f095315217d` |
+
+### P74-04-c2 스크립트 한도와 페이지 대기 분리 (2026-12-30)
+
+[원본 재시험과 별도 진단 95개 경로](webgl2-limits-20261230.tsv)는 이전 표의 대소문자 포함 인덱스 및 경로와 일치한다. Windows JRE 6u45의 브라우저와 선택 JAR를 독립 폴더에 복사해 16개 이하씩 실행했다. 앞서 첫 보고가 없었던 44개 원본은 first218에서 23개 통과, 21개는 첫 보고 후 10초 스크립트 한도에 도달했다. `swp.khronos.ms=900000`, `swp.khronos.stallMs=45000`을 적용했다.
+
+그 21개와 이전 표에서 이미 스크립트 시간 한도를 확인한 51개만 diag219에서 별도로 실행했다. SDK 원본 ZIP은 그대로 두고 시험 클래스의 로컬 진단 수신기를 사용했다. `swp.khronos.diagnosticTaskMs=90000`, `swp.khronos.stallMs=105000`으로 로컬 시험 페이지의 한도만 조정했다. 60개가 완료됐고 12개는 2억 단계 한도에 걸렸다. 후자는 fbocolorbuffer 6개, texturefiltering 2개, vertexarrays 3개, shaderbuiltinvar다. 제품의 기본 실행 한도는 변경하지 않았고 진단 결과는 원본 통계에 더하지 않는다.
