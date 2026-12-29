@@ -3577,11 +3577,14 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [ ] P74-02-f. WebGLPrograms·WebGLBuffers와 장치에서 변환 피드백 객체와 출력 변수를 연결한다. 시작·일시정지·재개·종료, 충돌과 기록된 값을 검증한다.
     - [x] P74-02-f1. WebGLPrograms·WebGLUniforms·surface.c에 출력 변수 목록과 모드 지정, 링크 뒤 크기·형식·이름 조회를 연결한다. 없는 변수와 재링크, 분리·교차 출력의 질의를 대조한다.
     - [x] P74-02-f2. WebGLBuffers·WebGLContext에서 변환 피드백 객체별 색인 구간과 상태, 기본 객체, 사용 중 프로그램·버퍼의 수명 및 충돌을 검사한다. 시작·일시정지·전환·재개·종료 순서의 상태와 오류를 대조한다.
-    - [ ] P74-02-f3. WebGLBuffers·surface.c에서 GPU가 기록한 구간을 회수하고 그리기별 출력량·모드·오버플로를 검사한다. 기본 객체와 복수 객체, 버퍼 부족·중첩과 되읽기를 원본 사례와 대조한다.
+    - [x] P74-02-f3. WebGLBuffers·surface.c에서 GPU가 기록한 구간을 회수하고 그리기별 출력량·모드·오버플로를 검사한다. 기본 객체와 복수 객체, 버퍼 부족·중첩과 되읽기를 원본 사례와 대조한다.
+    - [ ] P74-02-f4. P74-03-a2·d 구현 후 WebGLConformanceTest에서 simultaneous_binding, transform_feedback, get-buffer-sub-data-validity를 다시 실행해 픽셀 버퍼·질의·동기화와 함께 쓰는 경우를 대조한다.
 - [ ] P74-03. 3D·배열 텍스처, 저장 형식과 샘플러, 다중 출력, 멀티샘플, 프레임버퍼 복사, 질의와 동기화 객체를 구현한다. 층별 화소, 복사 범위, 완료 상태 조회와 폐기 도중 대기 해제를 확인한다.
   - [ ] P74-03-a. WebGLTextures·WebGLPixels와 surface.c의 픽셀 저장·읽기·저장 형식·샘플링을 두 버전별로 확인한다.
     - [x] P74-03-a1. ES 3의 RGB8·RGBA8을 RGB·RGBA 바이트 입력과 구별한다. 삭제된 픽셀 버퍼 다음의 texImage2D, 부적합 형식 거부와 색상을 확인한다.
     - [ ] P74-03-a2. PACK·UNPACK의 행 길이와 건너뜀, 오프셋과 픽셀 버퍼의 유효 범위를 전송 양쪽에서 대조한다.
+      - [ ] P74-03-a2a. WebGLPixels·WebGLBuffers에서 행 길이와 건너뜀 상태, readPixels 뷰·PIXEL_PACK_BUFFER 위치 및 부족한 구간을 검사한다. 정렬과 보호 바이트를 확인한다.
+      - [ ] P74-03-a2b. WebGLTextures에서 형식 배열 및 PIXEL_UNPACK_BUFFER의 원소·바이트 오프셋, 행 선택, 중복 바인딩과 DOM 입력 규칙을 대조한다.
     - [ ] P74-03-a3. 나머지 정수·실수·깊이·sRGB 저장 형식, 비거듭제곱 크기와 밉맵을 원본 화소와 비교한다.
   - [ ] P74-03-b. 3D·배열 및 불변 텍스처와 샘플러의 생성·전송·복사·질의를 검증한다.
   - [ ] P74-03-c. 읽기와 그리기 바인딩 분리, 다중 색상·깊이·스텐실과 멀티샘플·복사를 확인한다.

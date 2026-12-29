@@ -860,6 +860,10 @@ final class WebGLBuffers {
             gl.fail(0x500);
             return;
         }
+        if (recording() && count > 0 && instances > 0 && (long)count * instances > 16777216L) {
+            gl.fail(0x502);
+            return;
+        }
         if (first < 0 || count < 0 || instances < 0 || !indexed && count > 4194304 || instanced && (long) count * instances > 16777216L) {
             gl.fail(0x501);
             return;
@@ -900,8 +904,60 @@ final class WebGLBuffers {
             }
         }
         if (!prepare(last, instances, programs.selected())) return;
+        if (recording()) {
+            record(first, count, instances, instanced);
+            return;
+        }
         if (instanced || gl.second && indexed) gl.vertex(indexed ? 111 : 110, new int[] { mode, count, first, type, instances }, data);
         else gl.vertex(indexed ? 23 : 22, new int[] { mode, count, first, type }, data);
+    }
+
+    /** Captures one draw with temporary GPU outputs and appends complete primitives.
+     * 임시 GPU 출력으로 한 번 그려 완성한 도형만 이어서 저장한다.
+     * @param first first vertex / 첫 정점
+     * @param count vertex count / 정점 수
+     * @param instances instance count / 인스턴스 수
+     * @param instanced explicit instanced draw / 명시적인 인스턴스 그리기 여부 */
+    private void record(int first, int count, int instances, boolean instanced) {
+        int mode = capture.mode, group = mode == 4 ? 3 : mode == 1 ? 2 : 1;
+        int verticesWritten = (count - count % group) * instances;
+        int[] strides = capture.program.strides;
+        // 덧셈이나 곱셈으로 정수 범위를 넘기 전에 각 슬롯을 확인한다.
+        for (int i = 0; i < strides.length; i++) {
+            Binding b = capture.slots[i];
+            int capacity = b.buffer.bytes.length - b.start;
+            if (b.size > 0) capacity = Math.min(capacity, b.size);
+            if (capacity < 0 || (long)capture.written + verticesWritten > capacity / strides[i]) {
+                gl.fail(0x502);
+                return;
+            }
+        }
+        if (verticesWritten == 0) return;
+        try {
+            // 한 번 그릴 분량만 예약하고 나머지 저장소는 그대로 둔다.
+            for (int i = 0; i < strides.length; i++) {
+                if (!gl.vertex(123, new int[] { i, verticesWritten * strides[i], mode, count }, null)) return;
+            }
+            if (!gl.vertex(124, new int[] { mode, 0 }, null)) return;
+            boolean ok;
+            try {
+                ok = instanced ? gl.vertex(110, new int[] { mode, count, first, 0, instances }, null)
+                        : gl.vertex(22, new int[] { mode, count, first, 0 }, null);
+            } finally {
+                if (!gl.vertex(125, new int[2], null)) ok = false;
+            }
+            if (!ok) return;
+            // 현재 위치에서 이번 그리기가 출력한 바이트만 갱신한다.
+            for (int i = 0; i < strides.length; i++) {
+                Binding b = capture.slots[i];
+                int position = b.start + capture.written * strides[i];
+                if (!gl.vertex(126, new int[] { i, position, verticesWritten * strides[i] }, b.buffer.bytes)) return;
+                b.buffer.version++;
+            }
+            capture.written += verticesWritten;
+        } finally {
+            gl.vertex(127, new int[2], null);
+        }
     }
 
     /** Sets a constant vertex attribute without altering its captured buffer.

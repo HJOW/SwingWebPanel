@@ -1645,6 +1645,136 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks GPU capture after a pause with explicit offset and guard words.
+     * 일시정지 후 GPU 출력과 구간 양 끝의 보호 값을 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2FeedbackDraw() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + CAPTURE
+                    + "var p=build(['pair','unit'],g.INTERLEAVED_ATTRIBS),t=g.TRANSFORM_FEEDBACK_BUFFER,b=g.createBuffer();g.useProgram(p);"
+                    + "g.bindBufferRange(t,0,b,4,36);g.bufferData(t,new Float32Array([7,0,0,0,0,0,0,0,0,0,9]),g.DYNAMIC_COPY);"
+                    + "g.enable(g.RASTERIZER_DISCARD);g.beginTransformFeedback(0);g.drawArrays(0,1,1);g.pauseTransformFeedback();"
+                    + "g.drawArrays(0,5,1);g.resumeTransformFeedback();g.drawArraysInstanced(0,2,1,2);r.push(g.getError());"
+                    + "g.drawArrays(0,6,1);r.push(g.getError());g.endTransformFeedback();var v=new Float32Array(11);"
+                    + "g.getBufferSubData(t,0,v);r.push(v.join('.'),g.getError());"
+                    + "p=build(['pair','unit'],g.SEPARATE_ATTRIBS);g.useProgram(p);var d=g.createBuffer();g.bindBufferBase(t,1,d);"
+                    + "g.bufferData(t,8,g.STREAM_READ);g.beginTransformFeedback(0);g.drawArrays(0,4,2);g.endTransformFeedback();"
+                    + "v=new Float32Array(2);g.getBufferSubData(t,0,v);r.push(v.join('.'),g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0,1282,7.1.2.3.2.3.4.2.3.4.9,0,6.7,0", result, "FeedbackDraw");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
+    /** Checks separated vertex components across instances.
+     * 여러 인스턴스의 분리된 정점 성분을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2FeedbackStride() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + CAPTURE
+                    + "var p=build(['pair','unit'],g.SEPARATE_ATTRIBS),t=g.TRANSFORM_FEEDBACK_BUFFER,b=g.createBuffer(),d=g.createBuffer();g.useProgram(p);"
+                    + "g.bindBufferBase(t,0,b);g.bufferData(t,32,g.DYNAMIC_COPY);g.bindBufferBase(t,1,d);g.bufferData(t,16,g.STREAM_READ);"
+                    + "g.enable(g.RASTERIZER_DISCARD);g.beginTransformFeedback(0);g.drawArraysInstanced(0,2,2,2);g.endTransformFeedback();"
+                    + "var v=new Float32Array(4);g.getBufferSubData(t,0,v);r.push(v.join('.'));g.bindBuffer(t,b);"
+                    + "v=new Float32Array(8);g.getBufferSubData(t,0,v);r.push(v.join('.'),g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("4.5.4.5,2.3.3.4.2.3.3.4,0", result, "FeedbackStride");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
+    /** Checks consecutive vector outputs.
+     * 연속된 벡터 출력을 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2FeedbackSingle() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + CAPTURE
+                    + "var p=build(['pair'],g.SEPARATE_ATTRIBS),t=g.TRANSFORM_FEEDBACK_BUFFER,b=g.createBuffer();g.useProgram(p);"
+                    + "g.bindBufferBase(t,0,b);g.bufferData(t,32,g.DYNAMIC_COPY);"
+                    + "g.enable(g.RASTERIZER_DISCARD);g.beginTransformFeedback(0);g.drawArrays(0,2,4);g.endTransformFeedback();"
+                    + "var v=new Float32Array(8);g.getBufferSubData(t,0,v);r.push(v.join('.'),g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("2.3.3.4.4.5.5.6,0", result, "FeedbackSingle");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
+    /** Checks line vector outputs.
+     * 선 단위의 벡터 출력을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2FeedbackLines() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + CAPTURE
+                    + "var p=build(['pair'],g.SEPARATE_ATTRIBS),t=g.TRANSFORM_FEEDBACK_BUFFER,b=g.createBuffer();g.useProgram(p);"
+                    + "g.bindBufferBase(t,0,b);g.bufferData(t,32,g.DYNAMIC_COPY);"
+                    + "g.enable(g.RASTERIZER_DISCARD);g.beginTransformFeedback(1);g.drawArrays(1,2,4);g.endTransformFeedback();"
+                    + "var v=new Float32Array(8);g.getBufferSubData(t,0,v);r.push(v.join('.'),g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("2.3.3.4.4.5.5.6,0", result, "FeedbackLines");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
+    /** Checks visible odd point sets with bounded vertex slots.
+     * 크기가 제한된 입력으로 홀수 개 점의 화면과 기록을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2FeedbackVisible() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],p=program(g,'void main(){color=vec4(1.,0.,0.,1.);}'),t=g.TRANSFORM_FEEDBACK_BUFFER;"
+                    + "var s=g.getAttachedShaders(p)[0];if(g.getShaderParameter(s,g.SHADER_TYPE)!=g.VERTEX_SHADER)s=g.getAttachedShaders(p)[1];"
+                    + "g.shaderSource(s,'#version 300 es\\nlayout(location=0) in vec2 pos;out vec2 pair;void main(){pair=pos;"
+                    + "gl_Position=vec4(0.,0.,0.,1.);gl_PointSize=4.;}');g.compileShader(s);g.transformFeedbackVaryings(p,['pair'],g.INTERLEAVED_ATTRIBS);"
+                    + "g.linkProgram(p);g.useProgram(p);g.bindBufferBase(t,0,g.createBuffer());g.bufferData(t,24,g.STREAM_READ);"
+                    + "g.beginTransformFeedback(0);g.drawArrays(0,0,3);g.endTransformFeedback();var v=new Float32Array(6);"
+                    + "g.getBufferSubData(t,0,v);var c1=new Uint8Array(4);g.readPixels(60,40,1,1,g.RGBA,g.UNSIGNED_BYTE,c1);"
+                    + "r.push(v.join('.'),c1.join('.'),g.isEnabled(g.RASTERIZER_DISCARD),g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("-1.-1.1.-1.0.1,255.0.0.255,false,0", result, "FeedbackVisible");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

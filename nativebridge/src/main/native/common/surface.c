@@ -68,6 +68,10 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void, BeginTransformFeedback, (unsigned)) \
+    X(void, EndTransformFeedback, (void)) \
+    X(void *, MapBufferRange, (unsigned, intptr_t, intptr_t, unsigned)) \
+    X(unsigned char, UnmapBuffer, (unsigned)) \
     X(void, TransformFeedbackVaryings, (unsigned, int, const char *const *, unsigned)) \
     X(void, GetTransformFeedbackVarying, (unsigned, unsigned, int, int *, int *, unsigned *, char *)) \
     X(void, UniformBlockBinding, (unsigned, unsigned, unsigned)) \
@@ -109,6 +113,9 @@ typedef struct {
     int capacity[16], attributes;
     unsigned divisor[16];
     unsigned blocks[256];
+    unsigned outputs[256];
+    int outputCount, outputBytes, outputLength[256];
+    int d3d12, discard, paired, points, runs;
     int width, height, clipped;
     float color[4];
     unsigned char *rgba;
@@ -175,6 +182,7 @@ static const char *configure(Surface *s, int major, char *info, size_t count) {
     const char *vendor = (const char *)s->GetString(0x1f00);
     if (!renderer || !version || !vendor) return "GL identity missing";
     snprintf(info, count, "%s | %.180s | %.180s | %.180s", device, vendor, renderer, version);
+    s->d3d12 = major >= 3 && strstr(renderer, "D3D12") != NULL;
     if (software(renderer)) return "Software renderer";
     if (!swpHardware(renderer, device)) return "No verified GPU acceleration";
     if (strncmp(version, "OpenGL ES ", 10) || version[10] < '0' + major || version[10] > '9')
@@ -399,7 +407,17 @@ static int vertexInput(JNIEnv *env, Surface *s, const jint *v, jbyteArray data) 
     if (s->GetError()) return 0x0502;
     jbyte *bytes = (*env)->GetByteArrayElements(env, data, NULL);
     if (!bytes) return -1;
-    s->BufferData(0x8892, length, bytes, 0x88e4);
+    if (s->d3d12) {
+        // 홀수 점 기록의 마지막 짝을 위해 최대 정점 간격만큼 0을 덧붙인다. 공개 용량은 바꾸지 않는다.
+        unsigned char *padded = (unsigned char *)calloc((size_t)length + 256, 1);
+        if (!padded) {
+            (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
+            return 0x505;
+        }
+        memcpy(padded, bytes, (size_t)length);
+        s->BufferData(0x8892, length + 256, padded, 0x88e4);
+        free(padded);
+    } else s->BufferData(0x8892, length, bytes, 0x88e4);
     (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
     if (s->GetError()) return 0x0505;
     if (integer) s->VertexAttribIPointer((unsigned)index, size, (unsigned)type, stride, (const void *)(intptr_t)offset);
@@ -454,6 +472,27 @@ static int drawVertices(JNIEnv *env, Surface *s, int indexed, const jint *v, jby
     if (instanced && indexed) {
         s->Enable(0x8d69);
         if (s->GetError()) return 0x0502;
+    }
+    if (s->paired) {
+        if (indexed || mode || count != s->points || count == INT32_MAX || last >= INT32_MAX) return 0x502;
+        // Mesa D3D12의 점 확장 경로에서 출력이 뒤섞이는 것을 피한다. 화면에는 본래 도형만 그린다.
+        if (!s->discard) {
+            if (instanced) s->DrawArraysInstanced(0, first, count, instances);
+            else s->DrawArrays(0, first, count);
+            if (s->GetError()) return 0x502;
+            s->Enable(0x8c89);
+        }
+        s->BeginTransformFeedback(1);
+        unsigned error = s->GetError();
+        if (!error) {
+            // 선의 두 끝점도 정점 셰이더를 같은 순서로 거치며 추가한 끝점은 읽기에서 제외한다.
+            s->DrawArraysInstanced(1, first, count + (count & 1), instances);
+            s->EndTransformFeedback();
+            error = s->GetError();
+        }
+        if (!s->discard) s->Disable(0x8c89);
+        s->runs = instances;
+        return (int)error;
     }
     if (instanced && indexed) s->DrawElementsInstanced((unsigned)mode, count, (unsigned)type, NULL, instances);
     else if (instanced) s->DrawArraysInstanced((unsigned)mode, first, count, instances);
@@ -637,8 +676,8 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     // 인수가 모자랄 때 나머지 칸을 암묵적인 0으로 해석하지 않는다.
     int arity = 2;
     switch (op) {
-        case 119: case 116: case 117: case 54: case 60: case 67: case 69: case 102: arity = 3; break;
-        case 22: case 23: case 24: case 40: case 83: case 90: case 91:
+        case 126: case 119: case 116: case 117: case 54: case 60: case 67: case 69: case 102: arity = 3; break;
+        case 123: case 22: case 23: case 24: case 40: case 83: case 90: case 91:
         case 92: case 94: arity = 4; break;
         case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
         case 20: arity = 6; break;
@@ -653,7 +692,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     unsigned object = (unsigned)v[0], param = (unsigned)v[1];
     int result = 0;
     const char *source = NULL;
-    if ((op == 121 || op == 122) && !s->TransformFeedbackVaryings) return 0x502;
+    if (op >= 121 && op <= 127 && !s->TransformFeedbackVaryings) return 0x502;
     if (op == 17 && !s->GetFragDataLocation) return 0x502;
     if (op >= 114 && op <= 118 && !s->GetUniformBlockIndex) return 0x502;
     if (op == 2 || (op >= 14 && op <= 17) || op == 114 || op == 115) {
@@ -685,6 +724,72 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             if (param != 0x8b83 && param != 0x8b86 && param != 0x8b89
                     && !((param == 0x8a36 || param == 0x8c83 || param == 0x8c7f) && s->GetUniformBlockIndex)) return 0x0500;
             s->GetProgramiv(object, param, &result);
+            break;
+        case 123: {
+            if ((int)object != s->outputCount || object >= 256 || !param || param > (unsigned)(67108864 - s->outputBytes))
+                return 0x501;
+            int limit = 0;
+            s->GetIntegerv(0x8c8b, &limit);
+            if ((int)object >= limit) return 0x501;
+            if (v[3] <= 0 || v[3] > 4194304) return 0x501;
+            s->points = v[3];
+            s->paired = s->d3d12 && !v[2];
+            unsigned length = param;
+            if (s->paired && (s->points & 1)) length += param / (unsigned)s->points;
+            s->outputLength[object] = (int)length;
+            s->GenBuffers(1, &s->outputs[object]);
+            if (!s->outputs[object]) return 0x505;
+            s->outputCount++;
+            s->outputBytes += (int)param;
+            s->BindBuffer(0x8c8e, s->outputs[object]);
+            if (s->GetError()) return 0x502;
+            // 기록하지 않은 성분에서도 이전 장치 메모리가 노출되지 않게 초기화한다.
+            void *zero = calloc(length, 1);
+            if (!zero) return 0x505;
+            s->BufferData(0x8c8e, length, zero, 0x88e1);
+            free(zero);
+            if (s->GetError()) return 0x505;
+            s->BindBufferBase(0x8c8e, object, s->outputs[object]);
+            break;
+        }
+        case 124:
+            if (!s->outputCount || (object != 0 && object != 1 && object != 4)) return 0x502;
+            if (!s->paired) s->BeginTransformFeedback(object);
+            break;
+        case 125:
+            if (!s->paired) s->EndTransformFeedback();
+            break;
+        case 126: {
+            if (!data || object >= (unsigned)s->outputCount || v[1] < 0 || v[2] <= 0
+                    || v[1] > (*env)->GetArrayLength(env, data) - v[2]) return 0x501;
+            s->BindBuffer(0x8c8e, s->outputs[object]);
+            if (s->GetError()) return 0x502;
+            int length = s->outputLength[object];
+            if (v[2] > length || (length != v[2] && (!s->paired || s->runs <= 0 || length % s->runs || v[2] % s->runs)))
+                return 0x501;
+            const jbyte *mapped = (const jbyte *)s->MapBufferRange(0x8c8e, 0, length, 1);
+            if (!mapped) {
+                unsigned error = s->GetError();
+                return error ? (int)error : 0x505;
+            }
+            // 정확한 결과 구간만 전송하고 매핑이 유효하지 않으면 문맥을 닫는다.
+            if (length == v[2]) (*env)->SetByteArrayRegion(env, data, v[1], v[2], mapped);
+            else {
+                jbyte *packed = (jbyte *)malloc((size_t)v[2]);
+                if (!packed) { s->UnmapBuffer(0x8c8e); return 0x505; }
+                int stride = length / s->runs, bytes = v[2] / s->runs;
+                // 인스턴스마다 마지막에 덧붙인 정점 하나를 제외한다.
+                for (int i = 0; i < s->runs; i++) memcpy(packed + i * bytes, mapped + i * stride, (size_t)bytes);
+                (*env)->SetByteArrayRegion(env, data, v[1], v[2], packed);
+                free(packed);
+            }
+            if (!s->UnmapBuffer(0x8c8e)) return -1;
+            break;
+        }
+        case 127:
+            if (s->outputCount) s->DeleteBuffers(s->outputCount, s->outputs);
+            memset(s->outputs, 0, sizeof(s->outputs));
+            s->outputCount = s->outputBytes = s->paired = s->runs = 0;
             break;
         case 121: {
             if (!data || (param != 0x8c8c && param != 0x8c8d)) return 0x501;
@@ -906,6 +1011,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
                 case 0x0b44: case 0x0b71: case 0x0b90: case 0x0bd0: case 0x0be2:
                 case 0x8037: case 0x809e: case 0x80a0: case 0x8c89:
                     if (object == 0x8c89 && !s->GetInteger64v) return 0x500;
+                    if (object == 0x8c89) s->discard = param != 0;
                     if (param) s->Enable(object);
                     else s->Disable(object);
                     break;

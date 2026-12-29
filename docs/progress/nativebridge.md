@@ -364,3 +364,11 @@ Windows x64 JRE 6u45에서 위 고정 SDK의 `js/webgl-test-utils.js`가 해석�
 20261229-120까지 반영해 같은 옵션으로 페이지당 300초, `-Dswp.khronos.cases=out-of-bounds-uniform-array-access|glsl-function-texture2dprojlod|ext-sRGB|texture-switch-performance|tex-image-and-sub-image-2d-with-array-buffer-view|texture-video-transparent|texture-srgb-upload|shader-with-double-underscore|shader-with-reserved-words`를 인수 하나로 주고 실행했다. recheck120은 7개 통과, 2개 실패였다. 위 세 페이지의 검사 61·101·32개가 각각 통과했다. 전수 실행과 선택 재시험 모두 실패가 있어 종료 코드는 1이다.
 
 이중 밑줄 이름을 금지한 기존 시험 8건과 별도 시험의 프래그먼트 셰이더 1건이 남았다. 후자는 프래그먼트 단계에 정점 입력 전용 `attribute`를 선언한다. 고정한 본문 및 단계 규칙을 유지하고 두 페이지를 실패로 기록했다. 이 결과로 전체 적합성을 선언하지 않는다.
+
+### WebGL 2 정점 처리와 버퍼 (2026-12-29)
+
+WebGLPageTest의 `BridgeWebGL2` 계열은 브리지의 ES 3 가속 컨텍스트에서 GLSL ES 3.00과 정수 입력, 인스턴스, 정점 배열과 버퍼 변경, uniform 블록과 변환 피드백을 검사한다. WebGL 2의 전체 적합성은 미확인이다. Windows x64 JRE 6u45의 고정 SDK 2.0.1 중 uniform 블록 관련 13페이지(block139)가 통과했다. `conformance2/transform_feedback/` 10페이지 및 get-buffer-sub-data-validity의 초기 실행(capture142)은 8개가 통과했고 3개가 시간 초과였다. 해당 페이지는 각각 createQuery, 픽셀 버퍼에서 texImage2D로 업로드, fenceSync에서 진행을 멈췄다.
+
+WSLg x64의 Mesa 26.0.8 D3D12에서 gl_PointSize를 출력하는 점을 기록할 때 vec2의 순서가 반복 실행마다 달라졌다. glFinish와 출력 바인딩 해제로는 해결되지 않았다. 동일한 셰이더의 선 출력은 일치했다. 2026-12-29에 tools/webfetch(JRE 25)로 [Mesa 26.0.8의 셰이더 선택](https://raw.githubusercontent.com/chaotic-cx/mesa-mirror/mesa-26.0.8/src/gallium/drivers/d3d12/d3d12_compiler.cpp)과 [출력 대상 선택](https://raw.githubusercontent.com/chaotic-cx/mesa-mirror/mesa-26.0.8/src/gallium/drivers/d3d12/d3d12_draw.cpp)을 확인했다. 점의 확장 여부에 따라 다른 경로가 있음을 참고했다.
+
+D3D12에서 점을 기록할 때 화면 출력이 필요하면 본래 점을 먼저 그린다. 기록은 래스터화를 끄고 같은 정점 셰이더의 선 끝점 순으로 얻는다. 홀수 정점의 짝에 필요한 비공개 입력 패딩은 0으로 채우고 인스턴스마다 추가된 출력은 버린다. 이때 별도 그리기와 임시 저장소 비용이 든다. 드라이버 종류와 무관하게 출력은 그리기마다 즉시 회수한다. 큰 버퍼와 잦은 기록의 처리량은 미측정이다.
