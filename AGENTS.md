@@ -3629,7 +3629,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P74-03-d1. WebGLContext·WebGLQueries·surface.c에 WebGLQuery 객체, 가시성 및 변환 피드백 기본 요소 수 질의를 연결한다. 시작·종료·중복·삭제·복원과 결과의 이벤트 루프 경계를 원본 query·offscreencanvas-query에서 확인한다.
       - [x] P74-03-d1a. WebGLQueries와 surface.c에서 질의의 유형·재사용·작업 시점과 삭제·복원을 구현하고 일반 캔버스의 query 원본과 대조한다.
       - [x] P74-03-d1b. WorkerGlobals에서 전용 워커의 requestAnimationFrame·cancelAnimationFrame과 같은 프레임의 시간·취소·재예약을 확인하고 offscreencanvas-query 원본을 다시 실행한다.
-    - [ ] P74-03-d2. WebGLQueries·surface.c에 WebGLSync와 fenceSync·clientWaitSync·waitSync를 구현한다. 대기 한도, 작업 큐 전환 뒤 완료와 삭제·문맥 손실·폐기 및 원본 sync-webgl-specific·offscreencanvas-sync를 확인한다.
+    - [x] P74-03-d2. WebGLQueries·surface.c에 WebGLSync와 fenceSync·clientWaitSync·waitSync를 구현한다. 대기 한도, 작업 큐 전환 뒤 완료와 삭제·문맥 손실·폐기 및 원본 sync-webgl-specific·offscreencanvas-sync를 확인한다.
     - [ ] P74-03-d3. WebGLPageTest와 WebGLConformanceTest에서 질의와 동기화·피드백·버퍼 복사를 함께 확인하고 P74-02-f4 결과를 대조한다.
 - [ ] P74-04. WebGL 2.0 적합성 시험, WebGL 1.0 회귀, 창과 Worker의 실제 페이지를 실행한다. 버전별 필수 항목과 확장별 결과, 장치별 차이, 미해결 실패를 기록하고 필수 동작 검증을 마쳐야 완료한다.
   - [x] P74-04-a. WebGLConformanceTest에서 고정 SDK 2.0.0의 공유 페이지도 webglVersion=2로 실행한다. 목록과 원본 gl-uniformmatrix4fv·gl-uniform-arrays-sub-source의 버전별 검사 결과를 대조한다.

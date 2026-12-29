@@ -447,6 +447,7 @@ final class WebGLContext {
         bridge.defineInterface("WebGLProgram", null, WebGLPrograms.Program.class, new String[0]);
         installVersion(bridge, realm, false);
         if (supported(3)) {
+            bridge.defineInterface("WebGLSync", null, WebGLQueries.Sync.class, new String[0]);
             bridge.defineInterface("WebGLQuery", null, WebGLQueries.Query.class, new String[0]);
             bridge.defineInterface("WebGLSampler", null, WebGLSamplers.Sampler.class, new String[0]);
             bridge.defineInterface("WebGLTransformFeedback", null, WebGLBuffers.Feedback.class, new String[0]);
@@ -658,7 +659,8 @@ final class WebGLContext {
                 "createTexture0", "bindTexture2", "activeTexture1", "deleteTexture1", "isTexture1", "texParameteri3", "texParameterf3",
                 "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" },
-                new String[] { "createQuery0", "deleteQuery1", "isQuery1", "beginQuery2", "endQuery1",
+                new String[] { "fenceSync2", "isSync1", "deleteSync1", "clientWaitSync3", "waitSync3", "getSyncParameter2",
+                "createQuery0", "deleteQuery1", "isQuery1", "beginQuery2", "endQuery1",
                 "getQuery2", "getQueryParameter2", "createSampler0", "deleteSampler1", "bindSampler2", "isSampler1",
                 "getSamplerParameter2", "samplerParameteri3", "samplerParameterf3", "invalidateFramebuffer2", "invalidateSubFramebuffer6", "blitFramebuffera", "getInternalformatParameter3", "renderbufferStorageMultisample5", "readBuffer1", "drawBuffers1", "copyTexSubImage3D9", "texStorage2D5", "texStorage3D6", "framebufferTextureLayer5", "texImage3Da", "texSubImage3Db", "clearBufferiv3", "clearBufferuiv3", "clearBufferfv3", "clearBufferfi4",
                 "createTransformFeedback0", "bindTransformFeedback2", "deleteTransformFeedback1", "isTransformFeedback1",
@@ -845,6 +847,8 @@ final class WebGLContext {
             if ("getUniformBlockIndex".equals(name)) return Js.num(4294967295L);
             if ("checkFramebufferStatus".equals(name)) return Js.num(0x8cdd);
             if ("getVertexAttribOffset".equals(name)) return Js.num(0);
+            if ("clientWaitSync".equals(name)) return Js.num(0x911d);
+            if ("fenceSync".equals(name)) return new WebGLQueries.Sync(queries, bridge.getInterface("WebGLSync").getPrototype(), 0);
             if (name.startsWith("create")) return lostObject(bridge, name, args);
             return name.startsWith("get") ? Js.NULL : Js.UNDEFINED;
         }
@@ -946,6 +950,7 @@ final class WebGLContext {
                 if (texture != null) return texture;
                 return buffers.parameter(r, key);
             }
+            if (name.indexOf("Sync") >= 0) return queries.sync(bridge, name, args);
             if (name.indexOf("Query") >= 0) return queries.call(bridge, name, args);
             if (name.indexOf("ampler") >= 0) return samplers.call(bridge, name, args);
             if (name.indexOf("ramebuffer") >= 0 || name.indexOf("enderbuffer") >= 0

@@ -2381,6 +2381,33 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks fence lifetime, nonblocking polls and invalid waits.
+     * 동기화 지점의 수명과 비차단 조회, 잘못된 대기를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Sync() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var k=g.SYNC_GPU_COMMANDS_COMPLETE,s=g.fenceSync(k,0),t=g.SYNC_STATUS,r=[s instanceof WebGLSync,g.isSync(s)];"
+                    + "g.finish();g.waitSync(s,0,g.TIMEOUT_IGNORED);r.push(g.getError(),g.getSyncParameter(s,t)===g.UNSIGNALED,"
+                    + "g.clientWaitSync(s,1,0)===g.TIMEOUT_EXPIRED,g.getError(),g.clientWaitSync(s,0,1)===g.WAIT_FAILED,g.getError());"
+                    + "g.waitSync(s,0,0);r.push(g.getError());g.clientWaitSync(s,2,0);r.push(g.getError());"
+                    + "function poll(){if(g.clientWaitSync(s,0,0)===g.TIMEOUT_EXPIRED){setTimeout(poll,5);return}"
+                    + "r.push(g.getSyncParameter(s,t)===g.SIGNALED,g.clientWaitSync(s,0,0)===g.ALREADY_SIGNALED);"
+                    + "g.deleteSync(s);g.deleteSync(s);r.push(g.isSync(s),g.getError());s=g.fenceSync(k,0);"
+                    + "var l=g.getExtension('WEBGL_lose_context');c.addEventListener('webglcontextlost',function(e){"
+                    + "e.preventDefault();r.push(g.clientWaitSync(s,0,0)===g.WAIT_FAILED);setTimeout(function(){l.restoreContext()},0)});"
+                    + "c.addEventListener('webglcontextrestored',function(){r.push(g.isSync(s));g.waitSync(s,0,-1);"
+                    + "r.push(g.getError(),g.isSync(g.fenceSync(k,0)));document.title=r.join(',')});l.loseContext()}setTimeout(poll,5);}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,true,0,true,true,0,true,1282,1281,1282,true,true,false,0,true,false,1282,true", result, "Sync");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Checks task-local availability and visibility results across frames.
      * 작업별 가용성과 다음 작업에서 확인하는 가시성 결과를 시험한다.
      * @throws Exception on failure / 실패 시 */

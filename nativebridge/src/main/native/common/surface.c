@@ -68,6 +68,8 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void *, FenceSync, (unsigned, unsigned)) X(void, DeleteSync, (void *)) \
+    X(unsigned, ClientWaitSync, (void *, unsigned, uint64_t)) X(void, WaitSync, (void *, unsigned, uint64_t)) \
     X(void, GenQueries, (int, unsigned *)) X(void, DeleteQueries, (int, const unsigned *)) \
     X(void, BeginQuery, (unsigned, unsigned)) X(void, EndQuery, (unsigned)) \
     X(void, GetQueryObjectuiv, (unsigned, unsigned, unsigned *)) \
@@ -142,6 +144,8 @@ typedef struct {
     int outputCount, outputBytes, outputLength[256];
     int d3d12, discard, paired, points, runs;
     unsigned pointCorrection;
+    /* GLsync 포인터는 이 문맥에만 두고 Java에는 슬롯 번호만 건넨다. */
+    void *syncs[4096];
     int width, height, clipped;
     float color[4];
     unsigned char *rgba;
@@ -879,6 +883,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     unsigned object = (unsigned)v[0], param = (unsigned)v[1];
     int result = 0;
     const char *source = NULL;
+    if (op >= 156 && op <= 159 && (!s->FenceSync || !s->ClientWaitSync || !s->DeleteSync || !s->WaitSync)) return 0x502;
     if (op >= 151 && op <= 155 && !s->GenQueries) return 0x502;
     if (op >= 137 && op <= 142 && !s->GenSamplers) return 0x502;
     if (op >= 121 && op <= 127 && !s->TransformFeedbackVaryings) return 0x502;
@@ -1146,6 +1151,33 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             break;
         case 55: case 56: return uploadTexture(env, s, op == 56, v, data, 0, 0);
         case 113: return v[8] ? uploadTexture(env, s, 0, v, data, (unsigned)v[8], 0) : 0x0500;
+        case 156: {
+            /* 비어 있는 슬롯만 사용하고 종료를 기다리지 않고 명령을 제출한다. */
+            unsigned i = 0;
+            while (i < 4096 && s->syncs[i]) i++;
+            if (i == 4096) return 0x505;
+            s->syncs[i] = s->FenceSync(0x9117, 0);
+            if (s->syncs[i]) {
+                result = (int)i + 1;
+                s->Flush();
+            }
+            break;
+        }
+        case 157: case 158: case 159: {
+            if (!object || object > 4096 || !s->syncs[object - 1]) return 0x502;
+            void *sync = s->syncs[object - 1];
+            if (op == 157) {
+                s->DeleteSync(sync);
+                s->syncs[object - 1] = NULL;
+            } else if (op == 158) {
+                if (param > 1) return 0x502;
+                result = (int)s->ClientWaitSync(sync, param, 0);
+            } else {
+                /* GPU 명령 순서만 지정하며 CPU 쪽에는 대기를 걸지 않는다. */
+                s->WaitSync(sync, 0, (uint64_t)-1);
+            }
+            break;
+        }
         case 151: {
             unsigned name = 0;
             s->GenQueries(1, &name);

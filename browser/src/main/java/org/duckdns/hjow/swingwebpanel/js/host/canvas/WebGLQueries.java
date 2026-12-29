@@ -57,6 +57,90 @@ final class WebGLQueries {
         }
     }
 
+    /** An ordered fence in the current command stream. / 현재 명령열의 순서가 있는 동기화 지점이다. */
+    static final class Sync extends Pending {
+        /** Stores an opaque slot, never the device pointer. / 장치 포인터를 노출하지 않고 슬롯만 보관한다.
+         * @param owner namespace / 이름 공간
+         * @param proto prototype / 프로토타입
+         * @param id slot / 슬롯 */
+        Sync(WebGLQueries owner, JsObject proto, int id) { super(owner, proto, id); }
+
+        /** Polls at most once per task until completion. / 완료까지 작업당 최대 한 번 조회한다.
+         * @param flags flush flag / 제출 플래그
+         * @return client wait result / 클라이언트 대기 결과 */
+        int poll(int flags) {
+            if (ready) return 0x911a;
+            // 생성 때 이미 제출했으므로 같은 작업 중에는 다시 장치를 확인할 필요가 없다.
+            if (gate != null) return 0x911b;
+            int value = owner.gl.object(158, id, flags, null);
+            if (value == 0x911b) defer();
+            else if (value == 0x911a || value == 0x911c) ready = true;
+            else return 0x911d;
+            return value;
+        }
+    }
+
+    /** Performs fence operations without blocking a script thread.
+     * 스크립트 스레드를 막지 않고 동기화 명령을 수행한다.
+     * @param bridge script environment / 스크립트 환경
+     * @param name operation / 명령
+     * @param args arguments / 인수
+     * @return script result / 스크립트 결과 */
+    JsValue sync(DomBridge bridge, String name, JsValue[] args) {
+        if ("fenceSync".equals(name)) {
+            int condition = Ops.toInt32(args[0]), flags = Ops.toInt32(args[1]);
+            if (condition != 0x9117 || flags != 0) {
+                gl.fail(condition != 0x9117 ? 0x500 : 0x501);
+                return Js.NULL;
+            }
+            int id = gl.object(156, 0, 0, null);
+            if (id == 0) return Js.NULL;
+            Sync result = new Sync(this, bridge.getInterface("WebGLSync").getPrototype(), id);
+            result.defer();
+            return result;
+        }
+        boolean check = "isSync".equals(name), delete = "deleteSync".equals(name);
+        boolean client = "clientWaitSync".equals(name), get = "getSyncParameter".equals(name);
+        if (!(args[0] instanceof Sync)) {
+            if (!args[0].isNullOrUndefined() || !check && !delete) throw JsException.typeError("Expected WebGLSync");
+            return check ? Js.FALSE : Js.UNDEFINED;
+        }
+        Sync s = (Sync)args[0];
+        if (check) return Js.bool(s.owner == this && s.id != 0);
+        int key = delete ? 0 : Ops.toInt32(args[1]);
+        double timeout = delete || get ? 0 : Ops.toInteger(args[2]);
+        // Web IDL의 64비트 정수 변환을 적용한 뒤 슬롯을 다시 확인한다.
+        if (Double.isInfinite(timeout)) timeout = 0;
+        timeout %= 0x1.0p64;
+        if (s.owner != this || s.id == 0 && !delete) {
+            gl.fail(0x502);
+            return get ? Js.NULL : client ? Js.num(0x911d) : Js.UNDEFINED;
+        }
+        if (delete) {
+            if (s.id != 0) gl.object(157, s.id, 0, null);
+            s.id = 0;
+            s.gate = null;
+        } else if (get) {
+            switch (key) {
+                case 0x9112: return Js.num(0x9116);
+                case 0x9113: return Js.num(0x9117);
+                case 0x9114:
+                    if (s.poll(0) == 0x911d) return Js.NULL;
+                    return Js.num(s.ready ? 0x9119 : 0x9118);
+                case 0x9115: return Js.num(0);
+                default: gl.fail(0x500); return Js.NULL;
+            }
+        } else if (client) {
+            if ((key & ~1) != 0 || timeout != 0) {
+                gl.fail(0x502);
+                return Js.num(0x911d);
+            }
+            return Js.num(s.poll(key));
+        } else if (key != 0 || timeout != -1) gl.fail(0x501);
+        else gl.object(159, s.id, 0, null);
+        return Js.UNDEFINED;
+    }
+
     /** One occlusion or primitive count query. / 가시성 또는 기본 요소 수 질의 하나다. */
     static final class Query extends Pending {
         /** Initial query type until deletion. / 삭제할 때까지의 최초 질의 유형이다. */
