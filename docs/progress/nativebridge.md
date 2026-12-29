@@ -1,0 +1,34 @@
+# 선택형 nativebridge의 계약과 검증 기록
+
+## P68-01 기준 (2026-12-29)
+
+[공개 계약 5.70](../API_CONTRACT.md#570-선택형-nativebridge-p68)과 [구조](../ARCHITECTURE.md#선택형-nativebridge-p68)를 기준으로 한다. 아래는 기대 결과이며 실제 통과 기록은 각 작업에 추가한다.
+
+| 사례 | 구성과 입력 | 기대 결과 |
+| --- | --- | --- |
+| NB-01 | 두 JAR 없음 또는 손상된 브리지 단독 | 3D는 null, 비디오 미지원, 2D·문서·기본 오디오 정상 |
+| NB-02 | video만 있음 또는 브리지 설정 끔 + video | 브리지 로딩 0회, WebM은 기존 공급자 |
+| NB-03 | 브리지만 있음, GPU만 초기화 성공 | 가속 가능한 버전만 노출, 비디오 미지원 |
+| NB-04 | 브리지만 있음, 시스템 재생만 가능 | 3D는 null, 설치된 디코더에 한해 MP4 재생 |
+| NB-05 | 두 JAR, WebM 양쪽 지원, H.264·HEVC MP4와 무음 영상 | 중복 형식은 시스템 우선, 미지원은 video에 한 번 위임, WebRTC VP8 유지 |
+| NB-06 | 비디오 끔, 브리지 켬 | 재생 공급자 없음, 그래픽 설정 유지 |
+| NB-07 | 두 패널과 Worker, 전환·취소·이동·폐기 반복 | 패널 간 격리, 지연 콜백 차단, 소유 자원과 임시 파일 정리 |
+| NB-08 | 데스크톱 설정 저장 후 재실행, JAR 제거·복원 | 두 설정 보존, 끈 상태에서 추출 없음 |
+| NB-09 | 정상·소프트웨어 GPU, 화면 겹침, 손실·복원, 적합성 시험 | 장치 검증 후 가속 허용, 버전별 화소·오류·이벤트 확인 |
+
+## 플랫폼별 실기 조건
+
+| OS | JVM 프로세스 | 내장 파일 (native/ 기준) | 시스템 재생 | 그래픽 후보 |
+| --- | --- | --- | --- | --- |
+| Windows | x64 | windows-x64/swpbridge.dll | Media Foundation | D3D11 또는 OpenGL |
+| Windows | ARM64 | windows-arm64/swpbridge.dll | Media Foundation | D3D11 또는 OpenGL |
+| Linux | x64 | linux-x64/libswpbridge.so | GStreamer 1.x | EGL·OpenGL |
+| Linux | ARM64 | linux-arm64/libswpbridge.so | GStreamer 1.x | EGL·OpenGL |
+
+JDK 6으로 Java 코드를 컴파일한다. JRE 6u45의 실제 회귀와 플랫폼별 추가 JVM 실행을 분리한다. 설치 OS와 JVM이 다르면 프로세스 ABI를 따른다. ARM64는 해당 JVM을 명시하고 실기 전까지 미검증이다. 각 행에 OS·JVM·라이브러리 버전, 드라이버와 장치명, 가속 증거, 컨테이너·영상 프로파일·음성별 성공과 실패를 남긴다. WSL 결과도 별도 구분한다.
+
+## 판정 자료
+
+2026-12-29 `tools/webfetch`(Zulu 25)로 확인했다. 개발 중 수정되는 본문과 적합성 시험은 동일한 [Khronos WebGL 리비전](https://github.com/KhronosGroup/WebGL/tree/2b9666b8a8d14939e0f3133b6b1e74f0e41b8d4b)의 `specs/latest/1.0`, `specs/latest/2.0`과 `sdk/tests`로 고정한다. [WebGL 1.0.3](https://registry.khronos.org/webgl/specs/1.0.3/)(GLSL ES 1.00)과 [WebGL 2.0.0](https://registry.khronos.org/webgl/specs/2.0.0/)(GLSL ES 3.00)을 비교해 차이를 기록한다. 필수 시험의 성공·실패·건너뜀을 버전과 장치별로 센다.
+
+[Windows 지원 코덱](https://learn.microsoft.com/en-us/windows/apps/develop/media-authoring-processing/supported-codecs)과 [GStreamer playbin](https://gstreamer.freedesktop.org/documentation/playback/playbin.html)은 기능 탐색의 참고 자료다. 지원 여부는 설치된 시스템의 조회 결과와 실제 디코딩으로 확인한다. 코덱을 설치하거나 배포하지 않는다.

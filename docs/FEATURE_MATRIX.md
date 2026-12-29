@@ -858,3 +858,13 @@ SwingWebPanel 의 공개 API 만으로 만든 Swing 웹 브라우저 응용 프�
 | DESK-11 | Windows ZIP·Linux tar.gz 배포판과 PATH·JAVA_HOME 런처(P56·P64) | [배포판 구성](progress/dist.md) | `desktopapp/dist.bat`, `dist.sh`, `src/assembly/dist.xml`, `src/dist/` | Java 6u45·Zulu 25의 압축 해제 smoke, 런처 인수·종료 코드, tar 실행 모드와 인코딩 | Windows와 Git Bash에서 검증 완료 | 실제 Linux는 [LNX-01](progress/linux-verification.md)에서 검증했다(한글 경로의 Zulu 6 실행 실패 등 남은 차이 있음). |
 | DESK-12 | 기본 메뉴의 원문 보기, 프레임 원문, 찾기와 저장(P57) | API 계약 5.39 | `PageContextMenu`, `SwingWebPanel.showSource`, `SourceView`, `SourceText` | `LegacyContextMenuIntegrationTest`, `SourceWindowTest`, `SourceViewTest`, 실제 Ctrl+U와 Shift+F10 원문 보기 및 바이트 대조 | 검증 완료 | 큰 원문의 화면 표시는 구간별이며, 검색과 저장은 원문 전체를 대상으로 한다. |
 | DESK-13 | 개발자 도구의 Console·Sources·Network와 데스크톱 F12(P60) | API 계약 5.42 | `SwingWebPanel.openDevTools`, `DevToolsController`, `DevToolsConsole`·`DevToolsSources`·`DevToolsNetwork`, `NetworkLog` | `DevToolsWindowTest`, `NetworkLogTest`, `NetworkDocumentIntegrationTest`, `PageToolsTest`, `WindowLifecycleTest`, 실제 F12와 세 탭 | 검증 완료 | 요청은 열린 동안 기록하고 쿠키·인증 값을 가린다. 중단점은 범위 밖이다. |
+
+## 선택형 nativebridge (P68~P75)
+
+| 기능 ID | 요구사항 | 규격 URL 및 판본 | 구현 클래스·경로 | 검증 사례 | 지원 상태 | 제약 |
+| --- | --- | --- | --- | --- | --- | --- |
+| NB-LOAD | 네 대상 선택 로딩·격리 | [계약 5.70](API_CONTRACT.md#570-선택형-nativebridge-p68) | SwingWebPanel, nativebridge/NativeBridgeLoader | NB-01~04, 07 | 미구현 | 실행 JVM의 ABI 기준 |
+| NB-VIDEO | 시스템 재생 우선·CPU 대체 | [OS별 기준](progress/nativebridge.md) | VideoProvider, MediaPlayerPanel, nativebridge/src/main/native | NB-02~06 | 미구현 | 설치된 코덱에 한함 |
+| NB-GL1 | 하드웨어 WebGL 1 | [WebGL 1.0.3 및 고정 리비전](progress/nativebridge.md) | CanvasBindings, OffscreenBindings, CanvasSurface | NB-03, 07, 09 | 미구현 | GPU 필요 |
+| NB-GL2 | 하드웨어 WebGL 2 | [WebGL 2.0.0 및 고정 리비전](progress/nativebridge.md) | CanvasBindings, OffscreenBindings, CanvasSurface | NB-03, 07, 09 | 미구현 | WebGPU 제외 |
+| NB-DESK | 설정과 선택 배포 | [구성별 기대값](progress/nativebridge.md) | Settings, SettingsDialog, BrowserTab, desktopapp/dist.* | NB-02, 06, 08 | 미구현 | 비디오 선호와 독립 |

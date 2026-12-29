@@ -661,3 +661,9 @@ P63-07-l의 `CredentialOperations`는 보안 문서의 작업을 제한된 백�
 ## 선택형 WebAssembly 모듈 (P65)
 
 `wasm`은 JRE 6에만 의존하는 코어 코드를 `swingwebpanel-wasm.jar`로 조립한다. 브라우저 의존은 개발 중 경계 확인에 사용하는 Maven `test` 범위다. JavaScript 바인딩은 엔진의 `JsRealm`과 표준 값 표현을 사용하고, 브라우저는 문서·Worker별 Fetch와 실행 정책을 제공한다. [구현 경계와 검증](progress/webassembly.md)
+
+## 선택형 nativebridge (P68)
+
+`browser`의 Java 6 공급자 인터페이스를 선택형 `nativebridge`가 구현한다. Maven 의존 방향은 nativebridge → browser이다. 브라우저는 설정이 허용한 경우에만 클래스 이름으로 공급자를 찾는다. `nativebridge/src/main/java/org/duckdns/hjow/swingwebpanel/nativebridge/NativeBridgeLoader.java`가 내장 자원의 선택·검증·추출·JNI 로딩을 맡고 `src/main/native/{common,windows,linux}`가 OS 호출을 맡는다. 그래픽과 비디오의 초기화·장애를 분리하고 패널마다 자원의 소유권을 구분한다.
+
+기존 `VideoProvider`는 브라우저가 수신한 데이터를 받아 `VideoSource`의 프레임과 PCM을 반환한다. 재생 경로 선택과 WebRTC 송수신 기능 탐색을 분리한다. 캔버스의 DOM·보안 검사와 화면 합성은 browser에서 담당한다. 배포물과 플랫폼 조건은 [대상 표](progress/nativebridge.md)에 기록한다.

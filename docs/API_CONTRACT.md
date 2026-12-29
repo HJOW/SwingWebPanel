@@ -988,6 +988,15 @@ SVG 시간 애니메이션 및 조명 필터의 화소 연산은 제공하지 �
 
 기본 PNG·GIF·JPEG·BMP·WBMP, 인라인 SVG와 일반 WAV·AIFF·AU 재생, Web Audio 노드와 PCM 신호 처리는 기본 브라우저에서 동작한다. 이미지 공급자가 없으면 외부 선택 이미지 요청은 기존 실패 경로를 사용하고 APNG는 기본 PNG 프레임을 표시한다. Canvas에 선택형 출력 포맷을 요청하면 PNG로 대체한다. 오디오 공급자가 없으면 선택 오디오의 `canPlayType()`은 빈 문자열이고, `decodeAudioData()`는 `EncodingError`로 거부한다. 알려진 선택 오디오의 직접 탐색은 해당 주소를 포함한 미지원 오디오 문서를 보여 준다. `MediaRecorder`의 FLAC·Vorbis 인코딩에는 오디오 모듈이 필요하다. [형식별 소유권과 검증](FEATURE_MATRIX.md#85-선택형-미디어-소유권과-대표-입력-p64)
 
+### 5.70 선택형 nativebridge (P68)
+
+아래는 [NB-01~09](progress/nativebridge.md)의 구현 계약이다. 구현 상태는 기능 표에서 확인한다.
+
+- `SwingWebPanel.setNativeBridgeEnabled(boolean)`과 `isNativeBridgeEnabled()`는 패널별 사용 허용 설정이다. 초기값은 true이며 미설치 상태에서도 설정할 수 있다. 변경은 새 로드와 새 컨텍스트에 적용한다. 기존 재생은 소스 교체까지, 기존 컨텍스트는 문서 폐기까지 유지한다. `clean()`은 설정을 보존하고 `dispose()` 뒤 설정 변경은 IllegalStateException이다.
+- 정적 `isVideoModuleAvailable()`은 기본 허용 상태의 재생 가능 공급자를 조회한다. `isVideoModuleAvailable(boolean allowNative)`에 false를 주면 순수 Java 공급자만 조사한다. 브리지 비활성 상태의 설정 화면·패널은 브리지 클래스를 초기화하지 않는다. `setVideoModuleEnabled(true)`는 현재 허용된 공급자가 없으면 기존처럼 IllegalStateException이다. 패널의 비디오 기본값은 꺼짐이다. 브리지를 끌 때 대체 공급자도 없으면 비디오를 끈다.
+- 데스크톱은 두 설정 모두 기본 true다. 설정 변경 시 브리지 허용을 먼저 반영한 뒤 저장된 비디오 선호와 실제 가용성을 적용한다. 기존 탭과 새 탭, 하위 프레임, 팝업에 같은 정책을 전달한다. 독립 플레이어도 시스템 우선순위를 따른다.
+- 시스템이 지원하지 않는 형식만 CPU 공급자로 넘긴다. 취소·접근 거부·손상은 재시도하지 않는다. GPU와 미디어 초기화 성공 여부는 독립이다. 가속이 확인되지 않은 3D 모드는 null을 반환하며 WebGPU는 계속 미지원이다.
+
 ### 5.45 확장. FileSystem API 활성화 (P63-13-k, 구현 중)
 
 `SwingWebPanel.setFileSystemApiEnabled(boolean)`은 한 컴포넌트에서 FileSystem API 사용을 허용한다. `isFileSystemApiEnabled()`로 설정을 조회한다. 기본값은 false다. 활성화한 뒤 생성된 스크립트 환경은 FileSystem 진입점을 노출한다. 비활성화하면 기존 함수·객체를 통한 추가 저장소 작업도 거부한다. 구성 변경은 EDT와 일반 스레드에서 요청할 수 있으며, 폐기한 컴포넌트의 설정 변경은 `IllegalStateException`을 발생시킨다.

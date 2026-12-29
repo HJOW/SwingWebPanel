@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P68-01 (2026-12-29) ===
+
+현재 작업 번호: P68-01
+
+완료한 내용: 선택형 모듈 공개 계약과 NB-01~09 검증 기준을 정했다.
+
+변경 파일: docs/{API_CONTRACT,ARCHITECTURE,FEATURE_MATRIX,progress/nativebridge}.md, AGENTS.md, 이 문서.
+
+검증 결과: tools/webfetch(Zulu 25)로 고정 리비전의 규격 두 건과 시험 목록 HTTP 200, tools/sourcecheck/run.bat 문서 4개 위반 0, git diff --check 통과. Windows x64 JRE 6u45, MSVC x64·ARM64와 WSL Ubuntu x64를 확인했다.
+
+미해결 사항: 실제 기능은 미구현이다. WSL에는 컴파일러가 없으며 ARM64 장치 실기는 별도 확인이 필요하다.
+
+다음 작업 번호: P68-02-a.
+
 === 선택형 nativebridge 개발 계획 (2026-12-29) ===
 
 현재 작업 번호: P68~P75 계획 작성 완료. 구현 항목은 모두 미착수.
@@ -11010,6 +11024,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P68-01 | 선택형 모듈 공개 계약과 NB-01~09 검증 기준을 정했다.
 
 - 2026-12-29 | P68~P75 계획 | 선택형 nativebridge의 예외 범위와 단계별 구현·검증 조건 추가. 문서 검사 통과, 구현은 P68-01부터 시작.
 

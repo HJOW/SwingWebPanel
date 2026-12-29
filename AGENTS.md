@@ -3328,8 +3328,10 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
 
 두 공급자 모두 재생할 수 없으면 기존 미지원 표시를 유지한다. 비디오 재생을 끄면 두 공급자 모두 사용하지 않으며 그래픽 설정은 유지한다. 선택한 공급자와 실패 원인을 진단할 수 있어야 한다.
 
-- [ ] P68-01. 계약과 검증 기준을 정한다. 위 표에 JAR 조합, 컴포넌트별 설정과 기본값, 변경 적용 시점, 기존 비디오 API의 의미, 플랫폼별 JVM·드라이버 조건을 대입한다. `docs/API_CONTRACT.md`, `docs/ARCHITECTURE.md`, `docs/FEATURE_MATRIX.md`와 `docs/progress/nativebridge.md`에 공개 API, 규격 판본, 구현 경로와 사례별 기대값을 연결하면 완료한다.
+- [x] P68-01. 계약과 검증 기준을 정한다. 위 표에 JAR 조합, 컴포넌트별 설정과 기본값, 변경 적용 시점, 기존 비디오 API의 의미, 플랫폼별 JVM·드라이버 조건을 대입한다. `docs/API_CONTRACT.md`, `docs/ARCHITECTURE.md`, `docs/FEATURE_MATRIX.md`와 `docs/progress/nativebridge.md`에 공개 API, 규격 판본, 구현 경로와 사례별 기대값을 연결하면 완료한다. 완료(2026-12-29). [판정 자료와 NB-01~09](docs/progress/nativebridge.md).
 - [ ] P68-02. `tools/sourcecheck`와 자체 시험, 도구 문서 두 개를 갱신한다. 모듈 내부의 지정된 소스·JNI 로더·네 가지 바이너리 경로만 허용한다. 같은 파일을 다른 모듈이나 도구로 옮긴 사례, 잘못된 확장자와 모듈 안의 금지 API를 계속 검출하고 기존 자체 시험을 통과해야 한다.
+  - [ ] P68-02-a. `SourceCheck`, `ForbiddenChecks`에서 위치와 파일 종류를 함께 판정한다. 네 경로와 전용 JNI 로더만 허용하고 일반 모듈 위반은 유지해야 한다.
+  - [ ] P68-02-b. `SelfTest`에서 허용·거부 경로와 여전히 금지하는 API를 확인하고 도구의 두 문서를 갱신한다. JDK 6 자체 시험과 전체 검사를 통과해야 한다.
 - [ ] P68-03. 루트와 `nativebridge/pom.xml`, `browser`의 공급자 인터페이스와 선택 로더를 만든다. 기본 Maven 빌드와 선택 빌드를 비교한다. Java 6에서 기본 JAR만으로 페이지를 열 수 있고, 선택 JAR를 추가해도 `video`와 상호 필수 의존성이 없어야 한다.
 - [ ] P68-04. `nativebridge/src/main/native`와 모듈의 bat·sh에 공통 JNI 진입점 및 대상별 빌드를 둔다. Windows x64·ARM64의 DLL과 Linux x64·ARM64의 SO를 `swingwebpanel-nativebridge.jar` 안의 서로 다른 경로에 넣는다. 네 대상의 도구 체인과 재현 명령을 기록하고, 누락·중복·잘못된 기계 형식을 배포 빌드에서 거부한다.
 - [ ] P68-05. 모듈의 `NativeBridgeLoader`에서 OS와 **실행 JVM**의 아키텍처로 내장 자원을 선택한다. 전용 디렉터리에 안전하게 추출하고 무결성과 JNI 인터페이스 버전을 확인해 절대 경로로 로드한다. 동시 최초 사용, 손상, 권한 거부, 의존 라이브러리 누락, 32비트 JVM과 미지원 OS에서 오로딩·중복 초기화 없이 실패를 격리하고 임시 파일 정리 정책을 검증한다.
