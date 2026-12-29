@@ -8,7 +8,7 @@ public final class CanvasGraphics {
     /** Destination and lifetime lock. / 출력 대상이자 수명 잠금이다. */
     private final CanvasSurface canvas;
     /** Device, cleared on loss or disposal. / 손실 또는 폐기 시 비우는 장치다. */
-    private Surface device;
+    private volatile Surface device;
     /** Whether colors have already been multiplied by alpha. / 색에 알파를 미리 곱했는지 여부다. */
     private final boolean premultiplied;
 
@@ -25,7 +25,7 @@ public final class CanvasGraphics {
     /** Returns the loss state. / 손실 여부를 반환한다.
      * @return true if unavailable / 사용할 수 없으면 참 */
     public boolean isLost() {
-        synchronized (canvas) { return device == null; }
+        return device == null;
     }
 
     /** Retires a live device when its provider reports capacity pressure.

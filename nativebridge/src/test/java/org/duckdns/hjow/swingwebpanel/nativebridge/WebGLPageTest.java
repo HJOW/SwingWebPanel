@@ -166,6 +166,44 @@ public final class WebGLPageTest {
         return panel.getTitle();
     }
 
+    /** Exercises device pressure across the two owners of a dedicated worker.
+     * 문서와 전용 워커 사이에서 양방향 장치 회수를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLWorkerEviction() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        TestHttpServer server = new TestHttpServer();
+        try {
+            paint(panel);
+            String fill = "var a=[];function fill(){for(var i=0;i<16;i++){"
+                    + "var g=new OffscreenCanvas(2,2).getContext('webgl');if(!g)break;a.push(g)}}";
+            server.routeFixed("/worker", TestHttpServer.Response.ok("application/javascript", fill
+                    + "fill();postMessage(a.length);onmessage=function(){postMessage([a[0].isContextLost(),"
+                    + "a[0].getError()===37442,a[0].getError()===0,a[15].isContextLost()].join(','))}"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<script>" + fill
+                    + "fill();if(!a.length)document.title='absent';else{var w=new Worker('/worker'),s='';"
+                    + "w.onmessage=function(e){if(s){document.title=s+e.data;w.terminate();return}"
+                    + "s=[a.length,a[0].isContextLost(),a[15].isContextLost(),e.data].join(',')+':';"
+                    + "a.push(new OffscreenCanvas(2,2).getContext('webgl'));w.postMessage(1)}}</script>"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            long end = System.currentTimeMillis() + 15000;
+            // 양방향 회수와 응답을 기다린다.
+            while (panel.getTitle().length() == 0 && System.currentTimeMillis() < end) Thread.sleep(10);
+            if ("absent".equals(panel.getTitle()) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                Check.skip("No accelerated device");
+            }
+            Check.equal("16,true,true,16:true,true,true,false", panel.getTitle(), "shared queue and one loss error");
+            drained(initial + 1);
+        } finally {
+            panel.disposeKeepingStorage();
+            server.stop();
+            drained(initial);
+        }
+    }
+
+
+
     /** Verifies that context pressure cannot evict another panel or its worker.
      * 컨텍스트 한도를 소진해도 다른 패널과 그 워커를 회수하지 않는지 검증한다.
      * @throws Exception on failure / 실패 시 */

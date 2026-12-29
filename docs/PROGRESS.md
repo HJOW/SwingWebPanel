@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d6b3c2b3a (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d6b3c2b3a
+
+완료한 내용: 문서와 전용 워커에서만 장치 생성 순서를 공유하고 양방향으로 한도 도달 시 오래된 장치를 회수한다.
+
+변경 파일: CanvasBindings.java, CanvasGraphics.java, WebGLContext.java, WorkerApi.java, WebGLPageTest.java, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: JDK 6 교체 빌드 Eviction 2/2 Windows와 WSLg 각각 통과, sourcecheck 5개 위반 0. 다른 패널 보호, 손실 오류 1회 및 종료 후 원래 장치 수 확인.
+
+미해결 사항: SDK offscreencanvas-transfer-image-bitmap 재실행에서 DataCloneError 해소, 활성 워커 16개 한도에서 QuotaExceededError 발생 후 25초 미완료.
+
+다음 작업 번호: P73-05-b5d6b3c2b3b.
+
 === P73-05-b5d6b3c2b2 (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d6b3c2b2
@@ -12018,6 +12032,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d6b3c2b3a | 문서와 전용 워커에서만 장치 생성 순서를 공유하고 양방향으로 한도 도달 시 오래된 장치를 회수한다.
 
 - 2026-12-29 | P73-05-b5d6b3c2b2 | 동일한 iframe src 대입도 새 탐색으로 처리하고 이전 문서의 그래픽 장치와 워커를 정리한다.
 

@@ -228,7 +228,7 @@ Windows JRE 6의 WebRequestApiTest.testXhrSynchronousNavigation에서 두 출처
 
 ### P73-05-b5d6a 문서별 장치 회수
 
-새 할당이 실패하면 브리지가 16개 또는 총 33,554,432화소 한도에 해당하는지 재확인한다. 요청한 문서 또는 워커에서 만든 가장 오래된 장치 한 개만 회수하고 다시 시도한다. 회수된 장치에는 손실을 통지하고 CPU 비트맵·공유 보기·스냅샷도 해제한다. 해제 대기는 스크립트 스레드에서 최대 1.5초이며 EDT에서는 회수하지 않는다. 할당 실패가 계속되면 null로 응답한다.
+새 할당이 실패하면 브리지가 16개 또는 총 33,554,432화소 한도에 해당하는지 재확인한다. 요청한 문서와 그 전용 워커가 함께 관리하는 가장 오래된 장치 한 개만 회수하고 다시 시도한다. 다른 프레임·탭이나 공유 워커는 각자의 대기열을 유지한다. 대기열과 요청 캔버스의 잠금을 놓은 상태에서 회수하고 재시도 전에 종료와 권한을 다시 검사한다. 회수된 장치에는 손실을 통지하고 CPU 비트맵·공유 보기·스냅샷도 해제한다. 해제 대기는 스크립트 스레드에서 최대 1.5초이며 EDT에서는 회수하지 않는다. 할당 실패가 계속되면 null로 응답한다.
 최초 대형 캔버스 반복에서 1 GiB Java 힙이 소진되어 화소 복사본 회수 추가 후 같은 힙으로 실행했다. Windows 6u45의 context-attributes-alpha-depth-stencil-antialias, context-creation-and-destruction, context-creation, context-eviction-with-garbage-collection 4페이지(각 90초 제한) 728개 검사 통과. 활성 패널과 워커를 두고 새 문서에서 21개를 만드는 BridgeWebGLEviction은 WSLg에서 해제 대기 250ms일 때 한 차례 20개까지만 생성됐다. 대기 상한 조정 후 Windows와 WSLg 모두 통과했다.
 
 ### P73-05-b5d6b1 정수 정의와 최소 한도

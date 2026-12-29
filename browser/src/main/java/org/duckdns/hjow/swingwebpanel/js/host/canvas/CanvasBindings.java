@@ -58,45 +58,58 @@ public final class CanvasBindings implements CanvasSource {
      */
     private final CanvasHost host;
 
-    /** Devices in creation order, local to this document or worker.
-     * 문서 또는 워커 하나에서 생성한 순서의 장치다. */
-    private final java.util.LinkedList<java.lang.ref.WeakReference<CanvasGraphics>> devices =
+    /** Weak device queue shared only by a document and its dedicated workers.
+     * 문서와 전용 워커만 공유하는 약한 장치 참조 대기열이다. */
+    private java.util.LinkedList<java.lang.ref.WeakReference<CanvasGraphics>> devices =
             new java.util.LinkedList<java.lang.ref.WeakReference<CanvasGraphics>>();
 
-    /** Tracks a new or restored device on the script thread.
-     * 스크립트 스레드에서 새 장치 또는 복원한 장치를 등록한다.
-     * @param device live device / 활성 장치 */
-    void trackDevice(CanvasGraphics device) {
-        java.util.Iterator<java.lang.ref.WeakReference<CanvasGraphics>> entries = devices.iterator();
-        // 수거되거나 이미 잃은 항목과 복원 전 참조를 제거한다.
-        while (entries.hasNext()) {
-            CanvasGraphics old = entries.next().get();
-            if (old == null || old == device || old.isLost()) entries.remove();
-        }
-        devices.add(new java.lang.ref.WeakReference<CanvasGraphics>(device));
+    /** Joins the creator's device queue before the dedicated worker starts.
+     * 전용 워커를 시작하기 전에 생성자의 장치 대기열을 공유한다.
+     * @param creator initiating realm / 생성한 영역 */
+    public void shareDeviceQueue(CanvasBindings creator) {
+        devices = creator.devices;
     }
 
-    /** Tries one eviction in this script environment, without touching other documents.
-     * 다른 문서에 영향을 주지 않고 현재 스크립트 환경에서 하나만 회수한다.
+    /** Registers a new or restored device without locking another canvas.
+     * 다른 캔버스에 잠금을 걸지 않고 새 장치나 복원된 장치를 등록한다.
+     * @param device live device / 활성 장치 */
+    void trackDevice(CanvasGraphics device) {
+        synchronized (devices) {
+            java.util.Iterator<java.lang.ref.WeakReference<CanvasGraphics>> entries = devices.iterator();
+            // 복원한 장치는 생성 순서의 맨 뒤로 보낸다.
+            while (entries.hasNext()) {
+                CanvasGraphics old = entries.next().get();
+                if (old == null || old == device || old.isLost()) entries.remove();
+            }
+            devices.add(new java.lang.ref.WeakReference<CanvasGraphics>(device));
+        }
+    }
+
+    /** Tries one eviction without holding the queue or the requesting canvas lock.
+     * 대기열과 요청 캔버스의 잠금을 풀고 장치 하나를 회수한다.
      * @param width target width / 대상 너비
      * @param height target height / 대상 높이
      * @return whether to retry / 재시도 여부 */
     boolean retireDevice(int width, int height) {
-        // 가장 오래된 활성 컨텍스트부터 검사하고 한도 초과일 때만 회수한다.
-        while (!devices.isEmpty()) {
-            CanvasGraphics old = devices.getFirst().get();
-            if (old == null || old.isLost()) {
+        java.lang.ref.WeakReference<CanvasGraphics> entry;
+        CanvasGraphics old;
+        synchronized (devices) {
+            // 다른 문서와 공유 워커의 장치는 이 대기열에 들어오지 않는다.
+            do {
+                if (devices.isEmpty()) return false;
+                entry = devices.getFirst();
+                old = entry.get();
+                if (old != null && !old.isLost()) break;
                 devices.removeFirst();
-                continue;
-            }
-            if (!old.retireFor(width, height)) return false;
-            devices.removeFirst();
-            return true;
+            } while (true);
         }
-        return false;
+        boolean retired = old.retireFor(width, height);
+        synchronized (devices) {
+            // 복원할 때 추가된 새 참조는 지우지 않는다.
+            if (retired || old.isLost()) devices.remove(entry);
+        }
+        return true;
     }
-
-
 
     /**
      * The DOM bridge, known when the interfaces are installed.

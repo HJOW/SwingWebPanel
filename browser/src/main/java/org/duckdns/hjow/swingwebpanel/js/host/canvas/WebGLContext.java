@@ -349,22 +349,29 @@ final class WebGLContext {
         }
         Attributes attributes = new Attributes(options);
         install(host, bridge, bridge.getRealm());
-        synchronized (canvas) {
-            // 속성 접근자가 다른 컨텍스트를 선택했거나 설정이 바뀌었을 수 있다.
-            if (canvas.webgl != null) return bridge.toJs(canvas.webgl);
-            if (canvas.hasContext() || canvas.isDisposed() || !host.graphicsEnabled() || bridge.getInterface(NAME) == null) return Js.NULL;
-            Surface device = open(canvas, attributes);
-            if (device == null && canvas.scalable()
-                    && bindings.retireDevice(canvas.drawingWidth(), canvas.drawingHeight())) {
-                device = open(canvas, attributes);
+        // 회수 중에는 다른 캔버스에 접근하므로 현재 표면의 잠금을 내려놓는다.
+        for (int attempt = 0; attempt < 2; attempt++) {
+            int width;
+            int height;
+            synchronized (canvas) {
+                // 속성 접근자나 회수 대기 중의 문서 종료로 상태가 달라질 수 있다.
+                if (canvas.webgl != null) return bridge.toJs(canvas.webgl);
+                if (canvas.hasContext() || canvas.isDisposed() || !host.graphicsEnabled()
+                        || bridge.getInterface(NAME) == null || !canvas.scalable()) return Js.NULL;
+                Surface device = open(canvas, attributes);
+                if (device != null) {
+                    CanvasGraphics target = canvas.attachGraphics(device, attributes.alpha, attributes.premultiplied);
+                    if (target == null) return Js.NULL;
+                    canvas.webgl = new WebGLContext(host, bindings, canvas, target, attributes);
+                    bindings.trackDevice(target);
+                    return bridge.toJs(canvas.webgl);
+                }
+                width = canvas.drawingWidth();
+                height = canvas.drawingHeight();
             }
-            if (device == null) return Js.NULL;
-            CanvasGraphics target = canvas.attachGraphics(device, attributes.alpha, attributes.premultiplied);
-            if (target == null) return Js.NULL;
-            canvas.webgl = new WebGLContext(host, bindings, canvas, target, attributes);
-            bindings.trackDevice(target);
-            return bridge.toJs(canvas.webgl);
+            if (attempt != 0 || !bindings.retireDevice(width, height)) break;
         }
+        return Js.NULL;
     }
 
     /** Installs the device-dependent interface. / 장치에 따라 인터페이스를 설치한다.
@@ -529,7 +536,11 @@ final class WebGLContext {
 
     /** Records an error for getError. / getError로 조회할 오류를 기록한다.
      * @param code GL error / GL 오류 */
-    void fail(int code) { if (error == 0) error = code; }
+    void fail(int code) {
+        synchronized (canvas) {
+            if (error == 0 && !graphics.isLost()) error = code;
+        }
+    }
 
     /** Dispatches an object command. / 객체 명령을 전달한다.
      * @param operation operation number / 명령 번호
@@ -601,13 +612,15 @@ final class WebGLContext {
         if ("getContextAttributes".equals(name)) return graphics.isLost() ? Js.NULL : attributes.snapshot(r);
         if ("isContextLost".equals(name)) return Js.bool(graphics.isLost());
         if ("getError".equals(name)) {
-            if (reportLoss) {
-                reportLoss = false;
-                return Js.num(0x9242);
+            synchronized (canvas) {
+                if (reportLoss) {
+                    reportLoss = false;
+                    return Js.num(0x9242);
+                }
+                int result = error;
+                error = 0;
+                return Js.num(result);
             }
-            int result = error;
-            error = 0;
-            return Js.num(result);
         }
         if (graphics.isLost()) {
             if (name.startsWith("is")) return Js.FALSE;

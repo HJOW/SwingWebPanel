@@ -327,6 +327,7 @@ public final class WorkerApi {
         WorkerHandle handle = new WorkerHandle(this, page, context);
         WorkerScope scope = new WorkerScope(page.getEnvironment(), handle, hub, absolute, name, false, "module".equals(type), credentials,
                 Origin.of(page.getDocument().getOriginUrl()), page.getDocument().getContentSecurityPolicy());
+        scope.canvases().shareDeviceQueue(page.canvases());
         handle.attach(scope);
         synchronized (live) {
             if (closed) {
