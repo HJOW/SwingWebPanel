@@ -2,6 +2,10 @@ package org.duckdns.hjow.swingwebpanel.nativebridge;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Verifies system decoding with generated color fixtures.
@@ -86,6 +90,71 @@ public final class WindowsVideoTest {
             Check.isTrue(NativeBridgeLoader.windowsAudio(0, pcm, pcm.length - 1, 4) < 0, "bounds");
         } finally {
             NativeBridgeLoader.windowsClose();
+        }
+    }
+
+    /** Checks independent workers, silent and PCM clocks and close races.
+     * 작업자 분리, 무음과 PCM 시간축, 동시 종료를 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWindowsSources() throws Exception {
+        MediaData silent = MediaData.of(NativeLibraryImage.read(new FileInputStream(fixture("colors.mp4"))));
+        MediaData sound = MediaData.of(NativeLibraryImage.read(new FileInputStream(fixture("pulses.mp4"))));
+        final WindowsVideoSource one = WindowsVideoSource.open(silent);
+        WindowsVideoSource two = null;
+        try {
+            two = WindowsVideoSource.open(sound);
+            Check.isTrue(two.hasAudio() && !one.hasAudio(), "audio isolation");
+            Check.equal(1000, one.getSampleRate(), "silent clock");
+            Check.equal(48000, two.getSampleRate(), "audio clock");
+            byte[] buffer = new byte[48000];
+            one.seekToFrame(one.getFrameCount() - 5);
+            Check.equal(10, one.read(buffer, 0, 200), "silent tail");
+            Check.equal(-1, one.read(buffer, 0, 200), "end");
+            two.seekToFrame(4800);
+            Check.equal(buffer.length, two.read(buffer, 0, buffer.length), "PCM length");
+            Check.near(4800, pulse(buffer, 0, 12000), 2200, "PCM after seek");
+            final CountDownLatch reading = new CountDownLatch(1);
+            final Throwable[] failure = new Throwable[1];
+            Thread reader = new Thread(new Runnable() {
+                public void run() {
+                    try {
+                        one.frameAt(0);
+                        reading.countDown();
+                        // 다른 스레드가 닫을 때까지 여러 위치를 번갈아 요청한다.
+                        for (int i = 0; i < 100; i++) {
+                            one.frameAt(i % 2 == 0 ? 1.5 : 0.1);
+                        }
+                    } catch (MediaException ex) {
+                        if (ex.getKind() != MediaException.Kind.CANCELLED) {
+                            failure[0] = ex;
+                        }
+                    } catch (Throwable ex) {
+                        failure[0] = ex;
+                    }
+                }
+            });
+            reader.start();
+            Check.isTrue(reading.await(5, TimeUnit.SECONDS), "reading started");
+            one.close();
+            reader.join(5000);
+            Check.isFalse(reader.isAlive(), "reader stopped");
+            Check.isNull(failure[0], "close race");
+            Check.isTrue((two.frameAt(1.5).getRGB(80, 48) & 255) > 220, "other source alive");
+            try {
+                one.frameAt(0);
+                Check.fail("closed reader");
+            } catch (MediaException expected) {
+                Check.equal(MediaException.Kind.CANCELLED, expected.getKind(), "closed state");
+            }
+        } finally {
+            one.close();
+            if (two != null) two.close();
+            sound.release();
+            silent.release();
+        }
+        // 시험에서 생성한 전용 작업자가 종료되었는지 확인한다.
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            Check.isFalse(thread.isAlive() && "swingwebpanel-mf-reader".equals(thread.getName()), "worker leaked");
         }
     }
 
