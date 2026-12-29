@@ -658,3 +658,9 @@ Windows x64에서 루트 `mvn -B -o install`과 그 다음 nativebridge 디렉�
 | 이전 결과와 경로별 합산 | 2,669 | 2,547 | 6 | 116 |
 
 대상 경로의 누락·중복이 없고, 116개 모두 스크립트의 시간 제한이 기록됐다. texturefiltering 33개, fbocolorbuffer 24개, vertexarrays 19개, texturespecification 13개, shadertexturefunction 12개, framebufferblit 7개, fbomultisample 3개, fborender 2개, shadermatrix 2개, shaderbuiltinvar 1개다. 6개 실패는 위 P74-04-b2e4b2에 기록한 경로와 같다. 903~1662번 dEQP 760개 중 643개가 통과했다. 이 집계는 장치·시점별 합산이고 WebGL 2 전체 적합성은 미완료다.
+
+### P74-04-c 스크립트 중단 116개 최종 진단 (2026-12-30)
+
+[원본 결과와 로컬 진단 대조표](webgl2-diagnostic-20261230.tsv)는 원본 116개 각각에 대해 한 번의 진단을 기록했다. diag219의 72개 외에 even218·odd218에서 시간 제한에 도달한 44개도 같은 조건에서 살펴봤다. diag220은 26개 중 17개, diag221은 18개 중 3개가 완료됐다. 세 실행에서 모두 80개가 진단 조건으로 통과했다. 나머지 36개는 스크립트 2억 단계 한도에 도달했다. vertexarrays 15개, shadertexturefunction 8개, fbocolorbuffer 6개, fbomultisample 3개, texturefiltering 2개, texturespecification 및 shaderbuiltinvar 각각 1개다. 시간 한도와 단계 한도는 제품에서 유지했다. 시험 모드에서만 통과한 80개도 원본 시간 초과 집계에 남겼다.
+
+추가로 시험 실행기만 바꾼 뒤 nativebridge의 `mvn -B -o verify`를 실행해 148개 통과, 0개 실패, 9개 건너뜀을 재확인했다. 재포장한 JAR와 설치·배포한 JAR의 압축 항목 37개는 경로와 각 항목 SHA-256이 일치했다. 보관한 결과물은 배포판과 동일한 설치 빌드로 맞췄다. SHA-256은 `02b5859ce0aefbe26ef33abd538181f5ba0b53c582e8c0e7d6b66e86e4122081`이다.
