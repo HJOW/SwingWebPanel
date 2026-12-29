@@ -162,6 +162,48 @@ final class WebGLPrograms {
         return depth == 0;
     }
 
+    /** Resolves conditional precision guards without exposing arbitrary preprocessing to the driver.
+     * 드라이버에 임의 전처리를 넘기지 않고 정밀도 조건을 처리한다.
+     * @param source comment-free shader / 주석을 지운 셰이더
+     * @return selected lines or null for unsupported directives / 선택한 줄 또는 미지원 지시문이면 null */
+    private String guards(String source) {
+        if (source.indexOf('#') < 0) return source;
+        boolean[] enabled = new boolean[33], alternate = new boolean[33];
+        enabled[0] = true;
+        int depth = 0;
+        StringBuilder output = new StringBuilder();
+        String[] lines = source.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
+        // 설정된 내장 매크로 두 종류에 대한 조건부만 허용하며 원래의 줄 번호를 유지한다.
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (i > 0) output.append('\n');
+            if (!line.startsWith("#")) {
+                if (enabled[depth]) output.append(lines[i]);
+                continue;
+            }
+            String[] words = line.substring(1).trim().split("\\s+");
+            if (words.length == 2 && ("ifdef".equals(words[0]) || "ifndef".equals(words[0]))) {
+                if (depth >= 32) return null;
+                boolean defined;
+                if ("GL_ES".equals(words[1])) defined = true;
+                else if ("GL_FRAGMENT_PRECISION_HIGH".equals(words[1])) {
+                    int[] precision = { 0x8b30, 0x8df2, 0 };
+                    defined = gl.vertex(102, precision, null) && precision[2] != 0;
+                } else return null;
+                enabled[depth + 1] = enabled[depth] && (defined == "ifdef".equals(words[0]));
+                alternate[++depth] = false;
+            } else if (words.length == 1 && "else".equals(words[0])) {
+                if (depth == 0 || alternate[depth]) return null;
+                enabled[depth] = enabled[depth - 1] && !enabled[depth];
+                alternate[depth] = true;
+            } else if (words.length == 1 && "endif".equals(words[0])) {
+                if (depth == 0) return null;
+                depth--;
+            } else if (i != 0 || words.length != 2 || !"version".equals(words[0]) || !"100".equals(words[1])) return null;
+        }
+        return depth == 0 ? output.toString() : null;
+    }
+
     /** Compiles a bounded GLSL ES source after stripping comments.
      * 길이를 제한한 GLSL ES에서 주석을 제거한 뒤 컴파일한다.
      * @param shader shader / 셰이더 */
@@ -197,10 +239,9 @@ final class WebGLPrograms {
             }
         }
         if (comment == 2) return;
-        String clean = text.toString().trim();
+        String clean = guards(text.toString().trim());
         // 드라이버에 임의 확장이나 매크로를 넘기지 않는다. 반복문은 별도 검증 전까지 허용하지 않는다.
-        if (clean.startsWith("#version 100\n") || clean.startsWith("#version 100\r")) clean = clean.substring(12);
-        if (clean.indexOf('#') >= 0 || !bounded(clean)
+        if (clean == null || clean.indexOf('#') >= 0 || !bounded(clean)
                 || java.util.regex.Pattern.compile("\\b(for|while|do|buffer|shared)\\b|\\b_?webgl_").matcher(clean).find()) return;
         shader.compiled = gl.object(2, shader.id, 0, "#version 100\n" + clean) == 1;
         shader.log = gl.log(false, shader.id);

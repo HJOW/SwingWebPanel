@@ -3449,7 +3449,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [ ] P73-05-b3. `WebGLConformanceTest`에서 전체 실행을 기록한다. 1.0.3과 추가 목록의 성공·실패·건너뜀·미완료 및 공통 원인을 `docs/progress`에 남긴다.
     - [ ] P73-05-b4. `Xhr`와 문서 요청 처리에서 같은 출처의 동기 자료 읽기 경로를 검토하고 gl-enum-tests, gl-object-get-calls에서 시험 스크립트의 실제 실행과 문서 취소·출처 제한을 확인한다.
     - [ ] P73-05-b5. 전체 실행에서 확인한 나머지 실패를 기능별로 분류해 하위 항목으로 세분하고 수정·재검증한다. 필수 항목을 전부 대조하기 전에는 상위 항목을 완료하지 않는다.
-      - [ ] P73-05-b5a. `WebGLPrograms`의 셰이더 소스에서 GL_ES 및 GL_FRAGMENT_PRECISION_HIGH 조건부 구문을 처리한다. ogles/GL/all·any·dot 원본과 잘못된 중첩 및 금지된 매크로를 대조한다.
+      - [x] P73-05-b5a. `WebGLPrograms`의 셰이더 소스에서 GL_ES 및 GL_FRAGMENT_PRECISION_HIGH 조건부 구문을 처리한다. ogles/GL/all·any·dot 원본과 잘못된 중첩 및 금지된 매크로를 대조한다.
       - [ ] P73-05-b5b. 같은 클래스에서 활성 정점 속성과 행렬의 열 위치가 겹치면 링크를 거부한다. gl-bindAttribLocation-aliasing과 gl-bindAttribLocation-matrix를 다시 실행한다.
       - [ ] P73-05-b5c. `WebGLBuffers`의 정점 입력 및 버퍼 오류 판정을 공식 attribs·buffers 시험과 대조한다. 비활성 속성과 삭제 이후의 포인터 및 크기 제한을 구분한다.
       - [ ] P73-05-b5d. 최초 실행 표의 나머지 영역과 미완료를 항목별로 재검증한다.
