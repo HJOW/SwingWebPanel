@@ -190,6 +190,35 @@ final class WebGLPrograms {
         return depth == 0;
     }
 
+    /** Splices physical lines before tokenizing comments and directives in ES 3.
+     * ES 3에서 주석과 지시문을 나누기 전에 물리 줄을 연결한다.
+     * @param source normalized source / 줄바꿈을 통일한 소스
+     * @return joined text with line count restored at logical boundaries / 논리 줄 경계에서 행 수를 보존한 본문 */
+    private String splice(String source) {
+        if (!gl.second || source.indexOf("\\\n") < 0
+                || !java.util.regex.Pattern.compile("^[ \\t]*#[ \\t]*version[ \\t]+300[ \\t]+es\\b").matcher(source).find()) return source;
+        StringBuilder out = new StringBuilder(source.length());
+        int skipped = 0;
+        // 이어 붙인 뒤 생긴 새 역슬래시와 개행을 다시 처리하지 않는다.
+        for (int i = 0; i < source.length(); i++) {
+            char c = source.charAt(i);
+            if (c == '\\' && i + 1 < source.length() && source.charAt(i + 1) == '\n') {
+                skipped++;
+                i++;
+                continue;
+            }
+            out.append(c);
+            if (c == '\n') {
+                // 이어진 토큰 뒤의 다음 논리 줄이 원래 줄 번호를 갖게 한다.
+                while (skipped > 0) {
+                    out.append('\n');
+                    skipped--;
+                }
+            }
+        }
+        return out.toString();
+    }
+
     /** Compiles a bounded GLSL ES source after stripping comments.
      * 길이를 제한한 GLSL ES에서 주석을 제거한 뒤 컴파일한다.
      * @param shader shader / 셰이더 */
@@ -201,7 +230,7 @@ final class WebGLPrograms {
         if (source.length() > 1048576) return;
         StringBuilder text = new StringBuilder();
         int comment = 0, hiddenLines = 0;
-        source = source.replace("\r\n", "\n").replace('\r', '\n');
+        source = splice(source.replace("\r\n", "\n").replace('\r', '\n'));
         // 줄 번호를 보존하며 주석 속 문자를 드라이버에서 분리한다.
         for (int i = 0; i < source.length(); i++) {
             char c = source.charAt(i);

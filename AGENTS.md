@@ -3639,6 +3639,11 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P74-04-b3. WebGLTextures와 WebGLPageTest에서 명시적으로 삭제하지 않고 참조를 잃은 텍스처의 이름·예약량 반환과 바인딩 및 프레임버퍼 보유분 보호를 검증한다. canvas_sub_rectangle의 2D·3D 부동소수점 원본에서 64 MiB 한도와 화소를 대조한다.
     - [x] P74-04-b1. WebGLConformanceTest에서 2.0.0 초기 실행의 연속 문맥 생성 실패를 같은 페이지의 새 프로세스 결과와 대조한다. SystemGraphics와 Windows 창·장치 수명, 누적 자원과 반복 해제를 점검한다.
     - [ ] P74-04-b2. WebGLConformanceTest에서 동기화와 멀티샘플 적용 후 2.0.0과 1.0.4 목록을 구간별로 재실행한다. 누락·중복·실패와 환경별 결과를 docs/progress에 기록하고 차이를 분류한다.
+      - [x] P74-04-b2a. WebGLPrograms·WebGLPreprocessor의 GLSL ES 3.00 줄 연결과 확장 지시문 순서를 검사하고 두 버전의 원본 전처리 시험 및 실제 셰이더 동작을 대조한다.
+      - [ ] P74-04-b2b. WebGLPrograms와 선언 처리에서 ES 3.00 배열 생성·암시적 크기·상수식·한정자 순서와 유효 범위를 검사하고 dEQP data의 arrays·constant_expressions·qualification_order 등 차이를 분류해 검증한다.
+      - [ ] P74-04-b2c. WebGLShaderLoops와 WebGLPrograms에서 ES 3.00의 for·while·do 및 조건식 범위를 안전한 실행 한도 안에서 지원하고 원본 반복문·함수·범위 시험을 대조한다.
+      - [ ] P74-04-b2d. WebGLTextures와 WebGLConformanceTest에서 texturestatequery 등 상태 질의와 창·워커의 입력 사례를 대조하고 오류를 수정한다.
+      - [ ] P74-04-b2e. WebGLConformanceTest에서 변경 후 전체 실행 결과를 구간별로 합산하고 dEQP 기능별 실패와 시간 초과를 분리한다. docs/progress에 장치와 재실행 별도 결과를 기록한다.
 
 ### P75. 데스크톱 설정, 선택 배포와 통합 검증
 

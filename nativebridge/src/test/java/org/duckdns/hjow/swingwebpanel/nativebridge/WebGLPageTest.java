@@ -2584,6 +2584,31 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks ES 3 physical line splicing before comment and macro processing.
+     * ES 3의 주석과 매크로 처리 전 물리 줄 연결을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Preprocessor() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],s=g.createShader(g.VERTEX_SHADER),v='#version 300 es\\n',e='#extension all : disable\\n',"
+                    + "n=String.fromCharCode(92),j=n+'\\n';function test(t){g.shaderSource(s,v+t);g.compileShader(s);"
+                    + "r.push(g.getShaderParameter(s,g.COMPILE_STATUS))}var body='void main(){gl_Position=vec4(0.);}';"
+                    + "test(e+'#def'+j+'ine X(x) '+j+'(x)\\nvoid main(){gl_Pos'+j+'ition=X(vec4(0.));}');"
+                    + "test('float x;\\n'+e+body);test('#define A a '+n+' b\\n'+body);test('#define A a '+n+' b\\nA\\n'+body);"
+                    + "test('/'+j+'/ comment'+j+'not code\\n#if __LINE__!=5\\n#error wrong line\\n#endif\\n'+body);"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,false,true,false,true", result, "Preprocessor");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

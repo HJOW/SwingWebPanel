@@ -64,6 +64,8 @@ final class WebGLPreprocessor {
     private final boolean allow300;
     /** Source selected GLSL ES 3.00 on the first line. / 첫 줄에서 GLSL ES 3.00을 선택했는지 나타낸다. */
     boolean es300;
+    /** True after expansion emitted non-directive tokens. / 지시문 이외의 토큰이 출력되었는지 나타낸다. */
+    private boolean bodyStarted;
 
     /** Conditional nesting level. / 조건 중첩 깊이다. */
     private int depth;
@@ -126,7 +128,7 @@ final class WebGLPreprocessor {
         // 전처리에서 제외한 줄은 드라이버에 보내지 않는다.
         for (int i = 0; i < line.length(); i++) {
             char c = line.charAt(i);
-            if (c < 32 && c != '\t' || c > 126 || c == '\\' || c == '"' || c == '\'' || c == '$' || c == '@' || c == 96) return false;
+            if (c < 32 && c != '\t' || c > 126 || c == '\\' && !es300 || c == '"' || c == '\'' || c == '$' || c == '@' || c == 96) return false;
             token = Character.isLetterOrDigit(c) || c == '_' ? token + 1 : 0;
             if (token > (allow300 ? 1024 : 256)) return false;
         }
@@ -243,6 +245,9 @@ final class WebGLPreprocessor {
         pending.setLength(0);
         if (expanded != null && !limits.isEmpty()) expanded = expand(expanded, limits);
         if (expanded == null || expanded.length() + output.length() > 65523) return false;
+        // 사용하지 않은 매크로 안에만 역슬래시가 남을 수 있다.
+        if (expanded.indexOf('\\') >= 0) return false;
+        if (expanded.trim().length() != 0) bodyStarted = true;
         output.append(expanded);
         return true;
     }
@@ -332,6 +337,7 @@ final class WebGLPreprocessor {
                 return true;
             }
             if ("extension".equals(op)) {
+                if (es300 && bodyStarted) return false;
                 // 지원하지 않는 확장의 필수 요청은 거부하고 선택 요청은 드라이버에 전달하지 않는다.
                 String[] setting = rest.split("\\s*:\\s*", -1);
                 if (setting.length != 2 || !setting[0].matches("[A-Za-z_]\\w*")) return false;
