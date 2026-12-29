@@ -1187,6 +1187,28 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks the unsigned sentinel, the timeout and the two prototypes.
+     * 무부호 특수값과 만료 시간 및 두 버전의 프로토타입을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Constants() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[g.INVALID_INDEX,WebGL2RenderingContext.INVALID_INDEX,g.TIMEOUT_IGNORED,WebGL2RenderingContext.TIMEOUT_IGNORED,"
+                    + "WebGL2RenderingContext.prototype.RGBA8,g.DRAW_BUFFER15,g.COLOR_ATTACHMENT15,"
+                    + "typeof WebGLRenderingContext.prototype.RGBA8,typeof WebGLRenderingContext.INVALID_INDEX];"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("4294967295,4294967295,-1,-1,32856,34868,36079,undefined,undefined", result, "Constants");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
