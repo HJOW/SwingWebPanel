@@ -616,12 +616,14 @@ public final class WebGLPageTest {
                     + "g.pixelStorei(g.PACK_ALIGNMENT,3);r.push(g.getError(),g.getParameter(g.PACK_ALIGNMENT));"
                     + "g.readPixels(2147483647,0,1,1,g.RGBA,g.UNSIGNED_BYTE,out);r.push(out.slice(0,4).join('.'));"
                     + "g.readPixels(0,0,2147483647,2147483647,g.RGBA,g.UNSIGNED_BYTE,out);r.push(g.getError());"
+                    + "g.readPixels(0,-1,1,2,g.RGBA,g.UNSIGNED_BYTE,out);r.push(out[0],out.slice(8,12).join('.'));"
+                    + "g.readPixels(0,0,0,1,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(0));r.push(g.getError());"
                     + "document.title=r.join(',')}");
             if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
                 if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
                 Check.skip("No accelerated device");
             }
-            Check.equal("0,42,0,0,0.128.0.128,42,42,0,255.0.0.255,42,true,1282,0,1281,8,0.0.0.0,1282", result, "readPixels");
+            Check.equal("0,42,42,42,0.128.0.128,42,42,42,255.0.0.255,42,true,1282,0,1281,8,42.42.42.42,1282,42,0.128.0.128,0", result, "readPixels");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);

@@ -1,6 +1,5 @@
 package org.duckdns.hjow.swingwebpanel.js.host.canvas;
 
-import java.util.Arrays;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
@@ -74,8 +73,8 @@ final class WebGLPixels {
                 canvas.isOpaque() ? 0x1907 : 0x1908, 0x1401);
     }
 
-    /** Reads an RGBA rectangle with zero fill for coordinates outside the target.
-     * 대상 밖 좌표를 0으로 채우고 RGBA 사각형을 읽는다.
+    /** Copies the intersection of an RGBA rectangle with the current framebuffer.
+     * 요청한 RGBA 사각형과 현재 프레임버퍼가 교차하는 영역만 복사한다.
      * @param args readPixels arguments / readPixels 인수 */
     void read(JsValue[] args) {
         int x = Ops.toInt32(args[0]), y = Ops.toInt32(args[1]);
@@ -129,14 +128,11 @@ final class WebGLPixels {
         }
         byte[] output = array.getBuffer().getData();
         int start = array.getByteOffset();
-        // 대상 뷰의 행 패딩과 양쪽 바이트는 그대로 둔다.
-        for (int i = 0; i < h; i++) {
-            int pos = start + (int)(i * stride);
-            Arrays.fill(output, pos, pos + (int)row, (byte)0);
-            long line = (long)y + i - bottom;
-            if (data != null && line >= 0 && line < height) {
-                System.arraycopy(data, (int)line * width * 4, output, pos + (left - x) * 4, width * 4);
-            }
+        if (data == null) return;
+        // 프레임버퍼 밖 화소와 행 패딩은 기존 값 그대로 두고 교차 영역의 행만 쓴다.
+        for (int i = 0; i < height; i++) {
+            int pos = start + (int)(((long)bottom - y + i) * stride + ((long)left - x) * 4);
+            System.arraycopy(data, i * width * 4, output, pos, width * 4);
         }
     }
 }

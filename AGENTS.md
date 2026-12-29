@@ -3513,7 +3513,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
             - [x] P73-05-b5d8b3. gl-teximage 원본으로 DOM 색상과 감마 변환을 확인하고 남은 업로드 차이를 대조한다.
           - [ ] P73-05-b5d8c. 실제 SVG·비디오·두 종류의 캔버스 이미지 업로드를 원본 자료로 검증한다. 동영상 설정 및 모듈별 지원 여부와 로드 오류를 구분한다.
           - [ ] P73-05-b5d8d. readPixels의 범위 밖과 정렬, 형식·자료형별 결과를 원본과 대조하고 textures·reading 전 범위를 재실행한다.
-            - [ ] P73-05-b5d8d1. WebGLPixels.read의 교차 영역만 복사하고 대상 배열의 나머지 성분과 패딩을 보존한다. 스크립트에서 음수 좌표·완전 이탈·큰 정수와 0 크기를 검사한다.
+            - [x] P73-05-b5d8d1. WebGLPixels.read의 교차 영역만 복사하고 대상 배열의 나머지 성분과 패딩을 보존한다. 스크립트에서 음수 좌표·완전 이탈·큰 정수와 0 크기를 검사한다.
             - [ ] P73-05-b5d8d2. CanvasGraphics·WebGLContext의 연속 draw에서 화면 게시를 합치고 동기 복사·보존·초기화·폐기 시점과 실제 Swing 출력을 확인한다. 원본 read-pixels-test와 many-draw-calls를 다시 실행한다.
             - [ ] P73-05-b5d8d3. 전체 textures·reading 결과와 남은 차이를 기록한다.
         - [ ] P73-05-b5d9. `WebGLState`, `WebGLContext`와 실행기에서 extensions·rendering·misc·more 등 나머지 페이지의 실패와 미완료를 대조한다. 전체 재실행 표를 보존하고 검증 범위를 갱신한다.
