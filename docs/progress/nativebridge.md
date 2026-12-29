@@ -622,3 +622,19 @@ Windows x64 SDK 2.0.0 wprec210의 shaderstruct는 2,305,184건 통과 및 16건 
 295·334번은 이중 밑줄 식별자와 프래그먼트 한정자, 869번은 이미지 완료 시점, 1630번은 clientWaitSync 오류 코드, 1722번은 스크립트 2억 단계 한도, 1732번은 정의되지 않은 프레임버퍼 속성에서 실패했다. 위 절의 개별 재현 및 판정 근거를 유지한다.
 
 시간 초과 589개 중 51개는 로그에 스크립트 시간 한도가 명시됐다. 그 외 494개는 중간 진행 보고가 있었고 44개는 보고 횟수가 없었다. textureshadow 112개, texturefiltering 102개, texturespecification 78개, framebufferblit 40개, shaderoperator 37개, shadermatrix 32개, transformfeedback 28개가 포함된다. 짧은 구간 시험의 대기 시간과 페이지 내부 한도는 구분해야 한다. 예를 들어 wprec210에서 shaderprecision_float는 30,977건 통과했지만 shaderswitch는 345초 동안 4,667,600건까지 보고하고 완료되지 않았다. 남은 시간 초과와 실패는 P74-04 전체 적합성 판정에 남긴다.
+
+### P75-05-b2b1 최종 설치 및 JAR 검사 (2026-12-29)
+
+Windows x64에서 루트 `mvn -B -o install`과 그 다음 nativebridge 디렉터리의 `mvn -B -o clean install`이 모두 성공했다. JDK/JRE 6u45로 제품과 회귀 시험을 실행했다. 새 배열 시험과 이전 브라우저가 섞였던 nb-standalone210의 실패는 동일한 소스로 다시 빌드한 nb-standalone213에서 해소됐다.
+
+- nb-default213은 TestRunner 기준 엔진 1,008건, TLS 134건, 브라우저 5,006건, 비디오 96건, PDF 449건, 데스크톱 78건으로 6,771건 통과, 실패 0건, 건너뜀 65건이다. WebAssembly WPT 별도 113개 변형에서 2,292건 통과, 알려진 실패 15건, 예상 밖 0건, 건너뜀 90건이었다.
+- 별도 실행에서는 기존 build/p33-research의 두 Opus 원본 벡터 디렉터리를 지정해 28/28 통과했다. Zulu 25를 상호 운용 서버로 지정해 JsseInteropTest와 데스크톱 TLS 시험 클래스가 각각 5/5 통과했다. TLS 모듈과 headless 모드에서 브라우저 선택 시험 클래스 51개 통과, 창 4개와 VP8 2개 건너뜀이다. video·TLS를 함께 둔 영상 시험 2/2, RTC 송수신·신호 클래스 12/12 통과다. 호스트 포인터를 직접 움직이거나 화면을 캡처하는 opt-in 시험 3건은 실행하지 않았다. 별도 결과는 기본 합계에 더하지 않았다.
+- nb-standalone213은 148건 통과, 실패 0건, 건너뜀 9건이다. 별도 실행한 항목은 video JAR, 실제 창, Linux 영상 5건 및 SDK 2건이다. 적합성 시험 결과에는 위의 실패와 시간 초과가 남아 있다.
+- JRE 6에서 NativeLibraryImage로 완성한 JAR를 검사했다. 리소스 및 META-INF/swpbridge.properties에 있는 네 SHA-256이 각 원본과 일치했다.
+
+| JAR 내 경로 | SHA-256 |
+| --- | --- |
+| native/linux-arm64/libswpbridge.so | `5836dd87113d6a3c3fb4d3f2e6a7c767966d897da07da18319e62d41077224c3` |
+| native/linux-x64/libswpbridge.so | `9b7c974518427b4b3b3eb717775aa8b5fd899889b12cb0b186780b2f19d2c972` |
+| native/windows-arm64/swpbridge.dll | `4be87d15c64cd7f154760dfef1c28ae6765e17efe612c71f8d3791e646f24ab1` |
+| native/windows-x64/swpbridge.dll | `23a3dd243f33fd4d8aae3e696f015b0558b8d21ec0fe15619dcd2f095315217d` |
