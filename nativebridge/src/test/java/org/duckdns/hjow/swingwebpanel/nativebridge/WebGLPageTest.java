@@ -3164,6 +3164,31 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Checks texture offset limits in coordinates with nested constructors.
+     * 중첩 생성자가 있는 좌표에서 텍스처 오프셋 경계를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2TexelBounds() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var lo=g.getParameter(g.MIN_PROGRAM_TEXEL_OFFSET),hi=g.getParameter(g.MAX_PROGRAM_TEXEL_OFFSET);"
+                    + "function check(expr){var s=g.createShader(g.FRAGMENT_SHADER);"
+                    + "g.shaderSource(s,'#version 300 es\\nprecision highp float;uniform sampler2D t;out vec4 c;void main(){c='+expr+';}');"
+                    + "g.compileShader(s);return g.getShaderParameter(s,g.COMPILE_STATUS)}"
+                    + "var start='textureOffset(t,vec2(0.,1.),ivec2(';document.title=["
+                    + "check(start+lo+','+hi+'))'),check(start+(lo-1)+',0))'),check(start+'0,'+(hi+1)+'))'),"
+                    + "check('texelFetchOffset(t,ivec2(0),0,ivec2(gl_MaxProgramTexelOffset+1))'),"
+                    + "check('textureLodOffset(t,vec2(0.),0.,ivec2(gl_MinProgramTexelOffset-1))'),"
+                    + "check('textureGradOffset(t,vec2(0.),vec2(0.),vec2(0.),ivec2(0))'),g.getError()].join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,false,false,false,false,true,0", result, "TexelBounds");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Checks bounds for fixed array variables and sampler restrictions.
      * 길이가 고정된 배열의 변수 첨자와 샘플러 제약을 확인한다.
      * @throws Exception on failure / 실패 시 */
