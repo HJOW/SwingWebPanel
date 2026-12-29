@@ -32,6 +32,10 @@
     X(void, DepthRangef, (float, float)) X(void, FrontFace, (unsigned)) X(void, CullFace, (unsigned)) \
     X(void, StencilFuncSeparate, (unsigned, unsigned, int, unsigned)) \
     X(void, StencilOpSeparate, (unsigned, unsigned, unsigned, unsigned)) \
+    X(void, BlendColor, (float, float, float, float)) X(void, BlendEquationSeparate, (unsigned, unsigned)) \
+    X(void, BlendFuncSeparate, (unsigned, unsigned, unsigned, unsigned)) X(void, SampleCoverage, (float, unsigned char)) \
+    X(void, PolygonOffset, (float, float)) X(void, LineWidth, (float)) X(void, Hint, (unsigned, unsigned)) \
+    X(void, GetFloatv, (unsigned, float *)) X(void, Flush, (void)) X(void, Finish, (void)) \
     X(void, ColorMask, (unsigned char, unsigned char, unsigned char, unsigned char)) \
     X(unsigned, CreateShader, (unsigned)) X(void, DeleteShader, (unsigned)) \
     X(void, ShaderSource, (unsigned, int, const char *const *, const int *)) \
@@ -711,6 +715,31 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 91:
             if (count != 4) return 0x501;
             s->StencilOpSeparate(object, param, (unsigned)v[2], (unsigned)v[3]);
+            break;
+        case 92:
+            if (count != 4) return 0x501;
+            s->BlendColor(realValue(v[0]), realValue(v[1]), realValue(v[2]), realValue(v[3]));
+            break;
+        case 93: s->BlendEquationSeparate(object, param); break;
+        case 94:
+            if (count != 4) return 0x501;
+            s->BlendFuncSeparate(object, param, (unsigned)v[2], (unsigned)v[3]);
+            break;
+        case 95: s->SampleCoverage(realValue(v[0]), (unsigned char)(param != 0)); break;
+        case 96: s->PolygonOffset(realValue(v[0]), realValue(v[1])); break;
+        case 97: s->LineWidth(realValue(v[0])); break;
+        case 98: s->Hint(object, param); break;
+        case 99: {
+            if (object != 0x846d && object != 0x846e) return 0x500;
+            float bounds[2] = { 0, 0 };
+            s->GetFloatv(object, bounds);
+            memcpy(v, bounds, sizeof(bounds));
+            (*env)->SetIntArrayRegion(env, values, 0, 2, v);
+            return (jint)s->GetError();
+        }
+        case 100:
+            if (object) s->Finish();
+            else s->Flush();
             break;
         default: return 0x0500;
     }

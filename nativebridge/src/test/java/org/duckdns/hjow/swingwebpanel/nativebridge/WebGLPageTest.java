@@ -540,6 +540,41 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Checks blend factors and equations, line width, hints, and sample coverage.
+     * 혼합 계수와 연산, 선 너비, 힌트와 표본 적용 범위를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLBlend() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + LAYERS
+                    + "var v=[g.isEnabled(g.DITHER),g.isEnabled(g.BLEND)];g.disable(g.DITHER);g.enable(g.BLEND);"
+                    + "g.clearColor(0,0,1,1);g.clear(g.COLOR_BUFFER_BIT);"
+                    + "g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ZERO,g.ONE);draw(0,1,0,0,.5);"
+                    + "var q=pixel().split('.');v.push(Math.abs(q[0]-128)<=1&&q[1]==0&&Math.abs(q[2]-128)<=1&&q[3]==255);"
+                    + "g.blendFunc(g.ONE,g.ONE);g.blendEquationSeparate(g.FUNC_REVERSE_SUBTRACT,g.FUNC_ADD);"
+                    + "draw(0,1,0,1,1);v.push(pixel(),g.getParameter(g.BLEND_SRC_RGB),g.getParameter(g.BLEND_EQUATION_ALPHA)==g.FUNC_ADD);"
+                    + "g.blendFunc(g.CONSTANT_ALPHA,g.CONSTANT_COLOR);v.push(g.getError());g.blendEquation(0);v.push(g.getError());"
+                    + "g.blendColor(2,-1,.25,1);g.blendEquation(g.FUNC_ADD);g.blendFunc(g.CONSTANT_COLOR,g.ZERO);"
+                    + "draw(0,1,1,0,1);g.flush();g.finish();v.push(pixel(),g.getParameter(g.BLEND_COLOR).join('/'));"
+                    + "g.sampleCoverage(.5,true);g.polygonOffset(1,-2);g.hint(g.GENERATE_MIPMAP_HINT,g.NICEST);g.lineWidth(1);"
+                    + "c.width=130;v.push(g.getParameter(g.SAMPLE_COVERAGE_INVERT),g.getParameter(g.SAMPLE_COVERAGE_VALUE),"
+                    + "g.getParameter(g.POLYGON_OFFSET_UNITS),g.getParameter(g.GENERATE_MIPMAP_HINT)==g.NICEST,"
+                    + "g.getParameter(g.ALIASED_LINE_WIDTH_RANGE)[1]>=1,g.getParameter(g.LINE_WIDTH),g.getError());"
+                    + "g.lineWidth(0);v.push(g.getError());document.title=v.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No accelerated device");
+            }
+            Check.equal("true,false,true,0.0.0.255,1,true,1282,1280,255.0.0.255,1/0/0.25/1,true,0.5,-2,true,true,1,0,1281",
+                    result, "blend");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Builds a texture sampler for an interior pixel. / 내부 화소에 쓸 텍스처 샘플러를 만든다. */
     private static final String SAMPLER = "var p=g.createProgram();function stage(k,t){var s=g.createShader(k);g.shaderSource(s,t);g.compileShader(s);"
             + "if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(p,s)}"

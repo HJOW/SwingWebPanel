@@ -33,6 +33,26 @@ final class WebGLState {
     private int cull = 0x405;
     /** Stencil clear value. / 스텐실 초기화 값이다. */
     private int stencil;
+    /** Blend color. / 혼합 상수 색이다. */
+    private float[] blend = new float[4];
+    /** RGB and alpha equations. / 색과 알파 혼합 식이다. */
+    private int rgb = 0x8006;
+    /** Alpha equation. / 알파 혼합 식이다. */
+    private int alpha = 0x8006;
+    /** Source and destination factors for both equations. / 두 식의 원본과 대상 계수다. */
+    private int[] factors = { 1, 0, 1, 0 };
+    /** Sample coverage fraction. / 표본 적용 비율이다. */
+    private float coverage = 1;
+    /** Whether to invert sample coverage. / 표본 반전 여부다. */
+    private boolean invert;
+    /** Polygon offset factor. / 다각형 오프셋 계수다. */
+    private float factor;
+    /** Polygon offset units. / 다각형 오프셋 단위다. */
+    private float units;
+    /** Requested line width. / 요청한 선 너비다. */
+    private float width = 1;
+    /** Mipmap generation hint. / 밉맵 생성 힌트다. */
+    private int hint = 0x1100;
     /** Function, reference, comparison mask, write mask, and three operations per face.
      * 면별 비교 연산, 기준, 비교 마스크, 쓰기 마스크, 세 결과 연산이다. */
     private final int[][] faces = { { 0x207, 0, -1, -1, 0x1e00, 0x1e00, 0x1e00 },
@@ -117,6 +137,24 @@ final class WebGLState {
         case 0xb45: return Js.num(cull);
         case 0xb46: return Js.num(winding);
         case 0xb91: return Js.num(stencil);
+        case 0x8005: return vector(r, blend, null);
+        case 0x8009: return Js.num(rgb);
+        case 0x883d: return Js.num(alpha);
+        case 0x80c9: return Js.num(factors[0]);
+        case 0x80c8: return Js.num(factors[1]);
+        case 0x80cb: return Js.num(factors[2]);
+        case 0x80ca: return Js.num(factors[3]);
+        case 0x80a8: case 0x80a9: return Js.num(0);
+        case 0x80aa: return Js.num(coverage);
+        case 0x80ab: return Js.bool(invert);
+        case 0x8038: return Js.num(factor);
+        case 0x2a00: return Js.num(units);
+        case 0xb21: return Js.num(width);
+        case 0x8192: return Js.num(hint);
+        case 0x846d: case 0x846e:
+            int[] v = { key, 0 };
+            if (!gl.vertex(99, v, null)) return Js.NULL;
+            return vector(r, new float[] { Float.intBitsToFloat(v[0]), Float.intBitsToFloat(v[1]) }, null);
         default: break;
         }
         // 앞면과 뒷면에 같은 조회 변환을 적용한다.
@@ -166,6 +204,80 @@ final class WebGLState {
         if (face != 0x404) System.arraycopy(v, 1, faces[1], offset, v.length - 1);
     }
 
+    /** Checks a core blending equation. / 기본 혼합 식인지 확인한다.
+     * @param value equation / 식
+     * @return legal equation / 허용 여부 */
+    private boolean equation(int value) { return value == 0x8006 || value == 0x800a || value == 0x800b; }
+
+    /** Applies color factors after validating WebGL restrictions.
+     * WebGL 제약을 확인한 뒤 색상 혼합 계수를 적용한다.
+     * @param a arguments / 인수 */
+    private void blendFactors(JsValue[] a) {
+        int[] f = new int[4];
+        // 두 인수만 받는 메소드는 알파에도 같은 계수를 적용한다.
+        for (int i = 0; i < 4; i++) f[i] = i >= a.length ? f[i - 2] : Ops.toInt32(a[i]);
+        // 상수 색과 상수 알파를 RGB 식에서 함께 쓸 수 없다.
+        for (int i = 0; i < 4; i++) {
+            int v = f[i];
+            if (v != 0 && v != 1 && !(v >= 0x300 && v <= 0x307) && !(v >= 0x8001 && v <= 0x8004)
+                    && !(v == 0x308 && i % 2 == 0)) {
+                gl.fail(0x500);
+                return;
+            }
+        }
+        if (f[0] >= 0x8001 && f[1] >= 0x8001 && (f[0] < 0x8003) != (f[1] < 0x8003)) gl.fail(0x502);
+        else if (gl.vertex(94, f.clone(), null)) factors = f;
+    }
+
+    /** Updates blend and sampling state. / 혼합과 표본 상태를 변경한다.
+     * @param name operation / 연산
+     * @param a arguments / 인수
+     * @return whether recognized / 처리한 메소드 여부 */
+    private boolean raster(String name, JsValue[] a) {
+        if ("blendColor".equals(name)) {
+            float[] rgba = new float[4];
+            int[] bits = new int[4];
+            // 모든 상수 색을 단위 구간으로 제한한다.
+            for (int i = 0; i < 4; i++) {
+                rgba[i] = clamp(Ops.toNumber(a[i]));
+                bits[i] = Float.floatToIntBits(rgba[i]);
+            }
+            if (gl.vertex(92, bits, null)) blend = rgba;
+        } else if (name.startsWith("blendEquation")) {
+            int x = Ops.toInt32(a[0]), y = name.endsWith("Separate") ? Ops.toInt32(a[1]) : x;
+            if (!equation(x) || !equation(y)) gl.fail(0x500);
+            else if (send(93, x, y)) {
+                rgb = x;
+                alpha = y;
+            }
+        } else if (name.startsWith("blendFunc")) {
+            blendFactors(name.endsWith("Separate") ? a : new JsValue[] { a[0], a[1] });
+        } else if ("sampleCoverage".equals(name)) {
+            float value = clamp(Ops.toNumber(a[0]));
+            boolean flip = Ops.toBoolean(a[1]);
+            if (send(95, Float.floatToIntBits(value), flip ? 1 : 0)) {
+                coverage = value;
+                invert = flip;
+            }
+        } else if ("polygonOffset".equals(name)) {
+            float x = (float)Ops.toNumber(a[0]), y = (float)Ops.toNumber(a[1]);
+            if (send(96, Float.floatToIntBits(x), Float.floatToIntBits(y))) {
+                factor = x;
+                units = y;
+            }
+        } else if ("lineWidth".equals(name)) {
+            float x = (float)Ops.toNumber(a[0]);
+            if (!(x > 0)) gl.fail(0x501);
+            else if (send(97, Float.floatToIntBits(x), 0)) width = x;
+        } else if ("hint".equals(name)) {
+            int key = Ops.toInt32(a[0]), mode = Ops.toInt32(a[1]);
+            if (key != 0x8192 || mode < 0x1100 || mode > 0x1102) gl.fail(0x500);
+            else if (send(98, key, mode)) hint = mode;
+        } else if ("finish".equals(name) || "flush".equals(name)) send(100, "finish".equals(name) ? 1 : 0, 0);
+        else return false;
+        return true;
+    }
+
     /** Handles rasterization methods. / 래스터화 메소드를 처리한다.
      * @param name operation / 연산
      * @param a arguments / 인수
@@ -203,7 +315,7 @@ final class WebGLState {
             int value = Ops.toInt32(a[0]);
             if (send(88, value, 0)) cull = value;
         } else if (name.startsWith("stencil")) stencil(name, a);
-        else return false;
+        else return raster(name, a);
         return true;
     }
 }
