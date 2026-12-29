@@ -3515,8 +3515,10 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
             - [x] P73-05-b5d8c1. WebGLConformanceTest에 선택 image 모듈을 연결한 구성으로 SVG 파일과 크기 미지정 data SVG를 확인한다. 속성 크기 변경과 WebGLTextures의 업로드 크기를 대조한다.
             - [ ] P73-05-b5d8c2. WebGLConformanceTest에서 동영상 활성화 구성을 명시해 video와 ImageBitmap 비디오 원본을 확인하고 재생 여부와 건너뜀을 구분한다.
               - [x] P73-05-b5d8c2a. WebGLConformanceTest에 video 실행 설정을 추가하고 Windows 원본 21건에서 실제 재생과 입력 유형별 결과를 기록한다.
-              - [ ] P73-05-b5d8c2b. WebGLTextures와 동영상 프레임 수명 경로에서 직접 입력 8건의 최초 유효 프레임과 포맷별 화소를 확인한다.
+              - [x] P73-05-b5d8c2b. WebGLTextures와 동영상 프레임 수명 경로에서 직접 입력 8건의 최초 유효 프레임과 포맷별 화소를 확인한다.
               - [ ] P73-05-b5d8c2c. Windows 미디어 경로의 MP4 회전과 WebM 투명도 표지를 확인하고 원본의 방향과 알파를 대조한다.
+                - [ ] P73-05-b5d8c2c1. Mp4File·Mp4Track에서 tkhd 직교 회전 행렬을 읽고 SystemVideoSource에서 MP4 표시 화소와 너비·높이를 확인한다. 회전 0·90·180·270도 원본을 대조한다.
+                - [ ] P73-05-b5d8c2c2. WebmFile에서 알파 표지와 추가 블록을 확인하고 투명 VP8의 좌우 화소 및 색 변환과 프레임 동기화를 검증한다.
             - [x] P73-05-b5d8c3. Canvas와 WebGL Canvas의 대형 업로드 원본에서 최종 완료 통지를 재검증한다.
           - [ ] P73-05-b5d8d. readPixels의 범위 밖과 정렬, 형식·자료형별 결과를 원본과 대조하고 textures·reading 전 범위를 재실행한다.
             - [x] P73-05-b5d8d1. WebGLPixels.read의 교차 영역만 복사하고 대상 배열의 나머지 성분과 패딩을 보존한다. 스크립트에서 음수 좌표·완전 이탈·큰 정수와 0 크기를 검사한다.
@@ -3524,7 +3526,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
             - [ ] P73-05-b5d8d3. 전체 textures·reading 결과와 남은 차이를 기록한다.
         - [ ] P73-05-b5d9. `WebGLState`, `WebGLContext`와 실행기에서 extensions·rendering·misc·more 등 나머지 페이지의 실패와 미완료를 대조한다. 전체 재실행 표를 보존하고 검증 범위를 갱신한다.
           - [x] P73-05-b5d9a. WebGLBuffers의 오프셋 변환을 큰 정수·무한대·NaN과 음수로 검사하고 bufferSubDataBadArgs 원본을 재실행한다.
-          - [ ] P73-05-b5d9b. multisample-corruption의 대형 배열 검사와 완료 통지를 확인하고 실행 제한과 화소 불일치를 구분한다.
+          - [x] P73-05-b5d9b. multisample-corruption의 대형 배열 검사와 완료 통지를 확인하고 실행 제한과 화소 불일치를 구분한다.
           - [ ] P73-05-b5d9c. WebGLConformanceTest로 전체 1.0.4와 1.0.3 포함 범위를 다시 대조하고 docs/progress의 원본별 상태와 기능 표를 갱신한다.
   - [x] P73-05-c. `WebGLPageTest`에서 실제 requestAnimationFrame으로 움직이는 삼각형의 시간별 화소와 종료 시 장치 해제를 검사한다. 2D·OffscreenCanvas·워커와 브리지 부재 회귀 시험을 대조한다.
 

@@ -9,6 +9,7 @@ import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
 import org.duckdns.hjow.swingwebpanel.player.VideoPlayer;
 import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.playback.AudioOutputFactory;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
@@ -178,6 +179,45 @@ public final class WindowsVideoTest {
             Thread.sleep(10);
         }
         Check.equal(state, player.getState(), "player " + player.getErrorMessage());
+    }
+
+    /** Checks muted video timing and device reconnection without a sound card.
+     * 사운드 카드 없이 음소거 영상의 시계 진행과 장치 재연결을 확인한다.
+     * @throws Exception on test failure / 시험 실패 시 */
+    public void testBridgeWindowsMutedVideo() throws Exception {
+        File clip = fixture("pulses.mp4");
+        TestHttpServer server = new TestHttpServer();
+        final java.util.concurrent.atomic.AtomicInteger attempts = new java.util.concurrent.atomic.AtomicInteger();
+        SwingWebPanel panel = new SwingWebPanel() {
+            /** Simulates a missing device on every attempt. / 매번 장치 부재를 재현한다.
+             * @return no audio output / 음성 출력 없음 */
+            protected AudioOutputFactory createAudioOutputFactory() {
+                attempts.incrementAndGet();
+                return null;
+            }
+        };
+        try {
+            server.routeFixed("/clip.mp4", new TestHttpServer.Response(200).bytes("video/mp4",
+                    NativeLibraryImage.read(new FileInputStream(clip))));
+            server.routeFixed("/index.html", TestHttpServer.Response.html("<video id=v></video><canvas id=c></canvas>"
+                    + "<script>var v=document.getElementById('v'),ok=false;v.muted=true;"
+                    + "v.onerror=function(){document.title=ok?'retried':'early failure'};"
+                    + "v.ontimeupdate=function(){if(!ok&&v.currentTime>.05){"
+                    + "var p=document.getElementById('c').getContext('2d');p.drawImage(v,0,0);"
+                    + "ok=p.getImageData(80,48,1,1).data[0]>200;if(ok)v.muted=false}};"
+                    + "v.src='/clip.mp4';v.play()</script>"));
+            server.start();
+            panel.setVideoModuleEnabled(true);
+            panel.setPage(server.url("/index.html"));
+            long end = System.currentTimeMillis() + 7000;
+            // 음소거 중에 화소를 확인한 뒤 소리를 켜서 다시 실패할 때까지 기다린다.
+            while (panel.getTitle().length() == 0 && System.currentTimeMillis() < end) Thread.sleep(20);
+            Check.equal("retried", panel.getTitle(), "video advances before unmute");
+            Check.equal(2, attempts.get(), "one output retry");
+        } finally {
+            panel.disposeKeepingStorage();
+            server.stop();
+        }
     }
 
     /** Tests an unknown audio sample entry and a truncated movie.

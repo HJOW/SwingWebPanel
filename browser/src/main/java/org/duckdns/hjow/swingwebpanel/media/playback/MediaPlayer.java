@@ -321,6 +321,10 @@ public final class MediaPlayer {
      */
     private volatile boolean muted;
 
+    /** True while a muted video uses a timer after audio device failure, guarded by lock.
+     * 오디오 장치 실패로 음소거 영상을 타이머로 재생하는 동안 참이며 lock으로 보호한다. */
+    private boolean mutedClock;
+
     /**
      * The completed ranges of the played time.
      * <p>
@@ -612,7 +616,7 @@ public final class MediaPlayer {
                 if (current != null && current.getFrameCount() != stream.getFrameCount()) {
                     info = new MediaInfo(current.getSampleRate(), current.getChannels(), stream.getFrameCount(), true);
                 }
-                if (output instanceof ClockedOutput && stream.hasAudio()) {
+                if (output instanceof ClockedOutput && !mutedClock && stream.hasAudio()) {
                     reopenRequested = true;
                 }
             }
@@ -791,7 +795,14 @@ public final class MediaPlayer {
      * @param value true to mute / 끄려면 true
      */
     public void setMuted(boolean value) {
-        muted = value;
+        synchronized (lock) {
+            muted = value;
+            // 음소거 중 출력 장치가 없었다면 현재 재생 위치에서 장치 연결을 다시 시도한다.
+            if (!value && mutedClock && !closed) {
+                reopenRequested = true;
+                lock.notifyAll();
+            }
+        }
     }
 
     /**
@@ -1760,6 +1771,18 @@ public final class MediaPlayer {
             }
             return true;
         } catch (MediaException e) {
+            // 음소거 영상은 소리 장치가 없어도 영상 시계를 진행한다. 디코더 오류는 그대로 보고한다.
+            if (e.getKind() == MediaException.Kind.ACCESS_FAILED && source instanceof VideoSource) {
+                synchronized (lock) {
+                    mutedClock = muted && !closed;
+                }
+                if (mutedClock) {
+                    synchronized (positionLock) {
+                        output = new ClockedOutput(i.getSampleRate(), i.getChannels());
+                    }
+                    return true;
+                }
+            }
             failPlayback(e);
             return false;
         } catch (RuntimeException e) {
@@ -1877,7 +1900,7 @@ public final class MediaPlayer {
                 report(N_TRACKS, null, 0);
                 if (source instanceof StreamingPlayback && output != null) {
                     boolean clocked = output instanceof ClockedOutput;
-                    boolean needsClock = !((StreamingPlayback) source).hasAudio();
+                    boolean needsClock = !((StreamingPlayback) source).hasAudio() || mutedClock;
                     if (clocked != needsClock) {
                         reopenOutput();
                     }
@@ -1970,6 +1993,7 @@ public final class MediaPlayer {
         }
         synchronized (lock) {
             outputStarted = false;
+            mutedClock = false;
         }
         if (o != null) {
             try {
