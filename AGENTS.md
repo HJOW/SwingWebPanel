@@ -3550,6 +3550,8 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [x] P74-01-b2b. WebGLContext·WebGLUniforms·surface.c에 uniform[1-4]ui[v]와 부호 없는 값 조회를 연결한다. 최댓값·벡터·타 문맥과 화면 출력을 검증한다.
       - [x] P74-01-b2c. 같은 경로에서 직사각 행렬 여섯 가지와 전치를 처리한다. 원소 수·열 순서·형식 오류와 실제 화소를 비교한다.
     - [ ] P74-01-b3. 장치의 ES 3 한도와 WebGL 2 셰이더 내장 상수 및 활성 입출력 이름·위치를 조회하고 원본 결과와 대조한다.
+      - [x] P74-01-b3a. WebGLPrograms·WebGLContext·surface.c에서 getFragDataLocation과 활성 정점 입력을 확인한다. 명시적 위치, 미사용 출력과 링크 전 오류를 WebGLPageTest와 대조한다.
+      - [ ] P74-01-b3b. WebGLPreprocessor·WebGLContext와 surface.c에서 출력·입력 성분, uniform과 텍셀 오프셋 한도를 확인한다. 셰이더 결과와 getParameter 및 원본 셰이더 시험을 대조한다.
   - [ ] P74-01-c. WebGL 2 전용 상수와 각 객체의 식별·삭제·손실 후 재생성, 기존 확장의 코어 승격을 시험하고 원본 context·glsl 및 1.0의 texture-srgb-upload를 대조한다.
 - [ ] P74-02. 정점 배열, 인스턴스 그리기, uniform 블록, 정수 속성, 버퍼 복사와 변환 피드백을 구현한다. 복수 인스턴스의 화소와 되읽은 버퍼, 정렬 오류, 잘못된 상태 전이를 비교한다.
 - [ ] P74-03. 3D·배열 텍스처, 저장 형식과 샘플러, 다중 출력, 멀티샘플, 프레임버퍼 복사, 질의와 동기화 객체를 구현한다. 층별 화소, 복사 범위, 완료 상태 조회와 폐기 도중 대기 해제를 확인한다.

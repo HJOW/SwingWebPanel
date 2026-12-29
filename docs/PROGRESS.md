@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-01-b3a (2026-12-29) ===
+
+현재 작업 번호: P74-01-b3a
+
+완료한 내용: WebGL 2에 getFragDataLocation을 연결하고 입력과 복수 출력의 위치를 확인했다.
+
+변경 파일: WebGLContext, WebGLPrograms, surface.c와 네 대상 라이브러리, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: MSVC·GCC x64 및 ARM64 빌드 성공. BridgeWebGL2Locations Windows JRE 6 및 WSLg JRE 17 각 1/1. 활성 pos 0, alt 2, 미사용 -1, 링크 전 INVALID_OPERATION을 확인했다. sourcecheck 3개 위반 0.
+
+미해결 사항: 첫 시험은 복수 출력 중 하나에만 위치를 명시하여 링크에 실패했고 두 출력 모두 명시해 재시험했다. 다중 출력의 프레임버퍼 연결은 P74-03 대상이다.
+
+다음 작업 번호: P74-01-b3b.
+
 === P74-04-a (2026-12-29) ===
 
 현재 작업 번호: P74-04-a
@@ -12662,6 +12676,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-01-b3a | WebGL 2에 getFragDataLocation을 연결하고 입력과 복수 출력의 위치를 확인했다.
 
 - 2026-12-29 | P74-04-a | 고정 SDK의 2.0 이상 공유 시험에 버전 2를 명시하고 2.0.0과 2.0.1의 균일 변수 시험을 대조했다.
 

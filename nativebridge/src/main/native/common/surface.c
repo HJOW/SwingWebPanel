@@ -68,6 +68,7 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(int, GetFragDataLocation, (unsigned, const char *)) \
     X(void, GetUniformuiv, (unsigned, int, unsigned *)) \
     X(void, Uniform1uiv, (int, int, const unsigned *)) X(void, Uniform2uiv, (int, int, const unsigned *)) \
     X(void, Uniform3uiv, (int, int, const unsigned *)) X(void, Uniform4uiv, (int, int, const unsigned *)) \
@@ -605,7 +606,8 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     unsigned object = (unsigned)v[0], param = (unsigned)v[1];
     int result = 0;
     const char *source = NULL;
-    if (op == 2 || (op >= 14 && op <= 16)) {
+    if (op == 17 && !s->GetFragDataLocation) return 0x502;
+    if (op == 2 || (op >= 14 && op <= 17)) {
         /* Java의 공개 이름은 256자까지다. 내부 치환 후에도 활성 이름 버퍼 안에서만 허용한다. */
         if (!text || (*env)->GetStringLength(env, text) > (op == 2 ? 65536 : 1023)) return 0x0501;
         source = (*env)->GetStringUTFChars(env, text, NULL);
@@ -637,6 +639,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 14: s->BindAttribLocation(object, param, source); break;
         case 15: result = s->GetAttribLocation(object, source); break;
         case 16: result = s->GetUniformLocation(object, source); break;
+        case 17: result = s->GetFragDataLocation(object, source); break;
         case 20: return count == 6 ? vertexInput(env, s, v, data) : 0x0501;
         case 21:
             if (object >= (unsigned)s->attributes) return 0x0501;

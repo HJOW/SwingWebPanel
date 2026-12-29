@@ -1041,7 +1041,7 @@ public final class WebGLPageTest {
             + "g.shaderSource(s,'#version 300 es\\n'+t);g.compileShader(s);if(!g.getShaderParameter(s,g.COMPILE_STATUS))"
             + "throw Error(g.getShaderInfoLog(s));g.attachShader(p,s)}"
             + "add(g.VERTEX_SHADER,'layout(location=0) in vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}');"
-            + "add(g.FRAGMENT_SHADER,'precision highp float;precision highp int;out vec4 color;'+src);"
+            + "add(g.FRAGMENT_SHADER,'precision highp float;precision highp int;layout(location=0) out vec4 color;'+src);"
             + "g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(p));g.useProgram(p);"
             + "g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,0,1]),g.STATIC_DRAW);"
             + "g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);g.enableVertexAttribArray(0);return p}"
@@ -1126,6 +1126,30 @@ public final class WebGLPageTest {
                     + "document.title=r.join(',')}");
             if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
             Check.equal("true,true,true,true,true,true,1281,1282,0", result, "Matrix");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
+    /** Checks linked input and fragment output locations.
+     * 링크한 입력과 프래그먼트 출력 위치를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Locations() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var p=program(g,'layout(location=2) out vec4 alt;void main(){alt=vec4(1.);color=vec4(0.);}');"
+                    + "var r=[g.getAttribLocation(p,'pos'),g.getActiveAttrib(p,0).name,g.getFragDataLocation(p,'alt'),"
+                    + "g.getFragDataLocation(p,'missing'),g.getError(),g.getFragDataLocation(g.createProgram(),'alt'),g.getError(),"
+                    + "typeof WebGLRenderingContext.prototype.getFragDataLocation];"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0,pos,2,-1,0,-1,1282,undefined", result, "Locations");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);
