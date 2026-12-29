@@ -21,7 +21,7 @@ final class WebGLShaderLoops {
     /** One literal or name and an optional small offset. / 리터럴이나 이름 하나와 선택적인 작은 차이다. */
     private static final Pattern EXPR = Pattern.compile("(-?[0-9A-Za-z_.]+)(?:\\s*([+-])\\s*([0-9A-Za-z_.]+))?");
     /** Single bracket with a possible constant expression. / 상수식 후보를 담은 첨자 한 쌍이다. */
-    private static final Pattern INDEX = Pattern.compile("\\[\\s*([a-zA-Z_0-9]+(?:\\s*[+-]\\s*[a-zA-Z_0-9]+)?)\\s*\\]");
+    private static final Pattern INDEX = Pattern.compile("\\[([a-zA-Z_0-9\\s.,()+-]{1,160})\\]");
     /** Break and continue must retain their parent loop. / break와 continue에는 소속 반복문이 필요하다. */
     private static final Pattern CONTROL = Pattern.compile("\\b(break|continue)\\b");
     /** Total iteration budget across sibling and nested loops.
@@ -69,6 +69,46 @@ final class WebGLShaderLoops {
         return b == null ? null : Integer.valueOf(a.intValue() + ("+".equals(m.group(2)) ? b.intValue() : -b.intValue()));
     }
 
+    /** Constant operands with explicit integer conversions and parenthesized sequences.
+     * 명시적 정수 변환과 괄호로 묶은 순차식을 포함한 상수 피연산자다.
+     * @param input bracket contents / 괄호 안의 식
+     * @param floating permit integral floating literals / 정수 값인 부동 리터럴 허용 여부
+     * @param depth expression depth / 식 깊이
+     * @return known integer or null / 확정된 정수 또는 null */
+    private Integer operand(String input, boolean floating, int depth) {
+        if (depth > 12) return null;
+        String s = input.trim();
+        int start = s.indexOf('(');
+        if (start < 0) return number(s, floating);
+        if (!s.endsWith(")")) return null;
+        String fn = s.substring(0, start).trim();
+        boolean sequence = fn.length() == 0, cast = "int".equals(fn);
+        boolean min = "min".equals(fn), max = "max".equals(fn);
+        if (!sequence && !cast && !min && !max) return null;
+        // ES 1.00의 min·max 결과를 정수 크기로 사용할 때에는 명시적 변환이 필요하다.
+        if ((min || max) && !floating) return null;
+        int level = 0, begin = start + 1, count = 0;
+        Integer result = null;
+        // 괄호 내부의 쉼표는 자식 식에서만 처리하고 모든 피연산자가 상수인지 확인한다.
+        for (int i = begin; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '(') level++;
+            if (c == ')' && level == 0 && i != s.length() - 1) return null;
+            if (level == 0 && (c == ')' || c == ',')) {
+                String arg = s.substring(begin, i).trim();
+                if ((min || max) && !arg.matches("-?(0|[1-9][0-9]{0,3})\\.0*")) return null;
+                Integer part = operand(arg, cast || floating, depth + 1);
+                if (part == null) return null;
+                count++;
+                if (result == null || sequence || min && part.compareTo(result) < 0 || max && part.compareTo(result) > 0) result = part;
+                begin = i + 1;
+            }
+            if (c == ')') level--;
+        }
+        if (level != -1 || cast && count != 1 || (min || max) && count != 2) return null;
+        return result;
+    }
+
     /** Evaluates the header condition. / 머리 부분의 조건식을 평가한다.
      * @param n counter / 제어 변수
      * @param op comparison / 비교 연산
@@ -94,7 +134,7 @@ final class WebGLShaderLoops {
         StringBuffer out = new StringBuffer();
         // 확정할 수 없는 식은 뒤의 배열·동적 인덱스 검사에 맡긴다.
         while (index.find()) {
-            Integer value = checker.number(index.group(1), false);
+            Integer value = checker.operand(index.group(1), false, 0);
             if (value != null) index.appendReplacement(out, "[" + value + "]");
         }
         index.appendTail(out);

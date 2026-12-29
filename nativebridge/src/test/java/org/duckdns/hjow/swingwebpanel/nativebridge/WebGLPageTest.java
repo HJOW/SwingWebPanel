@@ -420,12 +420,13 @@ public final class WebGLPageTest {
                     + "check('#define X\\n#undef X\\n#if !defined(X)\\n'+good+'\\n#endif'),"
                     + "check('#define W while\\nvoid main(){W(true){}}'),check('#extension GL_fake : require\\n'+good),"
                     + "check('#if 1\\n한글\\n#endif\\n'+good),check('#if __VERSION__ == 100\\n'+good+'\\n#endif'),"
+                    + "ref('(2,1)'),ref('int(max(-2.0,1.0))'),ref('(j++,1)'),ref('int(min(3.0,2.0))'),ref('(1,2,0'),"
                     + "g.getError()];document.title=r.join(',')}");
             if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
                 if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
                 Check.skip("No accelerated device");
             }
-            Check.equal("1,0,1,0,0,0,1,1,0,0,0,1,1,0,0,0,0,0,1,0,0,0,0,1,1,1,0,0,1,1,1,0,0,0,1,0", result, "shader limits");
+            Check.equal("1,0,1,0,0,0,1,1,0,0,0,1,1,0,0,0,0,0,1,0,0,0,0,1,1,1,0,0,1,1,1,0,0,0,1,1,1,0,0,0,0", result, "shader limits");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);
