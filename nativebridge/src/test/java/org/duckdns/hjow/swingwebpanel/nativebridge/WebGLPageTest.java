@@ -2182,6 +2182,37 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks independent read and draw targets during compositing, resize and deletion.
+     * 합성·크기 변경·삭제 시 읽기와 그리기 대상의 독립성을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2SplitFrames() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],t=g.TEXTURE_2D,k=g.COLOR_ATTACHMENT0,d=g.DRAW_FRAMEBUFFER,f=g.READ_FRAMEBUFFER,v=new Uint8Array(4);"
+                    + "function make(p){var a=g.createFramebuffer();g.bindFramebuffer(p,a);var b=g.createTexture();g.bindTexture(t,b);"
+                    + "g.texStorage2D(t,1,g.RGBA8,2,2);g.framebufferTexture2D(p,k,t,b,0);"
+                    + "r.push(g.getFramebufferAttachmentParameter(p,k,g.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME)===b);return a}"
+                    + "function read(){g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,v);r.push(v.join('.'),g.getError())}"
+                    + "var a=make(f),b=make(d);g.clearColor(1,0,0,1);g.clear(g.COLOR_BUFFER_BIT);read();"
+                    + "g.bindFramebuffer(f,b);g.bindFramebuffer(d,a);g.clearColor(0,1,0,1);g.clear(g.COLOR_BUFFER_BIT);read();"
+                    + "c.width=124;read();g.bindFramebuffer(f,a);read();g.bindFramebuffer(d,null);"
+                    + "g.clearColor(0,0,1,1);g.clear(g.COLOR_BUFFER_BIT);var q=document.createElement('canvas').getContext('2d');"
+                    + "q.drawImage(c,0,0);r.push(q.getImageData(0,0,1,1).data.join('.'));read();g.bindFramebuffer(d,b);g.deleteFramebuffer(a);"
+                    + "r.push(g.getParameter(g.READ_FRAMEBUFFER_BINDING)===null,g.getParameter(g.DRAW_FRAMEBUFFER_BINDING)===b,g.getError());"
+                    + "g.bindFramebuffer(f,b);read();g.deleteFramebuffer(b);r.push(g.getParameter(g.FRAMEBUFFER_BINDING)===null,g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,true,0.0.0.0,0,255.0.0.255,0,255.0.0.255,0,0.255.0.255,0,0.0.255.255,0.255.0.255,0,true,true,0,255.0.0.255,0,true,0", result, "SplitFrames");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

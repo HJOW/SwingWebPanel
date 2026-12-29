@@ -99,7 +99,7 @@ final class WebGLPixels {
             case 0x9241: return Js.bool(multiply);
             case 0x9243: return Js.num(conversion);
             case 0x8b9b: case 0x8b9a: {
-                WebGLTextures.Level target = gl.second && gl.frames.custom() ? gl.frames.level(0) : null;
+                WebGLTextures.Level target = gl.second && gl.frames.customRead() ? gl.frames.source() : null;
                 int kind = target == null ? 0 : WebGLFormats.integer(target.storage);
                 if (key == 0x8b9b) return Js.num(kind == 0 ? 0x1908 : 0x8d99);
                 return Js.num(kind == 0 ? 0x1401 : kind == 1 ? 0x1404 : 0x1405);
@@ -131,7 +131,7 @@ final class WebGLPixels {
      * 완전성 검사를 마친 현재 읽기 대상의 크기와 형식을 구한다.
      * @return readable color storage / 읽을 색상 저장 공간 */
     WebGLTextures.Level source() {
-        if (gl.frames.custom()) return gl.frames.level(0);
+        if (gl.frames.customRead()) return gl.frames.source();
         return new WebGLTextures.Level(canvas.drawingWidth(), canvas.drawingHeight(),
                 canvas.isOpaque() ? 0x1907 : 0x1908, 0x1401);
     }
@@ -147,7 +147,7 @@ final class WebGLPixels {
             gl.fail(0x501);
             return;
         }
-        WebGLTextures.Level target = gl.second && gl.frames.custom() ? gl.frames.level(0) : null;
+        WebGLTextures.Level target = gl.second && gl.frames.customRead() ? gl.frames.source() : null;
         int kind = target == null ? 0 : WebGLFormats.integer(target.storage);
         boolean packed = target != null && target.storage == 0x8059 && type == 0x8368 && format == 0x1908;
         int unit = kind == 0 && !packed ? 1 : 4, bpp = kind == 0 ? 4 : 16;
@@ -200,7 +200,7 @@ final class WebGLPixels {
         start += rows[0];
         int stride = rows[1];
         int left = Math.max(0, x), bottom = Math.max(0, y);
-        WebGLTextures.Level color = gl.frames.custom() ? gl.frames.level(0) : null;
+        WebGLTextures.Level color = gl.frames.customRead() ? gl.frames.source() : null;
         int right = (int) Math.min(color == null ? canvas.drawingWidth() : color.width, (long)x + w);
         int top = (int) Math.min(color == null ? canvas.drawingHeight() : color.height, (long)y + h);
         int width = Math.max(0, right - left), height = Math.max(0, top - bottom);

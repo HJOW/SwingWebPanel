@@ -117,7 +117,7 @@
 typedef struct {
     GL_API(FIELD)
     GL3_API(FIELD)
-    unsigned fbo, texture, auxiliary, userFbo, userRb;
+    unsigned fbo, texture, auxiliary, userFbo, readFbo, userRb;
     int depth, stencil, opaque, textureCaps;
     unsigned char write[4], depthWrite;
     unsigned frontWrite, backWrite;
@@ -294,6 +294,12 @@ static void initializeStorage(Surface *s, int opaque) {
     if (s->clipped) s->Enable(SCISSOR_TEST);
 }
 
+/* 임시 저장소나 합성을 위해 바꾼 두 대상을 각각 원래대로 되돌린다. */
+static void restoreFrames(Surface *s) {
+    s->BindFramebuffer(FRAMEBUFFER, s->userFbo ? s->userFbo : s->fbo);
+    if (s->readFbo != s->userFbo) s->BindFramebuffer(0x8ca8, s->readFbo ? s->readFbo : s->fbo);
+}
+
 static int defaultStorage(Surface *s) {
     s->BindFramebuffer(FRAMEBUFFER, s->fbo);
     if (s->depth || s->stencil) {
@@ -307,7 +313,7 @@ static int defaultStorage(Surface *s) {
     }
     int valid = s->CheckFramebufferStatus(FRAMEBUFFER) == COMPLETE;
     if (valid) initializeStorage(s, s->opaque);
-    if (s->userFbo) s->BindFramebuffer(FRAMEBUFFER, s->userFbo);
+    restoreFrames(s);
     return valid && !s->GetError();
 }
 
@@ -364,7 +370,9 @@ JNIEXPORT jboolean JNICALL LOADER(gpuRead)(JNIEnv *env, jclass cls, jintArray pi
     (void)cls;
     Surface *s = activeSurface;
     if (!s || s->userFbo || !pixels || (*env)->GetArrayLength(env, pixels) != s->width * s->height) return JNI_FALSE;
+    if (s->readFbo) s->BindFramebuffer(0x8ca8, s->fbo);
     s->ReadPixels(0, 0, s->width, s->height, RGBA, UNSIGNED_BYTE, s->rgba);
+    if (s->readFbo) s->BindFramebuffer(0x8ca8, s->readFbo);
     if (s->GetError()) return JNI_FALSE;
     jint *dest = (*env)->GetIntArrayElements(env, pixels, NULL);
     if (!dest) return JNI_FALSE;
@@ -775,7 +783,7 @@ static int allocateRenderbuffer(Surface *s, unsigned format, int width, int heig
         restoreMasks(s);
         if (s->clipped) s->Enable(SCISSOR_TEST);
     } else if (valid) initializeStorage(s, 0);
-    s->BindFramebuffer(FRAMEBUFFER, s->userFbo ? s->userFbo : s->fbo);
+    restoreFrames(s);
     s->DeleteFramebuffers(1, &temp);
     return valid && !s->GetError() ? 0 : -1;
 }
@@ -800,7 +808,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 140: case 141: case 142: case 126: case 119: case 116: case 117: case 54: case 60: case 67: case 69: case 102: arity = 3; break;
         case 133: case 130: case 123: case 22: case 23: case 24: case 40: case 83: case 90: case 91:
         case 92: case 94: arity = 4; break;
-        case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
+        case 143: case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
         case 128: case 20: arity = 6; break;
         case 136: case 134: case 129: case 55: case 56: case 104: arity = 8; break;
         case 135: case 113: arity = 9; break;
@@ -1037,24 +1045,24 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             unsigned format = op == 40 ? RGBA : (unsigned)v[4], type = op == 40 ? UNSIGNED_BYTE : (unsigned)v[5];
             int pixelBytes = 4;
             if (op == 128) {
-                if (!s->GetInteger64v || !s->userFbo) return 0x502;
+                if (!s->GetInteger64v || !s->readFbo) return 0x502;
                 if (format == 0x8d99 && (type == 0x1404 || type == 0x1405)) pixelBytes = 16;
                 else if (format != RGBA || type != 0x8368) return 0x502;
             }
             // 교집합만 읽어 임시 배열에 복사한다. 영역 밖과 행 패딩은 Java에서 처리한다.
             if (!data || v[0] < 0 || v[1] < 0 || v[2] < 1 || v[3] < 1
-                    || v[0] > (s->userFbo ? 4096 : s->width) - v[2]
-                    || v[1] > (s->userFbo ? 4096 : s->height) - v[3]
+                    || v[0] > (s->readFbo ? 4096 : s->width) - v[2]
+                    || v[1] > (s->readFbo ? 4096 : s->height) - v[3]
                     || (int64_t)v[2] * v[3] * pixelBytes != (*env)->GetArrayLength(env, data)) return 0x0501;
             // 사용자 대상이 기본 캔버스보다 클 수 있으므로 별도 영 초기화 공간을 쓴다.
             int length = v[2] * v[3] * pixelBytes;
             if (length > 67108864) return 0x505;
-            unsigned char *dest = s->userFbo ? calloc((size_t)length, 1) : s->rgba;
+            unsigned char *dest = s->readFbo ? calloc((size_t)length, 1) : s->rgba;
             if (!dest) return 0x0505;
             s->ReadPixels(v[0], v[1], v[2], v[3], format, type, dest);
             unsigned status = s->GetError();
             if (!status) (*env)->SetByteArrayRegion(env, data, 0, length, (const jbyte *)dest);
-            if (s->userFbo) free(dest);
+            if (s->readFbo) free(dest);
             return (jint)status;
         }
         case 50: {
@@ -1124,13 +1132,16 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         }
         case 62:
             if (object == s->fbo) return 0x0502;
-            s->BindFramebuffer(FRAMEBUFFER, object ? object : s->fbo);
+            if (!param) param = FRAMEBUFFER;
+            if (param != FRAMEBUFFER && (!s->GetInteger64v || (param != 0x8ca8 && param != 0x8ca9))) return 0x500;
+            s->BindFramebuffer(param, object ? object : s->fbo);
             if (s->GetError()) return 0x0502;
-            s->userFbo = object;
+            if (param != 0x8ca8) s->userFbo = object;
+            if (param != 0x8ca9) s->readFbo = object;
             restoreMasks(s);
             break;
         case 63:
-            if (object == s->fbo || object == s->userFbo) return 0x0502;
+            if (object == s->fbo || object == s->userFbo || object == s->readFbo) return 0x0502;
             s->DeleteFramebuffers(1, &object);
             break;
         case 65:
@@ -1165,7 +1176,19 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             if (!s->userFbo || count != 3 || param == s->texture) return 0x0502;
             s->FramebufferTexture2D(FRAMEBUFFER, object, (unsigned)v[2], param, 0);
             break;
-        case 70: result = (int)s->CheckFramebufferStatus(FRAMEBUFFER); break;
+        case 143:
+            if (!s->FramebufferTextureLayer || !s->readFbo) return 0x502;
+            if (v[2] == RENDERBUFFER) {
+                if (param && param == s->auxiliary) return 0x502;
+                s->FramebufferRenderbuffer(0x8ca8, object, RENDERBUFFER, param);
+            } else {
+                if (param == s->texture || v[3] < 0 || v[3] > 12 || v[4] < 0 || v[4] >= 4096) return 0x502;
+                if (v[2] == 0x806f || v[2] == 0x8c1a || !v[2])
+                    s->FramebufferTextureLayer(0x8ca8, object, param, v[3], v[4]);
+                else s->FramebufferTexture2D(0x8ca8, object, (unsigned)v[2], param, v[3]);
+            }
+            break;
+        case 70: result = (int)s->CheckFramebufferStatus(object == 0x8ca8 ? 0x8ca8 : FRAMEBUFFER); break;
         case 71:
             if (!s->userRb || object < 0x8d50 || object > 0x8d55) return 0x0500;
             s->GetRenderbufferParameteriv(RENDERBUFFER, object, &result);
@@ -1307,7 +1330,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             /* 화면에 합성한 기본 버퍼만 지우고 사용자 바인딩과 쓰기 상태를 유지한다. */
             if (s->userFbo) s->BindFramebuffer(FRAMEBUFFER, s->fbo);
             initializeStorage(s, s->opaque);
-            if (s->userFbo) s->BindFramebuffer(FRAMEBUFFER, s->userFbo);
+            if (s->userFbo) restoreFrames(s);
             break;
 
 
@@ -1318,8 +1341,8 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             if (volume && (v[8] < 0 || v[8] >= 4096)) return 0x501;
             if (param > 12 || v[2] < 0 || v[3] < 0 || v[4] < 0 || v[5] < 0 || v[6] < 1 || v[7] < 1
                     || (define ? v[6] > (4096 >> param) : v[2] > (4096 >> param) - v[6]) || v[3] > (4096 >> param) - v[7]
-                    || v[4] > (s->userFbo ? 4096 : s->width) - v[6]
-                    || v[5] > (s->userFbo ? 4096 : s->height) - v[7]) return 0x501;
+                    || v[4] > (s->readFbo ? 4096 : s->width) - v[6]
+                    || v[5] > (s->readFbo ? 4096 : s->height) - v[7]) return 0x501;
             int binding = 0;
             s->GetIntegerv(volume ? (object == 0x806f ? 0x806a : 0x8c1d)
                     : (object == TEXTURE_2D ? 0x8069 : 0x8514), &binding);

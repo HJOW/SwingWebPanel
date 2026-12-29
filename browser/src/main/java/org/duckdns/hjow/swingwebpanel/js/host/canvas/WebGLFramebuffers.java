@@ -18,6 +18,8 @@ final class WebGLFramebuffers {
     private final WebGLTextures textures;
     /** Current user framebuffer. / 현재 사용자 프레임버퍼다. */
     private Frame frame;
+    /** Current source of pixel reads. / 현재 화소 읽기 대상이다. */
+    private Frame reader;
     /** Bound renderbuffer. / 바인딩한 렌더버퍼다. */
     private Render render;
     /** Combined live object count. / 전체 활성 객체 수다. */
@@ -88,6 +90,7 @@ final class WebGLFramebuffers {
      * @param key parameter / 항목
      * @return value or Java null / 값 또는 Java null */
     JsValue get(int key) {
+        if (gl.second && key == 0x8caa) return reader == null ? Js.NULL : reader;
         if (key == 0x8ca6) return frame == null ? Js.NULL : frame;
         if (key == 0x8ca7) return render == null ? Js.NULL : render;
         if (key == 0x84e8) return Js.num(Math.min(4096, gl.object(73, key, 0, null)));
@@ -121,15 +124,29 @@ final class WebGLFramebuffers {
      * @param layer array or volume slice / 배열 또는 입체의 층
      * @return true on overlap / 겹치면 참 */
     boolean reads(Texture t, int face, int level, int layer) {
-        return frame != null && frame.slots[0] == t && frame.faces[0] == face
-                && frame.levels[0] == level && frame.layers[0] == layer;
+        return reader != null && reader.slots[0] == t && reader.faces[0] == face
+                && reader.levels[0] == level && reader.layers[0] == layer;
     }
+
+    /** Identifies a non-default pixel source. / 사용자 읽기 대상인지 확인한다.
+     * @return true for a user binding / 사용자 바인딩이면 참 */
+    boolean customRead() { return reader != null; }
+
+    /** Gets the current read image. / 현재 읽기 이미지를 구한다.
+     * @return image metadata or null / 이미지 정보 또는 null */
+    Level source() { return reader == null ? null : level(reader, 0); }
 
     /** Resolves a slot against current storage after redefinition.
      * 저장 공간을 재정의한 뒤 현재 슬롯의 정보를 구한다.
      * @param slot attachment index / 연결 인덱스
      * @return current level / 현재 단계 */
-    Level level(int slot) {
+    Level level(int slot) { return level(frame, slot); }
+
+    /** Gets an image from a specific binding. / 지정 바인딩에서 이미지를 구한다.
+     * @param frame target / 대상
+     * @param slot attachment index / 연결 번호
+     * @return current image / 현재 이미지 */
+    private Level level(Frame frame, int slot) {
         JsObject item = frame.slots[slot];
         if (item instanceof Texture) {
             int face = frame.faces[slot];
@@ -139,8 +156,10 @@ final class WebGLFramebuffers {
     }
 
     /** Applies WebGL restrictions before checking the device. / 장치 조회 전에 WebGL 제한을 적용한다.
+     * @param read use the read binding / 읽기 바인딩 사용 여부
      * @return framebuffer status / 프레임버퍼 상태 */
-    private int status() {
+    private int status(boolean read) {
+        Frame frame = read ? reader : this.frame;
         if (frame == null) return 0x8cd5;
         Level base = null;
         int auxiliary = 0;
@@ -150,7 +169,7 @@ final class WebGLFramebuffers {
             // 큐브의 일부 면만 존재하면 특정 면을 출력 대상으로 선택해도 완성되지 않는다.
             if (frame.slots[i] instanceof Texture && ((Texture)frame.slots[i]).target == 0x8513
                     && !((Texture) frame.slots[i]).cubeComplete()) return 0x8cd6;
-            Level l = level(i);
+            Level l = level(frame, i);
             if (l == null || l.width == 0 || l.height == 0 || frame.slots[i] instanceof Texture && frame.layers[i] >= l.depth) return 0x8cd6;
             // 실수 텍스처의 색 출력 확장은 별도이며 현재는 표본 읽기만 지원한다.
             int integer = WebGLFormats.integer(l.storage);
@@ -174,15 +193,15 @@ final class WebGLFramebuffers {
             if (base != null && (base.width != l.width || base.height != l.height)) return 0x8cd9;
             base = l;
         }
-        return base == null ? 0x8cd7 : gl.object(70, 0, 0, null);
+        return base == null ? 0x8cd7 : gl.object(70, read && gl.second ? 0x8ca8 : 0x8d40, 0, null);
     }
 
     /** Prevents read or draw on an incomplete target. / 미완성 대상의 읽기와 그리기를 차단한다.
      * @param read true for color readback / 색상 읽기이면 참
      * @return whether usable / 사용 가능 여부 */
     boolean ready(boolean read) {
-        if (status() != 0x8cd5) gl.fail(0x506);
-        else if (read && frame != null && frame.slots[0] == null) gl.fail(0x502);
+        if (status(read) != 0x8cd5) gl.fail(0x506);
+        else if (read && reader != null && reader.slots[0] == null) gl.fail(0x502);
         else return true;
         return false;
     }
@@ -219,6 +238,14 @@ final class WebGLFramebuffers {
     /** Detaches a deleted texture from the current target. / 현재 대상에서 삭제한 텍스처를 분리한다.
      * @param t texture / 텍스처 */
     void detach(Texture t) {
+        detach(frame, t);
+        if (reader != frame) detach(reader, t);
+    }
+
+    /** Drops references in one bound framebuffer. / 연결된 한 대상에서 참조를 제거한다.
+     * @param frame bound frame / 바인딩된 대상
+     * @param t texture / 텍스처 */
+    private void detach(Frame frame, Texture t) {
         if (frame == null) return;
         // 현재 대상에서는 드라이버도 삭제한 텍스처의 모든 연결을 해제한다.
         for (int i = 0; i < frame.slots.length; i++) if (frame.slots[i] == t) replace(frame, i, null);
@@ -240,9 +267,11 @@ final class WebGLFramebuffers {
     private void remove(Handle h) {
         h.deleted = true;
         if (h instanceof Frame) {
-            if (frame == h) {
-                gl.object(62, 0, 0, null);
-                frame = null;
+            if (frame == h || reader == h) {
+                int target = frame == reader ? 0x8d40 : frame == h ? 0x8ca9 : 0x8ca8;
+                gl.object(62, 0, target, null);
+                if (frame == h) frame = null;
+                if (reader == h) reader = null;
             }
             gl.object(63, h.id, 0, null);
             // 각 슬롯은 독립적으로 참조한다.
@@ -265,6 +294,14 @@ final class WebGLFramebuffers {
                         else if (i == 0) gl.object(68, 0x8ce0, 0, null);
                         else auxiliary();
                     }
+                }
+            }
+            if (reader != null && reader != frame) {
+                // 읽기 전용으로 연결된 대상에서도 지연 삭제한 렌더버퍼를 분리한다.
+                for (int i = 0; i < reader.slots.length; i++) {
+                    if (reader.slots[i] != h) continue;
+                    replace(reader, i, null);
+                    gl.vertex(143, new int[] { i == 0 ? 0x8ce0 : i == 1 ? 0x8d00 : 0x8d20, 0, 0x8d41, 0, 0 }, null);
                 }
             }
             r.refs--;
@@ -342,8 +379,10 @@ final class WebGLFramebuffers {
     /** Queries or replaces an attachment. / 연결 하나를 조회하거나 교체한다.
      * @param name method / 메소드
      * @param args arguments / 인수
+     * @param read use the read target / 읽기 대상 사용 여부
      * @return query result / 조회 결과 */
-    private JsValue attach(String name, JsValue[] args) {
+    private JsValue attach(String name, JsValue[] args, boolean read) {
+        Frame frame = read ? reader : this.frame;
         boolean layered = name.endsWith("TextureLayer");
         int point = Ops.toInt32(args[1]), key = layered ? 0 : Ops.toInt32(args[2]);
         int slot = point == 0x8ce0 ? 0 : point == 0x8d00 ? 1 : point == 0x8d20 ? 2 : point == 0x821a ? 3 : -1;
@@ -365,7 +404,7 @@ final class WebGLFramebuffers {
             if (o == null) gl.fail(0x500);
             else if (key == 0x8cd1) return o;
             else if (key == 0x8210 && textures.hasSrgb()) {
-                Level attached = level(slot);
+                Level attached = level(frame, slot);
                 int format = attached == null ? 0 : attached.storage;
                 return Js.num(format == 0x8c40 || format == 0x8c42 || format == 0x8c43 ? 0x8c40 : 0x2601);
             }
@@ -383,7 +422,8 @@ final class WebGLFramebuffers {
             else if (!layered && key != 0xde1 && (key < 0x8515 || key > 0x851a)) gl.fail(0x500);
             else if (!gl.second && slot != 0 || t != null && (t.owner != textures || t.id == 0
                     || (layered ? key != 0x806f && key != 0x8c1a : t.target != (key == 0xde1 ? key : 0x8513)))) gl.fail(0x502);
-            else if (layered ? gl.vertex(133, new int[] { point, t == null ? 0 : t.id, index, layer }, null)
+            else if (read ? gl.vertex(143, new int[] { point, t == null ? 0 : t.id, key, index, layer }, null)
+                    : layered ? gl.vertex(133, new int[] { point, t == null ? 0 : t.id, index, layer }, null)
                     : gl.second ? gl.vertex(130, new int[] { point, t == null ? 0 : t.id, key, index }, null)
                     : gl.vertex(69, new int[] { point, t == null ? 0 : t.id, key }, null)) {
                 // ES 3의 결합 연결은 그림자 슬롯 없이 두 연결 지점을 동시에 변경한다.
@@ -399,7 +439,8 @@ final class WebGLFramebuffers {
             if (key != 0x8d41) gl.fail(0x500);
             else if (r != null && (r.owner != this || r.deleted || !r.bound)) gl.fail(0x502);
             else if (gl.second) {
-                if (gl.vertex(68, new int[] { point, r == null ? 0 : r.id }, null)) {
+                if (read ? gl.vertex(143, new int[] { point, r == null ? 0 : r.id, 0x8d41, 0, 0 }, null)
+                        : gl.vertex(68, new int[] { point, r == null ? 0 : r.id }, null)) {
                     replace(frame, slot == 3 ? 1 : slot, r);
                     if (slot == 3) replace(frame, 2, r);
                 }
@@ -439,13 +480,15 @@ final class WebGLFramebuffers {
             return new Render(this, bridge.getInterface("WebGLRenderbuffer").getPrototype(), id);
         }
         boolean test = name.startsWith("is"), delete = name.startsWith("delete");
-        if (!test && !delete && Ops.toInt32(args[0]) != (fb ? 0x8d40 : 0x8d41)) {
+        int target = test || delete ? 0 : Ops.toInt32(args[0]);
+        if (!test && !delete && target != (fb ? 0x8d40 : 0x8d41)
+                && !(fb && gl.second && (target == 0x8ca8 || target == 0x8ca9))) {
             gl.fail(0x500);
             if (name.startsWith("check")) return Js.num(0);
             return name.startsWith("get") ? Js.NULL : Js.UNDEFINED;
         }
-        if (name.startsWith("check")) return Js.num(status());
-        if (name.startsWith("framebuffer") || name.startsWith("getFramebuffer")) return attach(name, args);
+        if (name.startsWith("check")) return Js.num(status(target == 0x8ca8));
+        if (name.startsWith("framebuffer") || name.startsWith("getFramebuffer")) return attach(name, args, target == 0x8ca8);
         if (name.startsWith("renderbuffer")) {
             storage(args);
             return Js.UNDEFINED;
@@ -468,10 +511,12 @@ final class WebGLFramebuffers {
         else if (delete) {
             if (h != null && !h.deleted) remove(h);
         } else if (h != null && h.deleted) gl.fail(0x502);
-        else if (gl.vertex(fb ? 62 : 65, new int[] { h == null ? 0 : h.id, 0 }, null)) {
+        else if (gl.vertex(fb ? 62 : 65, new int[] { h == null ? 0 : h.id, fb ? target : 0 }, null)) {
             if (h != null) h.bound = true;
-            if (fb) frame = (Frame)h;
-            else render = (Render)h;
+            if (fb) {
+                if (target != 0x8ca8) frame = (Frame)h;
+                if (target != 0x8ca9) reader = (Frame)h;
+            } else render = (Render)h;
         }
         return Js.UNDEFINED;
     }
