@@ -121,6 +121,10 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
      * @return outer harness / 외부 시험 페이지 */
     private String parent(String path) {
         String url = "/" + path.replace("&", "&amp;").replace("'", "&#39;").replace(" ", "%20");
+        // 공통 시험의 기본 컨텍스트도 SDK의 버전 선택 규칙에 맞춘다.
+        if (version >= 20000) url += (url.indexOf('?') < 0 ? "?" : "&amp;") + "webglVersion=2";
+
+
         // SDK 자체 옵션으로 통과한 검사마다 생성하는 DOM 노드를 생략할 수 있다.
         if (Boolean.getBoolean("swp.khronos.quiet")) url += (url.indexOf('?') < 0 ? "?" : "&amp;") + "quiet=1";
         return "<!doctype html><script>var passed=0,failed=0,skipped=0,first='',done=false;"

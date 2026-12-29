@@ -343,3 +343,7 @@ Windows JRE 6u45에서 동일 리비전 dEQP preprocessor의 실패가 매크로
 ### P74-01-a WebGL 2 컨텍스트 (2026-12-29)
 
 창과 워커의 WebGL 2 최초 할당·버전별 독점·기존 표면 재사용·크기 변경과 손실 후 복원, 전송된 워커 버퍼의 초록 화소를 Windows JRE 6과 WSLg JRE 17 D3D12에서 확인했다. WSLg에서 Mesa에 `MESA_GLES_VERSION_OVERRIDE=2.0`을 설정한 별도 JVM은 2.0 요청 후 같은 캔버스에 WebGL 1을 만들었다. ES 2 전용 물리 장치가 아닌 버전 제한 시험이다. llvmpipe를 사용한 JVM은 둘 다 거부하고 2D 캔버스를 만들었다. 아직 2.0 전용 메서드 및 GLSL ES 3.00의 구현·검증을 마치지 않았다.
+
+### P74-01-b2 및 P74-04-a 버전별 균일 변수 (2026-12-29)
+
+Windows x64 JRE 6u45에서 위 고정 SDK의 `js/webgl-test-utils.js`가 해석하는 `webglVersion=2`를 2.0 이상 공유 페이지에도 전달했다. `-Dswp.khronos.version=2.0.0` 목록 2669개에서 gl-uniform-bool, gl-uniformmatrix4fv, gl-getstring 3개를 골라 모두 통과했다. 2.0.1 목록 2865개에서는 같은 세 개와 2.0.1부터 추가된 uniform-struct-with-non-square-matrix, gl-uniform-arrays-sub-source(1594개 검사)를 포함한 5개가 통과했다. 필터는 `gl-uniformmatrix4fv|gl-uniform-arrays-sub-source|uniform-struct-with-non-square-matrix|gl-getstring|gl-uniform-bool`이다. WebGL 2 전치 허용 여부는 공유 gl-uniformmatrix4fv의 버전별 분기를 기준으로 확인했다. 전체 실행과 장치별 대조는 남았다.
