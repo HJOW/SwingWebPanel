@@ -331,3 +331,7 @@ Windows JRE 6u45에서 동일 리비전 dEQP preprocessor의 실패가 매크로
 
 - 재생을 활성화한 Windows SDK 실행에는 browser·image·video·nativebridge를 포함하고 `-Dswp.khronos.video=true -Dswp.khronos.quiet=true`를 지정했다. 두 시스템 출력에서 알파를 보존하지 못하는 VP8은 미지원 형식으로 반환해 video 모듈이 독립적인 색상·알파 디코더를 사용한다. 현재 64 MiB 이내의 공통 WebM 색인을 사용하며 별도 알파 VP8 재생에는 video 모듈이 필요하다. VP9의 추가 알파 평면은 검증하지 않았다.
 - Windows JRE 6, alpha106에서 texture-video-transparent 242개, video-rotation 65개, texture-corner-case-videos 16개 검사가 통과했다. WebmAlphaTest는 합성한 두 키 프레임의 서로 다른 알파와 역방향 탐색을 검사한다.
+
+### P73-05-b5d8d3 텍스처와 화소 읽기 전체 실행
+
+2026-12-29 Windows JRE 6u45, AMD Radeon, 위와 같은 모듈 및 quiet·video 옵션으로 `conformance/(textures|reading)/` 167페이지를 120초 한도로 검사했다. textures106은 165페이지 통과(37,471개 검사), 1페이지 실패, 1페이지 시간 초과였다. tex-image-and-sub-image-2d-with-array-buffer-view는 스크립트 작업당 10초 제한에 걸렸고 같은 코드로 다시 실행한 array106은 8,082개 검사를 통과했다. texture-srgb-upload는 비디오를 실제 재생할 때 WebGL2RenderingContext 상수를 읽다가 중단돼 P74에서 다시 대조한다. 비디오 비활성 시의 조기 성공과 구분한다.

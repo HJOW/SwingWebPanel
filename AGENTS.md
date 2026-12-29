@@ -3525,7 +3525,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
           - [ ] P73-05-b5d8d. readPixels의 범위 밖과 정렬, 형식·자료형별 결과를 원본과 대조하고 textures·reading 전 범위를 재실행한다.
             - [x] P73-05-b5d8d1. WebGLPixels.read의 교차 영역만 복사하고 대상 배열의 나머지 성분과 패딩을 보존한다. 스크립트에서 음수 좌표·완전 이탈·큰 정수와 0 크기를 검사한다.
             - [x] P73-05-b5d8d2. CanvasGraphics·WebGLContext의 연속 draw에서 화면 게시를 합치고 동기 복사·보존·초기화·폐기 시점과 실제 Swing 출력을 확인한다. 원본 read-pixels-test와 many-draw-calls를 다시 실행한다.
-            - [ ] P73-05-b5d8d3. 전체 textures·reading 결과와 남은 차이를 기록한다.
+            - [x] P73-05-b5d8d3. 전체 textures·reading 결과와 남은 차이를 기록한다.
         - [ ] P73-05-b5d9. `WebGLState`, `WebGLContext`와 실행기에서 extensions·rendering·misc·more 등 나머지 페이지의 실패와 미완료를 대조한다. 전체 재실행 표를 보존하고 검증 범위를 갱신한다.
           - [x] P73-05-b5d9a. WebGLBuffers의 오프셋 변환을 큰 정수·무한대·NaN과 음수로 검사하고 bufferSubDataBadArgs 원본을 재실행한다.
           - [x] P73-05-b5d9b. multisample-corruption의 대형 배열 검사와 완료 통지를 확인하고 실행 제한과 화소 불일치를 구분한다.
@@ -3537,6 +3537,11 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
 선행 작업은 P73이다. WebGL 2.0 및 GLSL ES 3.00의 추가 기능과 1.0에서 달라진 동작을 별도 추적한다.
 
 - [ ] P74-01. 캔버스 바인딩과 모듈의 기능 조회에 `webgl2`와 `WebGL2RenderingContext`를 연결한다. 1.0만 가능한 장치에서 2.0 요청은 null이고 뒤이은 1.0 요청이 성공해야 한다. 두 버전의 객체·상수·셰이더 문법과 컨텍스트 독점 규칙을 검증한다.
+  - [ ] P74-01-a. WebGLContext와 CanvasBindings·OffscreenBindings에서 ES 3 장치 탐지와 분리한 인터페이스를 연결한다. 창과 Worker에서 WebGL 1/2의 독점, 메서드 수신자, 크기·버전·초기화·복원과 각각의 화소를 확인한다.
+    - [ ] P74-01-a1. ES 3 생성과 복원, 인터페이스별 식별과 기본 색 버퍼를 WebGLPageTest의 창과 OffscreenCanvas에서 대조한다.
+    - [ ] P74-01-a2. Worker 전송과 장치 부재·ES 2 전용 상황에서 실패한 2.0 요청이 캔버스를 점유하지 않는지 확인한다.
+  - [ ] P74-01-b. WebGLPrograms·WebGLPreprocessor의 GLSL ES 3.00 선언과 입출력, 버전 혼합, 금지 구문, 새 정수·행렬 uniform과 한도 조회를 두 버전의 링크 결과·화소로 대조한다.
+  - [ ] P74-01-c. WebGL 2 전용 상수와 각 객체의 식별·삭제·손실 후 재생성, 기존 확장의 코어 승격을 시험하고 원본 context·glsl 및 1.0의 texture-srgb-upload를 대조한다.
 - [ ] P74-02. 정점 배열, 인스턴스 그리기, uniform 블록, 정수 속성, 버퍼 복사와 변환 피드백을 구현한다. 복수 인스턴스의 화소와 되읽은 버퍼, 정렬 오류, 잘못된 상태 전이를 비교한다.
 - [ ] P74-03. 3D·배열 텍스처, 저장 형식과 샘플러, 다중 출력, 멀티샘플, 프레임버퍼 복사, 질의와 동기화 객체를 구현한다. 층별 화소, 복사 범위, 완료 상태 조회와 폐기 도중 대기 해제를 확인한다.
 - [ ] P74-04. WebGL 2.0 적합성 시험, WebGL 1.0 회귀, 창과 Worker의 실제 페이지를 실행한다. 버전별 필수 항목과 확장별 결과, 장치별 차이, 미해결 실패를 기록하고 필수 동작 검증을 마쳐야 완료한다.
