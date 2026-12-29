@@ -878,7 +878,11 @@ final class WebGLBuffers {
             gl.fail(0x502);
             return;
         }
-        if (count == 0 || instances == 0) return;
+        if (count == 0 || instances == 0) {
+            // 정점 자료를 읽지 않더라도 미완성 그리기 대상에 대한 검증은 필요하다.
+            if (gl.second) gl.frames.ready(false);
+            return;
+        }
         long last = (long) first + count - 1;
         if (!indexed && last > Integer.MAX_VALUE) {
             gl.fail(0x501);

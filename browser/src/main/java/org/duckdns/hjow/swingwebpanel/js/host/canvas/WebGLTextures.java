@@ -900,6 +900,13 @@ final class WebGLTextures {
                 return;
             }
             bpp = WebGLFormats.bytes(storage, format, type, image != null);
+            // 정의되지 않은 내부 형식과 알려진 형식 사이의 조합 오류를 구분한다.
+            if (!sub && bpp < 0 && (storage < 0x1906 || storage > 0x190a)) {
+                gl.fail(0x501);
+                return;
+            }
+
+
             if (bpp < 0 && storage == format) bpp = size(format, type);
             if (bpp <= 0 || face == 0x806f && WebGLFormats.depth(storage)) {
                 gl.fail(0x502);

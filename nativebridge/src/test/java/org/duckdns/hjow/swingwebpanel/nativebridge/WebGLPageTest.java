@@ -2961,6 +2961,35 @@ public final class WebGLPageTest {
 
 
 
+    /** Validates undefined storage and empty draws to incomplete targets.
+     * 미정의 저장 형식과 불완전한 대상에 대한 빈 그리기를 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2EmptyDraw() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],p=program(g,'void main(){color=vec4(0.);}'),a=g.TEXTURE_2D,b=g.TEXTURE_3D;"
+                    + "g.bindTexture(a,g.createTexture());g.bindTexture(b,g.createTexture());"
+                    + "g.texImage2D(a,0,0,1,1,0,g.RGBA,g.UNSIGNED_BYTE,null);r.push(g.getError());"
+                    + "g.texImage3D(b,0,0,1,1,1,0,g.RGBA,g.UNSIGNED_BYTE,null);r.push(g.getError());"
+                    + "g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,g.createBuffer());g.bindFramebuffer(g.FRAMEBUFFER,g.createFramebuffer());"
+                    + "g.drawElements(g.TRIANGLES,0,g.UNSIGNED_BYTE,0);r.push(g.getError());"
+                    + "g.drawElementsInstanced(g.POINTS,0,g.UNSIGNED_BYTE,0,1);r.push(g.getError());"
+                    + "g.drawRangeElements(g.POINTS,0,0,0,g.UNSIGNED_BYTE,0);r.push(g.getError());"
+                    + "g.bindFramebuffer(g.FRAMEBUFFER,null);g.drawElements(g.TRIANGLES,0,g.UNSIGNED_BYTE,0);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("1281,1281,1286,1286,1286,0", result, "EmptyDraw");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
