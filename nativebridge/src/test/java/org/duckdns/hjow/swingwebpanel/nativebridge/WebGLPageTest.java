@@ -2910,6 +2910,31 @@ public final class WebGLPageTest {
 
 
 
+    /** Tests saturation factors and unsized format sample queries.
+     * 알파 포화 혼합 인자와 크기 없는 형식의 표본 수를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2BlendQueries() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],s=g.SRC_ALPHA_SATURATE;g.blendFuncSeparate(0,s,0,s);"
+                    + "r.push(g.getParameter(g.BLEND_DST_RGB)==s,g.getParameter(g.BLEND_DST_ALPHA)==s,g.getError());"
+                    + "function samples(f){return g.getInternalformatParameter(g.RENDERBUFFER,f,g.SAMPLES)}"
+                    + "r.push(samples(g.RGB).join()==samples(g.RGB8).join(),samples(g.RGBA).join()==samples(g.RGBA8).join(),"
+                    + "samples(g.RGB)!==samples(g.RGB),g.getError());"
+                    + "var h=document.createElement('canvas').getContext('webgl');h.blendFunc(0,h.SRC_ALPHA_SATURATE);r.push(h.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,true,0,true,true,true,0,1280", result, "BlendQueries");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

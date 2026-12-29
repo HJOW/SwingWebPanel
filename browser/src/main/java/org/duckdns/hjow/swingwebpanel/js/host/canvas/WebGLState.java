@@ -249,7 +249,7 @@ final class WebGLState {
         for (int i = 0; i < 4; i++) {
             int v = f[i];
             if (v != 0 && v != 1 && !(v >= 0x300 && v <= 0x307) && !(v >= 0x8001 && v <= 0x8004)
-                    && !(v == 0x308 && i % 2 == 0)) {
+                    && !(v == 0x308 && (gl.second || i % 2 == 0))) {
                 gl.fail(0x500);
                 return;
             }

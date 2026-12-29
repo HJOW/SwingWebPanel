@@ -862,7 +862,8 @@ final class WebGLContext {
                 fail(0x500);
                 return Js.NULL;
             }
-            int[] samples = frames.supported(format);
+            // 비트 폭을 생략한 RGB(A)의 조회만 기본 8비트 저장 형식으로 해석한다.
+            int[] samples = frames.supported(format == 0x1908 ? 0x8058 : format == 0x1907 ? 0x8051 : format);
             return samples == null ? Js.NULL : WebGLState.vector(r, null, samples);
         }
         if ("getSupportedExtensions".equals(name)) return textures.extensions(r);
