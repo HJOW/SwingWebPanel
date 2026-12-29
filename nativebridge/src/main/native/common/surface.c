@@ -430,12 +430,12 @@ static jint queryVariable(JNIEnv *env, Surface *s, int op, unsigned program, int
     if (op == 30 || op == 31) {
         int length = 0, size = 0;
         unsigned type = 0;
-        char name[1024] = { 0 };
-        if (op == 30) s->GetActiveAttrib(program, (unsigned)index, 1024, &length, &size, &type, name);
-        else s->GetActiveUniform(program, (unsigned)index, 1024, &length, &size, &type, name);
+        char name[4096] = { 0 };
+        if (op == 30) s->GetActiveAttrib(program, (unsigned)index, (int)sizeof(name), &length, &size, &type, name);
+        else s->GetActiveUniform(program, (unsigned)index, (int)sizeof(name), &length, &size, &type, name);
         unsigned error = s->GetError();
         if (error) return (jint)error;
-        if (length < 1 || length > limit || length >= 1024) return 0x0501;
+        if (length < 1 || length > limit || length >= (int)sizeof(name)) return 0x0501;
         jint info[2] = { (jint)size, (jint)type };
         (*env)->SetIntArrayRegion(env, out, 0, 2, info);
         (*env)->SetByteArrayRegion(env, data, 0, length, (const jbyte *)name);
@@ -608,8 +608,8 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     const char *source = NULL;
     if (op == 17 && !s->GetFragDataLocation) return 0x502;
     if (op == 2 || (op >= 14 && op <= 17)) {
-        /* Java의 공개 이름은 256자까지다. 내부 치환 후에도 활성 이름 버퍼 안에서만 허용한다. */
-        if (!text || (*env)->GetStringLength(env, text) > (op == 2 ? 65536 : 1023)) return 0x0501;
+        /* Java의 공개 이름은 버전에 따라 256자 또는 1024자까지다. 내부 치환 후에도 활성 이름 버퍼 안에서만 허용한다. */
+        if (!text || (*env)->GetStringLength(env, text) > (op == 2 ? 65536 : 4095)) return 0x0501;
         source = (*env)->GetStringUTFChars(env, text, NULL);
         if (!source) return -1;
     }

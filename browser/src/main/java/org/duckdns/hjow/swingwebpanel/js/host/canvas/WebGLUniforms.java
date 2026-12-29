@@ -216,7 +216,7 @@ final class WebGLUniforms {
      * @param uniform uniform or attribute / uniform 또는 정점 속성
      * @return descriptor or null / 설명자 또는 null */
     private Active active(DomBridge bridge, WebGLPrograms.Program p, int index, boolean uniform) {
-        byte[] bytes = new byte[1024];
+        byte[] bytes = new byte[gl.second ? 4096 : 1024];
         int[] values = { p.id, index };
         if (!gl.vertex(uniform ? 31 : 30, values, bytes)) return null;
         StringBuilder name = new StringBuilder();
@@ -319,7 +319,7 @@ final class WebGLUniforms {
                 gl.fail(0x502);
                 return Js.NULL;
             }
-            if (key.length() > 256 || !key.matches("[a-zA-Z_0-9.\\[\\]]*")) {
+            if (key.length() > (gl.second ? 1024 : 256) || !key.matches("[a-zA-Z_0-9.\\[\\]]*")) {
                 gl.fail(0x501);
                 return Js.NULL;
             }

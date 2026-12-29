@@ -395,12 +395,14 @@ final class WebGLPrograms {
         if (p == null && (fragment || "getAttribLocation".equals(name))) return Js.num(-1);
         if (p == null) return name.startsWith("get") ? Js.NULL : Js.UNDEFINED;
         if (key != null) {
-            if (key.length() > 256 || !key.matches("[a-zA-Z_0-9.\\[\\]]*")) gl.fail(0x501);
+            if (key.length() > (gl.second ? 1024 : 256) || !key.matches("[a-zA-Z_0-9.\\[\\]]*")) gl.fail(0x501);
             else if (name.startsWith("bind")) {
                 if (key.startsWith("gl_") || key.startsWith("webgl_") || key.startsWith("_webgl_")) gl.fail(0x502);
                 else gl.object(14, p.id, param, WebGLNames.driver(key));
             } else if (!p.linked) gl.fail(0x502);
-            else if (!key.startsWith("webgl_")) return Js.num(gl.object(fragment ? 17 : 15, p.id, 0, WebGLNames.driver(key)));
+            else if (!key.startsWith("webgl_") && !(fragment && key.startsWith("gl_"))) {
+                return Js.num(gl.object(fragment ? 17 : 15, p.id, 0, WebGLNames.driver(key)));
+            }
             return name.startsWith("bind") ? Js.UNDEFINED : Js.num(-1);
         }
         if ("deleteProgram".equals(name)) {

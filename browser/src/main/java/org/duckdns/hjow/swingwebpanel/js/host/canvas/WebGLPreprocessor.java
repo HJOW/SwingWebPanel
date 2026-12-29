@@ -121,14 +121,14 @@ final class WebGLPreprocessor {
      * 활성 입력만 검사하고 토큰 길이를 제한한다.
      * @param line active source / 활성 소스
      * @return true for permitted source characters / 허용 문자이면 참 */
-    private static boolean valid(String line) {
+    private boolean valid(String line) {
         int token = 0;
         // 전처리에서 제외한 줄은 드라이버에 보내지 않는다.
         for (int i = 0; i < line.length(); i++) {
             char c = line.charAt(i);
             if (c < 32 && c != '\t' || c > 126 || c == '\\' || c == '"' || c == '\'' || c == '$' || c == '@' || c == 96) return false;
             token = Character.isLetterOrDigit(c) || c == '_' ? token + 1 : 0;
-            if (token > 256) return false;
+            if (token > (allow300 ? 1024 : 256)) return false;
         }
         return true;
     }
