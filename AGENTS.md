@@ -3375,6 +3375,8 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [x] P70-02-b. 같은 경로에 별도 오디오 판독기를 연결한다. Opus 또는 Vorbis의 PCM 위치·끝과 음성 없는 영상, 취소·자원 해제를 검증한다.
   - [x] P70-02-c. `SystemVideoProvider`와 공통 재생 작업자에 연결하고 실제 HTML 및 독립 플레이어 요청, 지원하지 않는 형식의 대체 동작을 확인한다.
 - [ ] P70-03. Linux x64와 ARM64에서 H.264·H.265 재생, 미지원 조합, 재생 중 페이지 교체와 반복 종료를 확인한다. 별도 재생 창이 뜨지 않고 파이프라인과 버퍼가 해제되어야 한다. 배포판·시스템 라이브러리·플러그인 버전별 결과를 기록한다.
+  - [x] P70-03-a. Linux media.c에서 VP9 BT.709 영상과 정적 색상의 회색 기준값 차이를 재현한다. 시스템 변환기의 정밀도와 기존 VP8·VP9 프레임 및 반복 종료를 비교하고 원본 texture-srgb-upload 결과를 기록한다.
+
 
 ### P71. 비디오 공급자 선택과 기존 기능 통합
 
@@ -3495,6 +3497,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
                 - [x] P73-05-b5d7d2c1. WebGLPrograms·WebGLUniforms에서 GLSL ES 1.00 사용자 식별자를 드라이버 예약어와 분리한다. 속성 바인딩·활성 이름·uniform 위치와 예약어 원본 페이지를 검증한다.
                 - [x] P73-05-b5d7d2c2. WebGLPreprocessor의 함수형 매크로에서 매개변수 치환·중첩 호출·잘못된 인수와 전개 한도를 검사한다. 원본 함수와 생성자 페이지에서 실제 화소를 대조한다.
                 - [x] P73-05-b5d7d2c3. WebGLShaderLoops·WebGLPrograms에서 상수 배열 크기와 비상수 첨자를 구별하고 인수 별칭과 표현식의 실행 결과를 원본과 대조한다.
+                - [ ] P73-05-b5d7d2c4. WebGLConformanceTest에서 프로그램 회수·깊이 수정 후 1.0.4 전체를 다시 대조한다. 이중 밑줄 이름과 단계별 한정자 판정을 Windows와 WSLg의 별도 실행으로 비교한다.
             - [x] P73-05-b5d7d3. `WebGLConformanceTest`에서 장시간 dEQP와 OGLES를 분리해 실행한다. 수신한 실패 원인과 중단 위치를 대조하고 미완료 조합을 재검증한다.
               - [x] P73-05-b5d7d3a. WebGLConformanceTest의 진행 중 보고에 최근 검사와 누적 오류를 포함해 예약어·dEQP의 중단 위치와 재현 조건을 기록한다.
               - [x] P73-05-b5d7d3b. 원본 dEQP의 functions·preprocessor·conversions_vector_combine 등의 중단과 실패를 보완하고 OGLES 및 dEQP 전체를 재검증한다.
@@ -3683,6 +3686,10 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
           - [ ] P74-04-b2e4b. WebGL 2.0.0 초기 전수와 구간별 재실행, 선택 시험을 2,669개 원본 경로와 대조해 docs/progress에 남긴다.
             - [x] P74-04-b2e4b1. WebGL 2의 첫 전수 로그에서 SDK 인덱스별 경로·상태·완료 보고를 확인하고 문맥 자원 문제를 포함한 초기 통계를 docs/progress에 분리한다.
             - [ ] P74-04-b2e4b2. 초기 2,669개 경로와 구간별 후속 로그, 장시간 재실행·선택 회귀를 대조해 docs/progress 표와 기능 표에 반영한다.
+            - [ ] P74-04-b2e4b3. WebGLConformanceTest에서 WSLg의 2.0.0 문맥·셰이더·균일 변수·깊이 및 Windows 미해결 사례를 대조한다. 두 장치의 원본 결과와 제한을 구분해 기록한다.
+              - [ ] P74-04-b2e4b3a. WebGLPrograms에서 textureOffset 계열의 상수 오프셋을 장치 범위와 대조한다. WebGLPageTest에서 상·하한과 한 칸 밖 입력의 컴파일 결과를 비교한다.
+              - [ ] P74-04-b2e4b3b. WebGLShaderLoops와 WebGLPageTest에서 단락 연산을 포함한 반복문의 부수 효과와 실제 화소를 확인한다. loops-with-side-effects의 Windows와 Linux 차이를 재시험한다.
+              - [ ] P74-04-b2e4b3c. WebGLTextures와 WebGLPageTest의 정규화 깊이 비교에서 범위 밖 참조값과 스텐실을 확인한다. WSLg의 depth24_stencil8 원본 차이를 분리한다.
 
 ### P75. 데스크톱 설정, 선택 배포와 통합 검증
 

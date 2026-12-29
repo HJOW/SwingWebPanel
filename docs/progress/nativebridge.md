@@ -533,3 +533,12 @@ es2final199는 JRE 6u45, Radeon에서 프로그램 회수 적용 후 1663~2668�
 
 - Windows x64 JRE 6u45와 WSLg x64 JRE 17에서 WebGL2Depth 4/4씩 통과했다. 0.5 깊이와 같은 참조값에 LEQUAL이면 녹색, LESS이면 검정이다. 별도 샘플러와 비교를 끈 상태도 확인했다.
 - Windows SDK 2.0.0 shadow203에서 원본 2d_nearest_mipmap_nearest_less_or_equal.html 31,898건, less.html 21,146건을 33,098ms에 모두 통과했다. 기본 스크립트 한도를 유지했다. 시간이 오래 걸리던 원인은 실패 화소의 추가 판정 비용도 포함했다. 이전 진단과 변경 전 장시간 실행을 통과로 합산하지 않는다.
+
+### P70-03-a Linux VP9 영상의 색상 범위 (2026-12-29)
+
+WSLg Ubuntu 26.04 x64 JRE 17, GStreamer 1.28.2. SDK의 720p VP9 BT.709 영상에서 BGRx 출력은 회색 125였고 정적 RGB 대조군은 127이었다. 16비트 중간 색상 변환에서는 128·127·128이었다. [videoconvert의 원시 형식](https://gstreamer.freedesktop.org/documentation/videoconvertscale/videoconvert.html)과 [색상 정보](https://gstreamer.freedesktop.org/documentation/video/video-color.html)를 tools/webfetch JRE 25로 2026-12-29 확인했다.
+
+시스템이 복호·색차 보간한 AYUV와 협상된 색상 정보를 읽는다. bt601·bt709는 제한 범위의 휘도와 색차를 기존 YuvColor와 같은 계수의 16.16 고정소수점으로 RGB 변환한다. 행렬을 알 수 없으면 해당 파이프라인을 닫고 BGRx 변환으로 다시 연다. 코덱과 플러그인은 포함하지 않는다. 매 프레임 2,048화소씩 전달한다.
+
+- Linux SDK 1.0.4 linux1v205의 texture-srgb-upload는 영상 3건 실패였다. 수정 뒤 grayre206(1.0.4)과 graytwo206(2.0.0) 모두 같은 원본 7건 통과, texture-video-transparent도 각각 242건 통과, JVM 종료 0. 영상 회색은 127, sRGB 표본은 54다.
+- BridgeLinux의 PCM·반복 종료·미지원 AVC·패널·탐색 화소 5/5 통과. GCC 15로 양쪽 ELF를 재빌드하고 readelf로 x64·AArch64와 JNI 심볼, libc 및 로더 의존성을 확인했다. ARM64 실기 및 Linux H.264·HEVC 재생은 미검증이다.

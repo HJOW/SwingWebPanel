@@ -23,7 +23,7 @@
     X(gst_sample_get_segment) X(gst_segment_to_stream_time) X(gst_util_uint64_scale_round) \
     X(gst_element_set_state) X(gst_element_query_duration) X(gst_element_seek_simple) \
     X(gst_buffer_new_allocate) X(gst_buffer_map) X(gst_buffer_unmap) X(gst_buffer_unref) \
-    X(gst_sample_unref) X(gst_sample_get_caps) X(gst_caps_get_structure) X(gst_structure_get_int) \
+    X(gst_sample_unref) X(gst_sample_get_caps) X(gst_caps_get_structure) X(gst_structure_get_int) X(gst_structure_get_string) \
     X(gst_sample_get_buffer) X(gst_element_get_bus) X(gst_bus_pop_filtered) \
     X(gst_message_parse_error) X(gst_message_unref) X(gst_stream_error_quark) X(gst_core_error_quark)
 #define APP_API(X) X(gst_app_sink_try_pull_sample) X(gst_app_src_push_buffer) \
@@ -232,7 +232,7 @@ static int next_sample(Reader *r) {
     return OK;
 }
 
-static int start_reader(Reader *r, Input *input, int audio, int index) {
+static int start_pipeline(Reader *r, Input *input, int audio, int index, int ayuv) {
     /* 사용자 문자열은 파이프라인에 넣지 않는다. 입력은 반드시 로컬 appsrc 하나다. */
     char description[512];
     snprintf(description, sizeof(description),
@@ -240,7 +240,7 @@ static int start_reader(Reader *r, Input *input, int audio, int index) {
             "appsink name=out sync=false max-buffers=3 enable-last-sample=false",
             input->mp4 ? "qtdemux" : "matroskademux", audio ? "audio" : "video", index,
             audio ? "audioconvert ! audioresample ! audio/x-raw,format=S16LE,layout=interleaved,channels=2,rate=48000"
-                  : "videoconvert ! video/x-raw,format=BGRx");
+                  : ayuv ? "videoconvert ! video/x-raw,format=AYUV" : "videoconvert ! video/x-raw,format=BGRx");
     GError *error = NULL;
     r->input = input;
     r->pipeline = api.gst_parse_launch(description, &error);
@@ -271,6 +271,28 @@ static int start_reader(Reader *r, Input *input, int audio, int index) {
     if (!api.gst_element_query_duration(r->pipeline, GST_FORMAT_TIME, &r->duration)
             || r->duration < 100) return INVALID;
     return OK;
+}
+
+/* Identify the negotiated raw pixel format. / 협상된 비압축 화소 형식을 식별한다. */
+static int sample_matrix(GstSample *sample) {
+    GstCaps *caps = api.gst_sample_get_caps(sample);
+    const GstStructure *structure = caps ? api.gst_caps_get_structure(caps, 0) : NULL;
+    if (!structure) return -1;
+    const char *format = api.gst_structure_get_string(structure, "format");
+    if (format && !strcmp(format, "BGRx")) return 0;
+    if (!format || strcmp(format, "AYUV")) return -1;
+    const char *color = api.gst_structure_get_string(structure, "colorimetry");
+    if (color && !strcmp(color, "bt709")) return 709;
+    if (color && !strcmp(color, "bt601")) return 601;
+    return -1;
+}
+
+static int start_reader(Reader *r, Input *input, int audio, int index) {
+    int status = start_pipeline(r, input, audio, index, !audio);
+    if (audio || status != OK || sample_matrix(r->sample) >= 0) return status;
+    /* 알 수 없는 색상 범위와 행렬은 추정하지 않고 시스템의 기본 RGB 변환을 사용한다. */
+    shutdown_reader(r);
+    return start_pipeline(r, input, 0, index, 0);
 }
 
 static int open_input(JNIEnv *env, Input *input, jbyteArray data, jbyteArray path) {
@@ -351,6 +373,35 @@ static int locate(Reader *r, GstClockTime target) {
     return r->end <= target ? INVALID : OK;
 }
 
+/* Round 16.16 fixed point to a display channel. / 16.16 고정소수점 채널을 반올림한다. */
+static int channel(int value) {
+    if (value <= 0) return 0;
+    if (value >= 255 * 65536) return 255;
+    return (value + 32768) / 65536;
+}
+
+/* Convert decoded limited-range AYUV to RGB. / 복호된 제한 범위 AYUV를 RGB로 변환한다. */
+static int copy_ayuv(JNIEnv *env, jintArray pixels, const guint8 *data, int count, int matrix) {
+    /* 휘도 16~235, 색차 16~240을 8비트 표시 범위로 변환한다. */
+    int rv = matrix == 709 ? 117489 : 104597;
+    int gu = matrix == 709 ? 13975 : 25675;
+    int gv = matrix == 709 ? 34925 : 53279;
+    int bu = matrix == 709 ? 138438 : 132201;
+    jint block[2048];
+    /* 큰 영상도 고정 길이 버퍼만 사용하고 Java 메모리를 고정하지 않는다. */
+    for (int base = 0; base < count; base += 2048) {
+        int n = count - base < 2048 ? count - base : 2048;
+        /* GStreamer가 색차 보간을 끝낸 화소에서 색상 행렬을 적용하고 마지막에 한 번만 반올림한다. */
+        for (int i = 0; i < n; ++i, data += 4) {
+            int y = 76309 * (data[1] - 16), u = data[2] - 128, v = data[3] - 128;
+            block[i] = (channel(y + rv * v) << 16) | (channel(y - gu * u - gv * v) << 8) | channel(y + bu * u);
+        }
+        (*env)->SetIntArrayRegion(env, pixels, base, n, block);
+        if ((*env)->ExceptionCheck(env)) return INVALID;
+    }
+    return OK;
+}
+
 JNIEXPORT jint JNICALL LOADER(linuxFrame)(JNIEnv *env, jclass cls, jlong time, jintArray pixels) {
     (void)cls;
     if (!current || time < 0 || !pixels) return INVALID;
@@ -362,10 +413,11 @@ JNIEXPORT jint JNICALL LOADER(linuxFrame)(JNIEnv *env, jclass cls, jlong time, j
     GstBuffer *buffer = api.gst_sample_get_buffer(r->sample);
     GstMapInfo map;
     if (!api.gst_buffer_map(buffer, &map, GST_MAP_READ)) return INVALID;
+    int matrix = sample_matrix(r->sample);
     /* 두 지원 ABI는 리틀 엔디언이며 BGRx의 하위 24비트가 Java RGB와 같다. */
-    if (map.size == (gsize)count * 4)
-        (*env)->SetIntArrayRegion(env, pixels, 0, count, (const jint *)map.data);
-    else status = INVALID;
+    if (map.size != (gsize)count * 4 || matrix < 0) status = INVALID;
+    else if (matrix == 0) (*env)->SetIntArrayRegion(env, pixels, 0, count, (const jint *)map.data);
+    else status = copy_ayuv(env, pixels, map.data, count, matrix);
     api.gst_buffer_unmap(buffer, &map);
     return status;
 }
