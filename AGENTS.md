@@ -3538,7 +3538,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
 
 선행 작업은 P73이다. WebGL 2.0 및 GLSL ES 3.00의 추가 기능과 1.0에서 달라진 동작을 별도 추적한다.
 
-- [ ] P74-01. 캔버스 바인딩과 모듈의 기능 조회에 `webgl2`와 `WebGL2RenderingContext`를 연결한다. 1.0만 가능한 장치에서 2.0 요청은 null이고 뒤이은 1.0 요청이 성공해야 한다. 두 버전의 객체·상수·셰이더 문법과 컨텍스트 독점 규칙을 검증한다.
+- [x] P74-01. 캔버스 바인딩과 모듈의 기능 조회에 `webgl2`와 `WebGL2RenderingContext`를 연결한다. 1.0만 가능한 장치에서 2.0 요청은 null이고 뒤이은 1.0 요청이 성공해야 한다. 두 버전의 객체·상수·셰이더 문법과 컨텍스트 독점 규칙을 검증한다.
   - [x] P74-01-a. WebGLContext와 CanvasBindings·OffscreenBindings에서 ES 3 장치 탐지와 분리한 인터페이스를 연결한다. 창과 Worker에서 WebGL 1/2의 독점, 메서드 수신자, 크기·버전·초기화·복원과 각각의 화소를 확인한다.
     - [x] P74-01-a1. ES 3 생성과 복원, 인터페이스별 식별과 기본 색 버퍼를 WebGLPageTest의 창과 OffscreenCanvas에서 대조한다.
     - [x] P74-01-a2. Worker 전송과 장치 부재·ES 2 전용 상황에서 실패한 2.0 요청이 캔버스를 점유하지 않는지 확인한다.
@@ -3553,12 +3553,12 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [x] P74-01-b3c. WebGLPreprocessor·WebGLPrograms·WebGLUniforms와 surface.c에서 WebGL 2의 1024자 이름과 1025자 초과 경계를 WebGL 1의 256자 경계와 구분한다. 두 버전의 attrib-location 및 uniform-location-length-limits 원본을 확인한다.
       - [x] P74-01-b3a. WebGLPrograms·WebGLContext·surface.c에서 getFragDataLocation과 활성 정점 입력을 확인한다. 명시적 위치, 미사용 출력과 링크 전 오류를 WebGLPageTest와 대조한다.
       - [x] P74-01-b3b. WebGLPreprocessor·WebGLContext와 surface.c에서 출력·입력 성분, uniform과 텍셀 오프셋 한도를 확인한다. 셰이더 결과와 getParameter 및 원본 셰이더 시험을 대조한다.
-  - [ ] P74-01-c. WebGL 2 전용 상수와 각 객체의 식별·삭제·손실 후 재생성, 기존 확장의 코어 승격을 시험하고 원본 context·glsl 및 1.0의 texture-srgb-upload를 대조한다.
+  - [x] P74-01-c. WebGL 2 전용 상수와 각 객체의 식별·삭제·손실 후 재생성, 기존 확장의 코어 승격을 시험하고 원본 context·glsl 및 1.0의 texture-srgb-upload를 대조한다.
     - [x] P74-01-c1. WebGLContext에 2.0 IDL의 상수와 32비트 무부호·음수 특수값을 등록한다. 버전별 constants-and-properties에서 생성자와 프로토타입을 검사한다.
     - [x] P74-01-c2. WebGLContext 및 surface.c의 ES 3 전용 스칼라 한도, 힌트와 래스터 상태를 설정·조회하고 gl-get-calls와 WebGLPageTest로 대조한다.
-    - [ ] P74-01-c3. WebGL 2로 승격된 확장, 컨텍스트·전역 객체의 이름과 프로토타입, 삭제 및 복원 뒤 무효화를 각 기능과 함께 시험한다. context, glsl과 texture-srgb-upload 원본을 대조한다.
+    - [x] P74-01-c3. WebGL 2로 승격된 확장, 컨텍스트·전역 객체의 이름과 프로토타입, 삭제 및 복원 뒤 무효화를 각 기능과 함께 시험한다. context, glsl과 texture-srgb-upload 원본을 대조한다.
       - [x] P74-01-c3a. WebGLContext·WebGLTextures에서 압축 텍스처 2D·3D 호출의 뷰와 픽셀 버퍼 인수를 구분한다. 확장 비활성 시 오류와 WebGL 1의 전용 메서드 미노출을 확인하고 methods-2 및 compressed-texture 원본을 대조한다.
-      - [ ] P74-01-c3b. WebGLPageTest에서 WebGL 2 객체의 이름·프로토타입·삭제·손실·복원과 코어 승격된 확장 미노출을 대조한다. WebGLConformanceTest에서 context, glsl, texture-srgb-upload의 두 버전 결과와 미해결 사례를 기록한다.
+      - [x] P74-01-c3b. WebGLPageTest에서 WebGL 2 객체의 이름·프로토타입·삭제·손실·복원과 코어 승격된 확장 미노출을 대조한다. WebGLConformanceTest에서 context, glsl, texture-srgb-upload의 두 버전 결과와 미해결 사례를 기록한다.
 - [x] P74-02. 정점 배열, 인스턴스 그리기, uniform 블록, 정수 속성, 버퍼 복사와 변환 피드백을 구현한다. 복수 인스턴스의 화소와 되읽은 버퍼, 정렬 오류, 잘못된 상태 전이를 비교한다.
   - [x] P74-02-a. WebGLBuffers와 WebGLContext에서 WebGLVertexArrayObject를 코어로 제공한다. 정점·인덱스 바인딩의 전환, 삭제, 타 문맥과 복원 전 객체 거부를 OES와 대조한다.
   - [x] P74-02-b. WebGLBuffers와 surface.c에서 정수 정점 속성, 부호·정규화와 셰이더 입력 형식을 검증한다. 상수·버퍼의 화소와 형식 오류를 대조한다.
@@ -3636,6 +3636,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
 - [ ] P74-04. WebGL 2.0 적합성 시험, WebGL 1.0 회귀, 창과 Worker의 실제 페이지를 실행한다. 버전별 필수 항목과 확장별 결과, 장치별 차이, 미해결 실패를 기록하고 필수 동작 검증을 마쳐야 완료한다.
   - [x] P74-04-a. WebGLConformanceTest에서 고정 SDK 2.0.0의 공유 페이지도 webglVersion=2로 실행한다. 목록과 원본 gl-uniformmatrix4fv·gl-uniform-arrays-sub-source의 버전별 검사 결과를 대조한다.
   - [ ] P74-04-b. WebGLConformanceTest로 2.0.0과 1.0.4의 전체 목록을 실행하고 창과 워커, 장치별 미완료 사례를 docs/progress에 기록한다.
+    - [ ] P74-04-b3. WebGLTextures와 WebGLPageTest에서 명시적으로 삭제하지 않고 참조를 잃은 텍스처의 이름·예약량 반환과 바인딩 및 프레임버퍼 보유분 보호를 검증한다. canvas_sub_rectangle의 2D·3D 부동소수점 원본에서 64 MiB 한도와 화소를 대조한다.
     - [ ] P74-04-b1. WebGLConformanceTest에서 2.0.0 초기 실행의 연속 문맥 생성 실패를 같은 페이지의 새 프로세스 결과와 대조한다. SystemGraphics와 Windows 창·장치 수명, 누적 자원과 반복 해제를 점검한다.
     - [ ] P74-04-b2. WebGLConformanceTest에서 동기화와 멀티샘플 적용 후 2.0.0과 1.0.4 목록을 구간별로 재실행한다. 누락·중복·실패와 환경별 결과를 docs/progress에 기록하고 차이를 분류한다.
 

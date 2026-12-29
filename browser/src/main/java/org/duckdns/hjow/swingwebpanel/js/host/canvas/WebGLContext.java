@@ -435,23 +435,24 @@ final class WebGLContext {
     static void install(CanvasHost host, DomBridge bridge, JsRealm realm) {
         if (!host.graphicsEnabled() || bridge.getInterface(NAME) != null || !supported(2)) return;
         WebGLContextEvent.install(bridge, realm);
+        bridge.defineInterface("WebGLObject", null, JsObject.class, new String[0]);
         bridge.defineInterface("WebGLUniformLocation", null, WebGLUniforms.Location.class, new String[0]);
         bridge.defineInterface("WebGLActiveInfo", null, WebGLUniforms.Active.class, new String[0]);
         bridge.defineInterface("WebGLShaderPrecisionFormat", null, Precision.class, new String[0]);
-        bridge.defineInterface("WebGLTexture", null, WebGLTextures.Texture.class, new String[0]);
-        bridge.defineInterface("WebGLFramebuffer", null, WebGLFramebuffers.Frame.class, new String[0]);
-        bridge.defineInterface("WebGLRenderbuffer", null, WebGLFramebuffers.Render.class, new String[0]);
-        bridge.defineInterface("WebGLBuffer", null, WebGLBuffers.Buffer.class, new String[0]);
-        bridge.defineInterface("WebGLVertexArrayObjectOES", null, WebGLBuffers.VertexArray.class, new String[0]);
-        bridge.defineInterface("WebGLShader", null, WebGLPrograms.Shader.class, new String[0]);
-        bridge.defineInterface("WebGLProgram", null, WebGLPrograms.Program.class, new String[0]);
+        bridge.defineInterface("WebGLTexture", "WebGLObject", WebGLTextures.Texture.class, new String[0]);
+        bridge.defineInterface("WebGLFramebuffer", "WebGLObject", WebGLFramebuffers.Frame.class, new String[0]);
+        bridge.defineInterface("WebGLRenderbuffer", "WebGLObject", WebGLFramebuffers.Render.class, new String[0]);
+        bridge.defineInterface("WebGLBuffer", "WebGLObject", WebGLBuffers.Buffer.class, new String[0]);
+        bridge.defineInterface("WebGLVertexArrayObjectOES", "WebGLObject", WebGLBuffers.VertexArray.class, new String[0]);
+        bridge.defineInterface("WebGLShader", "WebGLObject", WebGLPrograms.Shader.class, new String[0]);
+        bridge.defineInterface("WebGLProgram", "WebGLObject", WebGLPrograms.Program.class, new String[0]);
         installVersion(bridge, realm, false);
         if (supported(3)) {
-            bridge.defineInterface("WebGLSync", null, WebGLQueries.Sync.class, new String[0]);
-            bridge.defineInterface("WebGLQuery", null, WebGLQueries.Query.class, new String[0]);
-            bridge.defineInterface("WebGLSampler", null, WebGLSamplers.Sampler.class, new String[0]);
-            bridge.defineInterface("WebGLTransformFeedback", null, WebGLBuffers.Feedback.class, new String[0]);
-            bridge.defineInterface("WebGLVertexArrayObject", null, WebGLBuffers.VertexArray.class, new String[0]);
+            bridge.defineInterface("WebGLSync", "WebGLObject", WebGLQueries.Sync.class, new String[0]);
+            bridge.defineInterface("WebGLQuery", "WebGLObject", WebGLQueries.Query.class, new String[0]);
+            bridge.defineInterface("WebGLSampler", "WebGLObject", WebGLSamplers.Sampler.class, new String[0]);
+            bridge.defineInterface("WebGLTransformFeedback", "WebGLObject", WebGLBuffers.Feedback.class, new String[0]);
+            bridge.defineInterface("WebGLVertexArrayObject", "WebGLObject", WebGLBuffers.VertexArray.class, new String[0]);
             installVersion(bridge, realm, true);
         }
     }

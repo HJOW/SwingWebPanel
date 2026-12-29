@@ -894,7 +894,7 @@ SwingWebPanel 의 공개 API 만으로 만든 Swing 웹 브라우저 응용 프�
 
 | 기능 | 대상 | 검증 | 상태와 제한 |
 | --- | --- | --- | --- |
-| NB-GL2-CTX | 가속 ES 3 선택, ES 2 장치 대체, HTML·OffscreenCanvas와 Worker | WebGLContext, WebGLPageTest | 부분 구현. 전용 상수와 일부 상태·한도 확인. 전체 객체의 손실·복원 미확인 |
+| NB-GL2-CTX | 가속 ES 3 선택, ES 2 장치 대체, HTML·OffscreenCanvas와 Worker | WebGLContext, WebGLPageTest | 부분 구현. 전용 상수와 코어 승격, 자원 11종의 프로토타입 및 삭제·복원 확인. [적합성 제한](progress/nativebridge.md) |
 | NB-GL2-PROG | GLSL ES 3.00, 부호 없는 정수와 직사각 행렬, 출력 위치 | WebGLPrograms, WebGLUniforms, WebGLStage | 부분 구현. ES 1.00과 3.00 혼합 링크 거부, 범위·전치 검사 |
 | NB-GL2-VERT | 정점 배열, 정수·반정밀도·압축 입력, 인스턴스와 범위 그리기 | WebGLBuffers, WebGLPageTest | 부분 구현. 정점 속성은 최대 16개, 버퍼 저장소 합계 64 MiB |
 | NB-GL2-BUF | 복사·되읽기, 색인 구간과 uniform 블록 | WebGLBuffers, WebGLPrograms, WebGLUniforms | 부분 구현. 블록당 256 KiB, 최대 256슬롯. [Khronos 선택 시험](progress/nativebridge.md) |

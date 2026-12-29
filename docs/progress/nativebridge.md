@@ -404,3 +404,7 @@ Windows x64 6u45에서 166 기준 Khronos 2.0.1의 필터 `conformance2/(renderb
 ### P74-03-d 및 P74-02-f4 질의와 동기화
 
 WebGL 2 문맥마다 질의와 동기화 지점을 각각 최대 4096개까지 만든다. 동기화 포인터는 네이티브 문맥 안에서만 보관한다. 클라이언트 대기 한도는 0ns이며 완료되지 않은 결과는 다음 작업에서 다시 조회한다. 문맥을 복원하면 이전 객체는 사용할 수 없다. Windows JRE 6 및 WSLg Linux JRE 17 x64의 BridgeWebGL2 54/54씩 통과. CaptureSync는 점 3개를 기록하면서 가시성과 기록 수를 동시에 질의하고, 동기화 후 복사한 버퍼의 실수 6개를 대조한다. Windows의 Khronos 2.0.1 sync171은 14/14 통과했다. simultaneous_binding 131건, transform_feedback 124건, get-buffer-sub-data-validity 27건과 워커·동기화 시험을 포함한다. 전체 적합성과 ARM64 실기 결과는 별도다.
+
+### P74-01-c3 자원 수명과 코어 승격
+
+같은 Khronos ZIP의 specs/latest/1.0/webgl.idl 및 specs/latest/2.0/webgl2.idl을 기준으로 WebGLObject에서 파생되는 11종을 확인했다. Windows JRE 6 및 Linux JRE 17 x64에서 BridgeWebGL2ResourceLifetime은 자원별 이름·프로토타입·바인딩·삭제, 손실·복원 뒤 이전 이름 무효화, 새 객체 생성과 승격된 확장 8종의 비노출을 확인했다. Windows 2.0.0 ctx174는 문맥·texture-srgb-upload·texture2dprojlod 등 11/11 통과. 1.0.4 ctx1fix174는 4/6으로 같은 문맥 손실·sRGB·샘플러 시험이 통과하고 기존 이중 밑줄 관련 원본 2개가 계속 실패했다. 2.0.0의 공통 glsl 목록에서도 같은 두 실패를 확인했다. P73-05와 P74-04에서 해당 실패를 추적하며 이 결과는 두 버전의 전체 적합성 통과를 의미하지 않는다.

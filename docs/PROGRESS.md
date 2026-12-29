@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-01-c3b (2026-12-29) ===
+
+현재 작업 번호: P74-01-c3b
+
+완료한 내용: WebGLObject 상속과 11종의 수명, 승격된 확장의 미노출을 확인하고 두 버전의 문맥·GLSL 원본 결과를 대조했다.
+
+변경 파일: WebGLContext, WebGLPageTest, docs/FEATURE_MATRIX.md, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: Windows JRE 6 및 Linux JRE 17 x64 BridgeWebGL2ResourceLifetime 각 1/1. Windows ctx174 11/11, ctx1fix174 4/6, sourcecheck 2개 및 diff 검사 통과.
+
+미해결 사항: 이중 밑줄 원본 2개 실패는 P73-05·P74-04에 유지한다. 전체 목록은 실행 중이다.
+
+다음 작업 번호: P74-04-b3.
+
 === P74-01-c3a (2026-12-29) ===
 
 현재 작업 번호: P74-01-c3a
@@ -13418,6 +13432,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-01-c3b | WebGLObject 상속과 11종의 수명, 승격된 확장의 미노출을 확인하고 두 버전의 문맥·GLSL 원본 결과를 대조했다.
 
 - 2026-12-29 | P74-01-c3a | 압축 3D 텍스처 호출과 2D·3D의 픽셀 언팩 버퍼 오버로드를 구분하고 비활성 형식 요청을 거부했다.
 

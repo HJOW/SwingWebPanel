@@ -2410,6 +2410,44 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Verifies both WebGL resource hierarchies and invalidation across context generations.
+     * 두 버전의 WebGL 자원 계층과 문맥 세대 사이의 무효화를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2ResourceLifetime() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],h=new OffscreenCanvas(5,5).getContext('webgl');"
+                    + "r.push(h.createBuffer() instanceof WebGLObject,!(g instanceof WebGLRenderingContext),"
+                    + "Object.getPrototypeOf(g)===WebGL2RenderingContext.prototype);"
+                    + "var promoted=['OES_vertex_array_object','OES_texture_float','OES_texture_half_float','EXT_sRGB',"
+                    + "'ANGLE_instanced_arrays','WEBGL_draw_buffers','WEBGL_depth_texture','OES_element_index_uint'];"
+                    + "r.push(promoted.every(function(n){return g.getSupportedExtensions().indexOf(n)<0&&g.getExtension(n)===null}));"
+                    + "var names=['Buffer','Framebuffer','Program','Renderbuffer','Shader','Texture','Query','Sampler','Sync',"
+                    + "'TransformFeedback','VertexArray'];function resources(){return names.map(function(k){"
+                    + "var x=k==='Sync'?g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0):k==='Shader'?g.createShader(g.VERTEX_SHADER):g['create'+k]();"
+                    + "if(k==='Buffer')g.bindBuffer(g.ARRAY_BUFFER,x);if(k==='Framebuffer')g.bindFramebuffer(g.FRAMEBUFFER,x);"
+                    + "if(k==='Renderbuffer')g.bindRenderbuffer(g.RENDERBUFFER,x);if(k==='Texture')g.bindTexture(g.TEXTURE_2D,x);"
+                    + "if(k==='Query'){g.beginQuery(g.ANY_SAMPLES_PASSED,x);g.endQuery(g.ANY_SAMPLES_PASSED)}"
+                    + "if(k==='TransformFeedback')g.bindTransformFeedback(g.TRANSFORM_FEEDBACK,x);if(k==='VertexArray')g.bindVertexArray(x);"
+                    + "return x})}function valid(a,b){return a.every(function(x,i){return g['is'+names[i]](x)===b})}"
+                    + "var first=resources();r.push(first.every(function(x,i){var n='WebGL'+names[i]+(i===10?'Object':'');"
+                    + "return x instanceof WebGLObject&&x instanceof self[n]&&Object.getPrototypeOf(self[n].prototype)===WebGLObject.prototype"
+                    + "&&Object.prototype.toString.call(x)==='[object '+n+']'}),valid(first,true),g.getError());"
+                    + "first.forEach(function(x,i){g['delete'+names[i]](x)});r.push(valid(first,false),g.getError());"
+                    + "var old=resources(),l=g.getExtension('WEBGL_lose_context');"
+                    + "c.addEventListener('webglcontextlost',function(e){e.preventDefault();r.push(valid(old,false));"
+                    + "setTimeout(function(){l.restoreContext()},0)});c.addEventListener('webglcontextrestored',function(){"
+                    + "r.push(valid(old,false),valid(resources(),true),g.getError());document.title=r.join(',')});l.loseContext()}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,true,true,true,true,true,0,true,0,true,true,true,0", result, "ResourceLifetime");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Checks fence lifetime, nonblocking polls and invalid waits.
      * 동기화 지점의 수명과 비차단 조회, 잘못된 대기를 확인한다.
      * @throws Exception on failure / 실패 시 */
