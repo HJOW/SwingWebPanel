@@ -3563,7 +3563,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [ ] P74-02-b3. WebGLPrograms·WebGLStage에서 명시한 정점 위치와 ES 3의 비활성 입력 충돌을 확인한다. 같은 위치의 두 입력을 링크하는 원본과 ES 1 회귀를 대조한다.
     - [ ] P74-02-b4. WebGLUniforms·WebGLPrograms에서 내장 정점 ID를 일반 정점 배열과 분리한다. no-attribute-vertex-shader와 active-built-in-attribs 원본을 대조한다.
     - [x] P74-02-b1. WebGLBuffers·WebGLUniforms·WebGLPrograms와 surface.c에서 정수 상수와 정수 포인터를 제공한다. 정수 부호·활성 입력 불일치, 배열 전환 및 읽은 화소와 typed array 형식을 대조한다.
-    - [ ] P74-02-b2. WebGLBuffers와 surface.c에서 half float 및 압축 2/10/10/10 정점과 정규화, 크기·정렬 오류를 원본 및 자체 시험과 대조한다.
+    - [x] P74-02-b2. WebGLBuffers와 surface.c에서 half float 및 압축 2/10/10/10 정점과 정규화, 크기·정렬 오류를 원본 및 자체 시험과 대조한다.
   - [ ] P74-02-c. WebGLBuffers와 surface.c에 정점 제수와 인스턴스 그리기 및 범위 그리기를 추가한다. 인덱스·재시작·복수 인스턴스와 초과 접근을 시험한다.
   - [ ] P74-02-d. WebGLBuffers에서 추가 대상과 배열 구간, 버퍼 복사·조회·바인딩 제한을 처리한다. 복사 전후 바이트, 겹침, 정렬 및 삭제를 대조한다.
   - [ ] P74-02-e. WebGLPrograms·WebGLUniforms와 장치에 uniform 블록, 색인 바인딩과 조회를 연결하고 범위 정렬·부족한 버퍼·출력을 검사한다.

@@ -378,7 +378,8 @@ final class WebGLBuffers {
      * @param type vertex type / 정점 형식
      * @return byte count or zero / 바이트 수 또는 0 */
     private int unit(int type) {
-        if (gl.second && (type == 0x1404 || type == 0x1405)) return 4;
+        if (gl.second && (type == 0x1404 || type == 0x1405 || type == 0x8368 || type == 0x8d9f)) return 4;
+        if (gl.second && type == 0x140b) return 2;
         if (type == 0x1406) return 4;
         if (type == 0x1402 || type == 0x1403) return 2;
         return type == 0x1400 || type == 0x1401 ? 1 : 0;
@@ -413,7 +414,8 @@ final class WebGLBuffers {
                 a.uploaded = -1;
                 continue;
             }
-            int bytes = unit(a.type) * a.size;
+            // 2/10/10/10 형식은 네 성분을 한 워드로 읽는다.
+            int bytes = a.type == 0x8368 || a.type == 0x8d9f ? 4 : unit(a.type) * a.size;
             int stride = a.stride == 0 ? bytes : a.stride;
             if (a.offset + stride * last + bytes > a.buffer.bytes.length) {
                 gl.fail(0x502);
@@ -584,9 +586,10 @@ final class WebGLBuffers {
             boolean normalized = !integer && Ops.toBoolean(args[3]);
             int stride = Ops.toInt32(args[integer ? 3 : 4]), start = offset(args[integer ? 4 : 5]);
             int unit = unit(type);
-            if (unit == 0 || integer && type == 0x1406) gl.fail(0x500);
+            boolean packed = type == 0x8368 || type == 0x8d9f;
+            if (unit == 0 || integer && (type == 0x1406 || type == 0x140b || packed)) gl.fail(0x500);
             else if (size < 1 || size > 4 || stride < 0 || stride > 255 || start < 0) gl.fail(0x501);
-            else if (vertices == null && start != 0 || start % unit != 0 || stride % unit != 0) gl.fail(0x502);
+            else if (packed && size != 4 || vertices == null && start != 0 || start % unit != 0 || stride % unit != 0) gl.fail(0x502);
             else {
                 a.size = size;
                 a.type = type;

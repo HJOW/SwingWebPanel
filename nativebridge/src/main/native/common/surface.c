@@ -370,8 +370,14 @@ static int vertexInput(JNIEnv *env, Surface *s, const jint *v, jbyteArray data) 
     if (v[3] < 0 || v[3] > 2 || (integer && (!s->VertexAttribIPointer || type == 0x1406))) return 0x0502;
     int unit = type == 0x1406 || (s->VertexAttribIPointer && (type == 0x1404 || type == 0x1405)) ? 4 : (type == 0x1402 || type == 0x1403) ? 2
             : (type == 0x1400 || type == 0x1401) ? 1 : 0;
+    int packed = type == 0x8d9f || type == 0x8368;
+    if (s->VertexAttribIPointer && !integer) {
+        if (type == 0x140b) unit = 2;
+        if (packed && size == 4) unit = 4;
+    }
+    int bytesPerVertex = packed ? 4 : unit * size;
     int length = (*env)->GetArrayLength(env, data);
-    if (!unit || offset % unit || stride % unit || length > 16777216 || offset > length - unit * size)
+    if (!unit || offset % unit || stride % unit || length > 16777216 || offset > length - bytesPerVertex)
         return 0x0502;
     if (!s->vertex[index]) s->GenBuffers(1, &s->vertex[index]);
     if (!s->vertex[index]) return 0x0505;
@@ -387,7 +393,7 @@ static int vertexInput(JNIEnv *env, Surface *s, const jint *v, jbyteArray data) 
             (const void *)(intptr_t)offset);
     s->EnableVertexAttribArray((unsigned)index);
     if (s->GetError()) return -1;
-    s->capacity[index] = 1 + (length - offset - unit * size) / (stride ? stride : unit * size);
+    s->capacity[index] = 1 + (length - offset - bytesPerVertex) / (stride ? stride : bytesPerVertex);
     return 0;
 }
 

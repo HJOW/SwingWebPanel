@@ -1298,6 +1298,36 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks half floats and packed normalized 2/10/10/10 vertices.
+     * 반정밀도 실수와 압축된 정규화 2/10/10/10 정점을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Packed() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2.replace("in vec2 pos;", "in vec2 pos;layout(location=1) in vec4 rgb;out vec4 paint;")
+                            .replace("gl_Position=", "paint=rgb;gl_Position=")
+                    + "var p=program(g,'in vec4 paint;void main(){color=paint;}'),r=[],u=g.UNSIGNED_INT_2_10_10_10_REV;"
+                    + "g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.enableVertexAttribArray(1);"
+                    + "function draw(t,v){g.bufferData(g.ARRAY_BUFFER,new Uint32Array([v,v,v]),g.STATIC_DRAW);"
+                    + "g.vertexAttribPointer(1,4,t,true,0,0);r.push(pixel(),g.getError())}"
+                    + "draw(u,0xc00003ff);draw(g.INT_2_10_10_10_REV,0x4007fc00);"
+                    + "g.bufferData(g.ARRAY_BUFFER,new Uint16Array([0,0,15360,0,0,15360,0,0,15360]),g.STATIC_DRAW);"
+                    + "g.vertexAttribPointer(1,3,g.HALF_FLOAT,false,0,0);r.push(pixel(),g.getError());"
+                    + "g.vertexAttribPointer(1,3,u,false,0,0);r.push(g.getError());g.vertexAttribPointer(1,4,u,false,0,2);r.push(g.getError());"
+                    + "g.vertexAttribIPointer(1,4,u,0,0);r.push(g.getError());g.vertexAttribIPointer(1,2,g.HALF_FLOAT,0,0);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("255.0.0.255,0,0.255.0.255,0,0.0.255.255,0,1282,1282,1280,1280", result, "Packed");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
