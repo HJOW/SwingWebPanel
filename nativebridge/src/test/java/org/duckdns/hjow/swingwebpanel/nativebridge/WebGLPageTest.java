@@ -1147,6 +1147,30 @@ public final class WebGLPageTest {
             + "function sample(){g.drawArrays(g.TRIANGLES,0,3);var px=new Uint8Array(4);g.readPixels(60,40,1,1,rgba,byteType,px);"
             + "return px.join('.')}";
 
+    /** Unpacks premultiplied arrays without changing the source buffer.
+     * 선곱 배열을 원본 버퍼 변경 없이 읽는다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLPackedArrays() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + SAMPLER
+                    + "g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);"
+                    + "function load(type,a){g.texImage2D(t,0,rgba,1,1,0,rgba,type,a);return sample()}"
+                    + "var a=new Uint16Array([0,0xf008,0xfffe]);var b=new Uint8ClampedArray([255,0,0,128]);"
+                    + "document.title=[load(g.UNSIGNED_SHORT_4_4_4_4,a.subarray(1,2)),"
+                    + "load(g.UNSIGNED_SHORT_5_5_5_1,a.subarray(2)),load(byteType,b),a.join('.'),b.join('.'),g.getError()].join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                Check.skip("No accelerated device");
+            }
+            Check.equal("136.0.0.136,0.0.0.0,128.0.0.128,0.61448.65534,255.0.0.128,0", result, "packed uploads");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Checks alpha and orientation after transferring an ImageBitmap to a worker.
      * 워커로 전송한 ImageBitmap의 알파와 방향을 확인한다.
      * @throws Exception on failure / 실패 시 */

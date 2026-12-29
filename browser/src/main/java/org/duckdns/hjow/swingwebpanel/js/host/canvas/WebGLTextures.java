@@ -337,8 +337,9 @@ final class WebGLTextures {
         if (!(input instanceof TypedArrayObject)) throw JsException.typeError("Expected texture array");
         TypedArrayObject view = (TypedArrayObject) input;
         int row = w * bpp, stride = (row + pixels.unpack - 1) / pixels.unpack * pixels.unpack;
-        if (view.getBuffer().isDetached() || view.isOutOfBounds()
-                || view.getType() != (type == 0x1401 ? ElementType.UINT8 : type == 0x1406 ? ElementType.FLOAT32 : ElementType.UINT16)
+        boolean compatible = type == 0x1401 ? view.getType() == ElementType.UINT8 || view.getType() == ElementType.UINT8_CLAMPED
+                : view.getType() == (type == 0x1406 ? ElementType.FLOAT32 : ElementType.UINT16);
+        if (view.getBuffer().isDetached() || view.isOutOfBounds() || !compatible
                 || h > 0 && (h - 1) * stride + row > view.getByteLength()) {
             gl.fail(0x502);
             return null;
@@ -356,6 +357,23 @@ final class WebGLTextures {
                 float a = packed.getFloat(i + bpp - 4);
                 // 마지막 알파 성분은 그대로 둔다.
                 for (int j = i; j < i + bpp - 4; j += 4) packed.putFloat(j, packed.getFloat(j) * a);
+            }
+        }
+        if (pixels.multiply && (type == 0x8033 || type == 0x8034)) {
+            java.nio.ByteBuffer packed = java.nio.ByteBuffer.wrap(result).order(java.nio.ByteOrder.nativeOrder());
+            // 5551의 알파는 한 비트이고 4444의 각 채널은 0부터 15까지다.
+            for (int i = 0; i < result.length; i += 2) {
+                int color = packed.getShort(i) & 0xffff;
+                if (type == 0x8034) {
+                    if ((color & 1) == 0) packed.putShort(i, (short) 0);
+                } else {
+                    int alpha = color & 15, word = alpha;
+                    // 성분 하나씩 반올림하여 원래 자리로 되돌린다.
+                    for (int shift = 4; shift <= 12; shift += 4) {
+                        word |= (((color >>> shift & 15) * alpha + 7) / 15) << shift;
+                    }
+                    packed.putShort(i, (short) word);
+                }
             }
         }
         if (pixels.multiply && type == 0x1401 && (bpp == 4 || bpp == 2)) {
