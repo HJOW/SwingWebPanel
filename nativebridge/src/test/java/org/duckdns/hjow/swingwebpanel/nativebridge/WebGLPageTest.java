@@ -2299,6 +2299,33 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks color resolve with ignored write masks and prohibited copies.
+     * 쓰기 마스크를 무시하는 색상 합성과 금지되는 복사를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Blit() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],a=g.READ_FRAMEBUFFER,d=g.DRAW_FRAMEBUFFER,t=g.RENDERBUFFER,k=g.COLOR_ATTACHMENT0,v=new Uint8Array(4);"
+                    + "function make(n){var b=g.createFramebuffer();g.bindFramebuffer(d,b);g.bindRenderbuffer(t,g.createRenderbuffer());"
+                    + "g.renderbufferStorageMultisample(t,n,g.RGBA8,4,4);g.framebufferRenderbuffer(d,k,t,g.getParameter(g.RENDERBUFFER_BINDING));return b}"
+                    + "var src=make(4);g.clearColor(0,1,1,1);g.clear(g.COLOR_BUFFER_BIT);g.bindFramebuffer(a,src);var dst=make(0);"
+                    + "function blit(x){g.blitFramebuffer(0,0,4,4,0,0,x,4,g.COLOR_BUFFER_BIT,g.NEAREST);r.push(g.getError())}"
+                    + "g.colorMask(false,false,false,false);blit(3);blit(4);g.bindFramebuffer(a,dst);blit(4);"
+                    + "g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,v);r.push(v.join('.'),g.getError());"
+                    + "g.bindFramebuffer(d,null);blit(4);g.bindFramebuffer(a,null);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,v);r.push(v.join('.'),g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("1282,0,1282,0.255.255.255,0,0,0.255.255.255,0", result, "Blit");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

@@ -642,7 +642,7 @@ final class WebGLContext {
                 "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" },
                 new String[] { "createSampler0", "deleteSampler1", "bindSampler2", "isSampler1",
-                "getSamplerParameter2", "samplerParameteri3", "samplerParameterf3", "getInternalformatParameter3", "renderbufferStorageMultisample5", "readBuffer1", "drawBuffers1", "copyTexSubImage3D9", "texStorage2D5", "texStorage3D6", "framebufferTextureLayer5", "texImage3Da", "texSubImage3Db", "clearBufferiv3", "clearBufferuiv3", "clearBufferfv3", "clearBufferfi4",
+                "getSamplerParameter2", "samplerParameteri3", "samplerParameterf3", "blitFramebuffera", "getInternalformatParameter3", "renderbufferStorageMultisample5", "readBuffer1", "drawBuffers1", "copyTexSubImage3D9", "texStorage2D5", "texStorage3D6", "framebufferTextureLayer5", "texImage3Da", "texSubImage3Db", "clearBufferiv3", "clearBufferuiv3", "clearBufferfv3", "clearBufferfi4",
                 "createTransformFeedback0", "bindTransformFeedback2", "deleteTransformFeedback1", "isTransformFeedback1",
                 "beginTransformFeedback1", "pauseTransformFeedback0", "resumeTransformFeedback0", "endTransformFeedback0",
                 "transformFeedbackVaryings3", "getTransformFeedbackVarying2",
@@ -676,6 +676,15 @@ final class WebGLContext {
         if (context == null || context.second != second || !(self instanceof Wrapper)) throw JsException.typeError("Illegal invocation");
         return context;
     }
+
+    /** Gets the color storage of the default target.
+     * 기본 렌더링 대상의 색상 저장 정보를 반환한다.
+     * @return current color description / 현재 색상 정보 */
+    WebGLTextures.Level backColor() {
+        return new WebGLTextures.Level(canvas.drawingWidth(), canvas.drawingHeight(), attributes.alpha ? 0x1908 : 0x1907, 0x1401);
+    }
+
+
 
     /** Tests whether the default buffer includes a depth or stencil image.
      * 기본 버퍼에 깊이 또는 스텐실 이미지가 있는지 확인한다.

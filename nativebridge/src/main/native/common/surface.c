@@ -68,6 +68,7 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void, BlitFramebuffer, (int, int, int, int, int, int, int, int, unsigned, unsigned)) \
     X(void, GetInternalformativ, (unsigned, unsigned, unsigned, int, int *)) \
     X(void, RenderbufferStorageMultisample, (unsigned, int, unsigned, int, int)) \
     X(void, GetFramebufferAttachmentParameteriv, (unsigned, unsigned, unsigned, int *)) \
@@ -347,7 +348,9 @@ JNIEXPORT jboolean JNICALL LOADER(gpuResize)(JNIEnv *env, jclass cls, jint width
     int binding = 0;
     s->GetIntegerv(0x8069, &binding);
     s->BindTexture(TEXTURE_2D, s->texture);
-    s->TexImage2D(TEXTURE_2D, 0, RGBA, width, height, 0, RGBA, UNSIGNED_BYTE, NULL);
+    if (s->opaque && s->BlitFramebuffer)
+        s->TexImage2D(TEXTURE_2D, 0, 0x8051, width, height, 0, 0x1907, UNSIGNED_BYTE, NULL);
+    else s->TexImage2D(TEXTURE_2D, 0, RGBA, width, height, 0, RGBA, UNSIGNED_BYTE, NULL);
     s->BindTexture(TEXTURE_2D, (unsigned)binding);
     return defaultStorage(s) ? JNI_TRUE : JNI_FALSE;
 }
@@ -834,6 +837,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 135: case 113: arity = 9; break;
         case 131: case 132: arity = 11; break;
         case 147: arity = 16; break;
+        case 149: arity = 10; break;
         default: break;
     }
     if (count != arity) return 0x0501;
@@ -1142,6 +1146,12 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             s->depth = v[0];
             s->stencil = v[1];
             s->opaque = v[2];
+            if (s->opaque && s->BlitFramebuffer) {
+                // 불투명 WebGL 2의 기본 저장 형식은 RGB8 멀티샘플 해소와 일치시킨다.
+                s->BindTexture(TEXTURE_2D, s->texture);
+                s->TexImage2D(TEXTURE_2D, 0, 0x8051, s->width, s->height, 0, 0x1907, UNSIGNED_BYTE, NULL);
+                s->BindTexture(TEXTURE_2D, 0);
+            }
             if (!defaultStorage(s)) return -1;
             break;
         case 61: case 64: {
@@ -1224,6 +1234,14 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
                     || v[2] < 0x8210 || v[2] > 0x8217) return 0x500;
             if (v[2] == 0x8215 && s->opaque && !(object == 0x8ca8 ? s->readFbo : s->userFbo)) result = 0;
             else s->GetFramebufferAttachmentParameteriv(object, param, (unsigned)v[2], &result);
+            break;
+        case 149:
+            if (!s->BlitFramebuffer || (v[8] & ~0x4500) || (v[9] != 0x2600 && v[9] != 0x2601)) return 0x501;
+            // 각 축의 부호 있는 차가 장치 정수의 범위를 초과하지 않도록 한다.
+            for (int i = 0; i < 8; i += 4) {
+                if (llabs((int64_t)v[i + 2] - v[i]) > INT32_MAX || llabs((int64_t)v[i + 3] - v[i + 1]) > INT32_MAX) return 0x501;
+            }
+            s->BlitFramebuffer(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], (unsigned)v[8], (unsigned)v[9]);
             break;
         case 144: {
             if (!s->DrawBuffers || param > 16 || (!s->userFbo && param != 1)) return 0x502;

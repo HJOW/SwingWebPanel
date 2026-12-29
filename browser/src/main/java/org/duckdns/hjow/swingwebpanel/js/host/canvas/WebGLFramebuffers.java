@@ -476,7 +476,11 @@ final class WebGLFramebuffers {
         else {
             int chosen = 0;
             if (requested != 0) {
-                int[] options = supported(format == 0x84f9 ? 0x88f0 : format);
+                if (format == 0x84f9) {
+                    gl.fail(0x502);
+                    return;
+                }
+                int[] options = supported(format);
                 if (options == null) return;
                 // 요청 이상으로 지원하는 가장 작은 표본 수를 예약한다.
                 for (int option : options) {
@@ -606,6 +610,145 @@ final class WebGLFramebuffers {
         return name.startsWith("get") ? Js.NULL : Js.UNDEFINED;
     }
 
+    /** Checks if a pair of blit attachments names the same image.
+     * 프레임버퍼 복사 시 양쪽에서 같은 이미지를 사용하는지 확인한다.
+     * @param src read slot / 읽기 슬롯
+     * @param dst draw slot / 쓰기 슬롯
+     * @return true if identical / 동일하면 참 */
+    private boolean identical(int src, int dst) {
+        if (reader == null || frame == null) return reader == frame;
+        JsObject item = reader.slots[src];
+        return item != null && item == frame.slots[dst] && (!(item instanceof Texture)
+                || reader.faces[src] == frame.faces[dst] && reader.levels[src] == frame.levels[dst]
+                && reader.layers[src] == frame.layers[dst]);
+    }
+
+    /** Resolves unsized color storage for multisample comparisons.
+     * 멀티샘플 비교에 사용할 색상 저장 형식을 구한다.
+     * @param level color image / 색상 이미지
+     * @return sized format / 크기 지정 형식 */
+    private int sized(Level level) {
+        if (level.storage == 0x1908) return level.type == 0x8033 ? 0x8056 : level.type == 0x8034 ? 0x8057 : 0x8058;
+        if (level.storage == 0x1907) return level.type == 0x8363 ? 0x8d62 : 0x8051;
+        return level.storage;
+    }
+
+    /** Copies color, depth and stencil planes between complete targets.
+     * 완성된 두 대상 사이에서 색상·깊이·스텐실 평면을 복사한다.
+     * @param args source and destination rectangles, mask and filter / 두 사각형·마스크·필터 */
+    private void blit(JsValue[] args) {
+        int[] v = new int[10];
+        // 상태 조회 전에 좌표와 필터 인수를 모두 변환한다.
+        for (int i = 0; i < v.length; i++) v[i] = Ops.toInt32(args[i]);
+        int mask = v[8], filter = v[9];
+        if (filter != 0x2600 && filter != 0x2601) {
+            gl.fail(0x500);
+            return;
+        }
+        if ((mask & ~0x4500) != 0) {
+            gl.fail(0x501);
+            return;
+        }
+        // 뒤집힌 사각형을 허용하되 차의 절댓값을 64비트로 확인한다.
+        for (int i = 0; i < 8; i += 4) {
+            if (Math.abs((long)v[i + 2] - v[i]) > Integer.MAX_VALUE || Math.abs((long)v[i + 3] - v[i + 1]) > Integer.MAX_VALUE) {
+                gl.fail(0x501);
+                return;
+            }
+        }
+        if (status(true) != 0x8cd5 || status(false) != 0x8cd5) {
+            gl.fail(0x506);
+            return;
+        }
+        if (samples(false) != 0 || samples(true) != 0 && (v[0] != v[4] || v[1] != v[5] || v[2] != v[6] || v[3] != v[7])
+                || (mask & 0x500) != 0 && filter != 0x2600
+                || (mask & 0x100) != 0 && identical(1, 1) || (mask & 0x400) != 0 && identical(2, 2)) {
+            gl.fail(0x502);
+            return;
+        }
+        if ((mask & 0x4000) != 0) {
+            if (reader == null ? backRead == 0 : source() == null) {
+                gl.fail(0x502);
+                return;
+            }
+            int selected = reader == null ? 0 : colorSlot(reader.source - 0x8ce0);
+            int active = frame == null ? (backDraw == 0 ? 0 : 1) : frame.mask;
+            // 하나의 읽기 원본과 활성화된 모든 출력의 동일성을 비교한다.
+            for (int i = 0; i < outputs; i++) {
+                if ((active & 1 << i) == 0) continue;
+                Level destination = frame == null ? gl.backColor() : level(colorSlot(i));
+                if (destination == null) continue;
+                if (identical(selected, colorSlot(i)) || samples(true) != 0 && sized(source()) != sized(destination)) {
+                    gl.fail(0x502);
+                    return;
+                }
+            }
+        }
+        // 역방향 출력은 원본과 대상의 같은 축 끝점을 함께 교환해 동일한 대응 관계를 유지한다.
+        for (int axis = 0; axis < 2; axis++) {
+            if (v[4 + axis] <= v[6 + axis]) continue;
+            // 두 사각형의 방향을 함께 바꾼다.
+            for (int j = axis; j <= axis + 4; j += 4) {
+                int tmp = v[j];
+                v[j] = v[j + 2];
+                v[j + 2] = tmp;
+            }
+        }
+        if (mask == 0 || !gl.vertex(149, v.clone(), null)) return;
+        if (filter == 0x2601 && samples(true) == 0 && mask == 0x4000) {
+            Level bounds = reader == null ? gl.backColor() : source();
+            // 경계에 걸친 선형 보간 표본은 가장자리 텍셀 중심까지 고정한다.
+            int[][] horizontal = edges(v, 0, bounds.width), vertical = edges(v, 1, bounds.height);
+            if (horizontal == null && vertical == null) return;
+            // 두 축이 모두 잘린 모서리는 마지막에 다시 채운다.
+            for (int i = -1; i < (horizontal == null ? 0 : horizontal.length); i++) {
+                // 한 축만 고정하면 나머지 축에는 본래 보간을 유지한다.
+                for (int j = -1; j < (vertical == null ? 0 : vertical.length); j++) {
+                    if (i < 0 && j < 0) continue;
+                    int[] strip = v.clone();
+                    if (i >= 0) edge(strip, 0, horizontal[i]);
+                    if (j >= 0) edge(strip, 1, vertical[j]);
+                    if (!gl.vertex(149, strip, null)) return;
+                }
+            }
+        }
+    }
+
+    /** Finds destination pixel centers sampling within half a texel of a clipped source edge.
+     * 잘린 원본 가장자리에서 반 화소 이내를 읽는 출력 화소의 중심을 찾는다.
+     * @param v blit arguments / 복사 인수
+     * @param axis coordinate index / 좌표 번호
+     * @param limit source extent / 원본 길이
+     * @return edge texel and output span for each boundary / 각 경계의 표본과 출력 구간 */
+    private int[][] edges(int[] v, int axis, int limit) {
+        int a = v[axis], b = v[axis + 2], c = v[axis + 4], d = v[axis + 6];
+        if (a == b || c == d || Math.min(a, b) >= 0 && Math.max(a, b) <= limit) return null;
+        double scale = (double)(d - c) / (b - a);
+        java.util.ArrayList<int[]> spans = new java.util.ArrayList<int[]>(2);
+        // 왼쪽과 오른쪽 경계 모두 원본 범위 안에 중심이 있는 표본만 선택한다.
+        for (int side = 0; side < 2; side++) {
+            if (side == 0 ? Math.min(a, b) >= 0 : Math.max(a, b) <= limit) continue;
+            double outer = c + ((side == 0 ? 0.0 : limit) - a) * scale;
+            double inner = outer + (side == 0 ? 0.5 : -0.5) * scale;
+            int first = Math.max(c, (int)Math.ceil(Math.min(outer, inner) - 0.5));
+            int end = Math.min(d, (int)Math.ceil(Math.max(outer, inner) - 0.5));
+            if (first < end) spans.add(new int[] { side == 0 ? 0 : limit - 1, first, end });
+        }
+        return spans.isEmpty() ? null : spans.toArray(new int[spans.size()][]);
+    }
+
+    /** Replaces one axis with an edge texel and its destination span.
+     * 한 축을 가장자리 화소와 해당 출력 구간으로 대체한다.
+     * @param v blit arguments / 복사 인수
+     * @param axis coordinate index / 좌표 번호
+     * @param span texel and range / 화소와 구간 */
+    private void edge(int[] v, int axis, int[] span) {
+        v[axis] = span[0];
+        v[axis + 2] = span[0] + 1;
+        v[axis + 4] = span[1];
+        v[axis + 6] = span[2];
+    }
+
     /** Selects a color source or the ordered output locations.
      * 읽기 색상 원본 또는 순서대로 나열한 출력 위치를 선택한다.
      * @param read select the source / 원본을 선택하면 참
@@ -613,7 +756,8 @@ final class WebGLFramebuffers {
     private void select(boolean read, JsValue input) {
         if (read) {
             int value = Ops.toInt32(input);
-            if (value != 0 && value != 0x405 && (value < 0x8ce0 || value >= 0x8ce0 + colors)) gl.fail(0x500);
+            if (value >= 0x8ce0 + colors && value < 0x8ce0 + 32) gl.fail(0x502);
+            else if (value != 0 && value != 0x405 && (value < 0x8ce0 || value >= 0x8ce0 + colors)) gl.fail(0x500);
             else if (value != 0 && (reader == null) != (value == 0x405)) gl.fail(0x502);
             else if (gl.vertex(145, new int[] { value == 0x405 ? 0x8ce0 : value, 0 }, null)) {
                 if (reader == null) backRead = value;
@@ -659,6 +803,10 @@ final class WebGLFramebuffers {
      * @param args arguments / 인수
      * @return result / 결과 */
     JsValue call(DomBridge bridge, String name, JsValue[] args) {
+        if ("blitFramebuffer".equals(name)) {
+            blit(args);
+            return Js.UNDEFINED;
+        }
         if ("drawBuffers".equals(name) || "readBuffer".equals(name)) {
             select("readBuffer".equals(name), args[0]);
             return Js.UNDEFINED;
