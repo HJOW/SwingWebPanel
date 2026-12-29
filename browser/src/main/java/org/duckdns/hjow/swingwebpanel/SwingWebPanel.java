@@ -1797,9 +1797,13 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      * @return selected provider or null / 선택한 공급자 또는 null */
     private static VideoProvider loadVideoProvider(boolean allowNative) {
         VideoProvider system = NativeBridges.video(NativeBridges.find(allowNative));
-        if (system != null) {
-            return system;
-        }
+        return VideoProviders.select(system, loadJavaVideoProvider());
+    }
+
+    /** Loads the CPU decoder independently of native availability.
+     * 네이티브 지원 여부와 독립적으로 CPU 복호기를 로드한다.
+     * @return Java playback or null / 자바 재생 공급자 또는 null */
+    private static VideoProvider loadJavaVideoProvider() {
         try {
             return Class.forName(VIDEO_PROVIDER_CLASS).asSubclass(VideoProvider.class).newInstance();
         } catch (Exception ex) {
