@@ -1054,7 +1054,7 @@ public final class CanvasBindings implements CanvasSource {
                 }
                 String id = Ops.toString(args[0]);
                 if ("webgl".equals(id) || "experimental-webgl".equals(id)) {
-                    return WebGLContext.select(host, bridge, surfaceOf(e), Js.arg(args, 1));
+                    return WebGLContext.select(CanvasBindings.this, host, bridge, surfaceOf(e), Js.arg(args, 1));
                 }
                 if ("bitmaprenderer".equals(id)) {
                     return BitmapRenderingContext.select(bridge, surfaceOf(e), Js.arg(args, 1));

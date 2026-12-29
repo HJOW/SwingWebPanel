@@ -13,6 +13,10 @@
     X(void, Viewport, (int, int, int, int)) X(void, Scissor, (int, int, int, int)) \
     X(void, Enable, (unsigned)) X(void, Disable, (unsigned)) \
     X(void, GenTextures, (int, unsigned *)) X(void, BindTexture, (unsigned, unsigned)) \
+    X(void, DeleteTextures, (int, const unsigned *)) X(void, ActiveTexture, (unsigned)) \
+    X(void, GetTexParameteriv, (unsigned, unsigned, int *)) X(void, PixelStorei, (unsigned, int)) \
+    X(void, TexSubImage2D, (unsigned, int, int, int, int, int, unsigned, unsigned, const void *)) \
+    X(void, GenerateMipmap, (unsigned)) \
     X(void, TexParameteri, (unsigned, unsigned, int)) \
     X(void, TexImage2D, (unsigned, int, int, int, int, int, unsigned, unsigned, const void *)) \
     X(void, GenFramebuffers, (int, unsigned *)) X(void, BindFramebuffer, (unsigned, unsigned)) \
@@ -113,6 +117,7 @@ static const char *configure(Surface *s, int major, char *info, size_t count) {
     int maxTexture = 0;
     s->GetIntegerv(0x0d33, &maxTexture);
     if (s->width > maxTexture || s->height > maxTexture) return "Texture too large";
+    s->PixelStorei(0x0cf5, 1);
     s->GenTextures(1, &s->texture);
     s->BindTexture(TEXTURE_2D, s->texture);
     s->TexParameteri(TEXTURE_2D, 0x2801, 0x2600);
@@ -383,6 +388,34 @@ static jint setVariable(JNIEnv *env, Surface *s, int op, int location, int width
     return (jint)s->GetError();
 }
 
+/* 업로드의 행 정렬과 반전은 Java에서 처리한다. 드라이버에는 완전한 연속 자료만 보낸다. */
+static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteArray data) {
+    unsigned target = (unsigned)v[0], format = (unsigned)v[6], type = (unsigned)v[7];
+    int level = v[1], x = v[2], y = v[3], w = v[4], h = v[5];
+    if (target != TEXTURE_2D && (target < 0x8515 || target > 0x851a)) return 0x0500;
+    if (level < 0 || level > 12 || x < 0 || y < 0 || w < 0 || h < 0
+            || w > (4096 >> level) || h > (4096 >> level) || x > 4096 - w || y > 4096 - h) return 0x0501;
+    int size = format == RGBA ? 4 : format == 0x1907 ? 3 : format == 0x190a ? 2
+            : (format == 0x1906 || format == 0x1909) ? 1 : 0;
+    if (!size) return 0x0500;
+    if (type != UNSIGNED_BYTE) {
+        if ((format == RGBA && (type == 0x8033 || type == 0x8034))
+                || (format == 0x1907 && type == 0x8363)) size = 2;
+        else return 0x0502;
+    }
+    int binding = 0;
+    s->GetIntegerv(target == TEXTURE_2D ? 0x8069 : 0x8514, &binding);
+    if (!binding || (unsigned)binding == s->texture) return 0x0502;
+    int length = w * h * size;
+    if (!data || (*env)->GetArrayLength(env, data) != length) return 0x0501;
+    jbyte *bytes = length ? (*env)->GetByteArrayElements(env, data, NULL) : NULL;
+    if (length && !bytes) return -1;
+    if (sub) s->TexSubImage2D(target, level, x, y, w, h, format, type, bytes);
+    else s->TexImage2D(target, level, (int)format, w, h, 0, format, type, bytes);
+    if (bytes) (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
+    return (int)s->GetError();
+}
+
 /* WebGLContext의 명령별 인수 크기와 조회 대상을 제한한다. */
 JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jintArray values,
         jbyteArray data, jstring text) {
@@ -454,6 +487,36 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             (*env)->SetByteArrayRegion(env, data, 0, v[2] * v[3] * 4, (const jbyte *)s->rgba);
             return 0;
         }
+        case 50: {
+            unsigned name = 0;
+            s->GenTextures(1, &name);
+            result = (int)name;
+            break;
+        }
+        case 51:
+            if (object == s->texture) return 0x0502;
+            s->DeleteTextures(1, &object);
+            break;
+        case 52:
+            if (param == s->texture) return 0x0502;
+            s->BindTexture(object, param);
+            break;
+        case 53: s->ActiveTexture(object); break;
+        case 54:
+            if (count != 3) return 0x0501;
+            s->TexParameteri(object, param, v[2]);
+            break;
+        case 55: case 56: return count == 8 ? uploadTexture(env, s, op == 56, v, data) : 0x0501;
+        case 57: s->GenerateMipmap(object); break;
+        case 58:
+            if (object != 0x0d33 && object != 0x851c && object != 0x8b4d && object != 0x8872 && object != 0x8b4c)
+                return 0x0500;
+            s->GetIntegerv(object, &result);
+            break;
+        case 59:
+            if (param != 0x2800 && param != 0x2801 && param != 0x2802 && param != 0x2803) return 0x0500;
+            s->GetTexParameteriv(object, param, &result);
+            break;
         default: return 0x0500;
     }
     if (source) (*env)->ReleaseStringUTFChars(env, text, source);

@@ -1,0 +1,400 @@
+package org.duckdns.hjow.swingwebpanel.js.host.canvas;
+
+import org.duckdns.hjow.swingwebpanel.dom.DomException;
+import org.duckdns.hjow.swingwebpanel.js.Js;
+import org.duckdns.hjow.swingwebpanel.js.JsException;
+import org.duckdns.hjow.swingwebpanel.js.JsObject;
+import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
+import org.duckdns.hjow.swingwebpanel.js.builtins.typed.ElementType;
+import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrayObject;
+
+/** Validates texture state and supplies initialized bytes to the device.
+ * 텍스처 상태를 검증하고 초기화한 자료를 장치에 전달한다. */
+final class WebGLTextures {
+    /** Texture budget in bytes. / 텍스처 바이트 한도다. */
+    private static final int BUDGET = 67108864;
+    /** Context owner. / 소유 컨텍스트다. */
+    private final WebGLContext gl;
+    /** Pixel storage settings. / 화소 저장 설정이다. */
+    private final WebGLPixels pixels;
+    /** Image source lookup. / 이미지 원본 조회 담당이다. */
+    private final CanvasBindings bindings;
+    /** Per-unit bindings for 2D and cube targets. / 단위별 2D와 큐브 바인딩이다. */
+    private final Texture[][] units;
+    /** Active unit index. / 활성 단위 인덱스다. */
+    private int active;
+    /** Bytes reserved by all levels. / 모든 단계에서 예약한 바이트다. */
+    private int reserved;
+    /** Live texture count. / 살아 있는 텍스처 수다. */
+    private int count;
+
+    /** One texture and its defined mip levels. / 한 텍스처와 정의한 밉 단계다. */
+    static final class Texture extends JsObject {
+        /** Context that allocated this object. / 객체를 할당한 컨텍스트다. */
+        final WebGLTextures owner;
+        /** Nonzero device name until deletion. / 삭제 전의 0이 아닌 장치 이름이다. */
+        int id;
+        /** Initial binding target. / 처음 연결한 대상이다. */
+        int target;
+        /** Thirteen levels per face. / 면마다 열세 단계다. */
+        final Level[] levels = new Level[78];
+        /** Creates the script handle. / 스크립트 핸들을 만든다.
+         * @param owner owner / 소유자
+         * @param proto prototype / 프로토타입
+         * @param id name / 이름 */
+        Texture(WebGLTextures owner, JsObject proto, int id) {
+            super(proto);
+            this.owner = owner;
+            this.id = id;
+        }
+    }
+
+    /** Metadata for an initialized level. / 초기화한 단계의 정보다. */
+    static final class Level {
+        /** Width in pixels. / 화소 너비다. */
+        final int width;
+        /** Height in pixels. / 화소 높이다. */
+        final int height;
+        /** Pixel format. / 화소 형식이다. */
+        final int format;
+        /** Element type. / 원소 종류다. */
+        final int type;
+        /** Reserves the equivalent of four bytes per pixel. / 화소당 네 바이트만큼 예약한다.
+         * @param w width / 너비
+         * @param h height / 높이
+         * @param format format / 형식
+         * @param type type / 종류 */
+        Level(int w, int h, int format, int type) {
+            width = w;
+            height = h;
+            this.format = format;
+            this.type = type;
+        }
+    }
+
+    /** Creates an empty set of units. / 빈 단위 목록을 만든다.
+     * @param gl owner / 소유자
+     * @param pixels storage state / 저장 상태
+     * @param bindings image resolver / 이미지 조회 담당 */
+    WebGLTextures(WebGLContext gl, WebGLPixels pixels, CanvasBindings bindings) {
+        this.gl = gl;
+        this.pixels = pixels;
+        this.bindings = bindings;
+        units = new Texture[Math.max(1, Math.min(32, gl.object(58, 0x8b4d, 0, null)))][2];
+    }
+
+    /** Reads texture state. / 텍스처 상태를 읽는다.
+     * @param key parameter / 매개변수
+     * @return result or Java null for unrelated keys / 결과 또는 다른 항목이면 null */
+    JsValue get(int key) {
+        if (key == 0x84e0) return Js.num(0x84c0 + active);
+
+        if (key == 0x8069 || key == 0x8514) {
+            Texture t = units[active][key == 0x8069 ? 0 : 1];
+            return t == null ? Js.NULL : t;
+        }
+        if (key == 0x8b4d) return Js.num(units.length);
+        if (key == 0x0d33 || key == 0x851c) return Js.num(Math.min(4096, gl.object(58, key, 0, null)));
+        if (key == 0x8872 || key == 0x8b4c) return Js.num(Math.min(units.length, gl.object(58, key, 0, null)));
+        return null;
+    }
+
+    /** Resolves the bound target. / 연결한 대상을 확인한다.
+     * @param target binding target / 대상
+     * @return bound object or null / 연결 객체 또는 null */
+    private Texture binding(int target) {
+        if (target != 0x0de1 && target != 0x8513) {
+            gl.fail(0x500);
+            return null;
+        }
+        Texture texture = units[active][target == 0x0de1 ? 0 : 1];
+        if (texture == null) gl.fail(0x502);
+        return texture;
+    }
+
+    /** Accounts for one level. / 한 단계의 크기를 계산한다.
+     * @param level existing level or null / 이전 단계 또는 null
+     * @return byte charge / 예약량 */
+    private int charge(Level level) { return level == null ? 0 : level.width * level.height * 4; }
+
+    /** Generates and accounts for the complete mip chain. / 전체 밉 체인을 만들고 크기를 반영한다.
+     * @param texture bound texture / 연결한 텍스처 */
+    private void generate(Texture texture) {
+        int faces = texture.target == 0x0de1 ? 1 : 6;
+        Level[] next = texture.levels.clone();
+        int total = reserved;
+        // 큐브의 모든 면이 같은 기본 크기와 형식을 가져야 한다.
+        for (int i = 0; i < faces; i++) {
+            int start = i * 13;
+            Level base = next[start];
+            if (base == null || Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1
+                    || base.width != next[0].width || base.height != next[0].height
+                    || base.format != next[0].format || base.type != next[0].type) {
+                gl.fail(0x502);
+                return;
+            }
+            // 각 축이 1이 될 때까지 반씩 줄인다.
+            for (int level = 1; (base.width >> (level - 1)) > 1 || (base.height >> (level - 1)) > 1; level++) {
+                Level mip = new Level(Math.max(1, base.width >> level), Math.max(1, base.height >> level), base.format, base.type);
+                total += charge(mip) - charge(next[start + level]);
+                next[start + level] = mip;
+            }
+        }
+        if (total > BUDGET) gl.fail(0x505);
+        else if (gl.vertex(57, new int[] { texture.target, 0 }, null)) {
+            reserved = total;
+            System.arraycopy(next, 0, texture.levels, 0, next.length);
+        }
+    }
+
+    /** Returns the byte size for a valid WebGL 1 color pair.
+     * 유효한 WebGL 1 색 형식 조합의 바이트 크기를 반환한다.
+     * @param format color format / 색 형식
+     * @param type element type / 원소 형식
+     * @return bytes per pixel or zero / 화소당 바이트 또는 0 */
+    private int size(int format, int type) {
+        if (type == 0x1401) {
+            if (format == 0x1908) return 4;
+            if (format == 0x1907) return 3;
+            if (format == 0x190a) return 2;
+            if (format == 0x1906 || format == 0x1909) return 1;
+        } else if (type == 0x8363 || type == 0x8033 || type == 0x8034) {
+            if (format == (type == 0x8363 ? 0x1907 : 0x1908)) return 2;
+            gl.fail(0x502);
+            return 0;
+        }
+        gl.fail(0x500);
+        return 0;
+    }
+
+    /** Copies typed input into a tightly packed buffer. / 형식 배열을 연속 버퍼에 복사한다.
+     * @param input source / 원본
+     * @param w width / 너비
+     * @param h height / 높이
+     * @param bpp bytes per pixel / 화소당 바이트
+     * @param type element type / 원소 형식
+     * @param sub partial update / 부분 갱신 여부
+     * @return initialized bytes or null / 초기화한 자료 또는 null */
+    private byte[] typed(JsValue input, int w, int h, int bpp, int type, boolean sub) {
+        if (input.isNullOrUndefined()) {
+            if (!sub) return new byte[w * h * bpp];
+            gl.fail(0x501);
+            return null;
+        }
+        if (!(input instanceof TypedArrayObject)) throw JsException.typeError("Expected texture array");
+        TypedArrayObject view = (TypedArrayObject) input;
+        int row = w * bpp, stride = (row + pixels.unpack - 1) / pixels.unpack * pixels.unpack;
+        if (view.getBuffer().isDetached() || view.isOutOfBounds()
+                || view.getType() != (type == 0x1401 ? ElementType.UINT8 : ElementType.UINT16)
+                || h > 0 && (h - 1) * stride + row > view.getByteLength()) {
+            gl.fail(0x502);
+            return null;
+        }
+        byte[] result = new byte[row * h];
+        // 선택한 뷰의 바이트만 복사하며 마지막 행의 패딩은 요구하지 않는다.
+        for (int i = 0; i < h; i++) {
+            int pos = (pixels.flip ? h - i - 1 : i) * row;
+            System.arraycopy(view.getBuffer().getData(), view.getByteOffset() + stride * i, result, pos, row);
+        }
+        if (pixels.multiply && type == 0x1401 && (bpp == 4 || bpp == 2)) {
+            // RGBA 또는 휘도와 알파 조합에만 투명도를 곱한다.
+            for (int i = 0; i < result.length; i += bpp) {
+                int a = result[i + bpp - 1] & 255;
+                // 알파 이외의 성분만 갱신한다.
+                for (int j = 0; j < bpp - 1; j++) result[i + j] = (byte)(((result[i + j] & 255) * a + 127) / 255);
+            }
+        }
+        return result;
+    }
+
+    /** Converts a top-down canvas image into the requested GL color layout.
+     * 위에서 시작하는 캔버스 이미지를 요청한 GL 색 배치로 변환한다.
+     * @param image source image / 원본 이미지
+     * @param format color format / 색 형식
+     * @param type component type / 성분 형식
+     * @param bpp byte width / 바이트 너비
+     * @return packed data / 연속 자료 */
+    private byte[] convert(CanvasImage image, int format, int type, int bpp) {
+        int w = image.getWidth(), h = image.getHeight();
+        byte[] out = new byte[w * h * bpp];
+        int[] colors = image.getPixels();
+        // 행 방향과 색상 변환을 원본에 영향을 주지 않는 배열에서 수행한다.
+        for (int y = 0; y < h; y++) {
+            int pos = (pixels.flip ? h - 1 - y : y) * w * bpp;
+            // 각 화소를 대상 형식의 성분 순서로 변환한다.
+            for (int x = 0; x < w; x++) {
+                int argb = colors[y * w + x], a = argb >>> 24;
+                int r = argb >> 16 & 255, g = argb >> 8 & 255, b = argb & 255;
+                if (pixels.multiply) {
+                    r = (r * a + 127) / 255;
+                    g = (g * a + 127) / 255;
+                    b = (b * a + 127) / 255;
+                }
+                if (type != 0x1401) {
+                    int word = type == 0x8363 ? (r >> 3 << 11) | (g >> 2 << 5) | (b >> 3)
+                            : type == 0x8033 ? (r >> 4 << 12) | (g >> 4 << 8) | (b >> 4 << 4) | (a >> 4)
+                            : (r >> 3 << 11) | (g >> 3 << 6) | (b >> 3 << 1) | (a >> 7);
+                    out[pos++] = (byte)word;
+                    out[pos++] = (byte)(word >> 8);
+                } else {
+                    if (format == 0x1907 || format == 0x1908) {
+                        out[pos++] = (byte)r;
+                        out[pos++] = (byte)g;
+                        out[pos++] = (byte)b;
+                    } else if (format != 0x1906) out[pos++] = (byte)r;
+                    if (format != 0x1907 && format != 0x1909) out[pos++] = (byte)a;
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Checks the selected subresource before uploading. / 업로드 전에 선택한 하위 자원을 확인한다.
+     * @param bridge realm / 영역
+     * @param sub partial upload / 부분 업로드
+     * @param args script arguments / 스크립트 인수 */
+    private void upload(DomBridge bridge, boolean sub, JsValue[] args) {
+        boolean dom = args.length == (sub ? 7 : 6);
+        if (!dom && args.length < 9) throw JsException.typeError("Invalid texture overload");
+        int face = Ops.toInt32(args[0]), level = Ops.toInt32(args[1]);
+        int internal = sub ? 0 : Ops.toInt32(args[2]);
+        int x = sub ? Ops.toInt32(args[2]) : 0, y = sub ? Ops.toInt32(args[3]) : 0;
+        int w = dom ? 0 : Ops.toInt32(args[sub ? 4 : 3]), h = dom ? 0 : Ops.toInt32(args[sub ? 5 : 4]);
+        int border = dom || sub ? 0 : Ops.toInt32(args[5]);
+        int at = dom ? (sub ? 4 : 3) : 6;
+        int format = Ops.toInt32(args[at]), type = Ops.toInt32(args[at + 1]);
+        JsValue source = args[at + 2];
+        CanvasImage image = null;
+        if (dom) {
+            try {
+                if (org.duckdns.hjow.swingwebpanel.js.host.web.BlobBytes.bytes(source) != null) {
+                    throw JsException.typeError("Blob is not a texture source");
+                }
+                image = bindings.bitmapSource(source);
+                if (!image.isOriginClean()) throw DomException.security("Cross-origin texture source");
+            } catch (DomException ex) {
+                if ("SecurityError".equals(ex.getName())) throw bridge.domError(ex);
+                gl.fail(0x501);
+                return;
+            }
+            w = image.getWidth();
+            h = image.getHeight();
+        }
+        boolean cube = face >= 0x8515 && face <= 0x851a;
+        if (!cube && face != 0x0de1) {
+            gl.fail(0x500);
+            return;
+        }
+        int bpp = size(format, type);
+        if (bpp == 0) return;
+        if (!sub && internal != format) {
+            gl.fail(0x502);
+            return;
+        }
+        if (level < 0 || level > 12 || border != 0 || w < 0 || h < 0 || w > (4096 >> level) || h > (4096 >> level)
+                || x < 0 || y < 0 || !sub && cube && w != h) {
+            gl.fail(0x501);
+            return;
+        }
+        Texture texture = binding(cube ? 0x8513 : 0x0de1);
+        if (texture == null) return;
+        int slot = (cube ? (face - 0x8515) * 13 : 0) + level;
+        Level old = texture.levels[slot];
+        if (sub && (old == null || format != old.format || type != old.type)) {
+            gl.fail(0x502);
+            return;
+        }
+        if (sub && (x > old.width - w || y > old.height - h)) {
+            gl.fail(0x501);
+            return;
+        }
+        Level next = sub ? old : new Level(w, h, format, type);
+        int total = reserved - charge(old) + charge(next);
+        if (total > BUDGET) {
+            gl.fail(0x505);
+            return;
+        }
+        byte[] bytes = dom ? convert(image, format, type, bpp) : typed(source, w, h, bpp, type, sub);
+        int[] command = { face, level, x, y, w, h, format, type };
+        if (bytes != null && gl.vertex(sub ? 56 : 55, command, bytes)) {
+            texture.levels[slot] = next;
+            reserved = total;
+        }
+    }
+
+    /** Dispatches texture commands. / 텍스처 명령을 처리한다.
+     * @param bridge realm bridge / 영역 브리지
+     * @param name operation / 연산
+     * @param args script arguments / 스크립트 인수
+     * @return result / 결과 */
+    JsValue call(DomBridge bridge, String name, JsValue[] args) {
+        if ("createTexture".equals(name)) {
+            if (count >= 4096) {
+                gl.fail(0x505);
+                return Js.NULL;
+            }
+            int id = gl.object(50, 0, 0, null);
+            if (id == 0) return Js.NULL;
+            count++;
+            return new Texture(this, bridge.getInterface("WebGLTexture").getPrototype(), id);
+        }
+        if ("texImage2D".equals(name) || "texSubImage2D".equals(name)) {
+            upload(bridge, "texSubImage2D".equals(name), args);
+            return Js.UNDEFINED;
+        }
+        if ("activeTexture".equals(name)) {
+            int unit = Ops.toInt32(args[0]) - 0x84c0;
+            if (unit < 0 || unit >= units.length) gl.fail(0x500);
+            else if (gl.vertex(53, new int[] { 0x84c0 + unit, 0 }, null)) active = unit;
+            return Js.UNDEFINED;
+        }
+        if (name.endsWith("Texture")) {
+            boolean bind = "bindTexture".equals(name);
+            int target = bind ? Ops.toInt32(args[0]) : 0;
+            JsValue v = args[bind ? 1 : 0];
+            if (!v.isNullOrUndefined() && !(v instanceof Texture)) throw JsException.typeError("Expected WebGLTexture");
+            Texture t = v instanceof Texture ? (Texture) v : null;
+            if ("isTexture".equals(name)) return Js.bool(t != null && t.owner == this && t.id != 0 && t.target != 0);
+            if (t != null && t.owner != this) gl.fail(0x502);
+            else if (bind) {
+                if (target != 0x0de1 && target != 0x8513) gl.fail(0x500);
+                else if (t != null && (t.id == 0 || t.target != 0 && t.target != target)) gl.fail(0x502);
+                else if (gl.vertex(52, new int[] { target, t == null ? 0 : t.id }, null)) {
+                    if (t != null) t.target = target;
+                    units[active][target == 0x0de1 ? 0 : 1] = t;
+                }
+            } else if (t != null && t.id != 0) {
+                gl.object(51, t.id, 0, null);
+                t.id = 0;
+                count--;
+                // 모든 단위에서 삭제한 텍스처를 해제한다.
+                for (Texture[] pair : units) {
+                    if (pair[0] == t) pair[0] = null;
+                    if (pair[1] == t) pair[1] = null;
+                }
+                // 각 면과 밉 단계의 예약을 반환한다.
+                for (Level level : t.levels) reserved -= charge(level);
+            }
+            return Js.UNDEFINED;
+        }
+        int target = Ops.toInt32(args[0]);
+        if ("generateMipmap".equals(name)) {
+            Texture t = binding(target);
+            if (t != null) generate(t);
+            return Js.UNDEFINED;
+        }
+        int key = Ops.toInt32(args[1]);
+        boolean query = "getTexParameter".equals(name);
+        int value = query ? 0 : Ops.toInt32(args[2]);
+        if (binding(target) == null) return query ? Js.NULL : Js.UNDEFINED;
+        if (key < 0x2800 || key > 0x2803) {
+            gl.fail(0x500);
+            return query ? Js.NULL : Js.UNDEFINED;
+        }
+        if (query) return Js.num(gl.object(59, target, key, null));
+        gl.vertex(54, new int[] { target, key, value }, null);
+        return Js.UNDEFINED;
+    }
+}

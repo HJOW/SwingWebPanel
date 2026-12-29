@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-03-b (2026-12-29) ===
+
+현재 작업 번호: P73-03-b
+
+완료한 내용: WebGL 텍스처의 생성·갱신·샘플링과 DOM 화소 변환 및 출처 검사를 연결했다.
+
+변경 파일: WebGLTextures, WebGLContext, CanvasBindings, OffscreenBindings, surface.c, 4종 바이너리, WebGLPageTest, docs/FEATURE_MATRIX.md, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: 브라우저 Canvas 112건, Windows JRE 6 및 WSLg JRE 17 BridgeWebGLTexture 각각 2건 통과. sourcecheck 대상 37개 위반 0건.
+
+미해결 사항: 압축과 전체 포맷 조합, ARM64 실기 미검증.
+
+다음 작업 번호: P73-03-c.
+
 === P73-03-a (2026-12-29) ===
 
 현재 작업 번호: P73-03-a
@@ -11556,6 +11570,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-03-b | WebGL 텍스처의 생성·갱신·샘플링과 DOM 화소 변환 및 출처 검사를 연결했다.
 
 - 2026-12-29 | P73-03-a | WebGL의 readPixels에 RGBA8 원본 화소와 pack 정렬을 연결했다. 영역 밖은 0으로 채우고 출력 뷰 밖과 패딩은 유지한다.
 

@@ -39,6 +39,8 @@ final class WebGLContext {
     private final WebGLBuffers buffers;
     /** Pixel transfer settings. / 화소 전송 설정이다. */
     private final WebGLPixels pixels;
+    /** Textures and texture units. / 텍스처와 텍스처 단위다. */
+    private final WebGLTextures textures;
 
     /** Converted Web IDL settings. / 변환한 Web IDL 설정이다. */
     private static final class Attributes {
@@ -113,15 +115,17 @@ final class WebGLContext {
     }
 
     /** Binds the initial dimensions. / 초기 크기를 연결한다.
+     * @param bindings image source resolver / 이미지 원본 처리기
      * @param canvas owning canvas / 소유 캔버스
      * @param graphics hardware target / 하드웨어 대상
      * @param attributes options / 설정 */
-    private WebGLContext(CanvasSurface canvas, CanvasGraphics graphics, Attributes attributes) {
+    private WebGLContext(CanvasBindings bindings, CanvasSurface canvas, CanvasGraphics graphics, Attributes attributes) {
         this.canvas = canvas;
         this.graphics = graphics;
         this.attributes = attributes;
         this.buffers = new WebGLBuffers(this, canvas);
         this.pixels = new WebGLPixels(this, canvas);
+        this.textures = new WebGLTextures(this, pixels, bindings);
         box = new int[] { 0, 0, Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()) };
     }
 
@@ -138,12 +142,13 @@ final class WebGLContext {
 
     /** Selects a hardware context without changing an existing canvas mode.
      * 기존 모드를 바꾸지 않고 하드웨어 컨텍스트를 선택한다.
+     * @param bindings image source resolver / 이미지 원본 처리기
      * @param host canvas services / 캔버스 서비스
      * @param bridge DOM bridge / DOM 브리지
      * @param canvas surface / 표면
      * @param options creation dictionary / 생성 사전
      * @return wrapper or null / 래퍼 또는 null */
-    static JsValue select(CanvasHost host, DomBridge bridge, CanvasSurface canvas, JsValue options) {
+    static JsValue select(CanvasBindings bindings, CanvasHost host, DomBridge bridge, CanvasSurface canvas, JsValue options) {
         synchronized (canvas) {
             if (canvas.webgl != null) return bridge.toJs(canvas.webgl);
             if (canvas.hasContext() || canvas.isDisposed() || !host.graphicsEnabled()) return Js.NULL;
@@ -157,7 +162,7 @@ final class WebGLContext {
             Surface device = NativeBridges.openGraphics(true, 2, Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()));
             CanvasGraphics target = canvas.attachGraphics(device, attributes.alpha, attributes.premultiplied);
             if (target == null) return Js.NULL;
-            canvas.webgl = new WebGLContext(canvas, target, attributes);
+            canvas.webgl = new WebGLContext(bindings, canvas, target, attributes);
             return bridge.toJs(canvas.webgl);
         }
     }
@@ -178,7 +183,13 @@ final class WebGLContext {
         JsObject proto = info.getPrototype();
         bridge.defineInterface("WebGLUniformLocation", null, WebGLUniforms.Location.class, new String[0]);
         bridge.defineInterface("WebGLActiveInfo", null, WebGLUniforms.Active.class, new String[0]);
+        bridge.defineInterface("WebGLTexture", null, WebGLTextures.Texture.class, new String[0]);
         bridge.defineInterface("WebGLBuffer", null, WebGLBuffers.Buffer.class, new String[0]);
+        // 각 텍스처 단위의 열거값은 장치 한도와 별도로 정의한다.
+        for (int i = 0; i < 32; i++) {
+            proto.defineData("TEXTURE" + i, Js.num(0x84c0 + i), false, true, false);
+            info.getConstructor().defineData("TEXTURE" + i, Js.num(0x84c0 + i), false, true, false);
+        }
         bridge.defineInterface("WebGLShader", null, WebGLPrograms.Shader.class, new String[0]);
         bridge.defineInterface("WebGLProgram", null, WebGLPrograms.Program.class, new String[0]);
         // 생성자와 프로토타입에 동일한 상수를 설치한다.
@@ -201,7 +212,16 @@ final class WebGLContext {
                 "RGBA:1908", "RGB:1907", "ALPHA:1906", "LUMINANCE:1909", "LUMINANCE_ALPHA:190a", "NONE:0",
                 "PACK_ALIGNMENT:d05", "UNPACK_ALIGNMENT:cf5", "UNPACK_FLIP_Y_WEBGL:9240", "UNPACK_PREMULTIPLY_ALPHA_WEBGL:9241",
                 "UNPACK_COLORSPACE_CONVERSION_WEBGL:9243", "BROWSER_DEFAULT_WEBGL:9244",
-                "IMPLEMENTATION_COLOR_READ_TYPE:8b9a", "IMPLEMENTATION_COLOR_READ_FORMAT:8b9b" }) {
+                "IMPLEMENTATION_COLOR_READ_TYPE:8b9a", "IMPLEMENTATION_COLOR_READ_FORMAT:8b9b",
+                "TEXTURE_2D:de1", "TEXTURE_CUBE_MAP:8513", "TEXTURE_CUBE_MAP_POSITIVE_X:8515", "TEXTURE_CUBE_MAP_NEGATIVE_X:8516",
+                "TEXTURE_CUBE_MAP_POSITIVE_Y:8517", "TEXTURE_CUBE_MAP_NEGATIVE_Y:8518", "TEXTURE_CUBE_MAP_POSITIVE_Z:8519",
+                "TEXTURE_CUBE_MAP_NEGATIVE_Z:851a", "TEXTURE_BINDING_2D:8069", "TEXTURE_BINDING_CUBE_MAP:8514", "ACTIVE_TEXTURE:84e0",
+                "MAX_TEXTURE_SIZE:d33", "MAX_CUBE_MAP_TEXTURE_SIZE:851c", "MAX_TEXTURE_IMAGE_UNITS:8872",
+                "MAX_VERTEX_TEXTURE_IMAGE_UNITS:8b4c", "MAX_COMBINED_TEXTURE_IMAGE_UNITS:8b4d",
+                "TEXTURE_MAG_FILTER:2800", "TEXTURE_MIN_FILTER:2801", "TEXTURE_WRAP_S:2802", "TEXTURE_WRAP_T:2803",
+                "NEAREST:2600", "LINEAR:2601", "NEAREST_MIPMAP_NEAREST:2700", "LINEAR_MIPMAP_NEAREST:2701",
+                "NEAREST_MIPMAP_LINEAR:2702", "LINEAR_MIPMAP_LINEAR:2703", "REPEAT:2901", "CLAMP_TO_EDGE:812f",
+                "MIRRORED_REPEAT:8370", "UNSIGNED_SHORT_4_4_4_4:8033", "UNSIGNED_SHORT_5_5_5_1:8034", "UNSIGNED_SHORT_5_6_5:8363" }) {
             String key = pair.substring(0, pair.indexOf(':'));
             JsValue value = Js.num(Integer.parseInt(pair.substring(key.length() + 1), 16));
             proto.defineData(key, value, false, true, false);
@@ -232,7 +252,9 @@ final class WebGLContext {
                 "getActiveAttrib2", "getActiveUniform2", "getUniformLocation2", "getUniform2",
                 "uniform1f2", "uniform2f3", "uniform3f4", "uniform4f5", "uniform1i2", "uniform2i3", "uniform3i4", "uniform4i5",
                 "uniform1fv2", "uniform2fv2", "uniform3fv2", "uniform4fv2", "uniform1iv2", "uniform2iv2", "uniform3iv2", "uniform4iv2",
-                "uniformMatrix2fv3", "uniformMatrix3fv3", "uniformMatrix4fv3", "pixelStorei2", "readPixels7" }) {
+                "uniformMatrix2fv3", "uniformMatrix3fv3", "uniformMatrix4fv3", "pixelStorei2", "readPixels7",
+                "createTexture0", "bindTexture2", "activeTexture1", "deleteTexture1", "isTexture1", "texParameteri3", "texParameterf3",
+                "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" }) {
             final int count = entry.charAt(entry.length() - 1) - '0';
             final String name = entry.substring(0, entry.length() - 1);
             proto.defineData(name, realm.newFunction(name, count, new NativeFunction.Call() {
@@ -354,11 +376,16 @@ final class WebGLContext {
                 if (key == 0x8b8d) return programs.current();
                 JsValue pixel = pixels.get(key);
                 if (pixel != null) return pixel;
+                JsValue texture = textures.get(key);
+                if (texture != null) return texture;
                 return buffers.parameter(r, key);
             }
             if (name.indexOf("Buffer") >= 0 || name.startsWith("buffer") || name.indexOf("VertexAttrib") >= 0
                     || "vertexAttribPointer".equals(name) || name.startsWith("draw") || "viewport".equals(name)) {
                 return buffers.call(bridge, name, args, programs);
+            }
+            if (name.endsWith("Texture") || name.startsWith("tex") || "getTexParameter".equals(name) || "generateMipmap".equals(name)) {
+                return textures.call(bridge, name, args);
             }
             return programs.call(bridge, name, args);
         }

@@ -288,7 +288,7 @@ final class OffscreenBindings {
                     return BitmapRenderingContext.select(bridge, s, Js.arg(args, 1));
                 }
                 if ("webgl".equals(id) || "experimental-webgl".equals(id)) {
-                    return WebGLContext.select(host, bridge, s, Js.arg(args, 1));
+                    return WebGLContext.select(owner, host, bridge, s, Js.arg(args, 1));
                 }
                 if (!"2d".equals(id)) {
                     return Js.NULL;

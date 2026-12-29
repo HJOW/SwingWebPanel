@@ -424,6 +424,111 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Builds a texture sampler for an interior pixel. / 내부 화소에 쓸 텍스처 샘플러를 만든다. */
+    private static final String SAMPLER = "var p=g.createProgram();function stage(k,t){var s=g.createShader(k);g.shaderSource(s,t);g.compileShader(s);"
+            + "if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(p,s)}"
+            + "stage(g.VERTEX_SHADER,'attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}');"
+            + "stage(g.FRAGMENT_SHADER,'precision mediump float;uniform sampler2D tex;"
+            + "void main(){gl_FragColor=texture2D(tex,vec2(0.25,0.25));}');"
+            + "g.linkProgram(p);g.useProgram(p);var a=g.getAttribLocation(p,'pos');g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());"
+            + "g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,0,1]),g.STATIC_DRAW);"
+            + "g.vertexAttribPointer(a,2,g.FLOAT,false,0,0);g.enableVertexAttribArray(a);"
+            + "var t=g.TEXTURE_2D,k=g.createTexture(),rgba=g.RGBA,byteType=g.UNSIGNED_BYTE;g.bindTexture(t,k);"
+            + "g.texParameteri(t,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(t,g.TEXTURE_MAG_FILTER,g.NEAREST);"
+            + "g.texParameteri(t,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(t,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);"
+            + "function sample(){g.drawArrays(g.TRIANGLES,0,3);var px=new Uint8Array(4);g.readPixels(60,40,1,1,rgba,byteType,px);"
+            + "return px.join('.')}";
+
+    /** Checks null stores, partial rows, 2D and cube mipmaps, and DOM source conversion.
+     * 빈 저장소, 부분 행, 2D와 큐브 밉맵, DOM 원본 변환을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLTextures() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + SAMPLER
+                    + "g.texImage2D(t,0,rgba,2,2,0,rgba,byteType,null);var r=[sample(),g.getError()];"
+                    + "g.texSubImage2D(t,0,0,0,1,1,rgba,byteType,new Uint8Array([255,0,0,255]));"
+                    + "r.push(sample());g.generateMipmap(t);r.push(g.getError(),g.getTexParameter(t,g.TEXTURE_MIN_FILTER)===g.NEAREST);"
+                    + "g.texSubImage2D(t,0,1,1,2,2,rgba,byteType,null);r.push(g.getError());"
+                    + "g.texImage2D(t,0,rgba,2,2,0,rgba,byteType,new Uint8Array(15));r.push(g.getError(),sample());"
+                    + "var d=new OffscreenCanvas(2,2),ctx=d.getContext('2d');ctx.fillStyle='blue';ctx.fillRect(0,0,2,1);"
+                    + "ctx.fillStyle='lime';ctx.fillRect(0,1,2,1);g.texImage2D(t,0,rgba,rgba,byteType,d);r.push(sample());"
+                    + "g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,true);g.texImage2D(t,0,rgba,rgba,byteType,d);r.push(sample());"
+                    + "g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);"
+                    + "var im=ctx.createImageData(1,1);im.data.set([255,0,0,128]);g.texImage2D(t,0,rgba,rgba,byteType,im);r.push(sample());"
+                    + "g.activeTexture(g.TEXTURE1);var cube=g.createTexture();g.bindTexture(g.TEXTURE_CUBE_MAP,cube);"
+                    + "for(var i=0;i<6;i++)g.texImage2D(g.TEXTURE_CUBE_MAP_POSITIVE_X+i,0,rgba,2,2,0,rgba,byteType,null);"
+                    + "g.generateMipmap(g.TEXTURE_CUBE_MAP);r.push(g.getError(),g.getParameter(g.TEXTURE_BINDING_CUBE_MAP)===cube);"
+                    + "g.deleteTexture(k);g.activeTexture(g.TEXTURE0);r.push(!g.isTexture(k),g.getParameter(g.TEXTURE_BINDING_2D)===null);"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No accelerated device");
+            }
+            Check.equal("0.0.0.0,0,255.0.0.255,0,true,1281,1282,255.0.0.255,0.0.255.255,0.255.0.255,128.0.0.128,0,true,true,true",
+                    result, "texture samples");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+    /** Checks image and video origin checks before driver uploads.
+     * 드라이버 업로드 전에 이미지와 비디오의 출처를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLTextureOrigins() throws Exception {
+        java.io.File file = new java.io.File("build/fixtures", "colors-vp8.webm");
+        SystemVideoProvider video = SystemVideoProvider.create();
+        if (!file.isFile() || video == null || video.canPlayType("video/webm; codecs=vp8").length() == 0) {
+            Check.skip("Requires system VP8 and colors-vp8.webm");
+        }
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        TestHttpServer home = new TestHttpServer(), other = new TestHttpServer();
+        try {
+            panel.setVideoModuleEnabled(true);
+            byte[] movie = NativeLibraryImage.read(new java.io.FileInputStream(file));
+            BufferedImage png = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+            png.setRGB(0, 0, 0xffff0000);
+            java.io.ByteArrayOutputStream encoded = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(png, "png", encoded);
+            // 다른 오리진에서도 같은 자료를 제공해 출처 차이만 비교한다.
+            for (TestHttpServer server : new TestHttpServer[] { home, other }) {
+                server.routeFixed("/i", new TestHttpServer.Response(200).bytes("image/png", encoded.toByteArray()));
+                server.routeFixed("/v", new TestHttpServer.Response(200).bytes("video/webm", movie));
+            }
+            other.start();
+            home.routeFixed("/p", TestHttpServer.Response.html("<canvas width=120 height=80 id=c></canvas>"
+                    + "<img id=i><video id=v></video><script>var g=document.getElementById('c').getContext('webgl');"
+                    + "if(!g)document.title='absent';else{" + SAMPLER
+                    + "var img=document.getElementById('i'),vid=document.getElementById('v'),r=[];"
+                    + "function upload(o){try{g.texImage2D(t,0,rgba,rgba,byteType,o);"
+                    + "return Number(sample().split('.')[0])>200?'red':'wrong'}catch(e){return e.name}}"
+                    + "img.onerror=vid.onerror=function(){document.title='load error'};"
+                    + "img.onload=function(){r.push(upload(img));if(r.length===1)img.src='" + other.url("/i") + "';"
+                    + "else vid.src='/v'};vid.onloadeddata=function(){r.push(upload(vid));"
+                    + "if(r.length===3)vid.src='" + other.url("/v") + "';else document.title=r.join(',')};"
+                    + "img.src='/i'}</script>"));
+            home.start();
+            panel.setPage(home.url("/p"));
+            long until = System.currentTimeMillis() + 8000;
+            // 네 개 리소스의 순차 로딩을 기다린다.
+            while (panel.getTitle().length() == 0 && System.currentTimeMillis() < until) Thread.sleep(20);
+            if ("absent".equals(panel.getTitle()) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                Check.skip("No accelerated device");
+            }
+            Check.equal("red,SecurityError,red,SecurityError", panel.getTitle(),
+                    "upload origins " + home.count("/i") + "/" + other.count("/i") + "/" + home.count("/v") + "/" + other.count("/v"));
+        } finally {
+            panel.disposeKeepingStorage();
+            home.stop();
+            other.stop();
+            drained(initial);
+        }
+    }
+
     /** Exercises both canvas types, settings and script-visible pixels.
      * 두 캔버스 형식과 설정, 스크립트에서 보는 화소를 시험한다.
      * @throws Exception on failure / 실패 시 */
