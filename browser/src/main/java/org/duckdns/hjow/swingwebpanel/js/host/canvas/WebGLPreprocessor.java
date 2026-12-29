@@ -20,11 +20,30 @@ final class WebGLPreprocessor {
     private static final Pattern COMPARE = Pattern.compile("([a-zA-Z_0-9]+)\\s*(?:(==|!=|>=|<=|<|>)\\s*([a-zA-Z_0-9]+))?");
     /** User macros and built-in constants. / 사용자 매크로와 내장 상수다. */
     private final Map<String, String> values = new HashMap<String, String>();
-    /** Single-parameter macros that emit no tokens.
-     * 토큰을 내보내지 않는 단일 매개변수 매크로다. */
-    private final java.util.Set<String> emptyFunctions = new java.util.HashSet<String>();
-    /** Function macro head without a replacement list. / 치환 목록이 없는 함수 매크로 머리다. */
-    private static final Pattern EMPTY_FUNCTION = Pattern.compile("([A-Za-z_]\\w{0,255})\\([A-Za-z_]\\w{0,255}\\)");
+    /** Function-like macro header with a separate replacement list.
+     * 치환 목록과 분리한 함수형 매크로 머리다. */
+    private static final Pattern FUNCTION = Pattern.compile("([A-Za-z_]\\w{0,255})\\(([^()]*)\\)(.*)");
+    /** Active function definitions. / 현재 활성 함수 정의다. */
+    private final Map<String, Macro> functions = new HashMap<String, Macro>();
+    /** Remaining expansion budget shared by all calls in one shader. / 셰이더 전체 호출이 공유하는 남은 전개 한도다. */
+    private int remaining = 262144;
+
+    /** Stores unexpanded parameter names and replacement tokens.
+     * 전개 전 매개변수 이름과 치환 토큰을 보관한다. */
+    private static final class Macro {
+        /** Positional parameters. / 순서가 있는 매개변수다. */
+        final String[] parameters;
+        /** Unexpanded body. / 전개 전 본문이다. */
+        final String body;
+
+        /** Captures a validated definition. / 확인한 정의를 보관한다.
+         * @param parameters arguments / 인수
+         * @param body replacement / 치환 본문 */
+        Macro(String[] parameters, String body) {
+            this.parameters = parameters;
+            this.body = body;
+        }
+    }
 
     /** Driver constants whose values must match the exposed WebGL limits.
      * WebGL에 노출한 상한과 값이 일치해야 하는 드라이버 상수다. */
@@ -106,48 +125,82 @@ final class WebGLPreprocessor {
         return true;
     }
 
-    /** Removes calls whose arguments are discarded without invoking further expansion.
-     * 인수를 추가로 전개하지 않고 버리는 호출을 제거한다.
-     * @param line expanded object macros / 객체 매크로를 치환한 줄
-     * @return filtered text or null for a malformed call / 거른 소스 또는 잘못된 호출이면 null */
-    private String discardCalls(String line) {
-        if (emptyFunctions.isEmpty()) return line;
-        StringBuilder result = new StringBuilder();
-        int i = 0;
-        // 완전한 토큰만 함수 이름으로 인식한다.
-        while (i < line.length()) {
-            int begin = i;
-            // 하나의 식별자 또는 숫자 끝까지 이동한다.
-            while (i < line.length() && (Character.isLetterOrDigit(line.charAt(i)) || line.charAt(i) == '_')) i++;
-            if (i == begin) {
-                result.append(line.charAt(i++));
-                continue;
+    /** Expands calls in complete tokens, keeping nested argument separators intact.
+     * 토큰 단위로 호출을 전개하고 중첩 인수 구분자를 보존한다.
+     * @param line source after object substitution / 객체 치환 뒤 소스
+     * @return text or null on invalid calls or excessive expansion / 전개한 소스 또는 잘못된 호출이나 한도 초과 시 null */
+    private String calls(String line) {
+        if (functions.isEmpty()) return line;
+        // 치환 결과의 호출을 다음 단계에서 처리해 재귀와 증폭의 깊이를 제한한다.
+        for (int pass = 0; pass <= 32; pass++) {
+            StringBuilder result = new StringBuilder();
+            int i = 0, start = 0;
+            boolean changed = false;
+            // 이름만 등장한 함수는 건드리지 않고 완성된 호출만 치환한다.
+            while (i < line.length()) {
+                int begin = i;
+                // 수치 리터럴 내부의 이름은 별도 토큰으로 분리하지 않는다.
+                while (i < line.length() && (Character.isLetterOrDigit(line.charAt(i)) || line.charAt(i) == '_')) i++;
+                if (i == begin) {
+                    i++;
+                    continue;
+                }
+                Macro macro = functions.get(line.substring(begin, i));
+                if (macro == null) continue;
+                int next = i;
+                // 함수 이름과 여는 괄호 사이의 공백과 개행을 소비한다.
+                while (next < line.length() && line.charAt(next) <= ' ') next++;
+                if (next == line.length() || line.charAt(next) != '(') continue;
+                if (pass == 32) return null;
+                int arg = next + 1, level = 1, count = 0;
+                Map<String, String> arguments = new HashMap<String, String>();
+                i = arg;
+                // 호출의 맨 바깥 쉼표만 인수 경계로 사용한다.
+                while (i < line.length() && level != 0) {
+                    char c = line.charAt(i++);
+                    if (c == '(' && ++level > 64 || c == '#') return null;
+                    if (c == ')') level--;
+                    if (level == 0 || level == 1 && c == ',') {
+                        String value = line.substring(arg, i - 1).trim();
+                        if (level == 0 && value.length() == 0 && macro.parameters.length == 0) break;
+                        if (count >= macro.parameters.length) return null;
+                        arguments.put(macro.parameters[count++], value);
+                        arg = i;
+                    }
+                }
+                if (level != 0 || count != macro.parameters.length) return null;
+                String replacement = expand(macro.body, arguments);
+                if (replacement == null) return null;
+                remaining -= 1 + replacement.length() + i - begin;
+                if (remaining < 0) return null;
+                result.append(line, start, begin).append(' ').append(replacement).append(' ');
+                if (result.length() > 65523) return null;
+                start = i;
+                changed = true;
             }
-            String name = line.substring(begin, i);
-            if (!emptyFunctions.contains(name)) {
-                result.append(name);
-                continue;
-            }
-            int next = i;
-            // 이름과 여는 괄호 사이 공백을 건너뛴다.
-            while (next < line.length() && line.charAt(next) <= ' ') next++;
-            if (next == line.length() || line.charAt(next) != '(') {
-                result.append(name);
-                continue;
-            }
-            i = next + 1;
-            int level = 1;
-            // 단일 인수의 괄호 균형을 확인하고 재귀 치환 없이 한 번에 소비한다.
-            while (i < line.length() && level != 0) {
-                char c = line.charAt(i++);
-                if (c == '(' && ++level > 64) return null;
-                if (c == ')') level--;
-                if (c == ',' && level == 1 || c == '#') return null;
-            }
-            if (level != 0) return null;
-            result.append(' ');
+            if (!changed) return line;
+            result.append(line, start, line.length());
+            if (result.length() > 65523) return null;
+            line = expand(result.toString(), values);
+            if (line == null) return null;
         }
-        return result.toString();
+        return null;
+    }
+
+    /** Processes consecutive active lines before a directive changes macro definitions.
+     * 지시문이 매크로 정의를 바꾸기 전에 연속된 활성 줄을 처리한다.
+     * @param pending active lines / 활성 줄
+     * @param output processed lines / 처리한 줄
+     * @return true if expansion stayed within bounds / 한도 안에서 전개하면 참 */
+    private boolean flush(StringBuilder pending, StringBuilder output) {
+        if (pending.length() == 0) return true;
+        String expanded = expand(pending.toString(), values);
+        pending.setLength(0);
+        if (expanded != null) expanded = calls(expanded);
+        if (expanded != null && !limits.isEmpty()) expanded = expand(expanded, limits);
+        if (expanded == null || expanded.length() + output.length() > 65523) return false;
+        output.append(expanded);
+        return true;
     }
 
     /** Reads a bounded integer macro or literal. / 제한된 정수 매크로나 리터럴을 읽는다.
@@ -164,7 +217,7 @@ final class WebGLPreprocessor {
     /** Checks both kinds of definitions. / 두 종류의 정의를 모두 확인한다.
      * @param name macro name / 매크로 이름
      * @return true if present / 존재하면 참 */
-    private boolean defined(String name) { return values.containsKey(name) || emptyFunctions.contains(name); }
+    private boolean defined(String name) { return values.containsKey(name) || functions.containsKey(name); }
 
     /** Tests a conditional directive without evaluating unrestricted expressions.
      * 임의 식을 실행하지 않고 조건 지시문을 판정한다.
@@ -242,20 +295,29 @@ final class WebGLPreprocessor {
             }
             if (!"define".equals(op) && !"undef".equals(op)) return false;
             String[] tokens = rest.split("\\s+", 2);
-            Matcher function = EMPTY_FUNCTION.matcher(rest);
-            boolean empty = "define".equals(op) && function.matches();
-            String key = empty ? function.group(1) : tokens[0];
+            Matcher function = FUNCTION.matcher(rest);
+            boolean callable = "define".equals(op) && function.matches();
+            String key = callable ? function.group(1) : tokens[0];
             if (!key.matches("[A-Za-z_]\\w{0,255}") || key.startsWith("GL_") || key.startsWith("webgl_")
                     || key.startsWith("_webgl_") || key.indexOf("__") >= 0) return false;
             if ("undef".equals(op)) {
-                emptyFunctions.remove(key);
+                functions.remove(key);
                 values.remove(key);
                 return tokens.length == 1;
             }
             String value = tokens.length == 1 ? "" : tokens[1];
-            if (values.size() + emptyFunctions.size() >= 131 || values.containsKey(key) || emptyFunctions.contains(key)) return false;
-            if (empty) {
-                emptyFunctions.add(key);
+            if (values.size() + functions.size() >= 131 || defined(key)) return false;
+            if (callable) {
+                String args = function.group(2).trim(), body = function.group(3).trim();
+                if (args.length() > 4096 || body.length() > 4096 || body.indexOf('#') >= 0) return false;
+                String[] names = args.length() == 0 ? new String[0] : args.split("\\s*,\\s*", -1);
+                if (names.length > 32) return false;
+                java.util.Set<String> seen = new java.util.HashSet<String>();
+                // 매개변수는 한 정의 안에서만 유효하고 같은 이름은 한 번만 사용한다.
+                for (String name : names) {
+                    if (!name.matches("[A-Za-z_]\\w{0,255}") || !seen.add(name)) return false;
+                }
+                functions.put(key, new Macro(names, body));
             } else {
                 // 숫자 하나를 감싼 괄호는 첨자나 반복 경계의 상수 판정 전에 제거한다.
                 if (value.startsWith("(") && value.endsWith(")")) {
@@ -281,25 +343,22 @@ final class WebGLPreprocessor {
      * @return selected shader or null on failure / 선택한 소스 또는 실패 시 null */
     String process(String source) {
         StringBuilder output = new StringBuilder();
+        StringBuilder pending = new StringBuilder();
         boolean first = true;
         String[] lines = source.split("\n", -1);
         // 줄 위치를 유지하면서 활성 분기의 식별자만 치환한다.
         for (int i = 0; i < lines.length; i++) {
-            if (i > 0) output.append('\n');
+            if (i > 0) pending.append('\n');
             String line = lines[i].trim();
             if (enabled[depth] && !valid(lines[i])) return null;
             if (line.startsWith("#")) {
-                if (!directive(line.substring(1).trim(), first)) return null;
+                if (!flush(pending, output) || !directive(line.substring(1).trim(), first)) return null;
             } else if (enabled[depth]) {
-                String expanded = expand(lines[i], values);
-                if (expanded != null) expanded = discardCalls(expanded);
-                if (expanded != null && !limits.isEmpty()) expanded = expand(expanded, limits);
-                if (expanded == null) return null;
-                output.append(expanded);
+                pending.append(lines[i]);
             }
             if (line.length() > 0) first = false;
-            if (output.length() > 65523) return null;
+            if (pending.length() + output.length() > 65523) return null;
         }
-        return depth == 0 ? output.toString() : null;
+        return depth == 0 && flush(pending, output) ? output.toString() : null;
     }
 }

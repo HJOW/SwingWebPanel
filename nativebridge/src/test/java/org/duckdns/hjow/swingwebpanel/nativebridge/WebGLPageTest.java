@@ -405,7 +405,12 @@ public final class WebGLPageTest {
                     + "var good='void main(){gl_Position=vec4(1.);}',r=[ref('1'),ref('2'),ref('j'),ref('j++'),ref('9999999999999'),"
                     + "ref('-1'),ref('0 /* ignored ] */'),check('#define X 1\\n'+good),check('/*'+good),"
                     + "check('#define X 1\\n#define X 2\\n'+good),check('#define X 257\\nuniform vec4 u[X];'+good),"
-                    + "check('#define X(t) t\\n'+good),check('#define GL_ES 2\\n'+good),"
+                    + "check('#define X(t) t\\n'+good),check('#define X(t) t\\nX('+good+')'),"
+                    + "check('#define X(t) t\\nX('+good+',0)'),check('#define X(t,t) t\\n'+good),"
+                    + "check('#define X(t) X(t)\\nX('+good+')'),check('#define X(t) t\\nX('+good),"
+                    + "check('#define X(t) t\\nvoid main(){X(while)(true){}}'),"
+                    + "check('#define X(t) t\\n#define Y(a, b) vec4(a,b)\\nvoid main(){gl_Position=X(Y(\\nvec2(1,0),vec2(0,1)));}'),"
+                    + "check('#define GL_ES 2\\n'+good),"
                     + "check('uniform float webgl_test;'+good),check('void main(){(})'),"
                     + "check('x;'.repeat(32768)+good),check(good),"
                     + "check('#version 100\\n#ifdef GL_ES\\n#ifdef GL_FRAGMENT_PRECISION_HIGH\\n'+good+'\\n#else\\n'+good+'\\n#endif\\n#else\\nbad\\n#endif'),"
@@ -420,7 +425,7 @@ public final class WebGLPageTest {
                 if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
                 Check.skip("No accelerated device");
             }
-            Check.equal("1,0,1,0,0,0,1,1,0,0,0,0,0,0,0,0,1,1,1,0,0,1,1,1,0,0,0,1,0", result, "shader limits");
+            Check.equal("1,0,1,0,0,0,1,1,0,0,0,1,1,0,0,0,0,0,1,0,0,0,0,1,1,1,0,0,1,1,1,0,0,0,1,0", result, "shader limits");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);
