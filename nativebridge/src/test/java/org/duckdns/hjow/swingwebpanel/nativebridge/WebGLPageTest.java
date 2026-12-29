@@ -2003,6 +2003,37 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks combined texture lifetime, depth writes and feedback.
+     * 결합 텍스처의 수명과 깊이 쓰기, 피드백을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2DepthAttach() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var p=program(g,'uniform highp sampler2D s;void main(){color=vec4(texture(s,vec2(.5)).r,0.,0.,1.);}'),r=[],"
+                    + "t=g.TEXTURE_2D,f=g.FRAMEBUFFER,d=g.createTexture(),q=g.DEPTH_STENCIL_ATTACHMENT;g.bindTexture(t,d);"
+                    + "g.texImage2D(t,0,g.DEPTH24_STENCIL8,8,8,0,g.DEPTH_STENCIL,g.UNSIGNED_INT_24_8,null);"
+                    + "g.texParameteri(t,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(t,g.TEXTURE_MAG_FILTER,g.NEAREST);"
+                    + "var h=g.createFramebuffer();g.bindFramebuffer(f,h);g.framebufferTexture2D(f,q,t,d,0);"
+                    + "r.push(g.checkFramebufferStatus(f)===g.FRAMEBUFFER_COMPLETE,g.getFramebufferAttachmentParameter(f,g.STENCIL_ATTACHMENT,g.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME)===d,g.getError());"
+                    + "g.clearBufferfi(g.DEPTH_STENCIL,0,1,0);g.drawArrays(4,0,3);r.push(g.getError());g.bindFramebuffer(f,null);r.push(pixel(),g.getError());"
+                    + "g.bindFramebuffer(f,h);g.deleteTexture(d);r.push(g.checkFramebufferStatus(f)===g.FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT);"
+                    + "g.bindRenderbuffer(g.RENDERBUFFER,g.createRenderbuffer());g.renderbufferStorage(g.RENDERBUFFER,g.DEPTH_COMPONENT24,8,8);"
+                    + "g.framebufferRenderbuffer(f,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,g.getParameter(g.RENDERBUFFER_BINDING));"
+                    + "r.push(g.checkFramebufferStatus(f)===g.FRAMEBUFFER_COMPLETE,g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,true,0,1282,255.0.0.255,0,true,true,0", result, "DepthAttach");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

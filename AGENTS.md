@@ -3580,12 +3580,12 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P74-02-f3. WebGLBuffers·surface.c에서 GPU가 기록한 구간을 회수하고 그리기별 출력량·모드·오버플로를 검사한다. 기본 객체와 복수 객체, 버퍼 부족·중첩과 되읽기를 원본 사례와 대조한다.
     - [ ] P74-02-f4. P74-03-a2·d 구현 후 WebGLConformanceTest에서 simultaneous_binding, transform_feedback, get-buffer-sub-data-validity를 다시 실행해 픽셀 버퍼·질의·동기화와 함께 쓰는 경우를 대조한다.
 - [ ] P74-03. 3D·배열 텍스처, 저장 형식과 샘플러, 다중 출력, 멀티샘플, 프레임버퍼 복사, 질의와 동기화 객체를 구현한다. 층별 화소, 복사 범위, 완료 상태 조회와 폐기 도중 대기 해제를 확인한다.
-  - [ ] P74-03-a. WebGLTextures·WebGLPixels와 surface.c의 픽셀 저장·읽기·저장 형식·샘플링을 두 버전별로 확인한다.
+  - [x] P74-03-a. WebGLTextures·WebGLPixels와 surface.c의 픽셀 저장·읽기·저장 형식·샘플링을 두 버전별로 확인한다.
     - [x] P74-03-a1. ES 3의 RGB8·RGBA8을 RGB·RGBA 바이트 입력과 구별한다. 삭제된 픽셀 버퍼 다음의 texImage2D, 부적합 형식 거부와 색상을 확인한다.
     - [x] P74-03-a2. PACK·UNPACK의 행 길이와 건너뜀, 오프셋과 픽셀 버퍼의 유효 범위를 전송 양쪽에서 대조한다.
       - [x] P74-03-a2a. WebGLPixels·WebGLBuffers에서 행 길이와 건너뜀 상태, readPixels 뷰·PIXEL_PACK_BUFFER 위치 및 부족한 구간을 검사한다. 정렬과 보호 바이트를 확인한다.
       - [x] P74-03-a2b. WebGLTextures에서 형식 배열 및 PIXEL_UNPACK_BUFFER의 원소·바이트 오프셋, 행 선택, 중복 바인딩과 DOM 입력 규칙을 대조한다.
-    - [ ] P74-03-a3. 나머지 정수·실수·깊이·sRGB 저장 형식, 비거듭제곱 크기와 밉맵을 원본 화소와 비교한다.
+    - [x] P74-03-a3. 나머지 정수·실수·깊이·sRGB 저장 형식, 비거듭제곱 크기와 밉맵을 원본 화소와 비교한다.
       - [x] P74-03-a3a. WebGLTextures·WebGLFramebuffers·surface.c에서 ES 3 비거듭제곱 크기와 밉맵, RGB8·RGBA8 렌더버퍼와 sRGB를 1.0과 구분한다. 읽기와 표본 색상을 대조한다.
         - [x] P74-03-a3a1. Khronos npot-video-sizing의 원본 MP4로 WebGLConformanceTest와 SystemVideoSource·Media Foundation 경로를 확인한다. 지원 가능한 경우 실제 영상 크기와 업로드한 텍스처 높이를 원본 SDK에서 대조한다.
       - [x] P74-03-a3b. WebGLTextures·WebGLPixels와 장치 코드에서 RED·RG·RGB·RGBA의 정규화·부호 정규화·압축 성분·실수 저장 및 입력 조합을 검증한다. 1.0 전용 확장과 ES 3 형식을 구분하고 표본을 확인한다.
@@ -3596,11 +3596,13 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [x] P74-03-a3c. 정수 입력과 출력의 부호·크기, 샘플러의 형식 및 readPixels 포맷과 버퍼 전송을 WebGLUniforms·WebGLTextures·WebGLPixels·WebGLFramebuffers와 장치에서 검증한다.
         - [x] P74-03-a3c1. WebGLFormats·WebGLTextures·WebGLFramebuffers·WebGLPixels와 surface.c에서 정수 저장·전송과 부호별 지우기 및 읽기를 구현한다. 원본 FBO의 정수 색상과 배열·픽셀 버퍼 구간을 확인한다.
         - [x] P74-03-a3c2. WebGLUniforms·WebGLTextures에서 정수 샘플러 유형과 필터, 텍스처 단위 충돌을 검사하고 샘플링 결과와 부호 변경 오류를 대조한다.
-      - [ ] P74-03-a3d. 깊이·스텐실 텍스처의 형식·정렬·비교 모드와 연결 제한을 WebGLTextures·WebGLFramebuffers·surface.c에서 검증한다.
+      - [x] P74-03-a3d. 깊이·스텐실 텍스처의 형식·정렬·비교 모드와 연결 제한을 WebGLTextures·WebGLFramebuffers·surface.c에서 검증한다.
         - [x] P74-03-a3d1. WebGLFormats·WebGLTextures·surface.c에 깊이·스텐실 저장과 형식 배열·빈 저장소, 비교 함수와 그림자 샘플러를 연결한다. 실제 표본과 미지원 조합을 대조한다.
-        - [ ] P74-03-a3d2. WebGLFramebuffers·surface.c에서 깊이·스텐실 연결, 삭제·수명과 렌더버퍼 형식을 대조한다. 깊이 검사 및 그리기 중 피드백을 확인한다.
+        - [x] P74-03-a3d2. WebGLFramebuffers·surface.c에서 깊이·스텐실 연결, 삭제·수명과 렌더버퍼 형식을 대조한다. 깊이 검사 및 그리기 중 피드백을 확인한다.
   - [ ] P74-03-b. 3D·배열 및 불변 텍스처와 샘플러의 생성·전송·복사·질의를 검증한다.
     - [ ] P74-03-b1. WebGLTextures·WebGLPixels·surface.c에 3D와 2D 배열 대상, texImage3D·texSubImage3D, 행·이미지 건너뜀과 층 선택을 구현한다. tex-unpack-params 원본 3개와 층별 표본을 대조한다.
+      - [ ] P74-03-b1i. WebGLTextures·WebGLPixels·WebGLContext와 surface.c에서 TEXTURE_3D 및 TEXTURE_2D_ARRAY의 형식 배열·픽셀 버퍼 업로드와 층별 밉맵 검사를 연결한다. 층별 표본 및 건너뛰기, 초과 위치를 확인한다.
+      - [ ] P74-03-b1ii. WebGLTextures의 DOM 이미지 층별 잘라내기와 WebGLFramebuffers의 framebufferTextureLayer를 연결한다. 각 층의 실제 화소와 원본 tex-unpack-params 세 페이지를 비교한다.
     - [ ] P74-03-b2. WebGLTextures와 장치에 texStorage2D·3D와 불변 단계 질의, 부분 갱신·복사 제한을 구현한다. 재할당 실패와 밉맵·층별 결과를 확인한다.
     - [ ] P74-03-b3. WebGLContext·WebGLTextures와 장치에 샘플러의 생성·바인딩·설정·삭제를 구현하고 단위별 표본, 필터 제한, 문맥 복원 후 무효화를 확인한다.
       - [ ] P74-03-b3a. WebGLSamplers·WebGLTextures·surface.c에서 샘플러 생성·삭제·소유권과 설정·필터 우선순위·복원을 대조한다.

@@ -696,6 +696,10 @@ static int allocateRenderbuffer(Surface *s, unsigned format, int width, int heig
             point = COLOR_ATTACHMENT0;
             break;
         case 0x8056: case 0x8057: case 0x8d62: point = COLOR_ATTACHMENT0; break;
+        case 0x81a6: case 0x8cac: case 0x88f0: case 0x8cad:
+            if (!s->GetInteger64v) return 0x500;
+            point = DEPTH_ATTACHMENT;
+            break;
         case 0x81a5: point = DEPTH_ATTACHMENT; break;
         case 0x8d48: point = STENCIL_ATTACHMENT; break;
         case 0x84f9: format = 0x88f0; point = DEPTH_ATTACHMENT; break;
@@ -709,7 +713,7 @@ static int allocateRenderbuffer(Surface *s, unsigned format, int width, int heig
     if (!temp) return -1;
     s->BindFramebuffer(FRAMEBUFFER, temp);
     s->FramebufferRenderbuffer(FRAMEBUFFER, point, RENDERBUFFER, s->userRb);
-    if (format == 0x88f0) s->FramebufferRenderbuffer(FRAMEBUFFER, STENCIL_ATTACHMENT, RENDERBUFFER, s->userRb);
+    if (format == 0x88f0 || format == 0x8cad) s->FramebufferRenderbuffer(FRAMEBUFFER, STENCIL_ATTACHMENT, RENDERBUFFER, s->userRb);
     int valid = s->CheckFramebufferStatus(FRAMEBUFFER) == COMPLETE;
     if (valid && integer) {
         int zero[4] = { 0 };
@@ -744,7 +748,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     int arity = 2;
     switch (op) {
         case 126: case 119: case 116: case 117: case 54: case 60: case 67: case 69: case 102: arity = 3; break;
-        case 123: case 22: case 23: case 24: case 40: case 83: case 90: case 91:
+        case 130: case 123: case 22: case 23: case 24: case 40: case 83: case 90: case 91:
         case 92: case 94: arity = 4; break;
         case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
         case 128: case 20: arity = 6; break;
@@ -1076,6 +1080,10 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
                 s->FramebufferRenderbuffer(FRAMEBUFFER, DEPTH_ATTACHMENT, RENDERBUFFER, param);
                 s->FramebufferRenderbuffer(FRAMEBUFFER, STENCIL_ATTACHMENT, RENDERBUFFER, param);
             } else s->FramebufferRenderbuffer(FRAMEBUFFER, object, RENDERBUFFER, param);
+            break;
+        case 130:
+            if (!s->GetInteger64v || !s->userFbo || param == s->texture || v[3] < 0 || v[3] > 12) return 0x502;
+            s->FramebufferTexture2D(FRAMEBUFFER, object, (unsigned)v[2], param, v[3]);
             break;
         case 69:
             if (!s->userFbo || count != 3 || param == s->texture) return 0x0502;
