@@ -642,7 +642,7 @@ final class WebGLContext {
                 "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" },
                 new String[] { "createSampler0", "deleteSampler1", "bindSampler2", "isSampler1",
-                "getSamplerParameter2", "samplerParameteri3", "samplerParameterf3", "readBuffer1", "drawBuffers1", "copyTexSubImage3D9", "texStorage2D5", "texStorage3D6", "framebufferTextureLayer5", "texImage3Da", "texSubImage3Db", "clearBufferiv3", "clearBufferuiv3", "clearBufferfv3", "clearBufferfi4",
+                "getSamplerParameter2", "samplerParameteri3", "samplerParameterf3", "getInternalformatParameter3", "renderbufferStorageMultisample5", "readBuffer1", "drawBuffers1", "copyTexSubImage3D9", "texStorage2D5", "texStorage3D6", "framebufferTextureLayer5", "texImage3Da", "texSubImage3Db", "clearBufferiv3", "clearBufferuiv3", "clearBufferfv3", "clearBufferfi4",
                 "createTransformFeedback0", "bindTransformFeedback2", "deleteTransformFeedback1", "isTransformFeedback1",
                 "beginTransformFeedback1", "pauseTransformFeedback0", "resumeTransformFeedback0", "endTransformFeedback0",
                 "transformFeedbackVaryings3", "getTransformFeedbackVarying2",
@@ -819,6 +819,15 @@ final class WebGLContext {
             if ("getVertexAttribOffset".equals(name)) return Js.num(0);
             if (name.startsWith("create")) return lostObject(bridge, name, args);
             return name.startsWith("get") ? Js.NULL : Js.UNDEFINED;
+        }
+        if ("getInternalformatParameter".equals(name)) {
+            int target = Ops.toInt32(args[0]), format = Ops.toInt32(args[1]), param = Ops.toInt32(args[2]);
+            if (target != 0x8d41 || param != 0x80a9) {
+                fail(0x500);
+                return Js.NULL;
+            }
+            int[] samples = frames.supported(format);
+            return samples == null ? Js.NULL : WebGLState.vector(r, null, samples);
         }
         if ("getSupportedExtensions".equals(name)) return textures.extensions(r);
         if ("getExtension".equals(name)) {

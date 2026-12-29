@@ -68,6 +68,8 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void, GetInternalformativ, (unsigned, unsigned, unsigned, int, int *)) \
+    X(void, RenderbufferStorageMultisample, (unsigned, int, unsigned, int, int)) \
     X(void, GetFramebufferAttachmentParameteriv, (unsigned, unsigned, unsigned, int *)) \
     X(void, DrawBuffers, (int, const unsigned *)) X(void, ReadBuffer, (unsigned)) \
     X(void, GenSamplers, (int, unsigned *)) X(void, DeleteSamplers, (int, const unsigned *)) \
@@ -738,7 +740,7 @@ static int immutableTexture(JNIEnv *env, Surface *s, const jint *v) {
 }
 
 /* 저장 후 임시 대상에 붙여 초기화한다. 부분 실패한 저장 공간은 절대로 사용하지 않는다. */
-static int allocateRenderbuffer(Surface *s, unsigned format, int width, int height) {
+static int allocateRenderbuffer(Surface *s, unsigned format, int width, int height, int samples) {
     unsigned point;
     int integer = 0;
     if (!s->userRb) return 0x0502;
@@ -776,8 +778,13 @@ static int allocateRenderbuffer(Surface *s, unsigned format, int width, int heig
         case 0x84f9: format = 0x88f0; point = DEPTH_ATTACHMENT; break;
         default: return 0x0500;
     }
-    s->RenderbufferStorage(RENDERBUFFER, format, width, height);
-    if (s->GetError()) return -1;
+    if (samples) {
+        if (!s->RenderbufferStorageMultisample || integer || samples < 0 || samples > 64) return 0x502;
+        if ((int64_t)samples * width * height > 16777216) return 0x505;
+        s->RenderbufferStorageMultisample(RENDERBUFFER, samples, format, width, height);
+    } else s->RenderbufferStorage(RENDERBUFFER, format, width, height);
+    int error = (int)s->GetError();
+    if (error) return error;
     if (!width || !height) return 0;
     unsigned temp = 0;
     s->GenFramebuffers(1, &temp);
@@ -819,13 +826,14 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     int arity = 2;
     switch (op) {
         case 146: case 140: case 141: case 142: case 126: case 119: case 116: case 117: case 54: case 60: case 67: case 69: case 102: arity = 3; break;
-        case 133: case 130: case 123: case 22: case 23: case 24: case 40: case 83: case 90: case 91:
+        case 148: case 133: case 130: case 123: case 22: case 23: case 24: case 40: case 83: case 90: case 91:
         case 92: case 94: arity = 4; break;
         case 143: case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
         case 128: case 20: arity = 6; break;
         case 136: case 134: case 129: case 55: case 56: case 104: arity = 8; break;
         case 135: case 113: arity = 9; break;
         case 131: case 132: arity = 11; break;
+        case 147: arity = 16; break;
         default: break;
     }
     if (count != arity) return 0x0501;
@@ -1168,7 +1176,29 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             if (s->userRb == object) s->userRb = 0;
             s->DeleteRenderbuffers(1, &object);
             break;
-        case 67: return count == 3 ? allocateRenderbuffer(s, object, v[1], v[2]) : 0x0501;
+        case 67: return allocateRenderbuffer(s, object, v[1], v[2], 0);
+        case 147: {
+            if (!s->GetInternalformativ) return 0x502;
+            int n = 0;
+            s->GetInternalformativ(RENDERBUFFER, object, 0x9380, 1, &n);
+            int error = (int)s->GetError();
+            if (error) return error;
+            if (n < 0 || n > 15) return 0x505;
+            v[0] = n;
+            int supported[15] = { 0 };
+            if (n) s->GetInternalformativ(RENDERBUFFER, object, 0x80a9, n, supported);
+            // Windows의 jint와 GL 정수는 같은 크기지만 포인터 자료형이 다르다.
+            for (int i = 0; i < n; i++) v[i + 1] = supported[i];
+            (*env)->SetIntArrayRegion(env, values, 0, n + 1, v);
+            return (int)s->GetError();
+        }
+        case 148: {
+            if (!s->RenderbufferStorageMultisample) return 0x502;
+            int error = allocateRenderbuffer(s, object, v[1], v[2], v[3]);
+            if (error) return error;
+            s->GetRenderbufferParameteriv(RENDERBUFFER, 0x8cab, &result);
+            break;
+        }
         case 68:
             if (!s->userFbo || (param && param == s->auxiliary)) return 0x0502;
             if (object == 0x821a) {

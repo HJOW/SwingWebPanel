@@ -170,7 +170,9 @@ final class WebGLState {
         case 0x80c8: return Js.num(factors[1]);
         case 0x80cb: return Js.num(factors[2]);
         case 0x80ca: return Js.num(factors[3]);
-        case 0x80a8: case 0x80a9: return Js.num(0);
+        case 0x80a8: case 0x80a9:
+            int samples = gl.frames.samples(false);
+            return Js.num(key == 0x80a8 && samples > 0 ? 1 : samples);
         case 0x80aa: return Js.num(coverage);
         case 0x80ab: return Js.bool(invert);
         case 0x8038: return Js.num(factor);

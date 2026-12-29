@@ -2270,6 +2270,35 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks sample allocation, mismatches and direct read rejection.
+     * 표본 할당과 불일치 및 직접 읽기 거부를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Samples() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],f=g.FRAMEBUFFER,k=g.COLOR_ATTACHMENT0,t=g.RENDERBUFFER,b=g.createRenderbuffer(),a=g.RGBA8;"
+                    + "var v=g.getInternalformatParameter(t,a,g.SAMPLES);r.push(v instanceof Int32Array,v[0]>=4,g.getInternalformatParameter(t,g.RGBA8UI,g.SAMPLES).length);"
+                    + "g.bindFramebuffer(f,g.createFramebuffer());g.bindRenderbuffer(t,b);g.renderbufferStorageMultisample(t,1,a,4,4);"
+                    + "var n=g.getRenderbufferParameter(t,g.RENDERBUFFER_SAMPLES);g.framebufferRenderbuffer(f,k,t,b);"
+                    + "r.push(n>0,g.getParameter(g.SAMPLES)===n,g.getParameter(g.SAMPLE_BUFFERS),g.checkFramebufferStatus(f)===g.FRAMEBUFFER_COMPLETE,g.getError());"
+                    + "g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(4));r.push(g.getError());"
+                    + "g.renderbufferStorageMultisample(t,4,a,4096,4096);r.push(g.getError(),g.getRenderbufferParameter(t,g.RENDERBUFFER_WIDTH));"
+                    + "g.renderbufferStorageMultisample(t,1,g.RGBA8UI,4,4);r.push(g.getError());"
+                    + "b=g.createRenderbuffer();g.bindRenderbuffer(t,b);g.renderbufferStorage(t,g.DEPTH_COMPONENT16,4,4);"
+                    + "g.framebufferRenderbuffer(f,g.DEPTH_ATTACHMENT,t,b);r.push(g.checkFramebufferStatus(f)===g.FRAMEBUFFER_INCOMPLETE_MULTISAMPLE,g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,true,0,true,true,1,true,0,1282,1285,4,1282,true,0", result, "Samples");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

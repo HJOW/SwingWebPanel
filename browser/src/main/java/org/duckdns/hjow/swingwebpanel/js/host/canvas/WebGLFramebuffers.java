@@ -81,6 +81,10 @@ final class WebGLFramebuffers {
     static final class Render extends Handle {
         /** Allocated storage. / 할당된 저장 공간이다. */
         Level level = new Level(0, 0, 0x8056, 0);
+        /** Actual sample count. / 실제 표본 수다. */
+        int samples;
+        /** Current byte reservation. / 현재 예약한 바이트다. */
+        int reserved;
         /** References from framebuffers. / 프레임버퍼에서 참조하는 수다. */
         int refs;
         /** Starts without storage. / 저장 공간 없이 시작한다.
@@ -198,7 +202,7 @@ final class WebGLFramebuffers {
         Frame frame = read ? reader : this.frame;
         if (frame == null) return 0x8cd5;
         Level base = null;
-        int auxiliary = 0;
+        int auxiliary = 0, count = -1;
         // 서로 다른 깊이·스텐실 연결은 장치 지원과 무관하게 금지된다.
         for (int i = 0; i < colors + 3; i++) {
             boolean color = i == 0 || i > 3;
@@ -217,6 +221,9 @@ final class WebGLFramebuffers {
             }
             Level l = level(frame, i);
             if (l == null || l.width == 0 || l.height == 0 || frame.slots[i] instanceof Texture && frame.layers[i] >= l.depth) return 0x8cd6;
+            int samples = frame.slots[i] instanceof Render ? ((Render)frame.slots[i]).samples : 0;
+            if (count >= 0 && count != samples) return 0x8d56;
+            count = samples;
             // 실수 텍스처의 색 출력 확장은 별도이며 현재는 표본 읽기만 지원한다.
             int integer = WebGLFormats.integer(l.storage);
             if (color && integer == 0 && (l.type == 0x1406 || l.type == 0x140b || l.type == 0x1400)) return 0x8cd6;
@@ -270,7 +277,7 @@ final class WebGLFramebuffers {
      * @return whether usable / 사용 가능 여부 */
     boolean ready(boolean read) {
         if (status(read) != 0x8cd5) gl.fail(0x506);
-        else if (read && (reader == null ? backRead == 0 : source() == null)) gl.fail(0x502);
+        else if (read && (reader == null ? backRead == 0 : source() == null || samples(true) != 0)) gl.fail(0x502);
         else return true;
         return false;
     }
@@ -281,7 +288,7 @@ final class WebGLFramebuffers {
     private void release(Render r) {
         if (r.deleted && r.refs == 0) {
             gl.object(66, r.id, 0, null);
-            bytes -= WebGLFormats.reserve(r.level.storage) * r.level.width * r.level.height;
+            bytes -= r.reserved;
             count--;
         }
     }
@@ -426,21 +433,69 @@ final class WebGLFramebuffers {
 
 
 
+    /** Gets the sample count at a framebuffer binding. / 프레임버퍼의 표본 수를 조회한다.
+     * @param read use the read binding / 읽기 바인딩 사용 여부
+     * @return samples per pixel or zero / 화소당 표본 수 또는 0 */
+    int samples(boolean read) {
+        Frame f = read ? reader : frame;
+        if (f == null) return 0;
+        // 완전한 대상의 연결은 모두 동일한 표본 수를 가진다.
+        for (JsObject slot : f.slots) if (slot instanceof Render) return ((Render)slot).samples;
+        return 0;
+    }
+
+    /** Queries device sample counts for renderable formats. / 렌더링 가능한 형식별 장치 표본 수를 조회한다.
+     * @param format storage format / 저장 형식
+     * @return supported counts or null on error / 지원 개수 또는 오류 시 null */
+    int[] supported(int format) {
+        int[] desc = WebGLFormats.find(format);
+        if (format != 0x8d48 && (desc == null || desc[1] == 0x8d98 || desc[2] == 0x1400 && WebGLFormats.integer(format) == 0
+                || format == 0x8c41 || format == 0x8c3a || format == 0x8c3d || !WebGLFormats.depth(format)
+                && (desc[2] == 0x1406 || desc[2] == 0x140b))) {
+            gl.fail(0x500);
+            return null;
+        }
+        if (WebGLFormats.integer(format) != 0) return new int[0];
+        int[] values = new int[16];
+        values[0] = format;
+        if (!gl.vertex(147, values, null)) return null;
+        return java.util.Arrays.copyOfRange(values, 1, 1 + values[0]);
+    }
+
     /** Allocates initialized storage with a per-context limit. / 컨텍스트 한도 내에서 초기화한 공간을 할당한다.
-     * @param args storage arguments / 저장 인수 */
-    private void storage(JsValue[] args) {
-        int format = Ops.toInt32(args[1]), w = Ops.toInt32(args[2]), h = Ops.toInt32(args[3]);
+     * @param args storage arguments / 저장 인수
+     * @param multi accepts a sample count / 표본 수 지정 여부 */
+    private void storage(JsValue[] args, boolean multi) {
+        int requested = multi ? Ops.toInt32(args[1]) : 0;
+        int pos = multi ? 2 : 1;
+        int format = Ops.toInt32(args[pos]), w = Ops.toInt32(args[pos + 1]), h = Ops.toInt32(args[pos + 2]);
         int limit = Math.min(4096, gl.object(73, 0x84e8, 0, null));
         if (render == null) gl.fail(0x502);
         else if (format == 0x8c43 && !textures.hasSrgb()) gl.fail(0x500);
-        else if (w < 0 || h < 0 || w > limit || h > limit) gl.fail(0x501);
+        else if (w < 0 || h < 0 || w > limit || h > limit || requested < 0) gl.fail(0x501);
         else {
-            int total = bytes + WebGLFormats.reserve(format) * w * h
-                    - WebGLFormats.reserve(render.level.storage) * render.level.width * render.level.height;
-            if (total > 67108864) gl.fail(0x505);
-            else if (gl.vertex(67, new int[] { format, w, h }, null)) {
+            int chosen = 0;
+            if (requested != 0) {
+                int[] options = supported(format == 0x84f9 ? 0x88f0 : format);
+                if (options == null) return;
+                // 요청 이상으로 지원하는 가장 작은 표본 수를 예약한다.
+                for (int option : options) {
+                    if (option >= requested && (chosen == 0 || chosen > option)) chosen = option;
+                }
+                if (chosen == 0) {
+                    gl.fail(0x502);
+                    return;
+                }
+            }
+            long cost = (long)WebGLFormats.reserve(format) * w * h * Math.max(1, chosen);
+            if (bytes - render.reserved + cost > 67108864) gl.fail(0x505);
+            else {
+                int[] command = { format, w, h, chosen };
+                if (chosen == 0 ? !gl.vertex(67, new int[] { format, w, h }, null) : !gl.vertex(148, command, null)) return;
+                render.samples = chosen == 0 ? 0 : command[0];
                 render.level = new Level(w, h, format, 0);
-                bytes = total;
+                bytes += (int)cost - render.reserved;
+                render.reserved = (int)cost;
             }
         }
     }
@@ -639,7 +694,7 @@ final class WebGLFramebuffers {
         if (name.startsWith("check")) return Js.num(status(target == 0x8ca8));
         if (name.startsWith("framebuffer") || name.startsWith("getFramebuffer")) return attach(name, args, target == 0x8ca8);
         if (name.startsWith("renderbuffer")) {
-            storage(args);
+            storage(args, name.endsWith("Multisample"));
             return Js.UNDEFINED;
         }
         if (name.startsWith("getRenderbuffer")) {
@@ -648,6 +703,7 @@ final class WebGLFramebuffers {
             else if (key == 0x8d42) return Js.num(render.level.width);
             else if (key == 0x8d43) return Js.num(render.level.height);
             else if (key == 0x8d44) return Js.num(render.level.format);
+            else if (gl.second && key == 0x8cab) return Js.num(render.samples);
             else if (key >= 0x8d50 && key <= 0x8d55) return Js.num(gl.object(71, key, 0, null));
             else gl.fail(0x500);
             return Js.NULL;
