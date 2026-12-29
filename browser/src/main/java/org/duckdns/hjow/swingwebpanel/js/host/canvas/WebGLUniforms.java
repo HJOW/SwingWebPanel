@@ -365,13 +365,26 @@ final class WebGLUniforms {
         boolean integer = name.endsWith("i") || name.endsWith("iv");
         int width = name.charAt(matrix ? 13 : 7) - '0';
         int count = width;
+        long offset = 0;
         JsObject array = null;
         if (name.endsWith("v")) {
             JsValue input = args[matrix ? 2 : 1];
             if (!(input instanceof JsObject)) throw JsException.typeError("Expected a uniform sequence");
             array = (JsObject) input;
-            double length = Ops.toLength(array.get("length"));
-            // 정수 변환에서 큰 길이가 최댓값으로 잘리기 전에 원래 길이를 검사한다.
+            long length = (long) Ops.toLength(array.get("length"));
+            int start = matrix ? 3 : 2;
+            if (gl.second && args.length > start) {
+                // 오프셋 단위는 바이트가 아닌 배열 원소다. unsigned long long 변환 후 범위를 검사한다.
+                double number = Ops.toInteger(args[start]);
+                if (!Double.isInfinite(number)) offset = (long) (number % 18446744073709551616.0);
+                long requested = args.length > start + 1 ? Ops.toUint32(args[start + 1]) : 0;
+                if (offset < 0 || offset > length || requested > length - offset) {
+                    gl.fail(0x501);
+                    return;
+                }
+                length = requested == 0 ? length - offset : requested;
+            }
+            // 선택된 구간만 복사하고 정수 변환 전에 한도를 검사한다.
             if (length > 65536) {
                 gl.fail(0x501);
                 return;
@@ -385,7 +398,7 @@ final class WebGLUniforms {
         ByteBuffer data = ByteBuffer.allocate(4 * count).order(ByteOrder.nativeOrder());
         // 변환 중 자바스크립트가 프로그램을 바꿀 수 있으므로 위치는 변환 뒤에 확인한다.
         for (int i = 0; i < count; i++) {
-            JsValue v = array == null ? args[i + 1] : array.get(Integer.toString(i));
+            JsValue v = array == null ? args[i + 1] : array.get(Long.toString(offset + i));
             if (integer) data.putInt(Ops.toInt32(v));
             else data.putFloat((float) Ops.toNumber(v));
         }

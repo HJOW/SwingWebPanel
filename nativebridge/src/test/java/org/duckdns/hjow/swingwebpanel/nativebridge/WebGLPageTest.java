@@ -1035,6 +1035,33 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Verifies source ranges in units of elements.
+     * 원소 단위 uniform 입력 구간을 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2UniformRange() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "function sample(g){"+ LAYERS
+                    + "var v=new Float32Array([7,7,1,0,0,1,7]).subarray(1,7);g.uniform4fv(paint,v,1,4);"
+                    + "var r=[g.getError(),g.getUniform(p,paint).join('.')];g.uniform4fv(paint,[9,0,1,0,1],1,0);"
+                    + "g.drawArrays(g.TRIANGLES,0,3);r.push(g.getError(),pixel());"
+                    + "g.uniform4fv(paint,v,-1,4);r.push(g.getError());g.uniform4fv(paint,v,3,4);r.push(g.getError());"
+                    + "g.uniform4fv(paint,v,4294967297,4);r.push(g.getError());g.uniform4fv(paint,v,6);r.push(g.getError());"
+                    + "g.uniform4fv(paint,[0,0,1,1],1,1);r.push(g.getError(),g.getUniform(p,paint).join('.'));return r}"
+                    + "var r=sample(g),h=document.createElement('canvas').getContext('webgl');r.push(sample(h).slice(-2).join('/'));"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0,1.0.0.1,0,0.255.0.255,1281,1281,1281,1281,1281,0.1.0.1,0/0.0.1.1", result, "UniformRange");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
