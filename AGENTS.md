@@ -3643,9 +3643,9 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [x] P74-04-b2b. WebGLPrograms와 선언 처리에서 ES 3.00 배열 생성·암시적 크기·상수식·한정자 순서와 유효 범위를 검사하고 dEQP data의 arrays·constant_expressions·qualification_order 등 차이를 분류해 검증한다.
         - [x] P74-04-b2b1. WebGLPrograms·WebGLShaderLoops와 배열 크기 처리에서 암시적 생성자 길이, 초기화된 배열, 정수 상수식, 배열 길이와 직접 생성한 배열의 첨자를 처리한다. arrays·constant_expressions 원본 및 한도 초과를 검사한다.
         - [x] P74-04-b2b2. WebGLStage·WebGLPrograms에서 invariant를 비롯한 ES 3.00 한정자 순서와 입출력 호환을 대조하고 qualification_order 원본과 컴파일·링크 거부를 확인한다.
-      - [ ] P74-04-b2c. WebGLShaderLoops와 WebGLPrograms에서 ES 3.00의 for·while·do 및 조건식 범위를 안전한 실행 한도 안에서 지원하고 원본 반복문·함수·범위 시험을 대조한다.
+      - [x] P74-04-b2c. WebGLShaderLoops와 WebGLPrograms에서 ES 3.00의 for·while·do 및 조건식 범위를 안전한 실행 한도 안에서 지원하고 원본 반복문·함수·범위 시험을 대조한다.
         - [x] P74-04-b2c1. WebGLShaderLoops·WebGLPrograms에서 ES 3.00 반복문의 조건·부작용과 단일·복합 본문, break·continue·return에 공통 반복 한도를 적용한다. functions·scoping, 단락 평가와 부작용 원본을 검사한다.
-        - [ ] P74-04-b2c2. WebGLConformanceTest로 shaderloop_for·while·do_while 실행을 대조하고 동적 반복과 정적 전개 차이 및 잔여 실패를 검증한다.
+        - [x] P74-04-b2c2. WebGLConformanceTest로 shaderloop_for·while·do_while 실행을 대조하고 동적 반복과 정적 전개 차이 및 잔여 실패를 검증한다.
       - [ ] P74-04-b2d. WebGLTextures와 WebGLConformanceTest에서 texturestatequery 등 상태 질의와 창·워커의 입력 사례를 대조하고 오류를 수정한다.
         - [x] P74-04-b2d1. WebGLTextures에서 texParameterf 단계 반올림과 RGB8 불변 저장소의 논리 예약량을 검증하고 texturestatequery의 초기·변경 상태를 대조한다.
         - [x] P74-04-b2d2. WebGLTextures·WebGLFormats에서 크기·원본·형식 오류의 우선순위를 확인한다. tex-3d-size-limit·tex-image-with-bad-args·tex-input-validation 및 원본 차이 시험을 대조한다.

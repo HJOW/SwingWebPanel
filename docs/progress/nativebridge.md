@@ -424,3 +424,7 @@ WebGLPageTest의 BridgeWebGLImageReady는 두 버전에서 PNG를 할당한 직�
 ### P74-04-b2d4 비영 기준 단계 (2026-12-29)
 
 Windows AMD Radeon ES 3에서 가변 RGBA8의 2~4단계만 채우고 8×8을 2×2로 축소하면 4단계 대신 2단계를 선택했다. 0~1단계까지 채우거나 불변 저장소를 사용한 대조군 및 Linux D3D12는 올바른 색이었다. Windows ATI Technologies Radeon 장치에서만 가변 RGBA8 2D 텍스처의 앞 단계가 누락되거나 일치하지 않고 축소 단계가 여럿이면 그리기 동안 GPU에서 해당 범위를 복사한다. 저장량과 복사 비용이 추가되며 다른 형식·큐브·입체 텍스처의 같은 장치 문제까지 검증하지 않았다. BridgeWebGL2PartialMip는 서로 다른 기본 단계, 재생성, 읽기 대상과 활성 텍스처 복구를 확인한다. SDK mip185의 mipmap-fbo와 tex-mipmap-levels는 40개 검사 모두 통과했다.
+
+### P74-04-b2c2 반복문 전체 원본 (2026-12-29)
+
+Windows x64 JRE 6u45의 SDK 2.0.0 loopwide180에서 페이지마다 600초까지 대기해 shaderloop_for 8,002,103개, shaderloop_while 8,002,103개, shaderloop_do_while 7,752,042개 보고가 모두 통과했다. 전체 소요 시간은 1,091,720ms였다. 이는 부모 시험 콜백의 집계이며 고유한 셰이더 수가 아니다. ES 1.00의 상수 반복 전개와 달리 ES 3.00은 조건과 부작용을 보존하고 셰이더 실행당 3,072회로 반복을 제한한다. 더 긴 입력의 결과는 다를 수 있다.
