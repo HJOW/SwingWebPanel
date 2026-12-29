@@ -566,3 +566,10 @@ WSLg D3D12에서 `UNSIGNED_INT_24_8`의 깊이를 0으로 고정하고 하위 �
 
 - nativebridge/build.bat 및 build.sh로 Windows MSVC, Linux GCC 15의 x64와 ARM64 라이브러리를 빌드했다. ARM64는 실행하지 못했다.
 - JRE 6u45 Windows와 WSLg JRE 17의 `BridgeWebGL2Depth` 각각 6/6 통과. 참조값 1.1, -0.1, 0.5를 고정소수점과 실수 깊이에서 대조했다. 가위 검사로 가려진 위치에 부분 갱신한 깊이와 스텐실 109를 독립적으로 확인했다. 스텐실 비교값 108은 그려지지 않았으며 입력 배열, 가위 검사 및 양쪽 프레임버퍼 바인딩을 유지했다.
+
+### P74-04-b2e4b3c2 및 P74-04-b2e4b3 원본 대조 (2026-12-29)
+
+[WSLg와 Windows 선택 시험](webgl2-wslg-20261229.tsv)은 초기 2,669개 인덱스와 원본 경로에 맞춰 검증했다. Windows 표시가 없는 열은 Linux x64 WSLg D3D12 JRE 17이다. 숫자는 페이지 안의 통과/실패/건너뜀 보고 수이며 `-`는 미선택이다.
+
+- linux2v205에서 48개 중 41개 통과, 5개 실패, 2개 시간 초과였다. 깊이 비교가 중단된 두 페이지에서 0.5를 기준으로 DEPTH24_STENCIL8 화소 오차가 보고됐다. 수정 뒤 `textureshadow/2d_nearest_mipmap_nearest_less_or_equal.html` 31,898건과 `2d_nearest_mipmap_nearest_less.html` 21,146건이 두 장치 모두 통과했다. lshadow209의 대기는 65초, Windows wshadow209는 80초였다.
+- 동일한 48개를 110초 대기로 다시 실행한 l48v209는 45개 통과, 3개 실패였다. 그림자 비교, 반복문 부수 효과, 텍스처 오프셋 시험이 통과했으며 문맥·균일 변수·부동소수점 전송 등도 재확인했다. 남은 세 페이지는 Windows와 같은 negativefragmentapi의 대기 오류 코드, framebuffer-test의 정의되지 않은 속성, uninitialized-test-2의 스크립트 단계 한도다. graytwo206의 별도 영상 2건은 48개 통계에서 제외했다. 두 장치 모두 전체 적합성 미확인이다.

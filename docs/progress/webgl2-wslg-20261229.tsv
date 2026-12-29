@@ -1,0 +1,51 @@
+index	page	linux2v205	graytwo206	linglsl207	glsl207_windows	lshadow209	wshadow209_windows	l48v209
+684	tests/conformance/textures/misc/texture-srgb-upload.html	-	PASS 7/0/0	-	-	-	-	-
+689	tests/conformance/textures/misc/texture-video-transparent.html	-	PASS 242/0/0	-	-	-	-	-
+1299	tests/deqp/functional/gles3/textureshadow/2d_nearest_mipmap_nearest_less_or_equal.html	TIMEOUT 110298/2/0 TIME_LIMIT	-	-	-	PASS 31898/0/0	PASS 31898/0/0	PASS 31898/0/0
+1301	tests/deqp/functional/gles3/textureshadow/2d_nearest_mipmap_nearest_less.html	TIMEOUT 77799/1/0 TIME_LIMIT	-	-	-	PASS 21146/0/0	PASS 21146/0/0	PASS 21146/0/0
+1570	tests/deqp/functional/gles3/uniformapi/value_assigned.html	PASS 76267/0/0	-	-	-	-	-	PASS 76267/0/0
+1630	tests/deqp/functional/gles3/negativefragmentapi.html	FAIL 20/1/0	-	-	-	-	-	FAIL 20/1/0
+1676	tests/conformance2/context/constants-and-properties-2.html	PASS 4/0/0	-	-	-	-	-	PASS 4/0/0
+1677	tests/conformance2/context/context-attributes-depth-stencil-antialias-obeyed.html	PASS 10/0/0	-	-	-	-	-	PASS 10/0/0
+1678	tests/conformance2/context/context-type-test-2.html	PASS 8/0/0	-	-	-	-	-	PASS 8/0/0
+1679	tests/conformance2/context/methods-2.html	PASS 3/0/0	-	-	-	-	-	PASS 3/0/0
+1684	tests/conformance2/glsl3/array-as-return-value.html	PASS 5/0/0	-	PASS 5/0/0	PASS 5/0/0	-	-	PASS 5/0/0
+1685	tests/conformance2/glsl3/array-assign.html	PASS 3/0/0	-	PASS 3/0/0	PASS 3/0/0	-	-	PASS 3/0/0
+1686	tests/conformance2/glsl3/array-assign-constructor.html	PASS 3/0/0	-	PASS 3/0/0	PASS 3/0/0	-	-	PASS 3/0/0
+1687	tests/conformance2/glsl3/array-complex-indexing.html	PASS 4/0/0	-	PASS 4/0/0	PASS 4/0/0	-	-	PASS 4/0/0
+1688	tests/conformance2/glsl3/array-element-increment.html	PASS 7/0/0	-	PASS 7/0/0	PASS 7/0/0	-	-	PASS 7/0/0
+1689	tests/conformance2/glsl3/array-equality.html	PASS 12/0/0	-	PASS 12/0/0	PASS 12/0/0	-	-	PASS 12/0/0
+1690	tests/conformance2/glsl3/array-in-complex-expression.html	PASS 5/0/0	-	PASS 5/0/0	PASS 5/0/0	-	-	PASS 5/0/0
+1691	tests/conformance2/glsl3/attrib-location-length-limits.html	PASS 10/0/0	-	PASS 10/0/0	PASS 10/0/0	-	-	PASS 10/0/0
+1692	tests/conformance2/glsl3/bool-type-cast-bug-uint-ivec-uvec.html	PASS 43/0/0	-	PASS 43/0/0	PASS 43/0/0	-	-	PASS 43/0/0
+1693	tests/conformance2/glsl3/compare-structs-containing-arrays.html	PASS 3/0/0	-	PASS 3/0/0	PASS 3/0/0	-	-	PASS 3/0/0
+1694	tests/conformance2/glsl3/compound-assignment-type-combination.html	PASS 483/0/0	-	PASS 483/0/0	PASS 483/0/0	-	-	PASS 483/0/0
+1695	tests/conformance2/glsl3/const-array-init.html	PASS 4/0/0	-	PASS 4/0/0	PASS 4/0/0	-	-	PASS 4/0/0
+1696	tests/conformance2/glsl3/forbidden-operators.html	PASS 7/0/0	-	PASS 7/0/0	PASS 7/0/0	-	-	PASS 7/0/0
+1697	tests/conformance2/glsl3/frag-depth.html	PASS 7/0/0	-	PASS 7/0/0	PASS 7/0/0	-	-	PASS 7/0/0
+1698	tests/conformance2/glsl3/invalid-default-precision.html	PASS 4/0/0	-	PASS 4/0/0	PASS 4/0/0	-	-	PASS 4/0/0
+1699	tests/conformance2/glsl3/invalid-invariant.html	PASS 3/0/0	-	PASS 3/0/0	PASS 3/0/0	-	-	PASS 3/0/0
+1700	tests/conformance2/glsl3/loops-with-side-effects.html	FAIL 8/2/0	-	PASS 10/0/0	PASS 10/0/0	-	-	PASS 10/0/0
+1701	tests/conformance2/glsl3/misplaced-version-directive.html	PASS 5/0/0	-	PASS 5/0/0	PASS 5/0/0	-	-	PASS 5/0/0
+1702	tests/conformance2/glsl3/sampler-no-precision.html	PASS 27/0/0	-	PASS 27/0/0	PASS 27/0/0	-	-	PASS 27/0/0
+1703	tests/conformance2/glsl3/sequence-operator-returns-non-constant.html	PASS 3/0/0	-	PASS 3/0/0	PASS 3/0/0	-	-	PASS 3/0/0
+1704	tests/conformance2/glsl3/shader-linking.html	PASS 4/0/0	-	PASS 4/0/0	PASS 4/0/0	-	-	PASS 4/0/0
+1705	tests/conformance2/glsl3/shader-with-1024-character-define.html	PASS 2/0/0	-	PASS 2/0/0	PASS 2/0/0	-	-	PASS 2/0/0
+1706	tests/conformance2/glsl3/shader-with-1024-character-identifier.frag.html	PASS 6/0/0	-	PASS 6/0/0	PASS 6/0/0	-	-	PASS 6/0/0
+1707	tests/conformance2/glsl3/shader-with-1025-character-define.html	PASS 2/0/0	-	PASS 2/0/0	PASS 2/0/0	-	-	PASS 2/0/0
+1708	tests/conformance2/glsl3/shader-with-1025-character-identifier.frag.html	PASS 2/0/0	-	PASS 2/0/0	PASS 2/0/0	-	-	PASS 2/0/0
+1709	tests/conformance2/glsl3/shader-with-invalid-characters.html	PASS 2/0/0	-	PASS 2/0/0	PASS 2/0/0	-	-	PASS 2/0/0
+1710	tests/conformance2/glsl3/shader-with-mis-matching-uniform-block.html	PASS 2/0/0	-	PASS 2/0/0	PASS 2/0/0	-	-	PASS 2/0/0
+1711	tests/conformance2/glsl3/short-circuiting-in-loop-condition.html	PASS 11/0/0	-	PASS 11/0/0	PASS 11/0/0	-	-	PASS 11/0/0
+1712	tests/conformance2/glsl3/texture-offset-out-of-range.html	FAIL 4/2/0	-	PASS 6/0/0	PASS 6/0/0	-	-	PASS 6/0/0
+1713	tests/conformance2/glsl3/uniform-block-layouts.html	PASS 3/0/0	-	PASS 3/0/0	PASS 3/0/0	-	-	PASS 3/0/0
+1714	tests/conformance2/glsl3/uniform-block-layout-match.html	PASS 2/0/0	-	PASS 2/0/0	PASS 2/0/0	-	-	PASS 2/0/0
+1715	tests/conformance2/glsl3/uniform-location-length-limits.html	PASS 8/0/0	-	PASS 8/0/0	PASS 8/0/0	-	-	PASS 8/0/0
+1716	tests/conformance2/glsl3/valid-invariant.html	PASS 4/0/0	-	PASS 4/0/0	PASS 4/0/0	-	-	PASS 4/0/0
+1717	tests/conformance2/glsl3/vector-dynamic-indexing.html	PASS 15/0/0	-	PASS 15/0/0	PASS 15/0/0	-	-	PASS 15/0/0
+1722	tests/conformance2/misc/uninitialized-test-2.html	FAIL 47/1/0 STEP_LIMIT	-	-	-	-	-	FAIL 47/1/0 STEP_LIMIT
+1732	tests/conformance2/renderbuffers/framebuffer-test.html	FAIL 56/4/0	-	-	-	-	-	FAIL 56/4/0
+1745	tests/conformance2/rendering/clear-func-buffer-type-match.html	PASS 22/0/0	-	-	-	-	-	PASS 22/0/0
+1759	tests/conformance2/state/gl-object-get-calls.html	PASS 366/0/0	-	-	-	-	-	PASS 366/0/0
+1773	tests/conformance2/textures/misc/tex-mipmap-levels.html	PASS 38/0/0	-	-	-	-	-	PASS 38/0/0
+1904	tests/conformance2/textures/canvas_sub_rectangle/tex-3d-rgb32f-rgb-float.html	PASS 513/0/0	-	-	-	-	-	PASS 513/0/0
