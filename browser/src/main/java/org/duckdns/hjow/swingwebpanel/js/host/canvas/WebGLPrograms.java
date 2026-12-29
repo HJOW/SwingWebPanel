@@ -48,7 +48,7 @@ final class WebGLPrograms {
             super(proto);
             this.owner = owner;
             this.id = id;
-            owner.live++;
+            if (id != 0) owner.live++;
         }
     }
 

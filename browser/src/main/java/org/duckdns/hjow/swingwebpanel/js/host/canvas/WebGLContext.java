@@ -567,6 +567,24 @@ final class WebGLContext {
         return result == null ? "" : result;
     }
 
+    /** Makes an inert typed object in the lost namespace, without touching the driver.
+     * 장치 호출 없이 손실된 이름 공간에 동작하지 않는 지정 형식의 객체를 만든다.
+     * @param bridge script interfaces / 스크립트 인터페이스
+     * @param name creation command / 생성 명령
+     * @param args call arguments / 호출 인수
+     * @return object valid only for type checks / 형식 검사에만 유효한 객체 */
+    private JsValue lostObject(DomBridge bridge, String name, JsValue[] args) {
+        JsObject proto = bridge.getInterface("WebGL" + name.substring(6)).getPrototype();
+        // 복원하면 소유자 객체를 교체하므로 이 핸들은 영구적으로 바인딩할 수 없다.
+        if ("createBuffer".equals(name)) return new WebGLBuffers.Buffer(proto, buffers);
+        if ("createTexture".equals(name)) return new WebGLTextures.Texture(textures, proto, 0);
+        if ("createFramebuffer".equals(name)) return new WebGLFramebuffers.Frame(frames, proto, 0);
+        if ("createRenderbuffer".equals(name)) return new WebGLFramebuffers.Render(frames, proto, 0);
+        if ("createProgram".equals(name)) return new WebGLPrograms.Program(programs, proto, 0);
+        if ("createShader".equals(name)) return new WebGLPrograms.Shader(programs, proto, 0, Ops.toInt32(args[0]));
+        return Js.NULL;
+    }
+
     /** Executes a validated operation. / 검증한 연산을 실행한다.
      * @param r realm / 스크립트 영역
      * @param name method / 메서드
@@ -590,7 +608,8 @@ final class WebGLContext {
             if ("getAttribLocation".equals(name)) return Js.num(-1);
             if ("checkFramebufferStatus".equals(name)) return Js.num(0x8cdd);
             if ("getVertexAttribOffset".equals(name)) return Js.num(0);
-            return name.startsWith("get") || name.startsWith("create") ? Js.NULL : Js.UNDEFINED;
+            if (name.startsWith("create")) return lostObject(bridge, name, args);
+            return name.startsWith("get") ? Js.NULL : Js.UNDEFINED;
         }
         if ("getSupportedExtensions".equals(name)) return r.newArray(new JsValue[] { Js.str("WEBGL_lose_context") });
         if ("getExtension".equals(name)) return extension(r, Ops.toString(args[0]));

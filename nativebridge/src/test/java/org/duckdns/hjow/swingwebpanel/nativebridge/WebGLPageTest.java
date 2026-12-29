@@ -768,18 +768,18 @@ public final class WebGLPageTest {
                     + "c.addEventListener('webglcontextrestored',function(e){try{v.push(!g.isContextLost(),g===c.getContext('webgl'),"
                     + "g.getContextAttributes().stencil,ext===g.getExtension('WEBGL_lose_context'),g.isEnabled(g.BLEND),"
                     + "g.isTexture(old),g.isBuffer(b),g.isProgram(p));g.bindTexture(g.TEXTURE_2D,old);v.push(g.getError());"
-                    + "g.bindBuffer(g.ARRAY_BUFFER,b);v.push(g.getError());g.useProgram(p);v.push(g.getError());"
+                    + "g.bindBuffer(g.ARRAY_BUFFER,b);v.push(g.getError());g.useProgram(p);v.push(g.getError());g.bindBuffer(g.ARRAY_BUFFER,dead);v.push(g.getError());"
                     + "g.clearColor(0,1,0,1);g.clear(g.COLOR_BUFFER_BIT);var a=new Uint8Array(4);"
                     + "g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,a);v.push(a.join('.'),g.getError());document.title=v.join(',')"
                     + "}catch(x){document.title='restore '+x}});ext.loseContext();v.push(g.isContextLost(),g.getError(),g.getError(),"
-                    + "g.drawingBufferWidth,g.getParameter(g.BLEND)===null);"
+                    + "g.drawingBufferWidth,g.getParameter(g.BLEND)===null);var dead=g.createBuffer();v.push(dead instanceof WebGLBuffer,!g.isBuffer(dead));"
                     + "setTimeout(function(){if(!document.title)document.title='timeout '+v.join(',')},4000)}");
             if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
                 if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
                 Check.skip("No accelerated device");
             }
-            Check.equal("WEBGL_lose_context,true,true,ok,true,37442,0,0,true,true,true,true,true,true,1282,true,"
-                    + "true,true,true,true,false,false,false,false,1282,1282,1282,0.255.0.255,0", result, "loss");
+            Check.equal("WEBGL_lose_context,true,true,ok,true,37442,0,0,true,true,true,true,true,true,true,true,1282,true,"
+                    + "true,true,true,true,false,false,false,false,1282,1282,1282,1282,0.255.0.255,0", result, "loss");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);
