@@ -200,8 +200,17 @@ class Movie {
         CHECK_MEDIA(rgb->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video));
         CHECK_MEDIA(rgb->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32));
         CHECK_MEDIA(video->SetCurrentMediaType(id, nullptr, rgb.Get()));
+        return inspectOutput();
+    }
+
+    /** Rechecks layout after a decoder reports a new output format.
+     * 디코더가 출력 변경을 알리면 형식과 보폭을 다시 검사한다. */
+    HRESULT inspectOutput() {
         ComPtr<IMFMediaType> format;
-        CHECK_MEDIA(video->GetCurrentMediaType(id, &format));
+        CHECK_MEDIA(video->GetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM), &format));
+        GUID subtype = {};
+        CHECK_MEDIA(format->GetGUID(MF_MT_SUBTYPE, &subtype));
+        if (subtype != MFVideoFormat_RGB32) return MF_E_INVALIDMEDIATYPE;
         CHECK_MEDIA(MFGetAttributeSize(format.Get(), MF_MT_FRAME_SIZE, &width, &height));
         // 복호 전에 곱셈 범위와 Java 배열의 크기를 제한한다.
         if (!width || !height || UINT64(width) * height > 64000000) return MF_E_INVALIDMEDIATYPE;
@@ -230,8 +239,12 @@ class Movie {
             LONGLONG timestamp = 0;
             ComPtr<IMFSample> next;
             CHECK_MEDIA(video->ReadSample(id, 0, nullptr, &flags, &timestamp, &next));
-            if (flags & (MF_SOURCE_READERF_ERROR | MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED)) {
-                return MF_E_INVALIDMEDIATYPE;
+            if (flags & MF_SOURCE_READERF_ERROR) return MF_E_INVALID_FILE_FORMAT;
+            if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) {
+                // 첫 복호 때 드라이버가 보폭이나 출력 속성을 확정하기도 한다.
+                UINT32 oldWidth = width, oldHeight = height;
+                CHECK_MEDIA(inspectOutput());
+                if (width != oldWidth || height != oldHeight) return MF_E_INVALIDMEDIATYPE;
             }
             if (next) {
                 LONGLONG interval = 0;
@@ -273,6 +286,8 @@ public:
         // 시각과 샘플레이트의 곱셈이 범위를 벗어나는 잘못된 길이를 거부한다.
         if (duration <= 0 || duration > LLONG_MAX / 384000 - 100000001LL) return MF_E_INVALID_FILE_FORMAT;
         CHECK_MEDIA(configure());
+        // 판독기가 실제로 첫 화면을 제공해야 이 소스를 선택한다. 미지원이면 호출자가 대체한다.
+        CHECK_MEDIA(advance(0));
         HRESULT hr = configureAudio(env, bytes, file);
         if (FAILED(hr)) {
             // 음성 트랙이 없거나 시스템에 맞는 디코더가 없으면 영상 시간축을 유지한다.

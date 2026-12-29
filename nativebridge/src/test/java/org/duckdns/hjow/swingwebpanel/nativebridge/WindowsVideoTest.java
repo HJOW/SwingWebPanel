@@ -4,6 +4,10 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import org.duckdns.hjow.swingwebpanel.MediaPlayerPanel.State;
+import org.duckdns.hjow.swingwebpanel.SwingWebPanel;
+import org.duckdns.hjow.swingwebpanel.player.VideoPlayer;
+import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
@@ -90,6 +94,138 @@ public final class WindowsVideoTest {
             Check.isTrue(NativeBridgeLoader.windowsAudio(0, pcm, pcm.length - 1, 4) < 0, "bounds");
         } finally {
             NativeBridgeLoader.windowsClose();
+        }
+    }
+
+    /** Verifies that queries combine container, profile and audio support.
+     * 컨테이너, 프로파일과 음성을 함께 판정하는지 확인한다. */
+    public void testBridgeVideoDeclarations() {
+        SystemVideoProvider h264 = new SystemVideoProvider(SystemVideoProvider.AVC);
+        Check.equal("maybe", h264.canPlayType("video/mp4; codecs=avc1.42E01E"), "AVC");
+        Check.equal("", h264.canPlayType("video/mp4; codecs=avc1.ff001f"), "unknown profile");
+        Check.equal("", h264.canPlayType("video/mp4; codecs=\"avc1.64001f,mp4a.40.2\""), "missing audio");
+        Check.equal("", h264.canPlayType("video/webm; codecs=avc1.42e01e"), "wrong container");
+        Check.equal("", h264.canPlayType("video/mp4; codecs=hvc1.1.6.L93.B0"), "missing HEVC");
+        SystemVideoProvider hevc = new SystemVideoProvider(SystemVideoProvider.HEVC | SystemVideoProvider.AAC);
+        Check.equal("maybe", hevc.canPlayType("video/mp4; codecs=\"hvc1.1.6.L93.B0,mp4a.40.2\""), "HEVC and AAC");
+        Check.equal("", hevc.canPlayType("video/mp4; codecs=mp4a.40.2"), "no declared video");
+        Check.equal("", hevc.canPlayType("video/webm"), "no WebM decoders");
+    }
+
+    /** Exercises HTML media and the standalone player against the same local HTTP fixture.
+     * 같은 지역 HTTP 표본으로 HTML 미디어와 독립 플레이어를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWindowsPanel() throws Exception {
+        File file = fixture("colors.mp4");
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = new SwingWebPanel();
+        VideoPlayer player = new VideoPlayer();
+        try {
+            byte[] data = NativeLibraryImage.read(new FileInputStream(file));
+            server.routeFixed("/movie.mp4", new TestHttpServer.Response(200).bytes("video/mp4", data));
+            server.start();
+            String url = server.url("/movie.mp4");
+            Check.isTrue(SwingWebPanel.isVideoModuleAvailable(), "registered Windows video");
+            panel.setVideoModuleEnabled(true);
+            panel.setContent("<video id=v><source src='" + url + "' type='video/mp4'></video>"
+                    + "<script>var v=document.getElementById('v');v.onloadeddata=function(){v.currentTime=1.5};"
+                    + "v.onseeked=function(){document.title=v.videoWidth+'x'+v.videoHeight};"
+                    + "v.onerror=function(){document.title='error'}</script>", "text/html");
+            long end = System.currentTimeMillis() + 8000;
+            // 메타데이터와 영상 탐색이 모두 완료되기를 기다린다.
+            while (!"160x96".equals(panel.getTitle()) && !"error".equals(panel.getTitle()) && System.currentTimeMillis() < end) {
+                Thread.sleep(20);
+            }
+            Check.equal("160x96", panel.getTitle(), "HTML source and seek");
+            Check.equal(1, server.count("/movie.mp4"), "no native URL request");
+            player.setVideoModuleEnabled(true);
+            player.setSource(url);
+            await(player, State.READY);
+            Check.near(2.0, player.getDuration(), 0.05, "player duration");
+            player.seek(1.25);
+            player.play();
+            await(player, State.PLAYING);
+            player.pause();
+            await(player, State.PAUSED);
+            Check.isTrue(player.getPosition() >= 1.2, "player sought");
+            Check.equal(2, server.count("/movie.mp4"), "one request per component");
+            panel.clean();
+            Check.isTrue(panel.isVideoModuleEnabled(), "clean keeps settings");
+        } finally {
+            player.dispose();
+            panel.disposeKeepingStorage();
+            server.stop();
+        }
+    }
+
+    /** Waits for a state change. / 상태 변경을 기다린다.
+     * @param player standalone player / 독립 플레이어
+     * @param state expected state / 기대 상태
+     * @throws Exception on interruption / 대기 중단 시 */
+    private static void await(VideoPlayer player, State state) throws Exception {
+        long end = System.currentTimeMillis() + 5000;
+        // 오류가 발생하면 즉시 원인을 표시한다.
+        while (player.getState() != state && player.getState() != State.ERROR && System.currentTimeMillis() < end) {
+            Thread.sleep(10);
+        }
+        Check.equal(state, player.getState(), "player " + player.getErrorMessage());
+    }
+
+    /** Tests an unknown audio sample entry and a truncated movie.
+     * 미지원 오디오 표본 항목과 잘린 동영상을 시험한다.
+     * @throws Exception on unexpected media errors / 예상하지 않은 미디어 오류 시 */
+    public void testBridgeWindowsUnknownAudio() throws Exception {
+        byte[] data = NativeLibraryImage.read(new FileInputStream(fixture("pulses.mp4")));
+        int entry = new String(data, "ISO-8859-1").lastIndexOf("mp4a");
+        Check.isTrue(entry > 0, "audio sample description");
+        data[entry] = 'x';
+        MediaData unknown = MediaData.of(data);
+        try {
+            WindowsVideoSource source = WindowsVideoSource.open(unknown);
+            try {
+                Check.isFalse(source.hasAudio(), "unknown audio must be silent");
+                Check.isTrue((source.frameAt(0).getRGB(80, 48) & 0xff0000) > 0xdc0000, "picture remains available");
+            } finally {
+                source.close();
+            }
+        } finally {
+            unknown.release();
+        }
+        MediaData truncated = MediaData.of(java.util.Arrays.copyOf(data, data.length / 2));
+        try {
+            WindowsVideoSource.open(truncated).close();
+            Check.fail("truncated movie");
+        } catch (MediaException failure) {
+            Check.equal(MediaException.Kind.CORRUPT, failure.getKind(), "truncated input: " + failure.getMessage());
+        } finally {
+            truncated.release();
+        }
+    }
+
+    /** Compares system readers against repository WebM fixtures.
+     * 저장소의 WebM 자료로 시스템 판독기의 실제 열기 결과를 확인한다.
+     * @throws Exception on fixture errors / 표본 오류 시 */
+    public void testBridgeWindowsWebmProbe() throws Exception {
+        fixture("colors.mp4");
+        // Windows의 코덱 등록과 컨테이너 지원은 다를 수 있어 실제 화면도 요청한다.
+        for (String name : new String[] { "selectable-vp8.webm", "vp9-seek.webm", "av1-hidden.webm" }) {
+            File file = new File("../video/src/test/resources/media", name);
+            byte[] bytes = NativeLibraryImage.read(new FileInputStream(file));
+            MediaData data = MediaData.of(bytes);
+            try {
+                WindowsVideoSource source = WindowsVideoSource.open(data);
+                try {
+                    Check.notNull(source.frameAt(0), name);
+                    System.out.println("Windows opened " + name);
+                } finally {
+                    source.close();
+                }
+            } catch (MediaException failure) {
+                Check.equal(MediaException.Kind.UNSUPPORTED_FORMAT, failure.getKind(), name + " " + failure.getMessage());
+                System.out.println(name + " " + failure.getKind() + " " + failure.getMessage());
+            } finally {
+                data.release();
+            }
         }
     }
 

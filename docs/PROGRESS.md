@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P69-02-c (2026-12-29) ===
+
+현재 작업 번호: P69-02-c
+
+완료한 내용: Windows의 시스템 비디오 공급자를 브라우저와 VideoPlayer에 연결했다. 첫 프레임의 형식 변경을 다시 검사해 AV1 오류를 수정했다.
+
+변경 파일: nativebridge의 SystemBridge, SystemVideoProvider, windows/media.cpp, DLL 두 개, WindowsVideoTest, BridgeClasspathTest, docs/{FEATURE_MATRIX,progress/nativebridge}.md, desktopapp/src/dist/README.ko.md, AGENTS.md, 이 문서.
+
+검증 결과: mvn -B -o -Pnativebridge -pl nativebridge,video,desktopapp -am -Dtest.filter=Bridge verify 성공. 이후 AV1 첫 프레임 대응과 DLL 재빌드 후 JDK 6u45 TestRunner 두 모듈 구성 14건 통과. sourcecheck 29개 위반 0.
+
+미해결 사항: Windows x64의 실제 HEVC 디코더와 ARM64 장치가 없어 P69-01-b·03 미완료. 선택 구성 전체 회귀와 P71 통합은 남아 있다. 기본 mvn -B -o verify 진행 중(target/nb-default-full.log).
+
+다음 작업 번호: P70-01-a, P72-01 및 P68-06-b.
+
 === P69-02-b2 (2026-12-29) ===
 
 현재 작업 번호: P69-02-b2
@@ -11220,6 +11234,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P69-02-c | Windows의 시스템 비디오 공급자를 브라우저와 VideoPlayer에 연결했다. 첫 프레임의 형식 변경을 다시 검사해 AV1 오류를 수정했다.
 
 - 2026-12-29 | P69-02-b2 | WindowsVideoSource가 소스별 단일 작업 스레드에서 COM과 판독기의 수명을 관리하고 영상·PCM·무음 시계를 제공한다.
 

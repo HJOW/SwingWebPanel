@@ -5,7 +5,24 @@ import org.duckdns.hjow.swingwebpanel.NativeBridgeProvider;
 
 /** Selects packaged libraries by process ABI without initializing JNI.
  * JNI 초기화 전에 프로세스 ABI에 맞는 내장 라이브러리를 선택한다. */
-public final class SystemBridge implements NativeBridgeProvider {
+public final class SystemBridge implements NativeBridgeProvider.Video {
+    /** Caches media discovery only after the first permitted video request.
+     * 허용된 비디오 요청이 처음 들어온 뒤에만 미디어 조회 결과를 저장한다. */
+    private static final class VideoServices {
+        /** Shared stateless provider. / 패널 상태를 보관하지 않는 공통 공급자다. */
+        static final SystemVideoProvider INSTANCE = SystemVideoProvider.create();
+
+        /** Prevents construction. / 생성을 막는다. */
+        private VideoServices() { }
+    }
+
+    /** Returns a provider only when a system decoder is registered.
+     * 시스템 디코더가 등록된 경우에만 공급자를 반환한다.
+     * @return installed video service or null / 설치된 영상 서비스 또는 null */
+    public org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider videoProvider() {
+        return VideoServices.INSTANCE;
+    }
+
     /** Creates a provider without loading native code. / 네이티브 로딩 없이 공급자를 만든다. */
     public SystemBridge() { }
 

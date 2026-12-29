@@ -50,3 +50,9 @@ Windows x64 JRE 6u45에서 MFTEnumEx로 두 번 열거한 비트 값은 893이�
 ## P69-02-a1 Windows 표본 (2026-12-29)
 
 [Sink Writer 문서](https://learn.microsoft.com/en-us/windows/win32/medfound/tutorial--using-the-sink-writer-to-encode-video), [위치 지정](https://learn.microsoft.com/en-us/windows/win32/api/mfreadwrite/nf-mfreadwrite-imfsourcereader-setcurrentposition), [RGB32 변환](https://learn.microsoft.com/en-us/windows/win32/medfound/mf-source-reader-enable-video-processing)을 tools/webfetch(Zulu 25)로 확인했다. [생성 방법](../../nativebridge/README.md)에 따라 Windows x64에서 colors.mp4 2,637바이트, pulses.mp4 24,412바이트를 만들었다. 두 파일은 주어진 URL이나 타인의 영상·음악을 사용하지 않고 테스트 코드로 생성한다.
+
+## P69-02 Windows 재생 (2026-12-29)
+
+- Windows x64 JRE 6u45에서 같은 MP4를 파일과 메모리로 열어 0초·1.5초·0.2초의 화소와 길이를 대조했다. 두 음성 펄스의 간격과 역방향 탐색 후 위치는 오차 4프레임 이내였다. 음성 표본 항목이 미지원인 경우 영상은 유지했고 중간에 잘린 입력은 CORRUPT로 거부했다.
+- `SystemVideoProvider`는 등록된 디코더와 선언을 비교해 지원 가능성이 있으면 maybe를 반환한다. `WindowsVideoSource`는 첫 프레임을 실제로 얻은 뒤 재생 경로를 확정한다. AV1에서 첫 출력 속성 변경을 무조건 거부하던 문제를 수정한 뒤 selectable-vp8.webm, vp9-seek.webm, av1-hidden.webm 세 표본이 Windows에서 열렸다. 동적 해상도 변경은 추가 검증이 필요하다.
+- HTTP로 제공한 colors.mp4를 HTML video/source와 독립 VideoPlayer에서 열고 각각 탐색했다. 요청은 각 1회였다. 재생·일시정지, 두 소스 중 하나를 읽는 도중 종료, 남은 소스의 프레임과 스레드 종료를 확인했다. 두 JAR 구성의 AV1에서 WindowsVideoSource가 선택됐다. HEVC 등록과 실기, ARM64 실행, 다중 트랙과 사이트별 호환성은 확인하지 못했다.
