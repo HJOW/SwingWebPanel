@@ -124,6 +124,51 @@ final class WebGLStage {
         return true;
     }
 
+    /** Fragment output types and declarators. / 조각 출력 형식과 선언자다. */
+    private static final Pattern OUTPUT = Pattern.compile("\\bout\\s+(?:(?:lowp|mediump|highp)\\s+)?"
+            + "(float|int|uint|[iu]?vec[234])\\s+([^;()]+)$");
+
+    /** Resolves active fragment outputs after link, including array elements.
+     * 링크 이후 배열 원소를 포함한 활성 조각 출력을 확인한다.
+     * @param gl context / 문맥
+     * @param p linked program / 링크한 프로그램
+     * @param shader fragment stage / 조각 단계 */
+    static void colors(WebGLContext gl, WebGLPrograms.Program p, WebGLPrograms.Shader shader) {
+        String source = shader.compiledSource;
+        p.colors = p.signedColors = p.unsignedColors = 0;
+        if (!shader.es300) {
+            if (source.indexOf("gl_FragColor") >= 0 || source.indexOf("gl_FragData") >= 0) p.colors = 1;
+            return;
+        }
+        int depth = 0, start = 0;
+        // 함수 본문과 out 매개변수를 제외하고 최상위 출력만 조회한다.
+        for (int i = 0; i < source.length(); i++) {
+            char c = source.charAt(i);
+            if (c == '{') depth++;
+            if (c == '}' && --depth == 0) start = i + 1;
+            if (depth != 0 || c != ';') continue;
+            Matcher declaration = OUTPUT.matcher(source.substring(start, i).trim());
+            start = i + 1;
+            if (!declaration.find()) continue;
+            String type = declaration.group(1);
+            // 한 선언에 여러 출력 이름을 나열할 수 있다.
+            for (String part : declaration.group(2).split(",")) {
+                int bracket = part.indexOf('[');
+                String name = WebGLNames.driver((bracket < 0 ? part : part.substring(0, bracket)).trim());
+                // 배열의 실제 위치를 묻고 활성 원소가 끝나면 멈춘다.
+                for (int k = 0; k < (bracket < 0 ? 1 : 16); k++) {
+                    int slot = gl.object(17, p.id, 0, bracket < 0 ? name : name + "[" + k + "]");
+                    if (slot < 0 || slot >= 16) break;
+                    p.colors |= 1 << slot;
+                    if (type.startsWith("i")) p.signedColors |= 1 << slot;
+                    if (type.startsWith("u")) p.unsignedColors |= 1 << slot;
+                }
+            }
+        }
+    }
+
+
+
     /** Matches this vertex stage against the fragment stage.
      * 이 정점 단계를 프래그먼트 단계와 대조한다.
      * @param fragment second stage / 두 번째 단계

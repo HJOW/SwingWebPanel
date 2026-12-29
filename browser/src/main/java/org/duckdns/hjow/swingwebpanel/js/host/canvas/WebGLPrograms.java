@@ -99,6 +99,12 @@ final class WebGLPrograms {
         int captures;
         /** Linked vertex slots, including matrix columns. / 행렬 열을 포함한 링크된 정점 위치다. */
         int attributes;
+        /** Linked fragment output mask. / 링크된 조각 출력 비트다. */
+        int colors;
+        /** Signed integer fragment outputs. / 부호 있는 정수 조각 출력이다. */
+        int signedColors;
+        /** Unsigned integer fragment outputs. / 부호 없는 정수 조각 출력이다. */
+        int unsignedColors;
         /** Signed integer vertex inputs of the linked program. / 링크한 프로그램의 부호 있는 정수 입력이다. */
         int signedInputs;
         /** Explicit attribute bindings retained across links. / 링크 사이에 유지하는 명시적 속성 바인딩이다. */
@@ -341,6 +347,7 @@ final class WebGLPrograms {
                 return;
             }
             if (gl.second) {
+                WebGLStage.colors(gl, p, p.shaders.get(1 - vertex));
                 if (!outputs(bridge, p)) {
                     p.linked = false;
                     p.log = "Cannot validate transform feedback outputs";

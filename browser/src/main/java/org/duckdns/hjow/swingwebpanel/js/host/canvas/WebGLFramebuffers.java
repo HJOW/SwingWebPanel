@@ -206,6 +206,15 @@ final class WebGLFramebuffers {
             // 큐브의 일부 면만 존재하면 특정 면을 출력 대상으로 선택해도 완성되지 않는다.
             if (frame.slots[i] instanceof Texture && ((Texture)frame.slots[i]).target == 0x8513
                     && !((Texture) frame.slots[i]).cubeComplete()) return 0x8cd6;
+            // 같은 이미지를 다른 색상 연결에도 지정하면 프레임버퍼를 사용할 수 없다.
+            if (gl.second && color) {
+                // 같은 텍스처라도 서로 다른 면·단계·층은 별개의 이미지다.
+                for (int j = 0; j < i; j++) {
+                    if ((j == 0 || j > 3) && frame.slots[j] == frame.slots[i]
+                            && (!(frame.slots[i] instanceof Texture) || frame.faces[j] == frame.faces[i]
+                            && frame.levels[j] == frame.levels[i] && frame.layers[j] == frame.layers[i])) return 0x8cdd;
+                }
+            }
             Level l = level(frame, i);
             if (l == null || l.width == 0 || l.height == 0 || frame.slots[i] instanceof Texture && frame.layers[i] >= l.depth) return 0x8cd6;
             // 실수 텍스처의 색 출력 확장은 별도이며 현재는 표본 읽기만 지원한다.
@@ -231,6 +240,29 @@ final class WebGLFramebuffers {
             base = l;
         }
         return base == null ? 0x8cd7 : gl.object(70, read && gl.second ? 0x8ca8 : 0x8d40, 0, null);
+    }
+
+    /** Compares enabled color locations and shader output types before drawing.
+     * 그리기 전에 활성 색상 위치와 셰이더 출력 형식을 비교한다.
+     * @param p current executable / 실행 프로그램
+     * @return true for matching outputs / 출력이 일치하면 참 */
+    boolean compatible(WebGLPrograms.Program p) {
+        if (p == null || !p.linked) return false;
+        int active = frame == null ? (backDraw == 0 ? 0 : 1) : frame.mask;
+        // 저장소가 없는 위치는 쓰지 않으므로 출력 선언을 요구하지 않는다.
+        for (int i = 0; i < outputs; i++) {
+            int bit = 1 << i;
+            if ((active & bit) == 0) continue;
+            Level target = frame == null ? null : level(colorSlot(i));
+            if (frame != null && target == null) continue;
+            int kind = target == null ? 0 : WebGLFormats.integer(target.storage);
+            if ((p.colors & bit) == 0 || (kind == 1) != ((p.signedColors & bit) != 0)
+                    || (kind == 2) != ((p.unsignedColors & bit) != 0)) {
+                gl.fail(0x502);
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Prevents read or draw on an incomplete target. / 미완성 대상의 읽기와 그리기를 차단한다.

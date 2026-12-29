@@ -109,8 +109,11 @@ final class WebGLState {
     private int mask() { return (1 << gl.object(73, 0xd57, 0, null)) - 1; }
 
     /** Checks matching front and back stencil state for a draw. / 그리기 전에 앞뒷면 스텐실 일치를 확인한다.
+     * @param program selected executable / 선택한 실행 프로그램
      * @return whether the draw is legal / 그리기 허용 여부 */
-    boolean canDraw() {
+    boolean canDraw(WebGLPrograms.Program program) {
+        if (gl.second && !enabled[index(0x8c89)] && (channels[0] | channels[1] | channels[2] | channels[3]) != 0
+                && !gl.frames.compatible(program)) return false;
         if (!enabled[2]) return true;
         int m = mask();
         int[] a = faces[0], b = faces[1];

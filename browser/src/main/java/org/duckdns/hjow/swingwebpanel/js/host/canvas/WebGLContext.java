@@ -748,7 +748,7 @@ final class WebGLContext {
     boolean vertex(int op, int[] values, byte[] data) {
         boolean draw = op == 22 || op == 23 || op == 110 || op == 111;
         if ((draw || op == 72 || op == 129) && !frames.ready(false)) return false;
-        if (draw && (!state.canDraw() || !textures.prepare(programs.selected()))) return false;
+        if (draw && (!state.canDraw(programs.selected()) || !textures.prepare(programs.selected()))) return false;
         int status;
         try {
             status = graphics.command(op, values, data, null);

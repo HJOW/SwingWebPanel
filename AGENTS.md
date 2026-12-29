@@ -3610,13 +3610,16 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [x] P74-03-b3a. WebGLSamplers·WebGLTextures·surface.c에서 샘플러 생성·삭제·소유권과 설정·필터 우선순위·복원을 대조한다.
       - [x] P74-03-b3b. 3D·배열과 깊이·비교 모드, 정수 형식과 샘플러의 조합을 원본 incompatible-texture-type-for-sampler 및 samplers 페이지에서 재검증한다.
   - [ ] P74-03-c. 읽기와 그리기 바인딩 분리, 다중 색상·깊이·스텐실과 멀티샘플·복사를 확인한다.
-    - [ ] P74-03-c1. WebGLFramebuffers·WebGLContext·surface.c에서 READ_FRAMEBUFFER와 DRAW_FRAMEBUFFER를 분리하고 readBuffer·drawBuffers와 기본 버퍼 상태를 연결한다. 상태 질의, 삭제 후 복원과 복수 출력의 읽기를 대조한다.
+    - [x] P74-03-c1. WebGLFramebuffers·WebGLContext·surface.c에서 READ_FRAMEBUFFER와 DRAW_FRAMEBUFFER를 분리하고 readBuffer·drawBuffers와 기본 버퍼 상태를 연결한다. 상태 질의, 삭제 후 복원과 복수 출력의 읽기를 대조한다.
       - [x] P74-03-c1a. WebGLFramebuffers·WebGLPixels와 surface.c에 읽기·쓰기 바인딩을 분리한다. 다른 두 프레임버퍼의 색상, 연결 변경·삭제 및 캔버스 합성 뒤 복원을 WebGLPageTest에서 비교한다.
-      - [ ] P74-03-c1b. WebGLFramebuffers·WebGLState·WebGLContext와 장치에서 색상 연결과 readBuffer·drawBuffers를 지원한다. 다중 출력 화소와 기본 버퍼의 BACK·NONE 복원 및 원본 gl-get-calls를 확인한다.
-        - [ ] P74-03-c1b3. WebGLPrograms·WebGLFramebuffers와 WebGLState에서 활성 출력의 빠진 셰이더 위치·중복 연결과 쓰기 금지 상태를 확인한다. draw-buffers, framebuffer-unsupported 및 framebuffer-to-texture의 원본 결과를 기록한다.
+      - [x] P74-03-c1b. WebGLFramebuffers·WebGLState·WebGLContext와 장치에서 색상 연결과 readBuffer·drawBuffers를 지원한다. 다중 출력 화소와 기본 버퍼의 BACK·NONE 복원 및 원본 gl-get-calls를 확인한다.
+        - [x] P74-03-c1b3. WebGLPrograms·WebGLFramebuffers와 WebGLState에서 활성 출력의 빠진 셰이더 위치·중복 연결과 쓰기 금지 상태를 확인한다. draw-buffers, framebuffer-unsupported 및 framebuffer-to-texture의 원본 결과를 기록한다.
         - [x] P74-03-c1b1. WebGLFramebuffers·WebGLContext와 surface.c에서 복수 색상 연결과 drawBuffers·readBuffer를 구현한다. 두 출력의 개별 읽기, 기본 BACK·NONE, 희소 위치와 원본 gl-get-calls를 확인한다.
         - [x] P74-03-c1b2. WebGLFramebuffers에서 기본·사용자 연결의 성분, 인코딩, 유형·이름과 오류를 구분한다. framebuffer-object-attachment 및 framebuffer-test 원본을 대조한다.
     - [ ] P74-03-c2. 장치와 WebGLFramebuffers에서 렌더버퍼 멀티샘플, blitFramebuffer와 무효화를 연결한다. 색·깊이·스텐실 복사와 크기·형식 제한을 검사한다.
+      - [ ] P74-03-c2a. WebGLFramebuffers·WebGLContext와 surface.c에 getInternalformatParameter·renderbufferStorageMultisample을 구현한다. 표본 수와 형식, 불일치·메모리 한도와 직접 읽기 금지를 검증한다.
+      - [ ] P74-03-c2b. WebGLFramebuffers·CanvasGraphics와 장치에 blitFramebuffer를 연결한다. 색상·깊이·스텐실·멀티샘플 복사와 겹침·크기·범위 및 framebuffer-to-texture를 원본과 비교한다.
+      - [ ] P74-03-c2c. WebGLFramebuffers와 WebGLContext에 invalidateFramebuffer·invalidateSubFramebuffer의 대상·배열·범위 검사를 구현한다. 버리기 힌트 뒤 초기화 보장과 원본 invalidate-framebuffer를 확인한다.
     - [ ] P74-03-c3. CanvasGraphics·WebGLContext와 장치의 기본 버퍼에서 antialias 요청과 실제 표본 수를 확인한다. context-attributes-alpha-depth-stencil-antialias와 합성·크기 변경을 대조한다.
   - [ ] P74-03-d. 질의와 동기화 명령의 초기 상태, 결과, 대기 한도 및 문맥 수명과 폐기 시점을 확인한다.
 - [ ] P74-04. WebGL 2.0 적합성 시험, WebGL 1.0 회귀, 창과 Worker의 실제 페이지를 실행한다. 버전별 필수 항목과 확장별 결과, 장치별 차이, 미해결 실패를 기록하고 필수 동작 검증을 마쳐야 완료한다.
