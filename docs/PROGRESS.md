@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-04-b2e3d3b (2026-12-29) ===
+
+현재 작업 번호: P74-04-b2e3d3b
+
+완료한 내용: Radeon에서 중첩 부울 배열 뒤쪽의 조회값과 실제 화소 차이를 보정했다.
+
+변경 파일: WebGLDeclarations.java, WebGLPrograms.java, WebGLTextures.java, WebGLPageTest.java, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: Windows JRE 6·WSLg JRE 17 BooleanRecord 통과. Windows SDK 2.0.0 uniformapi 4/4 통과. sourcecheck 4개 파일 위반 0.
+
+미해결 사항: 배열 필드로만 쓰는 특정 구조체에 한정했다. 실수 깊이 텍스처의 원본 비교 오류는 별도 검증한다.
+
+다음 작업 번호: P74-04-b2e3d3c·d.
+
 === P74-04-b2e3d3a (2026-12-29) ===
 
 현재 작업 번호: P74-04-b2e3d3a
@@ -13782,6 +13796,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-04-b2e3d3b | Radeon에서 중첩 부울 배열 뒤쪽의 조회값과 실제 화소 차이를 보정했다.
 
 - 2026-12-29 | P74-04-b2e3d3a | 활성 문맥의 프로그램과 셰이더가 수거되면 드라이버 예약을 돌려주고 공유·명시적 삭제 수명을 검증했다.
 

@@ -225,6 +225,10 @@ final class WebGLTextures {
     /** WebGL 1 sRGB storage extension. / WebGL 1 sRGB 저장 확장이다. */
     private JsObject srgb;
 
+    /** Reports the Windows Radeon ES 3 driver flag. / Windows Radeon ES 3 드라이버 표시를 반환한다.
+     * @return true for the Radeon compatibility path / Radeon 호환 경로면 참 */
+    boolean radeon() { return (floatCaps & 8) != 0; }
+
     /** Checks whether sRGB renderbuffer and encoding queries are enabled.
      * sRGB 렌더버퍼와 색 부호화 조회가 허용되는지 확인한다.
      * @return true when enabled / 활성화했으면 참 */
@@ -315,7 +319,7 @@ final class WebGLTextures {
      * @param min effective minification filter / 유효 축소 필터
      * @return level count, zero if no copy is needed / 단계 수이며 복사가 필요 없으면 0 */
     private int partial(Texture t, int min) {
-        if ((floatCaps & 8) == 0 || !gl.second || t.target != 0x0de1 || t.immutable != 0
+        if (!radeon() || !gl.second || t.target != 0x0de1 || t.immutable != 0
                 || t.base == 0 || t.base == t.max || min == 0x2600 || min == 0x2601) return 0;
         Level base = t.levels[t.base];
         if (base.type != 0x1401 || base.storage != 0x1908 && base.storage != 0x8058) return 0;

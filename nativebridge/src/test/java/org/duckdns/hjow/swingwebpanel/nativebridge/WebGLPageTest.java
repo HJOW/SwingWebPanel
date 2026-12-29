@@ -3055,6 +3055,35 @@ public final class WebGLPageTest {
 
 
 
+    /** Compares the field following a nested boolean array with its rendered value.
+     * 중첩 부울 배열 다음에 있는 필드의 조회값과 실제 렌더링을 비교한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2BooleanRecord() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],p=program(g,'struct A{bvec4 flags;bool valid;};struct B{A list[2];};"
+                    + "struct C{bvec4 head;B item;bool flag;};uniform C data;"
+                    + "void main(){color=vec4(data.flag?1.:0.,float(data.item.list[1].flags.z),float(data.item.list[0].valid),1.);}');"
+                    + "var l=g.getUniformLocation(p,'data.flag');g.uniform1f(l,-0.5);"
+                    + "g.uniform4i(g.getUniformLocation(p,'data.item.list[1].flags'),0,0,1,0);"
+                    + "g.uniform1i(g.getUniformLocation(p,'data.item.list[0].valid'),1);"
+                    + "r.push(g.getUniform(p,l),pixel());g.uniform1i(l,0);r.push(g.getUniform(p,l),pixel());"
+                    + "var hidden=false;for(var j=0;j<g.getProgramParameter(p,g.ACTIVE_UNIFORMS);j++)"
+                    + "if(g.getActiveUniform(p,j).name.indexOf('webgl_')>=0)hidden=true;r.push(hidden,g.getError());"
+                    + "program(g,'struct A{bvec4 flags;bool valid;};uniform bool ok;void main(){A v[2];"
+                    + "v[0]=A(bvec4(false),ok);color=vec4(float(v[0].valid));}');r.push(pixel(),g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,255.255.255.255,false,0.255.255.255,false,0,0.0.0.0,0", result, "BooleanRecord");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Checks bounds for fixed array variables and sampler restrictions.
      * 길이가 고정된 배열의 변수 첨자와 샘플러 제약을 확인한다.
      * @throws Exception on failure / 실패 시 */

@@ -365,6 +365,7 @@ final class WebGLPrograms {
         String prefix = shader.es300 ? "#version 300 es\n" : "#version 100\n";
         if (preprocessor.invariantAll) prefix += "#pragma STDGL invariant(all)\n";
         String driver = WebGLNames.driver(clean, shader.es300);
+        if (shader.es300 && gl.textures.radeon()) driver = WebGLDeclarations.alignBooleanArrays(driver);
         if (shader.es300) driver = WebGLShaderLoops.guard(WebGLVectorIndices.helpers(driver));
         if (driver == null || prefix.length() + driver.length() > 65536) return;
         shader.compiled = gl.object(2, shader.id, 0, prefix + driver) == 1;

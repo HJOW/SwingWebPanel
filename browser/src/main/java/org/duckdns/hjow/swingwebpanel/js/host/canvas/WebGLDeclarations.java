@@ -32,6 +32,53 @@ final class WebGLDeclarations {
     /** Disallowed implementation-dependent layouts. / 구현 의존적이므로 금지된 배치다. */
     private static final Pattern NONPORTABLE = Pattern.compile("\\blayout\\s*\\([^()]*\\b(?:shared|packed)\\b");
 
+    /** Boolean record whose trailing scalar can skew a nested array on Radeon.
+     * Radeon에서 마지막 스칼라가 중첩 배열의 배치를 어긋나게 하는 부울 구조체다. */
+    private static final Pattern BOOLEAN_RECORD = Pattern.compile("\\bstruct\\s+([A-Za-z_]\\w*)\\s*\\{\\s*"
+            + "bvec4\\s+\\w+\\s*;\\s*bool\\s+\\w+\\s*;\\s*(?=\\}\\s*;)");
+    /** Uniform block declaration independent of instance name. / 인스턴스 이름과 무관한 uniform 블록 선언이다. */
+    private static final Pattern UNIFORM_BLOCK = Pattern.compile("\\buniform\\s+\\w+\\s*\\{");
+
+    /** Pads a private driver declaration for arrays of boolean records on Radeon.
+     * Radeon에서 부울 구조체 배열에만 드라이버용 필드를 덧붙인다.
+     * @param source validated driver text / 검사한 드라이버 소스
+     * @return source preserving public field names / 공개 필드 이름을 보존한 소스 */
+    static String alignBooleanArrays(String source) {
+        // 블록의 표준 바이트 배치와 생성자의 매개변수 개수는 변경하지 않는다.
+        if (source.indexOf("bvec4") < 0 || source.indexOf("uniform") < 0 || UNIFORM_BLOCK.matcher(source).find()) return source;
+        Matcher records = BOOLEAN_RECORD.matcher(source);
+        StringBuilder out = new StringBuilder();
+        int start = 0, count = 0;
+        // 반복 스캔의 상한을 두고 명시적으로 배열 필드에만 쓰인 형식인지 판별한다.
+        while (records.find()) {
+            if (++count > 32) return source;
+            String type = records.group(1);
+            Matcher uses = Pattern.compile("\\b" + type + "\\b").matcher(source);
+            Matcher array = Pattern.compile("\\s+\\w+\\s*\\[\\s*\\d+\\s*\\]\\s*;").matcher(source);
+            Matcher structure = Pattern.compile("\\bstruct\\s+\\w+\\s*\\{[^{}]*\\}").matcher(source);
+            boolean found = false, safe = true;
+            int from = 0, to = 0;
+            // 다른 선언, 인자, 생성자 또는 별칭도 만나면 원래 형식을 유지한다.
+            while (uses.find()) {
+                if (uses.start() == records.start(1)) continue;
+                // 구조체 범위와 형식 사용 지점을 소스 순서로 함께 진행한다.
+                while (to <= uses.start() && structure.find()) {
+                    from = structure.start();
+                    to = structure.end();
+                }
+                if (uses.start() < from || uses.start() >= to || !array.region(uses.end(), to).lookingAt()) {
+                    safe = false;
+                    break;
+                }
+                found = true;
+            }
+            if (!found || !safe) continue;
+            out.append(source, start, records.end()).append("highp vec4 webgl_padding;");
+            start = records.end();
+        }
+        return start == 0 ? source : out.append(source, start, source.length()).toString();
+    }
+
     /** Block expressions must select a field instead of evaluating a whole block.
      * 블록 전체를 값으로 쓰지 않고 멤버를 선택하는지 확인한다.
      * @param source shader text / 셰이더 소스

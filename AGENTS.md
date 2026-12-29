@@ -3672,8 +3672,10 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
               - [x] P74-04-b2e3d2b. WebGLConformanceTest에서 shaderindexing의 varying·uniform·tmp·vec4·mat 원본 장시간 실행을 대조하고 컴파일 오류와 시간 초과를 구별한다.
             - [ ] P74-04-b2e3d3. WebGLConformanceTest의 장시간 draw·텍스처·버퍼·transformfeedback 대표 입력에서 실패를 재실행해 완료·제한·남은 오류를 기록한다.
               - [x] P74-04-b2e3d3a. WebGLPrograms와 WebGLPageTest에서 프로그램·셰이더 2,048개 할당과 해제를 시험한다. 수거된 객체의 드라이버 이름을 정리하고 공유 셰이더의 마지막 연결과 사용 중인 프로그램을 보존한다.
-              - [ ] P74-04-b2e3d3b. WebGLConformanceTest의 uniformapi/value_assigned.html에서 중첩 구조체 배열의 화소와 객체 생성 실패를 분리하고 WebGLUniforms와 WebGLPrograms의 실제 오류를 회귀 검증한다.
+              - [x] P74-04-b2e3d3b. WebGLConformanceTest의 uniformapi/value_assigned.html에서 중첩 구조체 배열의 화소와 객체 생성 실패를 분리하고 WebGLUniforms와 WebGLPrograms의 실제 오류를 회귀 검증한다.
               - [ ] P74-04-b2e3d3c. WebGLConformanceTest에서 draw·텍스처·버퍼 복사·행렬 곱셈·transformfeedback의 장시간 실행을 정리하고 제한과 실패를 구별한다.
+              - [ ] P74-04-b2e3d3d. WebGLTextures와 WebGLPageTest에서 실수 깊이 자료의 범위 밖 값과 원본 배열 보존을 확인한다. textureshadow 2D 최근접 밉맵의 less와 less_or_equal을 재시험한다.
+
         - [ ] P74-04-b2e4. docs/progress에서 WebGL 1.0.4 전수와 2.0.0 구간별 목록의 누락·중복 및 재시험 상태를 추적하고 실기 결과와 남은 오류를 구분한다.
           - [x] P74-04-b2e4a. WebGL 1.0.4의 971개 원본을 기존 목록과 대조해 전체·재시험 상태와 간헐 실패를 docs/progress에 남긴다.
           - [ ] P74-04-b2e4b. WebGL 2.0.0 초기 전수와 구간별 재실행, 선택 시험을 2,669개 원본 경로와 대조해 docs/progress에 남긴다.
