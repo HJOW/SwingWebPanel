@@ -206,6 +206,20 @@ class NativeBridgeLoader {
      * @return true on success / 성공 시 참 */
     static native boolean gpuRead(int[] argb);
 
+    /** Runs a graphics operation on the owning thread. / 소유 스레드에서 그래픽 명령을 실행한다.
+     * @param operation command number / 명령 번호
+     * @param values input and output / 입력과 출력
+     * @param data optional binary data / 선택 바이너리 자료
+     * @param text optional source / 선택 원문
+     * @return device status / 장치 상태 */
+    static native int gpuCommand(int operation, int[] values, byte[] data, String text);
+
+    /** Reads an object diagnostic. / 객체 진단을 읽는다.
+     * @param program program or shader / 프로그램 또는 셰이더
+     * @param id object name / 객체 이름
+     * @return diagnostic / 진단 */
+    static native String gpuLog(boolean program, int id);
+
     /** Releases the current GPU context and its objects. / 현재 GPU 컨텍스트와 객체를 해제한다. */
     static native void gpuClose();
 

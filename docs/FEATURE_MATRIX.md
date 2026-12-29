@@ -869,3 +869,16 @@ SwingWebPanel 의 공개 API 만으로 만든 Swing 웹 브라우저 응용 프�
 | NB-GL1 | 하드웨어 WebGL 1 | [WebGL 1.0.3 및 고정 리비전](progress/nativebridge.md) | CanvasBindings, OffscreenBindings, CanvasSurface, WebGLContext | WebGLPageTest, GraphicsTest | 부분 구현 | 가속 장치에서 컨텍스트·색상 지우기·가위 영역 및 Swing 화소. 전체 그리기와 적합성은 미완료 |
 | NB-GL2 | 하드웨어 WebGL 2 | [WebGL 2.0.0 및 고정 리비전](progress/nativebridge.md) | CanvasBindings, OffscreenBindings, CanvasSurface | NB-03, 07, 09 | 미구현 | WebGPU 제외 |
 | NB-DESK | 설정과 선택 배포 | [구성별 기대값](progress/nativebridge.md) | Settings, SettingsDialog, BrowserTab, desktopapp/dist.* | NB-02, 06, 08 | 미구현 | 비디오 선호와 독립 |
+
+### WebGL 1 구성별 진행 (P73)
+
+기준은 [P68에서 고정한 WebGL 규격과 시험](progress/nativebridge.md)이다. 각 행은 전체 적합성 판정과 구분한다.
+
+| 기능 | 대상 | 검증 | 상태와 제한 |
+| --- | --- | --- | --- |
+| NB-GL1-CTX | HTML·OffscreenCanvas, 전용 Worker, 속성, clearColor·clear·scissor | WebGLPageTest, GraphicsWindowTest, WorkerCanvasTest | 부분 구현. 기본 색상 버퍼와 모드 선택 확인 |
+| NB-GL1-PROG | WebGLShader·WebGLProgram, 소스, 컴파일·링크·바인딩, 로그, 연결·삭제 | WebGLPrograms, WebGLPageTest.testBridgeWebGLPrograms | 부분 구현. GLSL ES 1.00의 일부만 허용한다. 반복문·매크로·확장 지시문, 64단계 초과 괄호와 긴 소스는 거부한다. |
+| NB-GL1-BUF | WebGLBuffer, bufferData·bufferSubData, 정점 속성, drawArrays·drawElements | P73-02-b | 미구현 |
+| NB-GL1-VAR | WebGLUniformLocation, 활성 변수와 uniform | P73-02-c | 미구현 |
+| NB-GL1-PIX | 텍스처·프레임버퍼·렌더버퍼·픽셀 입력과 출력 | P73-03 | 미구현 |
+| NB-GL1-STATE | 깊이·스텐실·블렌딩, 손실과 복원, 확장 및 전체 적합성 | P73-03~05 | 미구현 |

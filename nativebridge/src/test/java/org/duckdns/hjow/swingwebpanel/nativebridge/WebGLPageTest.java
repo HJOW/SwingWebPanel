@@ -269,6 +269,43 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Compiles and links real shaders, including invalid source and foreign handles.
+     * 실제 셰이더의 컴파일과 링크, 잘못된 소스와 다른 컨텍스트의 핸들을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLPrograms() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + "function compile(stage,text){var s=g.createShader(stage);g.shaderSource(s,text);g.compileShader(s);return s}"
+                    + "var source='attribute vec2 a;void main(){gl_Position=vec4(a,0.0,1.0);}';"
+                    + "var v=compile(g.VERTEX_SHADER,source),f=compile(g.FRAGMENT_SHADER,"
+                    + "'precision mediump float;void main(){gl_FragColor=vec4(1.0,0.0,0.0,1.0);}');"
+                    + "var bad=compile(g.VERTEX_SHADER,'void main(){gl_Position=missing;}');"
+                    + "var p=g.createProgram();g.attachShader(p,v);g.attachShader(p,f);g.bindAttribLocation(p,2,'a');g.linkProgram(p);"
+                    + "if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error([g.getShaderInfoLog(v),g.getShaderInfoLog(f),g.getProgramInfoLog(p)]);"
+                    + "g.useProgram(p);var ok=g.isShader(v)&&g.isProgram(p)&&v instanceof WebGLShader&&p instanceof WebGLProgram"
+                    + "&&g.getShaderParameter(v,g.COMPILE_STATUS)&&g.getShaderSource(v)===source"
+                    + "&&g.getParameter(g.CURRENT_PROGRAM)===p&&g.getAttachedShaders(p)[0]===v"
+                    + "&&!g.getShaderParameter(bad,g.COMPILE_STATUS)&&g.getShaderInfoLog(bad).length>0;"
+                    + "var a=g.getAttribLocation(p,'a'),h=new OffscreenCanvas(2,2).getContext('webgl');"
+                    + "h.useProgram(p);var foreign=h.getError();g.deleteShader(v);g.deleteShader(v);"
+                    + "var pending=g.getShaderParameter(v,g.DELETE_STATUS);g.detachShader(p,v);g.compileShader(v);"
+                    + "var gone=g.getError();g.deleteProgram(p);g.useProgram(null);"
+                    + "var q=g.createProgram();g.attachShader(q,bad);g.linkProgram(q);"
+                    + "document.title=[ok,a,foreign,pending,gone,g.isProgram(p),g.getProgramParameter(q,g.LINK_STATUS),"
+                    + "g.getProgramInfoLog(q).length>0,g.getError()].join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No accelerated device");
+            }
+            Check.equal("true,2,1282,true,1281,false,false,true,0", result, "program state");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Exercises both canvas types, settings and script-visible pixels.
      * 두 캔버스 형식과 설정, 스크립트에서 보는 화소를 시험한다.
      * @throws Exception on failure / 실패 시 */

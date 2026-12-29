@@ -33,6 +33,8 @@ final class WebGLContext {
     private boolean clipped;
     /** First outstanding error. / 아직 소비하지 않은 첫 오류다. */
     private int error;
+    /** Program and shader state. / 프로그램과 셰이더 상태다. */
+    private final WebGLPrograms programs = new WebGLPrograms(this);
 
     /** Converted Web IDL settings. / 변환한 Web IDL 설정이다. */
     private static final class Attributes {
@@ -168,10 +170,15 @@ final class WebGLContext {
             }
         });
         JsObject proto = info.getPrototype();
+        bridge.defineInterface("WebGLShader", null, WebGLPrograms.Shader.class, new String[0]);
+        bridge.defineInterface("WebGLProgram", null, WebGLPrograms.Program.class, new String[0]);
         // 생성자와 프로토타입에 동일한 상수를 설치한다.
         for (String pair : new String[] { "COLOR_BUFFER_BIT:4000", "DEPTH_BUFFER_BIT:100", "STENCIL_BUFFER_BIT:400",
                 "SCISSOR_TEST:c11", "NO_ERROR:0", "INVALID_ENUM:500", "INVALID_VALUE:501", "INVALID_OPERATION:502",
-                "OUT_OF_MEMORY:505", "INVALID_FRAMEBUFFER_OPERATION:506", "CONTEXT_LOST_WEBGL:9242" }) {
+                "OUT_OF_MEMORY:505", "INVALID_FRAMEBUFFER_OPERATION:506", "CONTEXT_LOST_WEBGL:9242",
+                "VERTEX_SHADER:8b31", "FRAGMENT_SHADER:8b30", "COMPILE_STATUS:8b81", "LINK_STATUS:8b82",
+                "VALIDATE_STATUS:8b83", "DELETE_STATUS:8b80", "SHADER_TYPE:8b4f", "CURRENT_PROGRAM:8b8d",
+                "ATTACHED_SHADERS:8b85", "ACTIVE_ATTRIBUTES:8b89", "ACTIVE_UNIFORMS:8b86" }) {
             String key = pair.substring(0, pair.indexOf(':'));
             JsValue value = Js.num(Integer.parseInt(pair.substring(key.length() + 1), 16));
             proto.defineData(key, value, false, true, false);
@@ -191,7 +198,11 @@ final class WebGLContext {
         }
         // Web IDL의 필수 인수 수와 함수 length를 함께 지정한다.
         for (String entry : new String[] { "getContextAttributes0", "isContextLost0", "clearColor4", "clear1",
-                "enable1", "disable1", "isEnabled1", "scissor4", "getError0" }) {
+                "enable1", "disable1", "isEnabled1", "scissor4", "getError0",
+                "createShader1", "shaderSource2", "compileShader1", "getShaderInfoLog1", "getShaderSource1",
+                "isShader1", "getShaderParameter2", "deleteShader1", "createProgram0", "attachShader2", "detachShader2",
+                "deleteProgram1", "getAttachedShaders1", "getProgramInfoLog1", "isProgram1", "getProgramParameter2",
+                "linkProgram1", "validateProgram1", "useProgram1", "bindAttribLocation3", "getAttribLocation2", "getParameter1" }) {
             final int count = entry.charAt(entry.length() - 1) - '0';
             final String name = entry.substring(0, entry.length() - 1);
             proto.defineData(name, realm.newFunction(name, count, new NativeFunction.Call() {
@@ -199,7 +210,7 @@ final class WebGLContext {
                 public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
                     WebGLContext state = receiver(self);
                     if (args.length < count) throw JsException.typeError("Not enough arguments for " + name);
-                    return state.call(r, name, args);
+                    return state.call(r, name, args, ((Wrapper) self).getBridge());
                 }
             }), true, true, true);
         }
@@ -216,14 +227,37 @@ final class WebGLContext {
 
     /** Records an error for getError. / getError로 조회할 오류를 기록한다.
      * @param code GL error / GL 오류 */
-    private void fail(int code) { if (error == 0) error = code; }
+    void fail(int code) { if (error == 0) error = code; }
+
+    /** Dispatches an object command. / 객체 명령을 전달한다.
+     * @param operation operation number / 명령 번호
+     * @param first object or type / 객체 또는 종류
+     * @param second argument / 인수
+     * @param text optional text / 선택 원문
+     * @return operation result / 실행 결과 */
+    int object(int operation, int first, int second, String text) {
+        int[] values = { first, second };
+        int status = graphics.command(operation, values, null, text);
+        if (status > 0) fail(status);
+        return status == 0 ? values[0] : 0;
+    }
+
+    /** Reads the driver log. / 드라이버 로그를 읽는다.
+     * @param program true for programs / 프로그램이면 참
+     * @param id driver object / 드라이버 객체
+     * @return diagnostic / 진단 */
+    String log(boolean program, int id) {
+        String result = graphics.log(program, id);
+        return result == null ? "" : result;
+    }
 
     /** Executes a validated operation. / 검증한 연산을 실행한다.
      * @param r realm / 스크립트 영역
      * @param name method / 메서드
      * @param args arguments / 인수
+     * @param bridge owning realm bridge / 소유 영역의 브리지
      * @return script result / 스크립트 결과 */
-    private JsValue call(JsRealm r, String name, JsValue[] args) {
+    private JsValue call(JsRealm r, String name, JsValue[] args, DomBridge bridge) {
         if ("getContextAttributes".equals(name)) return graphics.isLost() ? Js.NULL : attributes.snapshot(r);
         if ("isContextLost".equals(name)) return Js.bool(graphics.isLost());
         if ("getError".equals(name)) {
@@ -253,7 +287,7 @@ final class WebGLContext {
                 box[3] = h;
                 graphics.scissor(clipped, x, y, w, h);
             }
-        } else {
+        } else if ("enable".equals(name) || "disable".equals(name) || "isEnabled".equals(name)) {
             int cap = Ops.toInt32(args[0]);
             if (cap != 0xc11) {
                 fail(0x500);
@@ -263,6 +297,9 @@ final class WebGLContext {
                 clipped = "enable".equals(name);
                 graphics.scissor(clipped, box[0], box[1], box[2], box[3]);
             }
+        } else {
+            if (graphics.isLost()) return name.startsWith("is") ? Js.FALSE : Js.NULL;
+            return programs.call(bridge, name, args);
         }
         return Js.UNDEFINED;
     }

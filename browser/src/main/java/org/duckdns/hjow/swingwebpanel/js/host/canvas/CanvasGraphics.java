@@ -69,6 +69,31 @@ public final class CanvasGraphics {
         }
     }
 
+    /** Runs a validated command. / 검증한 명령을 실행한다.
+     * @param operation command code / 명령 번호
+     * @param values arguments and result / 인수와 결과
+     * @param data optional data / 선택 자료
+     * @param text optional text / 선택 문자열
+     * @return error code or zero / 오류 또는 0 */
+    int command(int operation, int[] values, byte[] data, String text) {
+        synchronized (canvas) {
+            if (device == null) return -1;
+            int status = device.command(operation, values, data, text);
+            if (status < 0) release();
+            return status;
+        }
+    }
+
+    /** Gets a compiler or linker diagnostic. / 컴파일러 또는 링커 진단을 얻는다.
+     * @param program true for programs / 프로그램이면 참
+     * @param id object name / 객체 이름
+     * @return diagnostic / 진단 */
+    String log(boolean program, int id) {
+        synchronized (canvas) {
+            return device == null ? null : device.log(program, id);
+        }
+    }
+
     /** Reads on the script side so Swing painting needs no GPU calls.
      * Swing 그리기에서 GPU를 호출하지 않도록 스크립트 쪽에서 읽는다. */
     private void publish() {

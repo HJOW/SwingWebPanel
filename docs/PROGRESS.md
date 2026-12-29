@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-02-a (2026-12-29) ===
+
+현재 작업 번호: P73-02-a
+
+완료한 내용: GPU 셰이더 컴파일과 프로그램 링크·사용·로그 및 객체 소유권 검사를 연결했다.
+
+변경 파일: browser의 NativeBridgeProvider·CanvasGraphics·WebGLContext·WebGLPrograms, nativebridge의 NativeBridgeLoader·SystemGraphics·surface.c·네 바이너리·WebGLPageTest, docs/FEATURE_MATRIX.md·progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: Windows 6u45 WebGLPrograms 1통과, WSLg 17 GPU WebGLPageTest 6통과. 기본 Canvas 회귀 성공. sourcecheck 37개 위반 0. MSVC 경고를 해결하고 네 대상 재빌드.
+
+미해결 사항: 제한된 셰이더 소스만 허용한다. 정점 입력 및 실제 그리기, 전체 검증과 적합성은 미완료다.
+
+다음 작업 번호: P73-02-b.
+
 === P68-06·P72-03-b·P73-01-c (2026-12-29) ===
 
 현재 작업 번호: P68-06·P72-03-b·P73-01-c
@@ -11500,6 +11514,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-02-a | GPU 셰이더 컴파일과 프로그램 링크·사용·로그 및 객체 소유권 검사를 연결했다.
 
 - 2026-12-29 | P68-06·P72-03-b·P73-01-c | 같은 페이지에서 사용 설정을 바꿔 새 요청만 차단하는지 확인하고 별도 패널의 장치 손실·이동·clean·폐기 중 기존 GPU 및 영상 탐색과 2D 화소를 검증했다.
 

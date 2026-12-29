@@ -18,6 +18,16 @@
     X(void, GenFramebuffers, (int, unsigned *)) X(void, BindFramebuffer, (unsigned, unsigned)) \
     X(void, FramebufferTexture2D, (unsigned, unsigned, unsigned, unsigned, int)) \
     X(unsigned, CheckFramebufferStatus, (unsigned)) \
+    X(unsigned, CreateShader, (unsigned)) X(void, DeleteShader, (unsigned)) \
+    X(void, ShaderSource, (unsigned, int, const char *const *, const int *)) \
+    X(void, CompileShader, (unsigned)) X(void, GetShaderiv, (unsigned, unsigned, int *)) \
+    X(void, GetShaderInfoLog, (unsigned, int, int *, char *)) \
+    X(unsigned, CreateProgram, (void)) X(void, DeleteProgram, (unsigned)) \
+    X(void, AttachShader, (unsigned, unsigned)) X(void, DetachShader, (unsigned, unsigned)) \
+    X(void, LinkProgram, (unsigned)) X(void, UseProgram, (unsigned)) X(void, ValidateProgram, (unsigned)) \
+    X(void, GetProgramiv, (unsigned, unsigned, int *)) X(void, GetProgramInfoLog, (unsigned, int, int *, char *)) \
+    X(void, BindAttribLocation, (unsigned, unsigned, const char *)) \
+    X(int, GetAttribLocation, (unsigned, const char *)) X(int, GetUniformLocation, (unsigned, const char *)) \
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define FIELD(type, name, arguments) type (JNICALL *name) arguments;
@@ -207,4 +217,78 @@ JNIEXPORT jboolean JNICALL LOADER(gpuRead)(JNIEnv *env, jclass cls, jintArray pi
     }
     (*env)->ReleaseIntArrayElements(env, pixels, dest, 0);
     return JNI_TRUE;
+}
+
+/* 진단 문자열은 드라이버가 보낸 길이를 그대로 신뢰하지 않는다. */
+JNIEXPORT jstring JNICALL LOADER(gpuLog)(JNIEnv *env, jclass cls, jboolean program, jint id) {
+    (void)cls;
+    Surface *s = activeSurface;
+    if (!s) return NULL;
+    char buffer[8192] = { 0 };
+    int length = 0;
+    if (program) s->GetProgramInfoLog((unsigned)id, 8191, &length, buffer);
+    else s->GetShaderInfoLog((unsigned)id, 8191, &length, buffer);
+    if (s->GetError() || length < 0 || length > 8191) return NULL;
+    // 수정 UTF-8에 맞지 않는 드라이버 진단 바이트를 대체한다.
+    for (int i = 0; i < length; ++i) {
+        if ((unsigned char)buffer[i] >= 127) buffer[i] = '?';
+    }
+    buffer[length] = 0;
+    return (*env)->NewStringUTF(env, buffer);
+}
+
+/* WebGLContext의 명령별 인수 크기와 조회 대상을 제한한다. */
+JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jintArray values,
+        jbyteArray data, jstring text) {
+    (void)cls;
+    (void)data;
+    Surface *s = activeSurface;
+    if (!s) return -1;
+    int count = values ? (*env)->GetArrayLength(env, values) : 0;
+    if (count < 2 || count > 16) return 0x0501;
+    jint v[16] = { 0 };
+    (*env)->GetIntArrayRegion(env, values, 0, count, v);
+    if ((*env)->ExceptionCheck(env)) return -1;
+    unsigned object = (unsigned)v[0], param = (unsigned)v[1];
+    int result = 0;
+    const char *source = NULL;
+    if (op == 2 || (op >= 14 && op <= 16)) {
+        if (!text || (*env)->GetStringLength(env, text) > (op == 2 ? 65536 : 256)) return 0x0501;
+        source = (*env)->GetStringUTFChars(env, text, NULL);
+        if (!source) return -1;
+    }
+    // 포인터나 임의의 함수 주소를 받지 않고 정해진 명령만 실행한다.
+    switch (op) {
+        case 1: result = (int)s->CreateShader(object); break;
+        case 2:
+            s->ShaderSource(object, 1, &source, NULL);
+            s->CompileShader(object);
+            s->GetShaderiv(object, 0x8b81, &result);
+            break;
+        case 3: s->DeleteShader(object); break;
+        case 4: result = (int)s->CreateProgram(); break;
+        case 5: s->DeleteProgram(object); break;
+        case 6: s->AttachShader(object, param); break;
+        case 7: s->DetachShader(object, param); break;
+        case 8:
+            s->LinkProgram(object);
+            s->GetProgramiv(object, 0x8b82, &result);
+            break;
+        case 9: s->UseProgram(object); break;
+        case 10: s->ValidateProgram(object); break;
+        case 11:
+            if (param != 0x8b83 && param != 0x8b86 && param != 0x8b89) return 0x0500;
+            s->GetProgramiv(object, param, &result);
+            break;
+        case 14: s->BindAttribLocation(object, param, source); break;
+        case 15: result = s->GetAttribLocation(object, source); break;
+        case 16: result = s->GetUniformLocation(object, source); break;
+        default: return 0x0500;
+    }
+    if (source) (*env)->ReleaseStringUTFChars(env, text, source);
+    unsigned error = s->GetError();
+    if (error == 0x0507) return -1;
+    v[0] = (jint)result;
+    (*env)->SetIntArrayRegion(env, values, 0, 1, v);
+    return (jint)error;
 }

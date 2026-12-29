@@ -224,6 +224,40 @@ final class SystemGraphics implements NativeBridgeProvider.Surface {
         });
     }
 
+    /** Executes one command while the hardware context is current. / 하드웨어 컨텍스트에서 한 명령을 실행한다.
+     * @param operation command code / 명령 번호
+     * @param values arguments and result / 인수와 결과
+     * @param data optional binary input / 선택 바이너리 입력
+     * @param text optional text / 선택 문자열
+     * @return error or zero / 오류 또는 0 */
+    public int command(final int operation, final int[] values, final byte[] data, final String text) {
+        final int[] status = { -1 };
+        boolean ok = invoke(new Callable<Boolean>() {
+            /** Dispatches on the owner. / 소유자에서 실행한다. */
+            public Boolean call() {
+                status[0] = NativeBridgeLoader.gpuCommand(operation, values, data, text);
+                return status[0] >= 0;
+            }
+        });
+        return ok ? status[0] : -1;
+    }
+
+    /** Gets a driver diagnostic. / 드라이버 진단을 얻는다.
+     * @param program true for programs / 프로그램이면 참
+     * @param id object name / 객체 이름
+     * @return diagnostic / 진단 */
+    public String log(final boolean program, final int id) {
+        final String[] result = { null };
+        invoke(new Callable<Boolean>() {
+            /** Reads on the owner. / 소유자에서 읽는다. */
+            public Boolean call() {
+                result[0] = NativeBridgeLoader.gpuLog(program, id);
+                return result[0] != null;
+            }
+        });
+        return result[0];
+    }
+
     /** Requests asynchronous release. / 비동기 해제를 요청한다. */
     public void close() { owner.finish(); }
 }

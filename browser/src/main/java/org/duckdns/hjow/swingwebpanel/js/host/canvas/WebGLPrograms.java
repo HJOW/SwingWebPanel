@@ -1,0 +1,312 @@
+package org.duckdns.hjow.swingwebpanel.js.host.canvas;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.duckdns.hjow.swingwebpanel.js.Js;
+import org.duckdns.hjow.swingwebpanel.js.JsException;
+import org.duckdns.hjow.swingwebpanel.js.JsObject;
+import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
+
+/** Keeps hardware object names private to one script context.
+ * 하드웨어 객체 이름을 스크립트 컨텍스트 하나에 한정한다. */
+final class WebGLPrograms {
+    /** Owning context. / 소유 컨텍스트다. */
+    private final WebGLContext gl;
+    /** Currently installed executable. / 현재 사용 중인 실행 프로그램이다. */
+    private Program current;
+    /** Live object count. / 살아 있는 객체 수다. */
+    private int live;
+
+    /** Creates the context's object table. / 컨텍스트의 객체 표를 만든다.
+     * @param gl owner / 소유자 */
+    WebGLPrograms(WebGLContext gl) { this.gl = gl; }
+
+    /** Script handle with an unforgeable Java identity. / 자바 객체로 식별하는 스크립트 핸들이다. */
+    static abstract class Handle extends JsObject {
+        /** Owner token. / 소유자 식별자다. */
+        final WebGLPrograms owner;
+        /** Driver object name. / 드라이버 객체 이름이다. */
+        final int id;
+        /** Deletion requested. / 삭제 요청 여부다. */
+        boolean deleted;
+        /** Driver or input validation log. / 드라이버 또는 입력 검증 로그다. */
+        String log = "";
+
+        /** Binds the handle to its original prototype.
+         * 원래 프로토타입에 핸들을 연결한다.
+         * @param owner object table / 객체 표
+         * @param proto prototype / 프로토타입
+         * @param id object name / 객체 이름 */
+        Handle(WebGLPrograms owner, JsObject proto, int id) {
+            super(proto);
+            this.owner = owner;
+            this.id = id;
+            owner.live++;
+        }
+    }
+
+    /** One vertex or fragment shader. / 정점 또는 프래그먼트 셰이더다. */
+    static final class Shader extends Handle {
+        /** Shader stage. / 셰이더 단계다. */
+        final int stage;
+        /** Original source. / 원래 소스다. */
+        String source = "";
+        /** Latest compilation status. / 최근 컴파일 상태다. */
+        boolean compiled;
+        /** Attached program count. / 연결된 프로그램 수다. */
+        int references;
+        /** Creates a shader. / 셰이더를 만든다.
+         * @param owner context state / 문맥 상태
+         * @param proto prototype / 프로토타입
+         * @param id name / 이름
+         * @param stage stage / 단계 */
+        Shader(WebGLPrograms owner, JsObject proto, int id, int stage) {
+            super(owner, proto, id);
+            this.stage = stage;
+        }
+    }
+
+    /** One linked program and its shader references. / 링크한 프로그램과 셰이더 참조다. */
+    static final class Program extends Handle {
+        /** Attached stages. / 연결한 단계다. */
+        final List<Shader> shaders = new ArrayList<Shader>(2);
+        /** Latest link result. / 최근 링크 결과다. */
+        boolean linked;
+        /** Link generation for uniform locations. / uniform 위치를 위한 링크 세대다. */
+        int generation;
+        /** Creates a program. / 프로그램을 만든다.
+         * @param owner context state / 문맥 상태
+         * @param proto prototype / 프로토타입
+         * @param id name / 이름 */
+        Program(WebGLPrograms owner, JsObject proto, int id) { super(owner, proto, id); }
+
+        /** Drops references after the program is no longer current. / 사용을 마친 프로그램의 참조를 제거한다. */
+        void release() {
+            // 드라이버가 마지막 연결을 해제할 때 Java의 예약도 함께 돌려준다.
+            for (Shader s : shaders) {
+                if (--s.references == 0 && s.deleted) owner.live--;
+            }
+            shaders.clear();
+            owner.live--;
+        }
+    }
+
+    /** Checks the kind, origin and lifetime before any device call.
+     * 장치 호출 전에 종류와 소유자, 수명을 확인한다.
+     * @param v input handle / 입력 핸들
+     * @param program expected kind / 기대 종류
+     * @param deleting deletion request / 삭제 요청
+     * @return live object or null / 유효 객체 또는 null */
+    private Handle handle(JsValue v, boolean program, boolean deleting) {
+        if (deleting && v.isNullOrUndefined()) return null;
+        if (program ? !(v instanceof Program) : !(v instanceof Shader)) throw JsException.typeError("Wrong WebGL object type");
+        Handle h = (Handle) v;
+        if (h.owner != this) {
+            gl.fail(0x502);
+            return null;
+        }
+        if (h.deleted) {
+            if (deleting) return null;
+            if (program ? current != h : ((Shader) h).references == 0) {
+                gl.fail(0x501);
+                return null;
+            }
+        }
+        return h;
+    }
+
+    /** Compiles a bounded GLSL ES source after stripping comments.
+     * 길이를 제한한 GLSL ES에서 주석을 제거한 뒤 컴파일한다.
+     * @param shader shader / 셰이더 */
+    private void compile(Shader shader) {
+        shader.compiled = false;
+        shader.log = "Source outside supported GLSL ES 1.00 subset";
+        String source = shader.source;
+        if (source.length() > 65536) return;
+        StringBuilder text = new StringBuilder();
+        int comment = 0;
+        int token = 0;
+        int depth = 0;
+        // 줄 번호를 보존하며 주석 속 문자를 드라이버에서 분리한다.
+        for (int i = 0; i < source.length(); i++) {
+            char c = source.charAt(i);
+            char next = i + 1 < source.length() ? source.charAt(i + 1) : 0;
+            if (c == '\n' || c == '\r') {
+                if (comment == 1) comment = 0;
+                text.append(c);
+                token = 0;
+            } else if (comment == 2 && c == '*' && next == '/') {
+                comment = 0;
+                i++;
+            } else if (comment == 0 && c == '/' && (next == '/' || next == '*')) {
+                comment = next == '/' ? 1 : 2;
+                i++;
+                token = 0;
+                text.append(' ');
+            } else if (comment == 0) {
+                if (c < 32 && c != '\t' || c > 126 || c == '\\' || c == '"' || c == '\'') return;
+                token = Character.isLetterOrDigit(c) || c == '_' ? token + 1 : 0;
+                if (c == '(' || c == '{' || c == '[') depth++;
+                if (c == ')' || c == '}' || c == ']') depth--;
+                if (depth > 64 || depth < 0 || token > 256) return;
+                text.append(c);
+            }
+        }
+        if (comment == 2) return;
+        String clean = text.toString().trim();
+        // 드라이버에 임의 확장이나 매크로를 넘기지 않는다. 반복문은 별도 검증 전까지 허용하지 않는다.
+        if (clean.startsWith("#version 100\n") || clean.startsWith("#version 100\r")) clean = clean.substring(12);
+        if (clean.indexOf('#') >= 0 || java.util.regex.Pattern.compile("\\b(for|while|do|buffer|shared)\\b").matcher(clean).find()) return;
+        shader.compiled = gl.object(2, shader.id, 0, "#version 100\n" + clean) == 1;
+        shader.log = gl.log(false, shader.id);
+    }
+
+    /** Implements shader operations. / 셰이더 연산을 구현한다.
+     * @param name operation / 연산
+     * @param args parameters / 매개변수
+     * @return script result / 스크립트 결과 */
+    private JsValue shader(String name, JsValue[] args) {
+        int param = "getShaderParameter".equals(name) ? Ops.toInt32(args[1]) : 0;
+        String source = "shaderSource".equals(name) ? Ops.toString(args[1]) : null;
+        Shader s = (Shader) handle(args[0], false, "deleteShader".equals(name));
+        if (s == null) return name.startsWith("get") ? Js.NULL : Js.UNDEFINED;
+        if (source != null) s.source = source;
+        else if ("compileShader".equals(name)) compile(s);
+        else if ("getShaderSource".equals(name)) return Js.str(s.source);
+        else if ("getShaderInfoLog".equals(name)) return Js.str(s.log);
+        else if ("deleteShader".equals(name)) {
+            gl.object(3, s.id, 0, null);
+            s.deleted = true;
+            if (s.references == 0) live--;
+        } else {
+            if (param == 0x8b81) return Js.bool(s.compiled);
+            if (param == 0x8b4f) return Js.num(s.stage);
+            if (param == 0x8b80) return Js.bool(s.deleted);
+            gl.fail(0x500);
+            return Js.NULL;
+        }
+        return Js.UNDEFINED;
+    }
+
+    /** Attaches or detaches one stage. / 한 단계를 연결하거나 해제한다.
+     * @param p program / 프로그램
+     * @param s shader / 셰이더
+     * @param attach attach or detach / 연결 또는 해제 */
+    private void attach(Program p, Shader s, boolean attach) {
+        if (s == null) return;
+        if (attach) {
+            // WebGL에서는 같은 단계의 셰이더 두 개를 연결할 수 없다.
+            for (Shader previous : p.shaders) {
+                if (previous.stage == s.stage) {
+                    gl.fail(0x502);
+                    return;
+                }
+            }
+            gl.object(6, p.id, s.id, null);
+            p.shaders.add(s);
+            s.references++;
+        } else if (p.shaders.remove(s)) {
+            gl.object(7, p.id, s.id, null);
+            if (--s.references == 0 && s.deleted) live--;
+        } else gl.fail(0x502);
+    }
+
+    /** Links only successfully compiled pairs. / 컴파일에 성공한 쌍만 링크한다.
+     * @param p program / 프로그램 */
+    private void link(Program p) {
+        p.generation++;
+        p.linked = false;
+        p.log = "A compiled vertex and fragment shader are required";
+        if (p.shaders.size() != 2 || !p.shaders.get(0).compiled || !p.shaders.get(1).compiled) return;
+        p.linked = gl.object(8, p.id, 0, null) == 1;
+        p.log = gl.log(true, p.id);
+    }
+
+    /** Dispatches object operations after argument-count checks.
+     * 인수 수 검사 후 객체 연산을 실행한다.
+     * @param bridge owning realm / 소유 영역
+     * @param name method / 메서드
+     * @param args arguments / 인수
+     * @return script result / 스크립트 결과 */
+    JsValue call(DomBridge bridge, String name, JsValue[] args) {
+        if ("getParameter".equals(name)) {
+            if (Ops.toInt32(args[0]) == 0x8b8d) return current == null ? Js.NULL : current;
+            gl.fail(0x500);
+            return Js.NULL;
+        }
+        if ("createShader".equals(name) || "createProgram".equals(name)) {
+            boolean program = name.equals("createProgram");
+            int stage = program ? 0 : Ops.toInt32(args[0]);
+            if (!program && stage != 0x8b30 && stage != 0x8b31) {
+                gl.fail(0x500);
+                return Js.NULL;
+            }
+            if (live >= 2048) {
+                gl.fail(0x505);
+                return Js.NULL;
+            }
+            int id = gl.object(program ? 4 : 1, stage, 0, null);
+            if (id == 0) return Js.NULL;
+            return program ? new Program(this, bridge.getInterface("WebGLProgram").getPrototype(), id)
+                    : new Shader(this, bridge.getInterface("WebGLShader").getPrototype(), id, stage);
+        }
+        if ("isProgram".equals(name) || "isShader".equals(name)) {
+            if (args[0].isNullOrUndefined()) return Js.FALSE;
+            if (name.equals("isProgram") ? !(args[0] instanceof Program) : !(args[0] instanceof Shader)) {
+                throw JsException.typeError("Wrong WebGL object type");
+            }
+            Handle h = (Handle) args[0];
+            return Js.bool(h.owner == this && !h.deleted);
+        }
+        if (name.startsWith("getShader") || "shaderSource".equals(name) || "compileShader".equals(name)
+                || "deleteShader".equals(name)) return shader(name, args);
+        if ("useProgram".equals(name) && args[0].isNullOrUndefined()) {
+            gl.object(9, 0, 0, null);
+            if (current != null && current.deleted) current.release();
+            current = null;
+            return Js.UNDEFINED;
+        }
+        int param = "getProgramParameter".equals(name) || "bindAttribLocation".equals(name) ? Ops.toInt32(args[1]) : 0;
+        String key = name.endsWith("AttribLocation") ? Ops.toString(args[name.startsWith("bind") ? 2 : 1]) : null;
+        Program p = (Program) handle(args[0], true, "deleteProgram".equals(name));
+        if (p == null) return name.startsWith("get") ? Js.NULL : Js.UNDEFINED;
+        if (key != null) {
+            if (key.length() > 256 || !key.matches("[a-zA-Z_0-9.\\[\\]]*")) gl.fail(0x501);
+            else if (name.startsWith("bind")) {
+                if (key.startsWith("gl_")) gl.fail(0x502);
+                else gl.object(14, p.id, param, key);
+            } else if (!p.linked) gl.fail(0x502);
+            else return Js.num(gl.object(15, p.id, 0, key));
+            return name.startsWith("bind") ? Js.UNDEFINED : Js.num(-1);
+        }
+        if ("deleteProgram".equals(name)) {
+            gl.object(5, p.id, 0, null);
+            p.deleted = true;
+            if (current != p) p.release();
+        } else if ("attachShader".equals(name) || "detachShader".equals(name)) {
+            attach(p, (Shader) handle(args[1], false, false), name.equals("attachShader"));
+        } else if ("getAttachedShaders".equals(name)) return bridge.getRealm().newArray(p.shaders);
+        else if ("linkProgram".equals(name)) link(p);
+        else if ("getProgramInfoLog".equals(name)) return Js.str(p.log);
+        else if ("validateProgram".equals(name)) gl.object(10, p.id, 0, null);
+        else if ("useProgram".equals(name)) {
+            if (!p.linked) gl.fail(0x502);
+            else {
+                gl.object(9, p.id, 0, null);
+                if (current != null && current != p && current.deleted) current.release();
+                current = p;
+            }
+        } else {
+            if (param == 0x8b82) return Js.bool(p.linked);
+            if (param == 0x8b80) return Js.bool(p.deleted);
+            if (param == 0x8b85) return Js.num(p.shaders.size());
+            if (param == 0x8b83) return Js.bool(gl.object(11, p.id, param, null) != 0);
+            if (param == 0x8b86 || param == 0x8b89) return Js.num(gl.object(11, p.id, param, null));
+            gl.fail(0x500);
+            return Js.NULL;
+        }
+        return Js.UNDEFINED;
+    }
+}

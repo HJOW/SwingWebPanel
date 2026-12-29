@@ -51,6 +51,21 @@ public interface NativeBridgeProvider {
          * @return success / 성공 여부 */
         boolean read(int[] argb);
 
+        /** Executes a validated rendering command on this device.
+         * 검증한 렌더링 명령을 이 장치에서 실행한다.
+         * @param operation bridge operation code / 브리지 명령 번호
+         * @param values parameters, first slot receives the result / 매개변수와 첫 칸의 반환값
+         * @param data optional binary data / 선택 바이너리 자료
+         * @param text optional shader text or identifier / 선택 셰이더 원문 또는 이름
+         * @return GL error, zero on success or negative for device loss / GL 오류, 성공 시 0, 손실 시 음수 */
+        int command(int operation, int[] values, byte[] data, String text);
+
+        /** Reads a bounded driver diagnostic. / 길이 제한이 있는 드라이버 진단을 읽는다.
+         * @param program true for programs / 프로그램이면 참
+         * @param id object name / 객체 이름
+         * @return compiler or linker diagnostic / 컴파일 또는 링크 진단 */
+        String log(boolean program, int id);
+
         /** Releases this context on its owner thread. / 소유 스레드에서 이 컨텍스트를 해제한다. */
         void close();
     }
