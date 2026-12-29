@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d6 (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d6
+
+완료한 내용: 장치 손실 뒤에도 손실 확장 자체의 오류는 기록한다. canvas·context·limits·offscreencanvas 선택 영역을 전체 재검증하고 셰이더 대조 계획을 나눴다.
+
+변경 파일: WebGLContext.java, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: SDK 1.0.4 56페이지 중 첫 실행 6 실패 후 수정해 56/56, 2585건 모두 통과. BridgeWebGL Windows 6u45와 WSLg 17 각 31/31, sourcecheck 위반 0.
+
+미해결 사항: WebGL 1.0 전체는 다른 기능군 차이로 미완료.
+
+다음 작업 번호: P73-05-b5d7a.
+
 === P73-05-b5d6b3c2b3c (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d6b3c2b3c
@@ -12060,6 +12074,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d6 | 장치 손실 뒤에도 손실 확장 자체의 오류는 기록한다. canvas·context·limits·offscreencanvas 선택 영역을 전체 재검증하고 셰이더 대조 계획을 나눴다.
 
 - 2026-12-29 | P73-05-b5d6b3c2b3c | 전용 워커 안에서 Worker를 생성해 부모 영역에서 응답을 받고, 부모의 CSP·기준 주소 및 문서 한도와 자손 종료를 적용한다. WebAssembly 중첩 전송의 예상 실패를 제거했다.
 

@@ -3460,26 +3460,31 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
         - [x] P73-05-b5d3. 전체 실행표에서 최초 실패·건너뜀·시간 초과를 영역별로 분리해 나머지 보완 작업을 추가한다.
         - [x] P73-05-b5d4. 동기 자료 읽기 후 드러난 객체 삭제 대기·예약 속성명·인덱스 범위 판정을 `WebGLPrograms`, `WebGLBuffers`와 원본 object-deletion-behaviour, webgl-specific, draw-elements-out-of-bounds에서 검증한다.
         - [x] P73-05-b5d5. `WebGLFramebuffers`에서 불완전한 색·스텐실·깊이 부착의 상태 코드를 판정한다. webgl-specific-stencil-settings, framebuffer 및 renderbuffers 원본을 다시 실행한다.
-        - [ ] P73-05-b5d6. `WebGLContext`, `CanvasSurface`와 화면 게시 경로에서 canvas·context·limits·offscreencanvas 영역의 크기 변경, 생성 한도 및 수명을 수정하고 창과 워커에서 대조한다.
+        - [x] P73-05-b5d6. `WebGLContext`, `CanvasSurface`와 화면 게시 경로에서 canvas·context·limits·offscreencanvas 영역의 크기 변경, 생성 한도 및 수명을 수정하고 창과 워커에서 대조한다.
           - [x] P73-05-b5d6a. `WebGLContext`에서 같은 문서가 연속으로 컨텍스트를 만들 때 기존 장치 한도 내에서 오래된 컨텍스트를 손실 처리한다. 다른 패널과 워커에 영향이 없는지, 생성·해제 후 장치 수를 확인한다.
-          - [ ] P73-05-b5d6b. `CanvasGraphics`와 `WebGLContext`의 크기 변경·보존·손실·복원 및 한도 관련 원본 실패를 입력별로 대조하고 보완한다.
+          - [x] P73-05-b5d6b. `CanvasGraphics`와 `WebGLContext`의 크기 변경·보존·손실·복원 및 한도 관련 원본 실패를 입력별로 대조하고 보완한다.
             - [x] P73-05-b5d6b1. `WebGLPrograms`·`WebGLShaderLoops`에 정수 상수 정의와 제한된 배열 반복의 정적 전개를 추가한다. gl-min-uniforms·gl-min-textures, 과도한 크기와 재정의 입력을 검증한다.
             - [x] P73-05-b5d6b2. `WebGLContext`에서 손실 중 생성한 객체를 장치에 바인딩할 수 없도록 격리한다. context-lost와 복원 전후의 객체 검사를 대조한다.
-            - [ ] P73-05-b5d6b3. `CanvasSurface`, `WebGLContext`의 크기 변경 및 한도 도달 시 동작, OffscreenCanvas와 워커의 손실·전송을 대조한다. 미완료 페이지를 다시 분류한다.
+            - [x] P73-05-b5d6b3. `CanvasSurface`, `WebGLContext`의 크기 변경 및 한도 도달 시 동작, OffscreenCanvas와 워커의 손실·전송을 대조한다. 미완료 페이지를 다시 분류한다.
               - [x] P73-05-b5d6b3a. `CanvasBindings`에서 동일 크기 재지정의 WebGL 동작과 2D 초기화를 분리해 render-after-resize-test와 2D 회귀를 검사한다.
               - [x] P73-05-b5d6b3b. `CanvasSurface`와 WebGL의 장치 할당 크기를 구분해 drawingbuffer-static-canvas-test, drawingbuffer-test의 대형 입력과 0 크기를 검증한다.
-              - [ ] P73-05-b5d6b3c. `WebGLBuffers`의 정점 배열 확장과 손실·복원을 창 및 OffscreenCanvas에서 점검한다. 워커 전송과 페이지 해제 관련 시험을 다시 실행하고 미해결 원인을 분리한다.
+              - [x] P73-05-b5d6b3c. `WebGLBuffers`의 정점 배열 확장과 손실·복원을 창 및 OffscreenCanvas에서 점검한다. 워커 전송과 페이지 해제 관련 시험을 다시 실행하고 미해결 원인을 분리한다.
                 - [x] P73-05-b5d6b3c1. `WebGLBuffers`·`WebGLContext`에서 OES_vertex_array_object의 확장 활성화, 속성 전환·인덱스 바인딩·삭제·복원 격리를 구현한다. oes-vertex-array-object, bufferData와 창·워커 원본에서 검증한다.
-                - [ ] P73-05-b5d6b3c2. OffscreenCanvas에서 ImageBitmap 전달과 손실 복원, 재로드·워커 해제 페이지를 다시 대조하고 남은 차이를 추적한다.
+                - [x] P73-05-b5d6b3c2. OffscreenCanvas에서 ImageBitmap 전달과 손실 복원, 재로드·워커 해제 페이지를 다시 대조하고 남은 차이를 추적한다.
                   - [x] P73-05-b5d6b3c2a. 복원 검사에서 요구한 OES_texture_float의 장치 탐지와 입력 검증을 `surface.c`, `WebGLTextures`, `WebGLFramebuffers` 및 `WebGLContext`에 연결한다. Float32Array·DOM 입력, 선형 필터 제한, 확장 재요청과 장치 미지원 경로를 확인한다. 확장 활성 전 거부 및 장치별 탐지를 검증했다. 실물 미지원 장치 대조는 P75-04에 남긴다.
-                  - [ ] P73-05-b5d6b3c2b. `OffscreenBindings` 및 워커 메시지 처리에서 ImageBitmap 전송·분리와 페이지 해제 시험을 보완하고 원본 미완료 결과를 재실행한다.
+                  - [x] P73-05-b5d6b3c2b. `OffscreenBindings` 및 워커 메시지 처리에서 ImageBitmap 전송·분리와 페이지 해제 시험을 보완하고 원본 미완료 결과를 재실행한다.
                     - [x] P73-05-b5d6b3c2b1. `Messages`, `PortTransfer`, `CanvasBindings`에서 ImageBitmap의 원자적 전달과 거부를 `WorkerCanvasTest`로 검사한다.
                     - [x] P73-05-b5d6b3c2b2. `FrameSet`, `FrameContext`에서 iframe의 같은 src 재지정 시 이전 문서를 정리하고 다시 로드한다. context-release의 워커 유무 원본과 프레임 회귀를 확인한다.
-                    - [ ] P73-05-b5d6b3c2b3. OffscreenCanvas 원본의 연속 생성과 중첩 워커에서 전달·종료 시 장치와 스레드 소유권을 확인한다. 기존 자원 한도를 유지하며 전송 이후 미완료를 추적한다.
+                    - [x] P73-05-b5d6b3c2b3. OffscreenCanvas 원본의 연속 생성과 중첩 워커에서 전달·종료 시 장치와 스레드 소유권을 확인한다. 기존 자원 한도를 유지하며 전송 이후 미완료를 추적한다.
+                      - [x] P73-05-b5d6b3c2b3d. `WebGLContext`의 손실 중 일반 명령과 WEBGL_lose_context 중복 요청의 오류를 구분한다. canvas·context·limits·offscreencanvas 원본과 창·워커의 복원 시험을 재실행한다.
                       - [x] P73-05-b5d6b3c2b3a. `CanvasBindings`, `WorkerApi`, `WebGLContext`에서 문서와 전용 워커가 한도에 도달하면 같은 소유 범위에서 오래된 장치만 회수한다. 양방향 생성, 독립 문서 보호, 종료 후 해제를 WebGLPageTest와 원본으로 확인한다.
                       - [x] P73-05-b5d6b3c2b3b. `WorkerScope`, `WorkerApi`에서 연속 생성 시 종료 가능한 워커와 메시지를 수신할 워커의 수명을 구분한다. 17번째 활성 워커는 계속 거부하고, 완료된 단발 작업의 연속 실행과 해제를 검사한다.
                       - [x] P73-05-b5d6b3c2b3c. 전용 워커의 중첩 생성과 메시지 전송, 부모 종료 시 자손 정리를 `WorkerScope`, `WorkerHandle`과 원본 페이지로 검증한다. CSP·오리진·문서별 한도는 중첩에도 적용한다.
         - [ ] P73-05-b5d7. `WebGLPrograms`, `WebGLUniforms`, `WebGLShaderLoops`에서 glsl·ogles·programs·uniforms·deqp 영역을 재실행하고 실패하는 소스와 오류 판정별로 보완한다.
+          - [ ] P73-05-b5d7a. `WebGLContext`, `WebGLPrograms`, `WebGLUniforms`에서 자바 쪽 배열 한도와 드라이버 벡터 한도의 교집합을 공시한다. 최대 uniform 배열의 시작·끝, 범위 밖 위치, 구조체와 인접 배열의 독립성을 확인한다.
+          - [ ] P73-05-b5d7b. `WebGLPrograms`의 전처리에서 비활성 분기와 주석을 먼저 거르고 버전·내장 매크로·정수와 선택 조건을 처리한다. 미승인 확장과 잘못된 지시문, 원본 문자 집합·전처리 시험을 대조한다.
+          - [ ] P73-05-b5d7c. `WebGLShaderLoops`에서 상한이 확인되는 중첩 반복과 제어문, 정적 배열 인덱스 식을 검증한다. 생성된 본문의 작업량과 크기 제한, 수정된 제어 변수 거부를 확인한다.
+          - [ ] P73-05-b5d7d. `WebGLPrograms`와 링크 단계에서 활성 uniform의 단계별 용량과 한정자, 선언 및 셰이더 생성·컴파일 결과 차이를 확인한다. 나머지 glsl·ogles·deqp 입력을 분류하고 재실행한다.
         - [ ] P73-05-b5d8. `WebGLTextures`, `WebGLPixels`에서 textures·reading 영역의 DOM 입력, 자료형과 복사·되읽기를 검증한다. 소스별 원본 화소와 대조한다.
         - [ ] P73-05-b5d9. `WebGLState`, `WebGLContext`와 실행기에서 extensions·rendering·misc·more 등 나머지 페이지의 실패와 미완료를 대조한다. 전체 재실행 표를 보존하고 검증 범위를 갱신한다.
   - [x] P73-05-c. `WebGLPageTest`에서 실제 requestAnimationFrame으로 움직이는 삼각형의 시간별 화소와 종료 시 장치 해제를 검사한다. 2D·OffscreenCanvas·워커와 브리지 부재 회귀 시험을 대조한다.

@@ -308,12 +308,12 @@ final class WebGLContext {
                     if (self != extension) throw JsException.typeError("Illegal invocation");
                     synchronized (canvas) {
                         if ("loseContext".equals(method)) {
-                            if (graphics.isLost()) fail(0x502);
+                            if (graphics.isLost()) extensionError();
                             else {
                                 simulated = true;
                                 graphics.release();
                             }
-                        } else if (!simulated || !graphics.isLost() || !restorable) fail(0x502);
+                        } else if (!simulated || !graphics.isLost() || !restorable) extensionError();
                         else enqueue(true);
                     }
                     return Js.UNDEFINED;
@@ -532,6 +532,12 @@ final class WebGLContext {
         WebGLContext context = (WebGLContext) DomBridge.targetOf(self, WebGLContext.class);
         if (context == null || !(self instanceof Wrapper)) throw JsException.typeError("Illegal invocation");
         return context;
+    }
+
+    /** Records an invalid loss extension request even after device loss under the canvas lock.
+     * 캔버스 잠금에서 장치 손실 뒤에도 손실 확장 요청의 오류를 기록한다. */
+    private void extensionError() {
+        if (error == 0) error = 0x502;
     }
 
     /** Records an error for getError. / getError로 조회할 오류를 기록한다.

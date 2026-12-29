@@ -260,3 +260,7 @@ WorkerCanvasTest.testWorkerCanvasBitmapTransfer에서 2D 왕복, 참조 동일�
 2026-12-29 Windows x64 JRE 6u45에서 같은 주소의 iframe 재로드, 문서와 전용 워커 사이의 장치 회수, 워커 수명과 중첩 생성을 차례로 고쳤다. 앞에서 기록한 SDK 1.0.4 `offscreencanvas-transfer-image-bitmap`의 48개 조합이 원본 그대로 241개 검사 통과로 바뀌었다. 시간 초과를 늘려 통과시킨 사례는 아니다. 재실행 시간은 약 6초다.
 
 전용 워커가 만든 자식도 같은 문서의 16개 한도에 포함한다. 한도에서만 응답을 보낸 뒤 리스너와 예약 작업이 없는 단발 전용 워커를 회수한다. 포트를 사용한 워커, 격리된 워커, 모듈 워커와 자식이 살아 있는 부모는 보수적으로 유지한다. 중첩 요청은 생성한 워커의 최종 URL과 CSP를 사용하고, 종료 시 직계 자식부터 재귀적으로 정리한다. 공유 및 서비스 워커 안에서의 추가 생성은 이번 범위에 포함하지 않았다. `WorkerLifecycleTest`에서 35회 연속 호출과 타이머, 상대 주소·ArrayBuffer 왕복, 다른 출처 거부, 모듈 CSP 거부, 부모와 자식 15개의 정리를 확인했다.
+
+### P73-05 캔버스 및 컨텍스트 회귀 (2026-12-29)
+
+WEBGL_lose_context 확장의 잘못된 중복 손실 또는 조기 복원 요청은 장치가 손실된 동안에도 INVALID_OPERATION을 반환한다. 일반 연산의 손실 처리와 분리했다. Windows x64 6u45에서 SDK 1.0.4 선택식 `conformance/(canvas|context|limits|offscreencanvas)/`, 페이지당 90초 제한, 1 GiB 힙으로 재실행했다. 첫 실행 50/56, 수정 뒤 56/56페이지 2,585건 통과. BridgeWebGL의 31개 검사는 Windows와 WSLg에서 각각 통과했다.
