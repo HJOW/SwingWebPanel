@@ -2,7 +2,7 @@ package org.duckdns.hjow.swingwebpanel;
 
 /** Resolves the optional platform provider on the browser class path.
  * 브라우저 클래스 경로에서 선택형 플랫폼 공급자를 찾는다. */
-final class NativeBridges {
+public final class NativeBridges {
     /** Provider entry point. / 공급자 진입점이다. */
     private static final String PROVIDER = "org.duckdns.hjow.swingwebpanel.nativebridge.SystemBridge";
 
@@ -15,6 +15,34 @@ final class NativeBridges {
      * @return supported provider or null / 지원 공급자 또는 null */
     static NativeBridgeProvider find(boolean enabled) {
         return enabled ? resolve(PROVIDER) : null;
+    }
+
+    /** Opens an allowed hardware target independently of video.
+     * 비디오와 독립적으로 허용된 하드웨어 대상을 연다.
+     * @param enabled panel preference / 패널 설정
+     * @param major ES version / ES 버전
+     * @param width pixel width / 화소 너비
+     * @param height pixel height / 화소 높이
+     * @return initialized target or null / 초기화한 대상 또는 null */
+    public static NativeBridgeProvider.Surface openGraphics(boolean enabled, int major, int width, int height) {
+        return graphics(find(enabled), major, width, height);
+    }
+
+    /** Contains graphics linkage failures within one request. / 그래픽 연결 실패를 요청 하나로 한정한다.
+     * @param bridge resolved module / 확인한 모듈
+     * @param major ES version / ES 버전
+     * @param width pixel width / 화소 너비
+     * @param height pixel height / 화소 높이
+     * @return hardware target or null / 하드웨어 대상 또는 null */
+    static NativeBridgeProvider.Surface graphics(NativeBridgeProvider bridge, int major, int width, int height) {
+        try {
+            return bridge instanceof NativeBridgeProvider.Graphics
+                    ? ((NativeBridgeProvider.Graphics) bridge).openGraphics(major, width, height) : null;
+        } catch (RuntimeException ex) {
+            return null;
+        } catch (LinkageError ex) {
+            return null;
+        }
     }
 
     /** Probes only the media service, keeping linkage failures local.

@@ -178,6 +178,21 @@ class NativeBridgeLoader {
      * @return device report or failure / 장치 정보 또는 실패 사유 */
     static native String gpuOpen(int major, int width, int height);
 
+    /** Resizes the drawing buffer without replacing its context. / 컨텍스트를 유지하며 버퍼 크기를 바꾼다.
+     * @param width pixel width / 화소 너비
+     * @param height pixel height / 화소 높이
+     * @return true on success / 성공 시 참 */
+    static native boolean gpuResize(int width, int height);
+
+    /** Sets the bottom-origin clipping rectangle. / 아래를 기준으로 자르기 영역을 설정한다.
+     * @param enabled whether to clip / 자르기 여부
+     * @param x left offset / 왼쪽 위치
+     * @param y bottom offset / 아래쪽 위치
+     * @param width rectangle width / 영역 너비
+     * @param height rectangle height / 영역 높이
+     * @return true on success / 성공 시 참 */
+    static native boolean gpuScissor(boolean enabled, int x, int y, int width, int height);
+
     /** Clears the current target. / 현재 그리기 대상을 지운다.
      * @param red red component / 빨강
      * @param green green component / 초록

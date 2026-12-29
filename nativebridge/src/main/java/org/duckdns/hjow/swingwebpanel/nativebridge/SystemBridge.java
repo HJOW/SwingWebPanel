@@ -5,7 +5,18 @@ import org.duckdns.hjow.swingwebpanel.NativeBridgeProvider;
 
 /** Selects packaged libraries by process ABI without initializing JNI.
  * JNI 초기화 전에 프로세스 ABI에 맞는 내장 라이브러리를 선택한다. */
-public final class SystemBridge implements NativeBridgeProvider.Video {
+public final class SystemBridge implements NativeBridgeProvider.Video, NativeBridgeProvider.Graphics {
+    /** Opens one hardware surface without probing video. / 비디오를 탐색하지 않고 하드웨어 표면 하나를 연다.
+     * @param major ES major version / ES 주 버전
+     * @param width pixel width / 화소 너비
+     * @param height pixel height / 화소 높이
+     * @return independent surface or null / 독립 표면 또는 null */
+    public Surface openGraphics(int major, int width, int height) {
+        // 헤드리스 JVM은 장치에 접근하지 않는다.
+        if (java.awt.GraphicsEnvironment.isHeadless() || initialize() != null) return null;
+        return SystemGraphics.open(major, width, height);
+    }
+
     /** Caches media discovery only after the first permitted video request.
      * 허용된 비디오 요청이 처음 들어온 뒤에만 미디어 조회 결과를 저장한다. */
     private static final class VideoServices {

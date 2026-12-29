@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P68-06-b·P71-01-b·P71-03·P72-01-c·P72-03-a (2026-12-29) ===
+
+현재 작업 번호: P68-06-b·P71-01-b·P71-03·P72-01-c·P72-03-a
+
+완료한 내용: GPU와 미디어 탐색을 분리하고 컨텍스트별 소유 스레드·할당 한도·크기 변경·종료를 구현했다. 독립 빌드로 미디어 구성을 다시 검증했다.
+
+변경 파일: browser의 NativeBridgeProvider, NativeBridges와 시험, nativebridge의 SystemBridge, SystemGraphics, NativeBridgeLoader, surface.c, 네 바이너리와 GraphicsTest, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: JRE 6 브라우저 Bridge 4건, 독립 clean install 22통과 6생략, 헤드리스 1통과. WSLg JRE 17 GPU만·시스템 영상만(소프트웨어 렌더러 및 표시 장치 부재) 총 9건 통과. 네 JAR 구성, WebmSwingTest 24건 및 RtcVp8PlaybackTest 2건 재통과. sourcecheck 34파일 위반 0.
+
+미해결 사항: HEVC와 ARM64 실기는 P69·P70·P75에 남아 있다. P68-06은 실제 문서의 GPU 수명 검증 후 완료한다.
+
+다음 작업 번호: P72-02-a.
+
 === P68-03-a (2026-12-29) ===
 
 현재 작업 번호: P68-03-a
@@ -11402,6 +11416,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P68-06-b·P71-01-b·P71-03·P72-01-c·P72-03-a | GPU와 미디어 탐색을 분리하고 컨텍스트별 소유 스레드·할당 한도·크기 변경·종료를 구현했다. 독립 빌드로 미디어 구성을 다시 검증했다.
 
 - 2026-12-29 | P68-03-a | 사용자가 추가한 독립 빌드 조건에 따라 루트 모듈 목록에서 nativebridge 프로필을 삭제하고 별도 Maven 설치와 데스크톱 배포를 분리했다.
 

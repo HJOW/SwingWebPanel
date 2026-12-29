@@ -1,5 +1,7 @@
 package org.duckdns.hjow.swingwebpanel.nativebridge;
 
+import org.duckdns.hjow.swingwebpanel.NativeBridgeProvider.Surface;
+import org.duckdns.hjow.swingwebpanel.NativeBridges;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
 
 /** Checks real device allocation without requiring a GPU for the default build.
@@ -43,6 +45,85 @@ public final class GraphicsTest {
                 NativeBridgeLoader.gpuClose();
             }
             Check.isFalse(NativeBridgeLoader.gpuRead(pixels), "closed target");
+        }
+    }
+
+    /** Waits for the graphics workers to release their native targets.
+     * 그래픽 스레드가 네이티브 대상을 해제할 때까지 기다린다.
+     * @param initial previous context count / 이전 컨텍스트 개수
+     * @throws InterruptedException on cancellation / 취소 시 */
+    private void drained(int initial) throws InterruptedException {
+        long deadline = System.nanoTime() + 5000000000L;
+        // 비동기 해제가 끝날 때까지 기다린다.
+        while (SystemGraphics.count() != initial && System.nanoTime() < deadline) Thread.sleep(10L);
+        Check.equal(initial, SystemGraphics.count(), "owners released");
+    }
+
+    /** Tests isolation, resize and disposal under contention.
+     * 독립성, 크기 변경과 동시 폐기를 검증한다.
+     * @throws Exception on interruption / 중단 시 */
+    public void testBridgeGraphicsOwners() throws Exception {
+        int initial = SystemGraphics.count();
+        SystemBridge bridge = new SystemBridge();
+        String expected = System.getProperty("swp.test.gpu", "");
+        boolean reject = "reject".equals(expected) || java.awt.GraphicsEnvironment.isHeadless();
+        Check.isNull(bridge.openGraphics(2, Integer.MAX_VALUE, 3), "overflow");
+        Check.isNull(bridge.openGraphics(1, 1, 1), "unknown version");
+        final Surface first = NativeBridges.openGraphics(true, 2, 9, 5);
+        Surface second = null;
+        try {
+            if (reject) {
+                Check.isNull(first, "unavailable GPU");
+                if (Boolean.getBoolean("swp.test.expectVideo")) Check.isTrue(bridge.videoProvider() != null, "video survives");
+                return;
+            }
+            if (first == null) {
+                if ("hardware".equals(expected)) Check.fail("missing hardware owner");
+                Check.skip("GPU unavailable");
+            }
+            if (Boolean.getBoolean("swp.test.noVideo")) Check.isNull(bridge.videoProvider(), "no system media");
+            second = NativeBridges.openGraphics(true, 2, 9, 5);
+            Check.isTrue(second != null, "second context");
+            Check.isTrue(first.clear(1, 0, 0, 1), "red");
+            Check.isTrue(second.clear(0, 0, 1, 1), "blue");
+            int[] frame = new int[45];
+            Check.isFalse(first.read(new int[44]), "bad buffer");
+            Check.isTrue(first.read(frame), "read first");
+            Check.equal(0xffff0000, frame[0], "isolated red");
+            Check.isTrue(first.scissor(true, 0, 0, 9, 2), "lower rows");
+            Check.isTrue(first.resize(7, 3), "resize");
+            int[] resized = new int[21];
+            Check.isTrue(first.read(resized), "resize pixels");
+            // 크기가 바뀌면 자르기 밖의 화소도 모두 지워야 한다.
+            for (int pixel : resized) Check.equal(0, pixel, "blank after resize");
+            Check.isTrue(first.clear(0, 1, 0, 0.5f) && first.read(resized), "half green");
+            Check.equal(0, resized[0], "transparent top");
+            Check.equal(0x8000ff00, resized[20], "bottom half green");
+            final java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(1);
+            Thread reader = new Thread(new Runnable() {
+                public void run() {
+                    int[] pixels = new int[21];
+                    ready.countDown();
+                    // 닫기와 읽기를 경합시킨다.
+                    while (first.read(pixels)) { Thread.yield(); }
+                }
+            });
+            reader.setDaemon(true);
+            reader.start();
+            ready.await();
+            first.close();
+            first.close();
+            reader.join(3000);
+            Check.isFalse(reader.isAlive(), "closed while reading");
+            Check.isFalse(first.clear(0, 0, 0, 1), "use after close");
+            Check.isTrue(second.read(frame), "second alive");
+            Check.equal(0xff0000ff, frame[44], "isolated blue");
+            Check.isFalse(second.resize(4097, 4096), "target limit");
+            Check.isFalse(second.read(frame), "lost on allocation refusal");
+        } finally {
+            if (first != null) first.close();
+            if (second != null) second.close();
+            drained(initial);
         }
     }
 

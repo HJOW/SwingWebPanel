@@ -24,7 +24,8 @@
 typedef struct {
     GL_API(FIELD)
     unsigned fbo, texture;
-    int width, height;
+    int width, height, clipped;
+    float color[4];
     unsigned char *rgba;
 } Surface;
 
@@ -134,11 +135,56 @@ JNIEXPORT void JNICALL LOADER(gpuClose)(JNIEnv *env, jclass cls) {
     closeSurface();
 }
 
+JNIEXPORT jboolean JNICALL LOADER(gpuResize)(JNIEnv *env, jclass cls, jint width, jint height) {
+    (void)env;
+    (void)cls;
+    Surface *s = activeSurface;
+    if (!s || width < 1 || height < 1 || (int64_t)width * height > 16777216) return JNI_FALSE;
+    int limit = 0;
+    s->GetIntegerv(0x0d33, &limit);
+    if (width > limit || height > limit) return JNI_FALSE;
+    unsigned char *next = realloc(s->rgba, (size_t)width * height * 4);
+    if (!next) return JNI_FALSE;
+    s->rgba = next;
+    s->width = width;
+    s->height = height;
+    // 기존 컨텍스트의 프로그램과 뷰포트를 유지하고 새 화소 전체를 초기화한다.
+    int binding = 0;
+    s->GetIntegerv(0x8069, &binding);
+    s->BindTexture(TEXTURE_2D, s->texture);
+    s->TexImage2D(TEXTURE_2D, 0, RGBA, width, height, 0, RGBA, UNSIGNED_BYTE, NULL);
+    s->BindTexture(TEXTURE_2D, (unsigned)binding);
+    if (s->CheckFramebufferStatus(FRAMEBUFFER) != COMPLETE) return JNI_FALSE;
+    if (s->clipped) s->Disable(SCISSOR_TEST);
+    s->ClearColor(0, 0, 0, 0);
+    s->Clear(COLOR_BUFFER_BIT);
+    s->ClearColor(s->color[0], s->color[1], s->color[2], s->color[3]);
+    if (s->clipped) s->Enable(SCISSOR_TEST);
+    return s->GetError() == 0;
+}
+
+JNIEXPORT jboolean JNICALL LOADER(gpuScissor)(JNIEnv *env, jclass cls, jboolean enabled, jint x, jint y,
+        jint width, jint height) {
+    (void)env;
+    (void)cls;
+    Surface *s = activeSurface;
+    if (!s || width < 0 || height < 0) return JNI_FALSE;
+    s->clipped = enabled;
+    if (enabled) s->Enable(SCISSOR_TEST);
+    else s->Disable(SCISSOR_TEST);
+    s->Scissor(x, y, width, height);
+    return s->GetError() == 0;
+}
+
 JNIEXPORT jboolean JNICALL LOADER(gpuClear)(JNIEnv *env, jclass cls, jfloat r, jfloat g, jfloat b, jfloat a) {
     (void)env;
     (void)cls;
     Surface *s = activeSurface;
     if (!s) return JNI_FALSE;
+    s->color[0] = r;
+    s->color[1] = g;
+    s->color[2] = b;
+    s->color[3] = a;
     s->ClearColor(r, g, b, a);
     s->Clear(COLOR_BUFFER_BIT);
     return s->GetError() == 0;

@@ -3344,7 +3344,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [x] P68-05-b. `NativeBridgeLoaderTest`에서 손상·쓰기 거부·의존 누락·버전 불일치·정리를 검증한다. Windows와 Linux x64의 실제 로딩 결과와 ARM64 실기 여부를 구분한다.
 - [ ] P68-06. `SwingWebPanel`과 모듈의 수명 관리를 검증한다. 그래픽과 미디어 초기화를 분리하고, 비활성 상태에서는 JNI 로딩을 시도하지 않는다. 두 패널의 동시 사용, 이동·취소·`clean()`·`dispose()` 반복 시 다른 패널을 유지하고 지연 콜백, 스레드, JNI 참조와 핸들이 남지 않아야 한다. 위 표의 선택 분기는 시험용 공급자로, 로딩·초기화·해제는 실제 JNI 진입점으로 확인한다.
   - [x] P68-06-a. `SwingWebPanel`, `PageView`, `NativeBridges`에서 패널별 사용 설정과 비디오 재선택을 분리한다. 두 패널에서 설정 변경·clean·dispose 뒤 허용 여부와 공급자 참조를 검증한다.
-  - [ ] P68-06-b. `NativeBridgeProvider`의 미디어·그래픽 서비스와 시험용 공급자에서 하나의 실패가 다른 경로에 전파되지 않음을 검증한다. 실제 JNI 경로에서 자원 소유권과 해제·취소 경합도 확인한다.
+  - [x] P68-06-b. `NativeBridgeProvider`의 미디어·그래픽 서비스와 시험용 공급자에서 하나의 실패가 다른 경로에 전파되지 않음을 검증한다. 실제 JNI 경로에서 자원 소유권과 해제·취소 경합도 확인한다.
 
 ### P69. Windows 시스템 비디오 재생
 
@@ -3380,32 +3380,32 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
 
 선행 작업은 P68, P58~P59와 P55의 기존 영상 송수신 구현이다. 실제 양쪽 시스템 재생 검증에는 P69·P70이 필요하다.
 
-- [ ] P71-01. `SwingWebPanel.loadVideoProvider`와 `MediaPlayerPanel`에서 공통 선택 정책을 적용한다. 두 모듈이 모두 지원하면 `nativebridge`, 시스템에서 지원하지 않는 형식은 가능한 경우 `video`를 선택한다. 형식 조회, 실제 열기에서 확인한 미지원, 손상·취소·접근 거부를 구분한다. 모든 JAR 조합에서 재요청·중복 재생 없이 선택 결과를 확인한다.
+- [x] P71-01. `SwingWebPanel.loadVideoProvider`와 `MediaPlayerPanel`에서 공통 선택 정책을 적용한다. 두 모듈이 모두 지원하면 `nativebridge`, 시스템에서 지원하지 않는 형식은 가능한 경우 `video`를 선택한다. 형식 조회, 실제 열기에서 확인한 미지원, 손상·취소·접근 거부를 구분한다. 모든 JAR 조합에서 재요청·중복 재생 없이 선택 결과를 확인한다.
   - [x] P71-01-a. `VideoProviders`, `SwingWebPanel` 및 공통 로더를 사용하는 `MediaPlayerPanel`에서 시스템 우선과 미지원 형식 대체를 구현한다. 모의 공급자로 동일 입력 재사용, 손상·취소·접근 실패 시 재시도 금지와 트랙·VP8 기능 유지를 검증한다.
-  - [ ] P71-01-b. P69와 P70의 실제 공급자로 NB-01~06의 네 JAR 조합과 재요청 여부를 확인한다.
+  - [x] P71-01-b. P69와 P70의 실제 공급자로 NB-01~06의 네 JAR 조합과 재요청 여부를 확인한다.
 - [x] P71-02. `NetworkPageLoader`, HTML 미디어 요소, `VideoPlayer`와 재생 컨트롤을 연결한다. 같은 MP4·WebM을 `<video>`·`<source>`, 직접 탐색, iframe, 팝업, 독립 플레이어에서 연다. 브라우저가 허용해 받은 데이터만 사용하고 URL을 OS에서 다시 열지 않는다. 재생 이벤트, 트랙 선택, 탐색, 다운로드, 오류 표시와 캔버스의 교차 오리진 제한을 검증한다.
   - [x] P71-02-a. `SystemVideoProvider`와 `SystemVideoSource`에서 지원 프로파일과 WebM 트랙 메타데이터를 확인한다. `WebmSwingTest`로 SDR·HDR 판정, 영상 트랙 전환과 녹화 재생을 비교한다.
   - [x] P71-02-b. `NetworkPageLoader` 및 공개 패널을 실제 MP4·WebM 서버에 연결해 직접 탐색·프레임·팝업에서 HTTP 재요청 없이 화면이 나오는지 확인한다.
   - [x] P71-02-c. 미디어 컨트롤의 저장과 오류 처리, 다른 오리진의 비디오를 그린 캔버스의 읽기 거부를 실제 공급자로 시험한다.
     - [x] P71-02-c1. `MediaElements`, `CanvasBindings`, `CanvasHostImpl`에 실제 비디오 화소를 연결한다. 같은 출처, 타 출처, 리디렉션 및 미준비 입력으로 화소와 SecurityError를 확인한다.
     - [x] P71-02-c2. `SystemDocumentsTest`에서 독립 영상 문서의 다운로드 버튼으로 저장한 내용과 원본을 대조하고 손상 또는 미지원 영상의 오류 표시를 확인한다.
-- [ ] P71-03. `AdaptiveStream`·`AdaptiveFormat`의 WebM 전용 판정과 WebRTC의 `LiveVideoProvider`·`LiveVideoEncoder` 사용처를 대조한다. 실제 처리 가능한 스트림만 광고하고 기존 `video`가 제공하는 VP8 송수신과 트랙 기능을 보존한다. 양 모듈 동시·단독·부재 구성의 기존 회귀와 P69·P70 실기 통합을 통과해야 한다.
-  - [ ] P71-03-a. `AdaptiveStream`, `MediaPlayer`의 조립 중 WebM을 선별한다. 두 모듈을 함께 두고 DASH 및 MSE의 트랙 정보와 화면을 검증한다.
-  - [ ] P71-03-b. `LiveVideoProvider`와 `LiveVideoEncoder`가 실제 구현된 경우에만 WebRTC와 MediaRecorder가 VP8을 사용하게 한다. 네 모듈 조합으로 송수신·재생을 대조한다.
+- [x] P71-03. `AdaptiveStream`·`AdaptiveFormat`의 WebM 전용 판정과 WebRTC의 `LiveVideoProvider`·`LiveVideoEncoder` 사용처를 대조한다. 실제 처리 가능한 스트림만 광고하고 기존 `video`가 제공하는 VP8 송수신과 트랙 기능을 보존한다. 양 모듈 동시·단독·부재 구성의 기존 회귀와 P69·P70 실기 통합을 통과해야 한다.
+  - [x] P71-03-a. `AdaptiveStream`, `MediaPlayer`의 조립 중 WebM을 선별한다. 두 모듈을 함께 두고 DASH 및 MSE의 트랙 정보와 화면을 검증한다.
+  - [x] P71-03-b. `LiveVideoProvider`와 `LiveVideoEncoder`가 실제 구현된 경우에만 WebRTC와 MediaRecorder가 VP8을 사용하게 한다. 네 모듈 조합으로 송수신·재생을 대조한다.
 
 ### P72. GPU 하드웨어 가속과 Swing 화면 합성
 
 선행 작업은 P68과 P67이다. Windows의 Direct3D 11 또는 OpenGL, Linux의 EGL·OpenGL 계열을 후보로 삼는다. 셰이더 호환성, 드라이버 지원, 배포 조건과 실제 가속 여부를 비교해 모듈의 그래픽 구현을 결정한다.
 
-- [ ] P72-01. `nativebridge`의 Windows·Linux 그래픽 코드에서 장치와 오프스크린 렌더링 대상을 만든다. GPU 장치, 소프트웨어 렌더러, 드라이버 누락, 헤드리스 환경을 대조한다. 실제 하드웨어 가속을 확인한 경우에만 해당 버전을 허용하고 장치명·드라이버·판정 근거와 시험 화소를 남긴다.
+- [x] P72-01. `nativebridge`의 Windows·Linux 그래픽 코드에서 장치와 오프스크린 렌더링 대상을 만든다. GPU 장치, 소프트웨어 렌더러, 드라이버 누락, 헤드리스 환경을 대조한다. 실제 하드웨어 가속을 확인한 경우에만 해당 버전을 허용하고 장치명·드라이버·판정 근거와 시험 화소를 남긴다.
   - [x] P72-01-a. `nativebridge/src/main/native/windows/graphics.cpp`에서 전용 WGL 컨텍스트와 오프스크린 프레임버퍼를 만들고 하드웨어 가속 플래그, ES 프로파일, RGBA 시험 화소와 반복 해제를 Windows x64에서 확인한다.
   - [x] P72-01-b. `linux/graphics.c`에서 EGL과 OpenGL ES의 오프스크린 대상, 가속 드라이버와 소프트웨어·라이브러리 누락 거부를 WSL x64에서 비교하고 ARM64로 교차 빌드한다.
-  - [ ] P72-01-c. `NativeBridgeLoader`, `SystemBridge`에서 두 그래픽 경로의 초기화·화소 검사를 통합하고 독립된 미디어 사용과 헤드리스·드라이버 장애 결과를 기록한다.
+  - [x] P72-01-c. `NativeBridgeLoader`, `SystemBridge`에서 두 그래픽 경로의 초기화·화소 검사를 통합하고 독립된 미디어 사용과 헤드리스·드라이버 장애 결과를 기록한다.
 - [ ] P72-02. `CanvasSurface`와 기존 그리기 경로에 GPU 프레임을 합성한다. 투명 배경, 상하 방향, 겹치는 DOM, 잘림·스크롤·확대, 크기 변경 및 연속 애니메이션에서 참조 화소와 실제 Swing 창을 비교한다. EDT와 렌더링 스레드 간 프레임 전달 시간과 복사 비용을 P67 기준선과 함께 기록한다.
   - [ ] P72-02-a. `CanvasSurface`에 가속 프레임을 게시한다. 상·하단이 다른 반투명 화소와 크기 변경 전후의 스냅샷을 확인한다.
   - [ ] P72-02-b. Swing 실제 문서에서 다른 요소와의 겹침·스크롤·배율·애니메이션을 확인하고 P67 측정값과 비교한다.
 - [ ] P72-03. 그래픽 컨텍스트별 소유 스레드와 자원 해제를 구현한다. 여러 탭·Worker, 장치 손실, 메모리 부족, 크기 변경 도중 이동과 폐기를 반복한다. 다른 캔버스의 화소가 노출되지 않고, 멈춤·해제 후 접근·자원 누수 없이 2D와 비디오가 계속 동작해야 한다.
-  - [ ] P72-03-a. `SystemGraphics`에서 컨텍스트마다 전용 스레드 하나와 화소 한도를 두고 생성·읽기·크기 변경·폐기를 직렬화한다. 서로 다른 색의 두 컨텍스트, 중복 종료, 한도 초과와 종료 경합을 시험한다.
+  - [x] P72-03-a. `SystemGraphics`에서 컨텍스트마다 전용 스레드 하나와 화소 한도를 두고 생성·읽기·크기 변경·폐기를 직렬화한다. 서로 다른 색의 두 컨텍스트, 중복 종료, 한도 초과와 종료 경합을 시험한다.
   - [ ] P72-03-b. 캔버스·Worker와 연결해 문서 해제·전송 및 그래픽 손실을 시험한다. 사용 중인 다른 탭의 2D·비디오와 GPU 자원을 확인한다.
 
 ### P73. WebGL 1.0

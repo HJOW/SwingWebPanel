@@ -43,6 +43,29 @@ public final class NativeBridgesTest {
         }
     }
 
+    /** Checks isolation of two optional services. / 두 선택 서비스의 독립성을 확인한다. */
+    public void testBridgeIndependentServices() {
+        Check.isNull(NativeBridges.openGraphics(false, 2, 1, 1), "disabled graphics");
+        // 두 서비스 중 각각 하나만 실패하게 한다.
+        for (int i = 0; i < 2; i++) {
+            final boolean mediaFails = i == 0;
+            final ClassLoader loader = NativeBridgesTest.class.getClassLoader();
+            java.lang.reflect.InvocationHandler handler = new java.lang.reflect.InvocationHandler() {
+                public Object invoke(Object proxy, java.lang.reflect.Method method, Object[] args) {
+                    if (mediaFails == "videoProvider".equals(method.getName())) {
+                        throw new UnsatisfiedLinkError("service unavailable");
+                    }
+                    return java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[] { method.getReturnType() }, this);
+                }
+            };
+            NativeBridgeProvider provider = (NativeBridgeProvider) java.lang.reflect.Proxy.newProxyInstance(loader,
+                    new Class<?>[] { NativeBridgeProvider.Graphics.class, NativeBridgeProvider.Video.class }, handler);
+            Check.isTrue((NativeBridges.video(provider) == null) == mediaFails, "video discovery");
+            Check.isTrue((NativeBridges.graphics(provider, 2, 3, 4) != null) == mediaFails, "graphics discovery");
+            Check.isTrue((NativeBridges.video(provider) == null) == mediaFails, "repeat after graphics");
+        }
+    }
+
     /** Simulates a broken provider. / 연결에 실패하는 공급자를 모의한다. */
     public static final class Broken implements NativeBridgeProvider {
         /** Creates the provider. / 공급자를 만든다. */
