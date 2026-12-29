@@ -573,3 +573,18 @@ WSLg D3D12에서 `UNSIGNED_INT_24_8`의 깊이를 0으로 고정하고 하위 �
 
 - linux2v205에서 48개 중 41개 통과, 5개 실패, 2개 시간 초과였다. 깊이 비교가 중단된 두 페이지에서 0.5를 기준으로 DEPTH24_STENCIL8 화소 오차가 보고됐다. 수정 뒤 `textureshadow/2d_nearest_mipmap_nearest_less_or_equal.html` 31,898건과 `2d_nearest_mipmap_nearest_less.html` 21,146건이 두 장치 모두 통과했다. lshadow209의 대기는 65초, Windows wshadow209는 80초였다.
 - 동일한 48개를 110초 대기로 다시 실행한 l48v209는 45개 통과, 3개 실패였다. 그림자 비교, 반복문 부수 효과, 텍스처 오프셋 시험이 통과했으며 문맥·균일 변수·부동소수점 전송 등도 재확인했다. 남은 세 페이지는 Windows와 같은 negativefragmentapi의 대기 오류 코드, framebuffer-test의 정의되지 않은 속성, uninitialized-test-2의 스크립트 단계 한도다. graytwo206의 별도 영상 2건은 48개 통계에서 제외했다. 두 장치 모두 전체 적합성 미확인이다.
+
+### P69-01-b1 Windows x64의 선언과 첫 화면 (2026-12-29)
+
+JRE 6u45의 `BridgeWindowsDeclarations`, `BridgeWindowsWebmProbe`로 시스템 공급자를 직접 조회했다. 디코더 등록 비트는 893이다. MP4 표본의 avcC에서 프로파일·호환성·레벨을 읽어 선언했다. Media Foundation의 첫 프레임을 확인한 범위는 아래와 같다.
+
+| 입력 | MIME 및 codecs | canPlayType | 실제 열기 |
+| --- | --- | --- | --- |
+| colors.mp4 | video/mp4, avc1.42c00b | maybe | 통과 |
+| pulses.mp4 | video/mp4, avc1.42c00b와 mp4a.40.2 | maybe | 통과 |
+| selectable-vp8.webm | video/webm, vp8 | maybe | 통과 |
+| vp9-seek.webm | video/webm, vp9 | maybe | 통과 |
+| av1-hidden.webm | video/webm, av01 | maybe | 통과 |
+| HEVC Main, Main 10 선언 | video/mp4, hvc1.1.6.L93.B0 및 hev1.2.4.L120.B0 각각 | 빈 문자열 | 디코더와 재생 표본 부재로 미확인 |
+
+HEVC의 등록을 가정한 단위 시험은 실기 통계에 넣지 않았다. 이 PC의 응답과 첫 화면을 다른 설치 조합이나 임의의 프로파일에 적용할 수 없다.

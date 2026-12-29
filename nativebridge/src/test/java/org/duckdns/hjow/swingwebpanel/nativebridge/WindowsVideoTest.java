@@ -293,13 +293,61 @@ public final class WindowsVideoTest {
         }
     }
 
+    /** Compares installed decoders with generated AVC fixtures and HEVC declarations.
+     * 설치된 디코더와 생성한 AVC 표본 및 HEVC 선언의 응답을 비교한다.
+     * @throws Exception on fixture errors / 표본 오류 시 */
+    public void testBridgeWindowsDeclarations() throws Exception {
+        fixture("colors.mp4");
+        SystemVideoProvider system = SystemVideoProvider.create();
+        Check.notNull(system, "system video");
+        int flags = NativeBridgeLoader.decoderFlags();
+        String hevc = (flags & SystemVideoProvider.HEVC) == 0 ? "" : "maybe";
+        Check.equal(hevc, system.canPlayType("video/mp4; codecs=hvc1.1.6.L93.B0"), "HEVC Main");
+        Check.equal(hevc, system.canPlayType("video/mp4; codecs=hev1.2.4.L120.B0"), "HEVC Main 10");
+        System.out.println("Windows HEVC flags=" + flags + " response=[" + hevc + "]");
+        // 설치된 인코더가 만든 두 표본에서 실제 프로파일과 레벨을 읽는다.
+        for (String name : new String[] { "colors.mp4", "pulses.mp4" }) {
+            byte[] bytes = NativeLibraryImage.read(new FileInputStream(fixture(name)));
+            int index = new String(bytes, "ISO-8859-1").indexOf("avcC");
+            Check.isTrue(index >= 0 && index + 8 <= bytes.length && bytes[index + 4] == 1, "fixture avcC");
+            StringBuilder codecs = new StringBuilder("avc1.");
+            // avcC의 세 바이트를 각각 두 자리 16진수로 선언한다.
+            for (int i = index + 5; i <= index + 7; i++)
+                codecs.append(Integer.toHexString(256 | (bytes[i] & 255)).substring(1));
+            if ("pulses.mp4".equals(name)) codecs.append(",mp4a.40.2");
+            String response = system.canPlayType("video/mp4; codecs=\"" + codecs + "\"");
+            Check.equal("maybe", response, name);
+            MediaData data = MediaData.of(bytes);
+            try {
+                SystemVideoSource source = SystemVideoSource.open(data);
+                try {
+                    Check.notNull(source.frameAt(0), name);
+                    System.out.println("Windows opened " + name + " " + codecs + " response=" + response);
+                } finally {
+                    source.close();
+                }
+            } finally {
+                data.release();
+            }
+        }
+    }
+
     /** Compares system readers against repository WebM fixtures.
      * 저장소의 WebM 자료로 시스템 판독기의 실제 열기 결과를 확인한다.
      * @throws Exception on fixture errors / 표본 오류 시 */
     public void testBridgeWindowsWebmProbe() throws Exception {
         fixture("colors.mp4");
+        SystemVideoProvider system = SystemVideoProvider.create();
+        Check.notNull(system, "system video");
+        int flags = NativeBridgeLoader.decoderFlags();
         // Windows의 코덱 등록과 컨테이너 지원은 다를 수 있어 실제 화면도 요청한다.
         for (String name : new String[] { "selectable-vp8.webm", "vp9-seek.webm", "av1-hidden.webm" }) {
+            String codec = name.startsWith("selectable") ? "vp8" : name.startsWith("vp9") ? "vp9" : "av01";
+            int bit = "vp8".equals(codec) ? SystemVideoProvider.VP8
+                    : "vp9".equals(codec) ? SystemVideoProvider.VP9 : SystemVideoProvider.AV1;
+            String response = system.canPlayType("video/webm; codecs=" + codec);
+            Check.equal((flags & bit) == 0 ? "" : "maybe", response, name);
+            System.out.println("Windows declared " + name + " response=[" + response + "]");
             File file = new File("../video/src/test/resources/media", name);
             byte[] bytes = NativeLibraryImage.read(new FileInputStream(file));
             MediaData data = MediaData.of(bytes);
