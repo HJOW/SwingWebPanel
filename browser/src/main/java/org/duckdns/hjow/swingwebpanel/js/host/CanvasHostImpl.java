@@ -38,6 +38,18 @@ final class CanvasHostImpl implements CanvasHost {
      * @return permission for new contexts / 새 컨텍스트 허용 여부 */
     public boolean graphicsEnabled() { return page.getEnvironment().graphicsEnabled(); }
 
+    /** Posts a task to the current document. / 현재 문서에 작업을 예약한다.
+     * @param task event task / 이벤트 작업 */
+    public void postCanvasTask(final Runnable task) {
+        if (page.isDisposed() || page.getEnvironment().getScheduler() == null) return;
+        page.getEnvironment().getScheduler().post(new Runnable() {
+            /** Runs in the document scope. / 문서 영역에서 실행한다. */
+            public void run() {
+                if (!page.isDisposed()) page.runTask(task);
+            }
+        }, 0);
+    }
+
     /**
      * The page.
      * <p>

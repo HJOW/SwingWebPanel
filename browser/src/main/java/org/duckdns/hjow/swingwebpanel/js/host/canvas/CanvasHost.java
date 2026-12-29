@@ -22,6 +22,10 @@ public interface CanvasHost {
      * @return permission for new contexts / 새 컨텍스트 허용 여부 */
     boolean graphicsEnabled();
 
+    /** Queues an event task on the owning script thread. / 소유 스크립트 스레드에 이벤트 작업을 예약한다.
+     * @param task event delivery / 이벤트 전달 작업 */
+    void postCanvasTask(Runnable task);
+
     /**
      * Returns the realm of the page (use it only while the page lock is held, that is inside script calls).
      * <p>

@@ -575,6 +575,42 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Checks asynchronous WebGL loss, restoration and invalidated device names.
+     * 비동기 WebGL 손실·복원 및 장치 이름 무효화를 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLLoss() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl',{stencil:true});if(!g)document.title='absent';else{"
+                    + "var ext=g.getExtension('webgl_lose_context'),old=g.createTexture(),b=g.createBuffer(),p=g.createProgram();"
+                    + "g.bindTexture(g.TEXTURE_2D,old);g.bindBuffer(g.ARRAY_BUFFER,b);g.enable(g.BLEND);"
+                    + "var v=[g.getSupportedExtensions().join('.'),ext===g.getExtension('WEBGL_lose_context'),"
+                    + "g.getExtension('unknown')===null,new WebGLContextEvent('a',{statusMessage:'ok'}).statusMessage];"
+                    + "c.addEventListener('webglcontextlost',function(e){v.push(e instanceof WebGLContextEvent,e.isTrusted,"
+                    + "e.cancelable,e.target===c,e.statusMessage==='');e.preventDefault();ext.restoreContext();v.push(g.getError());"
+                    + "setTimeout(function(){ext.restoreContext();v.push(g.isContextLost())},0)});"
+                    + "c.addEventListener('webglcontextrestored',function(e){try{v.push(!g.isContextLost(),g===c.getContext('webgl'),"
+                    + "g.getContextAttributes().stencil,ext===g.getExtension('WEBGL_lose_context'),g.isEnabled(g.BLEND),"
+                    + "g.isTexture(old),g.isBuffer(b),g.isProgram(p));g.bindTexture(g.TEXTURE_2D,old);v.push(g.getError());"
+                    + "g.bindBuffer(g.ARRAY_BUFFER,b);v.push(g.getError());g.useProgram(p);v.push(g.getError());"
+                    + "g.clearColor(0,1,0,1);g.clear(g.COLOR_BUFFER_BIT);var a=new Uint8Array(4);"
+                    + "g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,a);v.push(a.join('.'),g.getError());document.title=v.join(',')"
+                    + "}catch(x){document.title='restore '+x}});ext.loseContext();v.push(g.isContextLost(),g.getError(),g.getError(),"
+                    + "g.drawingBufferWidth,g.getParameter(g.BLEND)===null);"
+                    + "setTimeout(function(){if(!document.title)document.title='timeout '+v.join(',')},4000)}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No accelerated device");
+            }
+            Check.equal("WEBGL_lose_context,true,true,ok,true,37442,0,0,true,true,true,true,true,true,1282,true,"
+                    + "true,true,true,true,false,false,false,false,1282,1282,1282,0.255.0.255,0", result, "loss");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Builds a texture sampler for an interior pixel. / 내부 화소에 쓸 텍스처 샘플러를 만든다. */
     private static final String SAMPLER = "var p=g.createProgram();function stage(k,t){var s=g.createShader(k);g.shaderSource(s,t);g.compileShader(s);"
             + "if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(p,s)}"

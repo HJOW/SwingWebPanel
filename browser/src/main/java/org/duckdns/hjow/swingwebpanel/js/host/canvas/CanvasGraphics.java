@@ -30,8 +30,18 @@ public final class CanvasGraphics {
 
     /** Releases the device without waiting for the driver. / 드라이버를 기다리지 않고 장치를 해제한다. */
     void release() {
-        if (device != null) device.close();
+        if (device == null) return;
+        device.close();
         device = null;
+        if (!canvas.isDisposed() && canvas.webgl != null) canvas.webgl.lost();
+    }
+
+    /** Replaces a failed device under the canvas lock. / 캔버스 잠금에서 손실한 장치를 교체한다.
+     * @param next freshly initialized device / 새로 초기화한 장치 */
+    void restore(Surface next) {
+        device = next;
+        canvas.bitmap().clear();
+        canvas.markChanged();
     }
 
     /** Clears and replaces the target on a dimension change. / 크기가 바뀌면 대상을 교체하고 지운다. */

@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-04-a1 (2026-12-29) ===
+
+현재 작업 번호: P73-04-a1
+
+완료한 내용: WebGLContextEvent와 WEBGL_lose_context를 추가하고 손실·복원 이벤트, 이전 핸들 무효화와 재초기화를 연결했다.
+
+변경 파일: CanvasHost, CanvasHostImpl, WorkerCanvasHost, CanvasGraphics, WebGLContext, WebGLContextEvent, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: Maven Canvas 112건, Windows 6u45·WSLg 17 BridgeWebGLLoss 통과. sourcecheck 39개 위반 0건.
+
+미해결 사항: 창에서 모의 손실을 확인했다. 물리 장치 재설정은 미검증이다.
+
+다음 작업 번호: P73-04-a2.
+
 === P73-03-d2 (2026-12-29) ===
 
 현재 작업 번호: P73-03-d2
@@ -11626,6 +11640,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-04-a1 | WebGLContextEvent와 WEBGL_lose_context를 추가하고 손실·복원 이벤트, 이전 핸들 무효화와 재초기화를 연결했다.
 
 - 2026-12-29 | P73-03-d2 | 색상 혼합과 표본, 선 너비, 힌트와 오프셋 제어 및 장치 동기화를 연결했다.
 

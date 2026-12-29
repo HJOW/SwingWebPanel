@@ -18,6 +18,10 @@ final class WorkerCanvasHost implements CanvasHost {
      * @param scope worker context / 워커 문맥 */
     WorkerCanvasHost(WorkerScope scope) { this.scope = scope; }
 
+    /** Posts a task to this worker. / 이 워커에 작업을 예약한다.
+     * @param task event task / 이벤트 작업 */
+    public void postCanvasTask(Runnable task) { scope.post(task); }
+
     /** Checks permission at creation time. / 생성할 때 사용 권한을 확인한다.
      * @return current policy / 현재 정책 */
     public boolean graphicsEnabled() {

@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.js.host.canvas;
 
 import org.duckdns.hjow.swingwebpanel.NativeBridgeProvider.Surface;
 import org.duckdns.hjow.swingwebpanel.NativeBridges;
+import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsObject;
@@ -28,23 +29,35 @@ final class WebGLContext {
     /** Current color for clear. / 지우기에 쓸 현재 색이다. */
     private final float[] color = new float[4];
     /** Current scissor rectangle. / 현재 자르기 영역이다. */
-    private final int[] box;
+    private int[] box;
+    /** Script task queue and current permission. / 스크립트 작업 큐와 현재 권한이다. */
+    private final CanvasHost host;
+    /** Image resolver retained across restorations. / 복원 후에도 사용할 이미지 처리기다. */
+    private final CanvasBindings bindings;
+    /** Stable loss simulation extension. / 손실 모의 확장 객체다. */
+    private JsObject extension;
+    /** Simulated loss requires explicit restoration. / 모의 손실 시 명시적 복원이 필요하다. */
+    private boolean simulated;
+    /** A canceled event permits restoration. / 이벤트 취소 시 복원을 허용한다. */
+    private boolean restorable;
+    /** Pending context loss error. / 남아 있는 컨텍스트 손실 오류다. */
+    private boolean reportLoss;
     /** Whether scissoring is active. / 자르기 활성 여부다. */
     private boolean clipped;
     /** First outstanding error. / 아직 소비하지 않은 첫 오류다. */
     private int error;
     /** Program and shader state. / 프로그램과 셰이더 상태다. */
-    private final WebGLPrograms programs = new WebGLPrograms(this);
+    private WebGLPrograms programs;
     /** Vertex and index state. / 정점과 인덱스 상태다. */
-    private final WebGLBuffers buffers;
+    private WebGLBuffers buffers;
     /** Pixel transfer settings. / 화소 전송 설정이다. */
-    private final WebGLPixels pixels;
+    private WebGLPixels pixels;
     /** Textures and texture units. / 텍스처와 텍스처 단위다. */
-    private final WebGLTextures textures;
+    private WebGLTextures textures;
     /** User drawing targets. / 사용자 그리기 대상이다. */
-    final WebGLFramebuffers frames;
+    WebGLFramebuffers frames;
     /** Rasterization state. / 래스터화 상태다. */
-    private final WebGLState state = new WebGLState(this);
+    private WebGLState state;
 
     /** Converted Web IDL settings. / 변환한 Web IDL 설정이다. */
     private static final class Attributes {
@@ -126,19 +139,128 @@ final class WebGLContext {
     }
 
     /** Binds the initial dimensions. / 초기 크기를 연결한다.
+     * @param host owning script queue / 소유 스크립트 큐
      * @param bindings image source resolver / 이미지 원본 처리기
      * @param canvas owning canvas / 소유 캔버스
      * @param graphics hardware target / 하드웨어 대상
      * @param attributes options / 설정 */
-    private WebGLContext(CanvasBindings bindings, CanvasSurface canvas, CanvasGraphics graphics, Attributes attributes) {
+    private WebGLContext(CanvasHost host, CanvasBindings bindings, CanvasSurface canvas, CanvasGraphics graphics, Attributes attributes) {
+        this.host = host;
+        this.bindings = bindings;
         this.canvas = canvas;
         this.graphics = graphics;
         this.attributes = attributes;
+        initialize();
+    }
+
+    /** Replaces all object namespaces so stale handles cannot name new resources.
+     * 이전 핸들이 새 자원을 가리키지 못하도록 객체 이름 공간을 모두 교체한다. */
+    private void initialize() {
+        java.util.Arrays.fill(color, 0);
+        clipped = false;
+        reportLoss = false;
+        simulated = false;
+        restorable = false;
+        error = 0;
+        programs = new WebGLPrograms(this);
+        state = new WebGLState(this);
         this.buffers = new WebGLBuffers(this, canvas);
         this.pixels = new WebGLPixels(this, canvas);
         this.textures = new WebGLTextures(this, pixels, bindings);
         this.frames = new WebGLFramebuffers(this, textures);
         box = new int[] { 0, 0, Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()) };
+    }
+
+    /** Opens a clean drawing buffer. / 초기화된 그리기 버퍼를 연다.
+     * @param canvas surface / 표면
+     * @param a creation attributes / 생성 속성
+     * @return ready device or null / 준비된 장치 또는 null */
+    private static Surface open(CanvasSurface canvas, Attributes a) {
+        if (canvas.bitmap().isTooLarge()) return null;
+        Surface device = NativeBridges.openGraphics(true, 2, Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()));
+        if (device == null) return null;
+        if (device.command(60, new int[] { a.depth ? 1 : 0, a.stencil ? 1 : 0, a.alpha ? 0 : 1 }, null, null) != 0) {
+            device.close();
+            return null;
+        }
+        return device;
+    }
+
+    /** Enqueues loss or restoration in the original script environment.
+     * 원래 스크립트 환경에 손실 또는 복원 작업을 예약한다.
+     * @param restore true for restoration / 복원 시 참 */
+    private void enqueue(final boolean restore) {
+        if (host.isDisposed()) return;
+        try {
+            host.postCanvasTask(new Runnable() {
+                /** Dispatches without holding the canvas lock. / 캔버스 잠금을 풀고 전달한다. */
+                public void run() {
+                    if (host.isDisposed() || canvas.isDisposed() || !graphics.isLost()) return;
+                    Object owner = canvas.getOwner();
+                    if (!(owner instanceof EventTarget)) return;
+                    EventTarget target = (EventTarget)owner;
+                    if (!restore) {
+                        // 이벤트 처리 자체가 끝나기 전에는 복원을 시작하지 않는다.
+                        restorable = !target.dispatchTrustedEvent(new WebGLContextEvent("webglcontextlost", false, true, ""));
+                        if (restorable && !simulated) enqueue(true);
+                        return;
+                    }
+                    synchronized (canvas) {
+                        if (!restorable || !host.graphicsEnabled() || canvas.isDisposed() || !graphics.isLost()) return;
+                        Surface device = open(canvas, attributes);
+                        if (device == null) return;
+                        graphics.restore(device);
+                        initialize();
+                    }
+                    if (!graphics.isLost()) target.dispatchTrustedEvent(new WebGLContextEvent("webglcontextrestored", false, true, ""));
+                }
+            });
+        } catch (RuntimeException closing) {
+            // 문서나 워커 작업 큐가 종료된 경우 장치는 해제한 채로 둔다.
+            restorable = false;
+        }
+    }
+
+    /** Marks a newly lost device while holding the canvas lock.
+     * 캔버스 잠금에서 새로 발생한 장치 손실을 기록한다. */
+    void lost() {
+        error = 0;
+        reportLoss = true;
+        restorable = false;
+        enqueue(false);
+    }
+
+    /** Exposes only tested extension objects. / 검증한 확장 객체만 노출한다.
+     * @param r script realm / 스크립트 영역
+     * @param name extension name / 확장 이름
+     * @return extension object or null / 확장 객체 또는 null */
+    private JsValue extension(JsRealm r, String name) {
+        if (!"WEBGL_lose_context".equalsIgnoreCase(name)) return Js.NULL;
+        // 유니코드 대소문자 동치가 아닌 ASCII 일치만 허용한다.
+        for (int i = 0; i < name.length(); i++) if (name.charAt(i) > 127) return Js.NULL;
+        if (extension != null) return extension;
+        extension = r.newObject();
+        // 이 확장만 손실 전후에 같은 객체로 유지한다.
+        for (final String method : new String[] { "loseContext", "restoreContext" }) {
+            extension.defineData(method, r.newFunction(method, 0, new NativeFunction.Call() {
+                /** Simulates device loss or requests recovery. / 장치 손실을 모의하거나 복원을 요청한다. */
+                public JsValue call(JsRealm realm, JsValue self, JsValue[] args) {
+                    if (self != extension) throw JsException.typeError("Illegal invocation");
+                    synchronized (canvas) {
+                        if ("loseContext".equals(method)) {
+                            if (graphics.isLost()) fail(0x502);
+                            else {
+                                simulated = true;
+                                graphics.release();
+                            }
+                        } else if (!simulated || !graphics.isLost() || !restorable) fail(0x502);
+                        else enqueue(true);
+                    }
+                    return Js.UNDEFINED;
+                }
+            }), true, true, true);
+        }
+        return extension;
     }
 
     /** Probes only when explicitly enabled by the host. / 호스트가 허용할 때만 조사한다.
@@ -171,17 +293,11 @@ final class WebGLContext {
             // 속성 접근자가 다른 컨텍스트를 선택했거나 설정이 바뀌었을 수 있다.
             if (canvas.webgl != null) return bridge.toJs(canvas.webgl);
             if (canvas.hasContext() || canvas.isDisposed() || !host.graphicsEnabled() || bridge.getInterface(NAME) == null) return Js.NULL;
-            Surface device = NativeBridges.openGraphics(true, 2, Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()));
+            Surface device = open(canvas, attributes);
             if (device == null) return Js.NULL;
-            // 기본 버퍼가 준비된 뒤에만 캔버스의 사용 방식을 고정한다.
-            if (device.command(60, new int[] { attributes.depth ? 1 : 0, attributes.stencil ? 1 : 0,
-                    attributes.alpha ? 0 : 1 }, null, null) != 0) {
-                device.close();
-                return Js.NULL;
-            }
             CanvasGraphics target = canvas.attachGraphics(device, attributes.alpha, attributes.premultiplied);
             if (target == null) return Js.NULL;
-            canvas.webgl = new WebGLContext(bindings, canvas, target, attributes);
+            canvas.webgl = new WebGLContext(host, bindings, canvas, target, attributes);
             return bridge.toJs(canvas.webgl);
         }
     }
@@ -192,6 +308,7 @@ final class WebGLContext {
      * @param realm script realm / 스크립트 영역 */
     static void install(CanvasHost host, DomBridge bridge, JsRealm realm) {
         if (!host.graphicsEnabled() || bridge.getInterface(NAME) != null || !supported()) return;
+        WebGLContextEvent.install(bridge, realm);
         DomBridge.InterfaceInfo info = bridge.defineInterface(NAME, null, WebGLContext.class, new String[0]);
         bridge.setFactory(NAME, new DomBridge.Factory() {
             /** Wraps one context. / 컨텍스트 하나를 감싼다. */
@@ -293,7 +410,7 @@ final class WebGLContext {
         }
         // Web IDL의 필수 인수 수와 함수 length를 함께 지정한다.
         for (String entry : new String[] { "getContextAttributes0", "isContextLost0", "clearColor4", "clear1",
-                "enable1", "disable1", "isEnabled1", "scissor4", "getError0",
+                "enable1", "disable1", "isEnabled1", "scissor4", "getError0", "getSupportedExtensions0", "getExtension1",
                 "clearDepth1", "clearStencil1", "colorMask4", "depthMask1", "depthRange2", "depthFunc1",
                 "frontFace1", "cullFace1", "stencilMask1", "stencilMaskSeparate2", "stencilOp3", "stencilOpSeparate4",
                 "stencilFunc3", "stencilFuncSeparate4", "blendColor4", "blendEquation1", "blendEquationSeparate2",
@@ -386,10 +503,23 @@ final class WebGLContext {
         if ("getContextAttributes".equals(name)) return graphics.isLost() ? Js.NULL : attributes.snapshot(r);
         if ("isContextLost".equals(name)) return Js.bool(graphics.isLost());
         if ("getError".equals(name)) {
+            if (reportLoss) {
+                reportLoss = false;
+                return Js.num(0x9242);
+            }
             int result = error;
             error = 0;
             return Js.num(result);
         }
+        if (graphics.isLost()) {
+            if (name.startsWith("is")) return Js.FALSE;
+            if ("getAttribLocation".equals(name)) return Js.num(-1);
+            if ("checkFramebufferStatus".equals(name)) return Js.num(0x8cdd);
+            if ("getVertexAttribOffset".equals(name)) return Js.num(0);
+            return name.startsWith("get") || name.startsWith("create") ? Js.NULL : Js.UNDEFINED;
+        }
+        if ("getSupportedExtensions".equals(name)) return r.newArray(new JsValue[] { Js.str("WEBGL_lose_context") });
+        if ("getExtension".equals(name)) return extension(r, Ops.toString(args[0]));
         if ("clearColor".equals(name)) {
             float[] next = new float[4];
             // 인수 변환 중 예외가 나면 기존 색을 유지한다.
@@ -423,7 +553,7 @@ final class WebGLContext {
                 graphics.scissor(clipped, box[0], box[1], box[2], box[3]);
             }
         } else {
-            if (graphics.isLost()) return name.startsWith("is") ? Js.FALSE : Js.NULL;
+            // 나머지 연산은 준비된 컨텍스트에서만 처리한다.
             if (state.call(name, args)) return Js.UNDEFINED;
             if ("pixelStorei".equals(name)) {
                 pixels.set(Ops.toInt32(args[0]), Ops.toInt32(args[1]));
