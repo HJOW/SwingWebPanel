@@ -136,6 +136,56 @@ public class WebRequestApiTest {
         return "<!doctype html><meta charset=utf-8><script>function put(k, v) { sessionStorage.setItem(k, v); }" + script + "</" + "script>";
     }
 
+    /** Checks script-thread synchronous GET, redirect blocking and cancellation on navigation and disposal.
+     * 스크립트 스레드 동기 GET, 이동 응답 차단과 탐색·폐기 시 취소를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testXhrSynchronousNavigation() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        TestHttpServer foreign = new TestHttpServer();
+        SwingWebPanel panel = newPanel();
+        try {
+            foreign.routeFixed("/blocked", TestHttpServer.Response.ok("text/plain", "wrong"));
+            foreign.start();
+            server.routeFixed("/jump", TestHttpServer.Response.redirect(302, foreign.url("/blocked")));
+            server.routeFixed("/data", TestHttpServer.Response.ok("text/plain", "read"));
+            server.routeFixed("/check", TestHttpServer.Response.html(page(
+                    "function get(path){var x=new XMLHttpRequest();x.open('GET',path,false);x.send();return x.responseText}"
+                    + "try{put('ok',get('/data'));get('/jump');put('blocked','no')}catch(e){put('blocked',e.name)}")));
+            server.routeFixed("/slow", TestHttpServer.Response.ok("text/plain", "late").delay(8000));
+            server.routeFixed("/waiting", TestHttpServer.Response.html(page(
+                    "var x=new XMLHttpRequest();x.open('GET','/slow',false);x.send();put('late',x.responseText)")));
+            server.routeFixed("/next", TestHttpServer.Response.html(page("put('next','ready')")));
+            server.start();
+            panel.setPage(server.url("/check"));
+            Check.equal("read", await(panel, "ok"), "read inline");
+            Check.equal("NetworkError", await(panel, "blocked"), "redirect error");
+            Check.equal(0, foreign.count("/blocked"), "no redirected request");
+            // 응답이 오기 전 탐색과 종료를 각각 실행한다.
+            for (int i = 1; i <= 2; i++) {
+                panel.setPage(server.url("/waiting"));
+                long until = System.currentTimeMillis() + 6000;
+                // 요청이 실제로 서버에 도달할 때까지 기다린다.
+                while (server.count("/slow") < i && System.currentTimeMillis() < until) Thread.sleep(10);
+                Check.equal(i, server.count("/slow"), "slow request started");
+                long start = System.currentTimeMillis();
+                if (i == 1) {
+                    panel.setPage(server.url("/next"));
+                    Check.equal("ready", await(panel, "next"), "next document");
+                } else {
+                    panel.dispose();
+                }
+                Check.isTrue(System.currentTimeMillis() - start < 4000, "cancel before response");
+                Check.isNull(value(panel, "late"), "no stale script");
+            }
+        } finally {
+            panel.dispose();
+            server.stop();
+            foreign.stop();
+        }
+    }
+
+
+
     /**
      * XMLHttpRequest and fetch to the page's own origin use the User-Agent, the additional headers and the cookies of the component; the
      * forbidden headers of the page do not get through; the body and the Content-Type reach the server.

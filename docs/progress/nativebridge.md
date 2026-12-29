@@ -178,3 +178,8 @@ Windows 6u45와 WSLg 17의 BridgeWebGLLoops 통과. Windows 고정 SDK 1.0.4의 
 
 화면에 연결된 캔버스에서 preserveDrawingBuffer가 꺼져 있으면 현재 스크립트의 동기 호출과 마이크로태스크 후 문서 큐에서 스냅샷을 고정한다. 버전을 유지한 채 장치 기본 버퍼와 스크립트 읽기 비트맵을 초기화한다. 사용자 FBO, scissor, 색·깊이·스텐실 쓰기 상태는 복원한다. 이 시점은 렌더러의 실제 모니터 주사 시각과 일치하지 않을 수 있다. display:none 등 CSS 가시성까지 구별하지 않는다.
 WebGLPageTest.testBridgeWebGLComposite는 Windows 6u45, WSLg 17에서 통과했다. Windows 원본 SDK 1.0.4 buffer-offscreen(9), buffer-preserve(29) 모두 통과했다.
+
+### P73-05-b4 문서 동기 GET과 원본 도구 스크립트
+
+Windows JRE 6의 WebRequestApiTest.testXhrSynchronousNavigation에서 두 출처를 사용했다. 같은 출처 본문을 읽고, 리디렉션 목적지에 요청을 보내지 않았고, 8초 지연 응답 중 탐색·폐기를 각각 4초 미만에 마쳤다. 기존 비동기 경로와 별도로 동작한다. 상세 정책은 [webapi.md](webapi.md) 참조.
+초기 로그에서 동기 요청 예외가 발생한 SDK 21개를 16초 한도로 재실행했다. gl-enum-tests(66)와 gl-object-get-calls(130)를 포함한 17개 통과. object-deletion-behaviour 3개, webgl-specific 2개, draw-elements-out-of-bounds 2개 오류와 multisample-corruption 시간 초과가 남았다. 전수 통과로 판정하지 않았다.
