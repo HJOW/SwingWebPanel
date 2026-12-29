@@ -3454,7 +3454,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [x] P73-05-b5c. `WebGLBuffers`의 정점 입력 및 버퍼 오류 판정을 공식 attribs·buffers 시험과 대조한다. 비활성 속성과 삭제 이후의 포인터 및 크기 제한을 구분한다.
       - [ ] P73-05-b5d. 최초 실행 표의 나머지 영역과 미완료를 항목별로 재검증한다.
         - [x] P73-05-b5d1. `WebGLPrograms`와 `WebGLShaderLoops`에서 GLSL ES 부록 A 형식 중 정수 상수 for를 검사한다. 본문 내 제어 변수 변경·불명확한 종료와 과도한 반복은 거부하고 원본 atan·acos 및 재시도 페이지에서 정상 컴파일을 확인한다.
-        - [ ] P73-05-b5d2. `WebGLPageTest`와 캔버스 화면 게시 경로에서 preserveDrawingBuffer가 꺼진 경우 다음 프레임의 비우기 동작을 복구한다. 화면 스냅샷과 읽기 대상의 수명을 구분해 buffer-preserve·buffer-offscreen 원본으로 검사한다.
+        - [x] P73-05-b5d2. `WebGLPageTest`와 캔버스 화면 게시 경로에서 preserveDrawingBuffer가 꺼진 경우 다음 프레임의 비우기 동작을 복구한다. 화면 스냅샷과 읽기 대상의 수명을 구분해 buffer-preserve·buffer-offscreen 원본으로 검사한다.
         - [ ] P73-05-b5d3. 전체 실행표에서 최초 실패·건너뜀·시간 초과를 영역별로 분리해 나머지 보완 작업을 추가한다.
   - [ ] P73-05-c. `WebGLPageTest`에서 실제 requestAnimationFrame으로 움직이는 삼각형의 시간별 화소와 종료 시 장치 해제를 검사한다. 2D·OffscreenCanvas·워커와 브리지 부재 회귀 시험을 대조한다.
 

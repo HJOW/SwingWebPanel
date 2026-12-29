@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d2 (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d2
+
+완료한 내용: 문서에 연결된 WebGL 기본 버퍼의 합성 후 초기화와 화면 스냅샷 보존을 분리했다.
+
+변경 파일: CanvasGraphics, WebGLContext, WebGLPageTest, surface.c, 네 DLL·SO, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: 네 대상 빌드. sourcecheck 41개 위반 0. BridgeWebGLComposite Windows JRE 6과 WSLg 17 통과. Windows Khronos 원본 두 페이지 38개 검사 통과.
+
+미해결 사항: 문서 큐의 합성 시점과 실화면 주사 시점 차이 및 CSS 비표시. ARM64 미실행.
+
+다음 작업 번호: P73-05-c 및 b3~b5.
+
 === P73-05-b5d1 (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d1
@@ -11794,6 +11808,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d2 | 문서에 연결된 WebGL 기본 버퍼의 합성 후 초기화와 화면 스냅샷 보존을 분리했다.
 
 - 2026-12-29 | P73-05-b5d1 | GLSL ES 정수 for의 종료와 반복 상한을 검사하고 작은 배열 반복문의 정적 인덱스를 검증했다.
 

@@ -2,6 +2,7 @@ package org.duckdns.hjow.swingwebpanel.js.host.canvas;
 
 import org.duckdns.hjow.swingwebpanel.NativeBridgeProvider.Surface;
 import org.duckdns.hjow.swingwebpanel.NativeBridges;
+import org.duckdns.hjow.swingwebpanel.dom.Element;
 import org.duckdns.hjow.swingwebpanel.dom.EventTarget;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
@@ -201,6 +202,43 @@ final class WebGLContext {
         return device;
     }
 
+    /** One pending composite per script turn. / 스크립트 작업당 한 번 예약하는 합성이다. */
+    private Runnable composite;
+
+    /** Preserves the published image while clearing only the next drawing buffer.
+     * 게시한 그림은 보존하고 다음 그리기 버퍼만 초기화한다. */
+    void published() {
+        if (attributes.preserve || composite != null || host.isDisposed()) return;
+        composite = new Runnable() {
+            /** Clears attached canvases after synchronous reads. / 동기 읽기 후 연결된 캔버스를 비운다. */
+            public void run() {
+                synchronized (canvas) {
+                    if (composite != this) return;
+                    composite = null;
+                    if (host.isDisposed() || canvas.isDisposed() || graphics.isLost()) return;
+                    Object owner = canvas.getOwner();
+                    if (owner instanceof OffscreenCanvasValue) owner = ((OffscreenCanvasValue) owner).placeholder();
+                    // 문서에 연결되지 않은 캔버스는 화면에 합성하지 않는다.
+                    if (!(owner instanceof Element) || !((Element) owner).isConnected()) return;
+                    canvas.snapshot();
+                    if (graphics.command(105, new int[2], null, null) != 0) {
+                        graphics.release();
+                        return;
+                    }
+                    // 버전을 바꾸지 않아 렌더러는 방금 저장한 불변 그림을 유지한다.
+                    if (canvas.isOpaque()) canvas.bitmap().fillOpaqueBlack();
+                    else canvas.bitmap().clear();
+                }
+            }
+        };
+        try {
+            host.postCanvasTask(composite);
+        } catch (RuntimeException closing) {
+            // 종료 중인 큐는 새 작업을 거부할 수 있다.
+            composite = null;
+        }
+    }
+
     /** Enqueues loss or restoration in the original script environment.
      * 원래 스크립트 환경에 손실 또는 복원 작업을 예약한다.
      * @param restore true for restoration / 복원 시 참 */
@@ -239,6 +277,7 @@ final class WebGLContext {
     /** Marks a newly lost device while holding the canvas lock.
      * 캔버스 잠금에서 새로 발생한 장치 손실을 기록한다. */
     void lost() {
+        composite = null;
         error = 0;
         reportLoss = true;
         restorable = false;

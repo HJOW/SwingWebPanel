@@ -781,6 +781,14 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             if (object >= (unsigned)s->attributes) return 0x501;
             s->VertexAttrib4f(object, realValue(v[1]), realValue(v[2]), realValue(v[3]), realValue(v[4]));
             break;
+        case 105:
+            /* 화면에 합성한 기본 버퍼만 지우고 사용자 바인딩과 쓰기 상태를 유지한다. */
+            if (s->userFbo) s->BindFramebuffer(FRAMEBUFFER, s->fbo);
+            initializeStorage(s, s->opaque);
+            if (s->userFbo) s->BindFramebuffer(FRAMEBUFFER, s->userFbo);
+            break;
+
+
         case 104: {
             if (object != TEXTURE_2D && (object < 0x8515 || object > 0x851a)) return 0x500;
             if (param > 12 || v[2] < 0 || v[3] < 0 || v[4] < 0 || v[5] < 0 || v[6] < 1 || v[7] < 1

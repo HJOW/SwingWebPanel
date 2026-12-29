@@ -173,3 +173,8 @@ TestHttpServer에 ZIP 안의 원본 자료를 제공하고 별도의 부모 문�
 
 [GLSL ES 1.00.17 부록 A](https://registry.khronos.org/OpenGL/specs/es/2.0/GLSL_ES_Specification_1.00.pdf) (2009-05-12, 2026-12-29 조회)의 제한된 반복문을 참고했다. 정수 리터럴의 시작·끝·증감에 한정하며, 전위 증감도 허용한다. 배열 참조를 포함하고 break·continue가 없는 16회 이내의 본문은 상수로 펼쳐 기존 인덱스 검사를 거친다. 중첩, float 제어 변수와 일반 상수 식은 미지원이다.
 Windows 6u45와 WSLg 17의 BridgeWebGLLoops 통과. Windows 고정 SDK 1.0.4의 compare-loop-index-to-uniform, init-array-with-loop, ogles/GL/acos와 atan 총 34개 검사 통과.
+
+### P73-05-b5d2  화면 합성과 그리기 버퍼
+
+화면에 연결된 캔버스에서 preserveDrawingBuffer가 꺼져 있으면 현재 스크립트의 동기 호출과 마이크로태스크 후 문서 큐에서 스냅샷을 고정한다. 버전을 유지한 채 장치 기본 버퍼와 스크립트 읽기 비트맵을 초기화한다. 사용자 FBO, scissor, 색·깊이·스텐실 쓰기 상태는 복원한다. 이 시점은 렌더러의 실제 모니터 주사 시각과 일치하지 않을 수 있다. display:none 등 CSS 가시성까지 구별하지 않는다.
+WebGLPageTest.testBridgeWebGLComposite는 Windows 6u45, WSLg 17에서 통과했다. Windows 원본 SDK 1.0.4 buffer-offscreen(9), buffer-preserve(29) 모두 통과했다.

@@ -130,6 +130,7 @@ public final class CanvasGraphics {
             }
         }
         canvas.markChanged();
+        if (canvas.webgl != null) canvas.webgl.published();
     }
 
     /** Converts a premultiplied channel. / 알파를 곱한 색 성분을 변환한다.

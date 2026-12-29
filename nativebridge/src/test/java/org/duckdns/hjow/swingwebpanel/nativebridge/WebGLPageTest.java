@@ -510,6 +510,40 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Checks that compositing leaves the Swing image, user FBO and masks intact.
+     * 합성 후 Swing 그림, 사용자 FBO와 쓰기 마스크가 보존되는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLComposite() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            paint(panel);
+            String result = run(panel, "var g=c.getContext('webgl',{stencil:true});"
+                    + "if(!g)document.title='absent';else{var b=new Uint8Array(4),r=[];"
+                    + "function read(){g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,b);r.push(b.join('.'))}"
+                    + "g.clearColor(1,0,0,1);g.clear(0x4500);read();"
+                    + "g.colorMask(false,false,false,false);g.depthMask(false);g.stencilMask(0);"
+                    + "var f=g.createFramebuffer();g.bindFramebuffer(g.FRAMEBUFFER,f);"
+                    + "Promise.resolve().then(readMask);function readMask(){r.push(g.getParameter(g.FRAMEBUFFER_BINDING)===f)}"
+                    + "requestAnimationFrame(function(){requestAnimationFrame(function(){"
+                    + "readMask();g.bindFramebuffer(g.FRAMEBUFFER,null);read();"
+                    + "var a=document.createElement('canvas').getContext('2d');a.drawImage(c,0,0);"
+                    + "r.push(a.getImageData(0,0,1,1).data[3],g.getParameter(g.COLOR_WRITEMASK)[0],"
+                    + "g.getParameter(g.DEPTH_WRITEMASK),g.getParameter(g.STENCIL_WRITEMASK),g.getError());"
+                    + "document.title=r.join(',')})})}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                Check.skip("No accelerated device");
+            }
+            Check.equal("255.0.0.255,true,true,0.0.0.0,0,false,false,0,0", result, "composited buffer");
+            Check.equal(0xffff0000, paint(panel).getRGB(50, 40), "published red frame");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Checks offscreen attachment validity, separate storage and default restoration.
      * 화면 밖 버퍼의 연결 상태와 분리된 저장 공간, 기본 대상 복구를 확인한다.
      * @throws Exception on failure / 실패 시 */
