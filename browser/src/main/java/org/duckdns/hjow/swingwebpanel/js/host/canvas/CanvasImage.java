@@ -52,6 +52,9 @@ public final class CanvasImage {
      * 텍스처 성분을 내보낼 때 적용할 ImageBitmap 알파 옵션이다. */
     final boolean multiplyOnUpload;
 
+    /** First frame without color conversion. / 색 변환 전의 첫 프레임이다. */
+    final int[] sourcePixels;
+
     /**
      * The Java2D view of the pixels, created on first use. It shares the pixel array, so it always shows the current pixels.
      * <p>
@@ -81,11 +84,34 @@ public final class CanvasImage {
      * @param originClean read permission / 읽기 허용
      * @param multiplyOnUpload premultiply RGB on upload / 업로드 시 RGB에 알파를 곱할지 여부 */
     CanvasImage(int width, int height, int[] pixels, boolean originClean, boolean multiplyOnUpload) {
+        this(width, height, pixels, originClean, multiplyOnUpload, pixels);
+    }
+
+    /** Stores both color representations without duplicating shared pixels.
+     * 공유 화소를 복제하지 않고 두 가지 색 표현을 저장한다.
+     * @param width width / 너비
+     * @param height height / 높이
+     * @param pixels display samples / 화면 표시 성분
+     * @param originClean read permission / 읽기 허용
+     * @param multiplyOnUpload premultiplication flag / 선곱 여부
+     * @param raw source samples / 원본 성분 */
+    private CanvasImage(int width, int height, int[] pixels, boolean originClean, boolean multiplyOnUpload, int[] raw) {
+        this.sourcePixels = raw;
         this.multiplyOnUpload = multiplyOnUpload;
         this.width = width;
         this.height = height;
         this.pixels = pixels;
         this.originClean = originClean;
+    }
+
+    /** Shares the read-only first frame of a decoded image.
+     * 디코딩한 이미지의 읽기 전용 첫 프레임을 공유한다.
+     * @param image decoded image / 디코딩한 이미지
+     * @param clean read permission / 읽기 허용
+     * @return image view / 이미지 보기 */
+    public static CanvasImage decoded(org.duckdns.hjow.swingwebpanel.media.image.DecodedImage image, boolean clean) {
+        return new CanvasImage(image.getWidth(), image.getHeight(), image.getFrames().get(0).getArgb(),
+                clean, false, image.getSourceArgb());
     }
 
     /**

@@ -419,10 +419,10 @@ public final class PngDecoder implements ImageDecoder {
         Parsed p = parse(data, limits);
         if (p.animation != null) {
             try {
-                // 색 관리(sRGB 로 변환)를 한 뒤 방향을 적용한다.
+                // 먼저 방향을 맞춰 색 변환 전후 화소의 좌표가 같도록 한다.
                 DecodedImage animated = p.animation.compose(data, p, limits);
                 if (animated != null) {
-                    return ExifOrientation.apply(colorProfile(p).convert(animated), p.orientation);
+                    return ExifOrientation.apply(animated, p.orientation).forDisplay(colorProfile(p));
                 }
             } catch (MediaException e) {
                 // 취소와 크기 초과는 그대로 전달하고 그 밖의 애니메이션 오류는 기본 이미지로 대체한다.
@@ -433,7 +433,7 @@ public final class PngDecoder implements ImageDecoder {
         }
         int[] argb = new int[p.width * p.height];
         decodePixels(data, p, p.idat, p.width, p.height, argb);
-        return ExifOrientation.apply(colorProfile(p).convert(new DecodedImage(p.width, p.height, argb)), p.orientation);
+        return ExifOrientation.apply(new DecodedImage(p.width, p.height, argb), p.orientation).forDisplay(colorProfile(p));
     }
 
     /**

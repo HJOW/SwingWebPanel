@@ -913,7 +913,7 @@ final class PageResources implements CorsImageSource.Responsive, CanvasSource, O
                             fragment == null ? null : UrlUtil.percentDecode(fragment));
                     image = ImageResource.loaded(decoded, response.getFinalUrl(), response.getHeader("Access-Control-Allow-Origin"),
                             response.getHeader("Access-Control-Allow-Credentials"));
-                    size = (long) decoded.getWidth() * decoded.getHeight() * decoded.getFrames().size() * 4;
+                    size = decoded.getPixelBytes();
                 }
             }
             synchronized (this) {

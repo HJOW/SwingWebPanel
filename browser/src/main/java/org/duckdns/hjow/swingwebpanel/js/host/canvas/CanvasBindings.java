@@ -645,7 +645,7 @@ public final class CanvasBindings implements CanvasSource {
     private static CanvasImage decodeBlob(byte[] bytes, String type) {
         try {
             DecodedImage di = org.duckdns.hjow.swingwebpanel.media.image.ImageDecoders.decode(bytes, type, BLOB_LIMITS);
-            return new CanvasImage(di.getWidth(), di.getHeight(), di.getFrames().get(0).getArgb().clone(), true);
+            return CanvasImage.decoded(di, true);
         } catch (org.duckdns.hjow.swingwebpanel.media.MediaException e) {
             throw DomException.invalidState("The source image could not be decoded.");
         }

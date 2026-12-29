@@ -3507,12 +3507,15 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
                 - [x] P73-05-b5d7d3b4. 원본 OGLES와 dEQP 전 범위에서 종료 통지와 실패·건너뜀·시간 초과를 재집계해 기록한다.
         - [ ] P73-05-b5d8. `WebGLTextures`, `WebGLPixels`에서 textures·reading 영역의 DOM 입력, 자료형과 복사·되읽기를 검증한다. 소스별 원본 화소와 대조한다.
           - [x] P73-05-b5d8a. OffscreenBindings·CanvasImage·WebGLTextures에서 ImageBitmap 생성 시 방향과 알파 처리 옵션을 보존한다. Worker 전송과 다섯 소스별 텍스처 시험에서 픽셀 저장 상태가 중복 적용되지 않아야 한다.
-          - [ ] P73-05-b5d8b. WebGLTextures·WebGLPixels의 배열과 DOM 업로드 형식, 감마·패킹·크기·큐브맵·프레임버퍼 상태를 원본과 대조한다.
+          - [x] P73-05-b5d8b. WebGLTextures·WebGLPixels의 배열과 DOM 업로드 형식, 감마·패킹·크기·큐브맵·프레임버퍼 상태를 원본과 대조한다.
             - [x] P73-05-b5d8b1. WebGLTextures에서 Uint8ClampedArray와 RGBA 4444·5551을 포함한 배열 형식별 선곱과 행 정렬을 대조한다. 원본 자료 보존과 업로드 결과를 검증한다.
             - [x] P73-05-b5d8b2. WebGLTextures·WebGLFramebuffers의 큐브맵 면별 부분 업로드와 프레임버퍼 완성 조건을 대조한다. 불완전 텍스처와 실제 피드백 루프를 구분한다.
-            - [ ] P73-05-b5d8b3. gl-teximage 원본으로 DOM 색상과 감마 변환을 확인하고 남은 업로드 차이를 대조한다.
+            - [x] P73-05-b5d8b3. gl-teximage 원본으로 DOM 색상과 감마 변환을 확인하고 남은 업로드 차이를 대조한다.
           - [ ] P73-05-b5d8c. 실제 SVG·비디오·두 종류의 캔버스 이미지 업로드를 원본 자료로 검증한다. 동영상 설정 및 모듈별 지원 여부와 로드 오류를 구분한다.
           - [ ] P73-05-b5d8d. readPixels의 범위 밖과 정렬, 형식·자료형별 결과를 원본과 대조하고 textures·reading 전 범위를 재실행한다.
+            - [ ] P73-05-b5d8d1. WebGLPixels.read의 교차 영역만 복사하고 대상 배열의 나머지 성분과 패딩을 보존한다. 스크립트에서 음수 좌표·완전 이탈·큰 정수와 0 크기를 검사한다.
+            - [ ] P73-05-b5d8d2. CanvasGraphics·WebGLContext의 연속 draw에서 화면 게시를 합치고 동기 복사·보존·초기화·폐기 시점과 실제 Swing 출력을 확인한다. 원본 read-pixels-test와 many-draw-calls를 다시 실행한다.
+            - [ ] P73-05-b5d8d3. 전체 textures·reading 결과와 남은 차이를 기록한다.
         - [ ] P73-05-b5d9. `WebGLState`, `WebGLContext`와 실행기에서 extensions·rendering·misc·more 등 나머지 페이지의 실패와 미완료를 대조한다. 전체 재실행 표를 보존하고 검증 범위를 갱신한다.
   - [x] P73-05-c. `WebGLPageTest`에서 실제 requestAnimationFrame으로 움직이는 삼각형의 시간별 화소와 종료 시 장치 해제를 검사한다. 2D·OffscreenCanvas·워커와 브리지 부재 회귀 시험을 대조한다.
 

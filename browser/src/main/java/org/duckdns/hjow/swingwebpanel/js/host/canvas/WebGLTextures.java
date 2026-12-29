@@ -417,7 +417,7 @@ final class WebGLTextures {
         boolean multiply = bitmap ? image.multiplyOnUpload : pixels.multiply;
         int w = image.getWidth(), h = image.getHeight();
         byte[] out = new byte[w * h * bpp];
-        int[] colors = image.getPixels();
+        int[] colors = !bitmap && pixels.conversion == 0 ? image.sourcePixels : image.getPixels();
         // 행 방향과 색상 변환을 원본에 영향을 주지 않는 배열에서 수행한다.
         for (int y = 0; y < h; y++) {
             int pos = (flip ? h - 1 - y : y) * w * bpp;

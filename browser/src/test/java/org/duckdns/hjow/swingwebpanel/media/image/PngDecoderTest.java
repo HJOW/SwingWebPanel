@@ -266,6 +266,22 @@ public class PngDecoderTest {
         }
     }
 
+    /** Checks the original sample path and the cache charge for a profiled image.
+     * 색 프로필이 있는 이미지의 원본 성분 경로와 캐시 용량 계산을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testPngTextureSourceColors() throws Exception {
+        PngBuilder.Spec s = spec(1, 1, 2, 8, false);
+        s.samples = new int[] { 128, 128, 128 };
+        DecodedImage plain = new PngDecoder().decode(PngBuilder.encode(s), DecodeLimits.DEFAULT);
+        Check.same(plain.getFrames().get(0).getArgb(), plain.getSourceArgb(), "identity pixels shared");
+        Check.equal(4L, plain.getPixelBytes(), "identity cache charge");
+        s.extraChunks.add(PngBuilder.chunk("gAMA", new Bytes().be32(100000).toBytes()));
+        DecodedImage image = new PngDecoder().decode(PngBuilder.encode(s), DecodeLimits.DEFAULT);
+        Check.equal(0xff808080, image.getSourceArgb()[0], "linear samples");
+        Check.equal(0xffbcbcbc, image.getFrames().get(0).getArgb()[0], "sRGB display");
+        Check.equal(8L, image.getPixelBytes(), "display and source charge");
+    }
+
     /**
      * Colour management chunks are ignored: gAMA, cHRM, sRGB and iCCP do not change the pixels.
      * <p>

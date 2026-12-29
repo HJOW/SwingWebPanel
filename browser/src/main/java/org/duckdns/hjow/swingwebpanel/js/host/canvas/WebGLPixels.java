@@ -24,7 +24,7 @@ final class WebGLPixels {
     /** Premultiply uploaded colors. / 업로드 색에 알파를 미리 곱할지 여부다. */
     boolean multiply;
     /** Browser color conversion policy. / 브라우저 색 변환 설정이다. */
-    private int conversion = 0x9244;
+    int conversion = 0x9244;
 
     /** Creates default packing state. / 기본 정렬 상태를 만든다.
      * @param gl owner / 소유자

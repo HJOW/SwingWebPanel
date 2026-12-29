@@ -95,6 +95,10 @@ final class OffscreenBindings {
          * 비트맵을 내보낼 때 색상에 알파를 미리 곱하는지 나타낸다. */
         boolean multiply;
 
+        /** Uses original source values for colorSpaceConversion none.
+         * colorSpaceConversion이 none이면 원본 성분을 선택한다. */
+        boolean raw;
+
         /**
          * The requested width, or -1.
          * <p>
@@ -578,7 +582,7 @@ final class OffscreenBindings {
         o.flipY = "flipY".equals(orientation);
         o.multiply = "premultiply".equals(enumMember(d, "premultiplyAlpha",
                 new String[] { "none", "premultiply", "default" }, "PremultiplyAlpha"));
-        enumMember(d, "colorSpaceConversion", new String[] { "none", "default" }, "ColorSpaceConversion");
+        o.raw = "none".equals(enumMember(d, "colorSpaceConversion", new String[] { "none", "default" }, "ColorSpaceConversion"));
         o.resizeWidth = unsignedLong(d, "resizeWidth");
         o.resizeHeight = unsignedLong(d, "resizeHeight");
         String quality = enumMember(d, "resizeQuality", new String[] { "pixelated", "low", "medium", "high" }, "ResizeQuality");
@@ -646,6 +650,9 @@ final class OffscreenBindings {
         if (ow < 1 || oh < 1 || !CanvasLimits.fits(ow, oh)) {
             throw bridge.domError(DomException.invalidState("Failed to execute 'createImageBitmap': The output size " + ow + "x" + oh
                     + " is empty or exceeds the supported range."));
+        }
+        if (options.raw && src.sourcePixels != src.getPixels()) {
+            src = new CanvasImage(src.getWidth(), src.getHeight(), src.sourcePixels, src.isOriginClean());
         }
         int[] pixels = BitmapOps.render(src, rx, ry, rw, rh, (int) ow, (int) oh, options.flipY, options.quality);
         ImageBitmapValue bitmap = new ImageBitmapValue(new CanvasImage((int) ow, (int) oh, pixels, src.isOriginClean(), options.multiply));

@@ -284,16 +284,15 @@ public final class JpegDecoder implements ImageDecoder {
         int[] argb = new int[w * h];
         convert(raster, info, argb);
         // 내장 ICC 프로파일이 있으면 sRGB 로 바꾼다. CMYK 는 룩업 테이블 프로파일이라 기존 변환을 그대로 쓴다.
+        ColorProfile profile = null;
         if (info.components != 4) {
             byte[] icc = info.iccProfile();
-            ColorProfile profile = icc == null ? null : ColorProfile.fromIcc(icc);
-            if (profile != null) {
-                profile.forImage(info.components == 1).convert(argb);
-            }
+            if (icc != null) profile = ColorProfile.fromIcc(icc);
+            if (profile != null) profile = profile.forImage(info.components == 1);
         }
         int[] size = new int[2];
         int[] oriented = PixelOps.orient(argb, w, h, info.orientation, size);
-        return new DecodedImage(size[0], size[1], oriented, info.orientation);
+        return new DecodedImage(size[0], size[1], oriented, info.orientation).forDisplay(profile);
     }
 
     /** Decodes JPEG samples for an embedding format that declares its own colour space and orientation. / 색 공간과 방향을 직접 선언하는 내장 형식에 JPEG 샘플을 제공한다.

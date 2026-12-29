@@ -210,7 +210,7 @@ final class CanvasHostImpl implements CanvasHost {
         // 같은 이미지를 되풀이해 그리면 화소 보기와 오리진 판정을 다시 쓴다.
         if (view == null || !view.src.equals(src) || !(cors == null ? view.cors == null : cors.equals(view.cors))) {
             DecodedImage di = r.getImage();
-            view = new View(src, cors, new CanvasImage(di.getWidth(), di.getHeight(), di.getFrames().get(0).getArgb(), isOriginClean(img, src, r)));
+            view = new View(src, cors, CanvasImage.decoded(di, isOriginClean(img, src, r)));
             views.put(r, view);
         }
         return view.image;

@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d8b3 (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d8b3
+
+완료한 내용: PNG·JPEG 표시용 색 변환이 필요한 경우에만 원본 첫 프레임을 보관해 이미지와 비트맵의 색 변환 해제 경로에 연결했다. 페이지 캐시에 추가 화소 용량도 계산한다.
+
+변경 파일: CanvasHostImpl, CanvasImage, CanvasBindings, OffscreenBindings, WebGLPixels, WebGLTextures, DecodedImage, PngDecoder, JpegDecoder, PageResources, PngDecoderTest, AGENTS.md, 이 문서.
+
+검증 결과: Windows JRE 6u45 colors097b gl-teximage 103건·texture-formats-test 92건 통과. Maven browser -am media.image 376/376, sourcecheck 11파일 위반 0.
+
+미해결 사항: 다른 이미지 디코더의 변환 전 색상 선택은 검증하지 않았다. readPixels와 SVG·동영상 입력을 계속 확인한다.
+
+다음 작업 번호: P73-05-b5d8d1.
+
 === P73-05-b5d7d3b4 (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d7d3b4
@@ -12340,6 +12354,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d8b3 | PNG·JPEG 표시용 색 변환이 필요한 경우에만 원본 첫 프레임을 보관해 이미지와 비트맵의 색 변환 해제 경로에 연결했다. 페이지 캐시에 추가 화소 용량도 계산한다.
 
 - 2026-12-29 | P73-05-b5d7d3b4 | OGLES와 dEQP 원본 전체를 같은 빌드에서 연속 재실행해 종료와 결과를 대조했다.
 

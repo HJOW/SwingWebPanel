@@ -49,6 +49,10 @@ public final class DecodedImage {
      */
     private final int appliedOrientation;
 
+    /** First oriented frame before color management, only for nonidentity profiles.
+     * 색 변환이 실제 필요한 이미지의 방향 적용 후 색 변환 전 첫 프레임이다. */
+    private final int[] sourceArgb;
+
     /**
      * The same image with the applied orientation undone (created on first use), or null.
      * <p>
@@ -109,6 +113,19 @@ public final class DecodedImage {
      * @param appliedOrientation the orientation 1 to 8 that was applied (1 for none) / 적용한 방향 1~8(없으면 1)
      */
     public DecodedImage(int width, int height, List<DecodedFrame> frames, int loopCount, int appliedOrientation) {
+        this(width, height, frames, loopCount, appliedOrientation, null);
+    }
+
+    /** Stores display frames with an optional unconverted first frame.
+     * 표시용 프레임과 선택적인 변환 전 첫 프레임을 보관한다.
+     * @param width image width / 이미지 너비
+     * @param height image height / 이미지 높이
+     * @param frames display frames / 표시 프레임
+     * @param loopCount repeat count / 반복 수
+     * @param appliedOrientation EXIF orientation / EXIF 방향
+     * @param sourceArgb unconverted samples or null / 변환 전 성분 또는 null */
+    private DecodedImage(int width, int height, List<DecodedFrame> frames, int loopCount, int appliedOrientation, int[] sourceArgb) {
+        this.sourceArgb = sourceArgb;
         if (width <= 0 || height <= 0 || frames == null || frames.isEmpty()) {
             throw new IllegalArgumentException("invalid image");
         }
@@ -123,6 +140,31 @@ public final class DecodedImage {
         this.frames = Collections.unmodifiableList(new ArrayList<DecodedFrame>(frames));
         this.loopCount = loopCount < 0 ? 0 : loopCount;
         this.appliedOrientation = appliedOrientation >= 1 && appliedOrientation <= 8 ? appliedOrientation : 1;
+    }
+
+    /** Converts unpublished decoder output to sRGB, retaining source channels for texture uploads.
+     * 아직 공개하지 않은 디코더 출력을 sRGB로 변환하고 텍스처에 쓸 원본 성분을 유지한다.
+     * @param profile source color profile / 원본 색 프로필
+     * @return display image / 표시용 이미지 */
+    DecodedImage forDisplay(org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile profile) {
+        if (profile == null || profile.isIdentity()) return this;
+        int[] source = frames.get(0).getArgb().clone();
+        profile.convert(this);
+        return new DecodedImage(width, height, frames, loopCount, appliedOrientation, source);
+    }
+
+    /** Reads the first frame without color conversion, with the same orientation as the display frame.
+     * 표시용 프레임과 방향이 같은 색 변환 전 첫 프레임을 읽는다.
+     * @return read-only source pixels / 읽기 전용 원본 화소 */
+    public int[] getSourceArgb() {
+        return sourceArgb == null ? frames.get(0).getArgb() : sourceArgb;
+    }
+
+    /** Counts stored pixel bytes including optional source channels.
+     * 선택적 원본 성분까지 포함한 저장 화소 바이트 수를 센다.
+     * @return estimated byte count / 추정 바이트 수 */
+    public long getPixelBytes() {
+        return 4L * width * height * frames.size() + (sourceArgb == null ? 0 : 4L * sourceArgb.length);
     }
 
     /**
