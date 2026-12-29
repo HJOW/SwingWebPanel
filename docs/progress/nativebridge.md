@@ -440,3 +440,11 @@ Windows x64 6u45에서 many-draw-calls, multisample-corruption, out-of-bounds-un
 ### P74-04-b2e3b 잘못된 대기 플래그 (2026-12-29)
 
 고정 리비전 specs/latest/2.0/index.html의 CLIENT_WAIT_SYNC 절은 SYNC_FLUSH_COMMANDS_BIT 외 비트에 INVALID_OPERATION을 요구한다. 같은 리비전의 sdk/tests/deqp/functional/gles3/es3fNegativeFragmentApiTests.js 중 client_wait_sync는 0x04에 INVALID_VALUE를 기대한다. WebGLQueries와 Windows·Linux BridgeWebGL2AttachmentErrors는 규격의 WAIT_FAILED와 INVALID_OPERATION을 유지한다. SDK 2.0.0 negative192의 negativefragmentapi 20개 통과·1개 실패는 원본 그대로 기록한다.
+
+### P74-04-b2e4a WebGL 1 후속 전수 (2026-12-29)
+
+[전수와 시간 초과 재시험](webgl1-retest-20261229.tsv)은 Windows x64 JRE 6u45, 위 고정 ZIP의 1.0.4 목록으로 실행한 es1all174, retry1178, long1183 순서다. 페이지 순서와 경로를 [기존 목록](webgl1-20261229.tsv)과 대소문자까지 대조했다. 971개 모두 일치하며 누락·중복이 없다. quiet와 video 옵션을 사용했다.
+
+- es1all174에서 964개 통과, 2개 실패, 5개 시간 초과였다. retry1178에서 7개 중 5개, long1183에서 4개 중 4개가 통과했다. 표의 last_result는 이 세 실행에서 해당 행의 마지막 결과다. 슬래시로 구분한 세 수는 통과·실패·건너뜀 콜백 수다. TIMEOUT 옆의 수는 마지막 진행 보고이므로 최종 검사 개수가 아니다.
+- 세 실행 합산 969/971이다. 기존 1.0.3 범위는 764/765, 추가분은 205/206이다. 두 이중 밑줄 시험은 앞서 기록한 원본 판정 차이가 남아 있다. 합산 결과가 단일 전수 통과를 의미하지 않는다.
+- 921번 texImage2DHTML은 전수에서 통과했지만 P74-04-b2d2b 별도 4회 중 2회 실패했다. 이 재현 실험 및 진단 실행은 시간 초과 재시험 합계에 넣지 않았다.

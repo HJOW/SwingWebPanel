@@ -3672,7 +3672,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
               - [ ] P74-04-b2e3d2b. WebGLConformanceTest에서 shaderindexing의 varying·uniform·tmp·vec4·mat 원본 장시간 실행을 대조하고 컴파일 오류와 시간 초과를 구별한다.
             - [ ] P74-04-b2e3d3. WebGLConformanceTest의 장시간 draw·텍스처·버퍼·transformfeedback 대표 입력에서 실패를 재실행해 완료·제한·남은 오류를 기록한다.
         - [ ] P74-04-b2e4. docs/progress에서 WebGL 1.0.4 전수와 2.0.0 구간별 목록의 누락·중복 및 재시험 상태를 추적하고 실기 결과와 남은 오류를 구분한다.
-          - [ ] P74-04-b2e4a. WebGL 1.0.4의 971개 원본을 기존 목록과 대조해 전체·재시험 상태와 간헐 실패를 docs/progress에 남긴다.
+          - [x] P74-04-b2e4a. WebGL 1.0.4의 971개 원본을 기존 목록과 대조해 전체·재시험 상태와 간헐 실패를 docs/progress에 남긴다.
           - [ ] P74-04-b2e4b. WebGL 2.0.0 초기 전수와 구간별 재실행, 선택 시험을 2,669개 원본 경로와 대조해 docs/progress에 남긴다.
 
 ### P75. 데스크톱 설정, 선택 배포와 통합 검증
