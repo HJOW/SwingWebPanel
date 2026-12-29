@@ -29,6 +29,11 @@ final class WebGLShaderLoops {
     private static final int MAX_TOTAL = 3072;
     /** Bounded work across all levels. / 모든 중첩 단계를 합한 제한 작업량이다. */
     private int total;
+    /** Sampler arrays whose ES 3 indices must already be constant before unrolling.
+     * 반복문을 펼치기 전부터 첨자가 상수여야 하는 ES 3 샘플러 배열이다. */
+    private final java.util.Set<String> samplers = new java.util.HashSet<String>();
+    /** Simple array element references. / 단순 배열 원소 참조다. */
+    private static final Pattern REFERENCE = Pattern.compile("\\b(\\w+)\\s*\\[([^\\]]{1,160})\\]");
     /** Named numeric literals, excluding repeated declarations.
      * 중복 선언을 제외한 이름 있는 숫자 리터럴이다. */
     private final java.util.Map<String, String> constants = new java.util.HashMap<String, String>();
@@ -125,9 +130,15 @@ final class WebGLShaderLoops {
     /** Resolves nested loops, then folds constant array offsets.
      * 중첩 반복문을 처리한 뒤 상수 배열 첨자를 계산한다.
      * @param source preprocessed input / 전처리한 입력
+     * @param es300 ES 3 syntax / ES 3 문법 여부
      * @return validated source or null / 검증한 소스 또는 null */
-    static String validate(String source) {
+    static String validate(String source, boolean es300) {
         WebGLShaderLoops checker = new WebGLShaderLoops(source);
+        if (es300) {
+            Matcher m = Pattern.compile("\\b[iu]?sampler\\w+\\s+(\\w+)\\s*\\[").matcher(source);
+            // ES 1에서는 허용된 반복 변수 첨자를 ES 3에서는 거부한다.
+            while (m.find()) checker.samplers.add(m.group(1));
+        }
         String code = checker.translate(source, 0, 1);
         if (code == null || code.indexOf('[') < 0) return code;
         Matcher index = INDEX.matcher(code);
@@ -204,6 +215,13 @@ final class WebGLShaderLoops {
             Pattern word = Pattern.compile("\\b" + id + "\\b");
             result.append(source.substring(cursor, loop.start()));
             boolean expand = !floating && count > 0 && count <= 256 && body.indexOf('[') >= 0 && word.matcher(body).find();
+            if (!samplers.isEmpty()) {
+                Matcher ref = REFERENCE.matcher(body);
+                // 상수 리터럴로 치환해 잘못된 접근이 통과하기 전에 원래 표현식을 본다.
+                while (ref.find()) {
+                    if (samplers.contains(ref.group(1)) && word.matcher(ref.group(2)).find()) return null;
+                }
+            }
             boolean retain = !expand || CONTROL.matcher(body).find();
             if (retain) {
                 // 검사한 숫자로 머리를 다시 만들어 같은 이름의 다른 선언이 반복 수를 바꾸지 못하게 한다.

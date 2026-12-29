@@ -53,6 +53,10 @@ final class WebGLTextures {
         int wrapS = 0x2901;
         /** Wrapping along T. / T축 반복 방식이다. */
         int wrapT = 0x2901;
+        /** First sampled level. / 표본을 읽는 첫 단계다. */
+        int base;
+        /** Last permitted level. / 허용하는 마지막 단계다. */
+        int max = 1000;
         /** Thirteen levels per face. / 면마다 열세 단계다. */
         final Level[] levels = new Level[78];
         /** Checks all cube base faces without requiring a sampling mip chain.
@@ -192,9 +196,11 @@ final class WebGLTextures {
      * @param t bound texture / 바인딩한 텍스처
      * @return whether sampling is valid / 표본 읽기 가능 여부 */
     private boolean complete(Texture t) {
-        Level base = t.levels[0];
+        if (t.base > 12 || t.base > t.max) return false;
+        Level base = t.levels[t.base];
         if (base == null || base.width == 0 || base.height == 0) return false;
-        if ((gl.second ? WebGLFormats.fullFloat(base.storage) : base.type == 0x1406) && linear == null
+        if (((gl.second ? WebGLFormats.fullFloat(base.storage) : base.type == 0x1406) && linear == null
+                || WebGLFormats.integer(base.storage) != 0)
                 && (t.mag != 0x2600 || t.min != 0x2600 && t.min != 0x2700)) return false;
         boolean mips = t.min != 0x2600 && t.min != 0x2601;
         if (!gl.second && (Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
@@ -203,10 +209,10 @@ final class WebGLTextures {
         for (int i = 0; i < (t.target == 0xde1 ? 1 : 6); i++) {
             int w = base.width, h = base.height;
             // 두 축이 모두 1인 마지막 단계까지 누락되면 안 된다.
-            for (int j = 0; ; j++) {
+            for (int j = t.base; ; j++) {
                 Level l = t.levels[i * 13 + j];
                 if (l == null || l.width != w || l.height != h || l.storage != base.storage || l.type != base.type) return false;
-                if (!mips || w == 1 && h == 1) break;
+                if (!mips || j == t.max || w == 1 && h == 1) break;
                 w = Math.max(1, w / 2);
                 h = Math.max(1, h / 2);
             }
@@ -221,20 +227,29 @@ final class WebGLTextures {
     boolean prepare(WebGLPrograms.Program p) {
         if (p == null || !p.linked) return false;
         if (p.samplers.length == 0) return true;
-        int[] targets = new int[units.length];
+        int[] targets = new int[units.length], types = new int[units.length];
         byte[] data = new byte[64];
         java.nio.ByteBuffer value = java.nio.ByteBuffer.wrap(data).order(java.nio.ByteOrder.nativeOrder());
         // 활성 샘플러만 확인하여 사용하지 않는 바인딩은 간섭하지 않게 한다.
         for (int i = 0; i < p.samplers.length; i += 2) {
             if (!gl.vertex(33, new int[] { p.id, p.samplers[i] }, data)) return false;
             int unit = value.getInt(0);
-            int target = p.samplers[i + 1] == 0x8b5e ? 1 : 2;
-            if (unit < 0 || unit >= units.length || targets[unit] != 0 && targets[unit] != target) {
+            int type = p.samplers[i + 1], target = WebGLFormats.sampler(type);
+            if (unit < 0 || unit >= units.length || types[unit] != 0 && types[unit] != type || target > units[unit].length) {
                 gl.fail(0x502);
                 return false;
             }
             targets[unit] = target;
+            types[unit] = type;
             Texture t = units[unit][target - 1];
+            // 정수 샘플러와 실제 저장소의 부호는 기본 단계에서 판정한다.
+            if (t != null && t.base <= 12 && t.levels[t.base] != null && complete(t)) {
+                int kind = type >= 0x8dd2 ? 2 : type >= 0x8dca ? 1 : 0;
+                if (WebGLFormats.integer(t.levels[t.base].storage) != kind) {
+                    gl.fail(0x502);
+                    return false;
+                }
+            }
             // 불완전한 텍스처는 아래에서 읽기 대상에서 빠지므로 실제 피드백이 없다.
             if (t != null && gl.frames.writes(t) && complete(t)) {
                 gl.fail(0x502);
@@ -307,25 +322,30 @@ final class WebGLTextures {
     /** Generates and accounts for the complete mip chain. / 전체 밉 체인을 만들고 크기를 반영한다.
      * @param texture bound texture / 연결한 텍스처 */
     private void generate(Texture texture) {
+        if (texture.base > 12 || texture.base > texture.max) {
+            gl.fail(0x502);
+            return;
+        }
         int faces = texture.target == 0x0de1 ? 1 : 6;
         Level[] next = texture.levels.clone();
         int total = reserved;
         // 큐브의 모든 면이 같은 기본 크기와 형식을 가져야 한다.
         for (int i = 0; i < faces; i++) {
-            int start = i * 13;
+            int start = i * 13 + texture.base;
             Level base = next[start];
             // WebGL 1의 EXT_sRGB 형식에서는 ES 3 드라이버가 허용해도 자동 밉맵을 생성하지 않는다.
             if (base == null || WebGLFormats.integer(base.storage) != 0 || base.storage == 0x8c3a || base.storage == 0x8c3d || base.type == 0x1406 || base.type == 0x140b || base.type == 0x1400
                     || base.width == 0 || base.height == 0 || base.storage == 0x8c41
                     || !gl.second && (base.format == 0x8c40 || base.format == 0x8c42
                     || Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
-                    || base.width != next[0].width || base.height != next[0].height
-                    || base.storage != next[0].storage || base.type != next[0].type) {
+                    || base.width != next[texture.base].width || base.height != next[texture.base].height
+                    || base.storage != next[texture.base].storage || base.type != next[texture.base].type) {
                 gl.fail(0x502);
                 return;
             }
             // 각 축이 1이 될 때까지 반씩 줄인다.
-            for (int level = 1; (base.width >> (level - 1)) > 1 || (base.height >> (level - 1)) > 1; level++) {
+            for (int level = 1; texture.base + level <= Math.min(12, texture.max)
+                    && ((base.width >> (level - 1)) > 1 || (base.height >> (level - 1)) > 1); level++) {
                 Level mip = new Level(Math.max(1, base.width >> level), Math.max(1, base.height >> level), base.format, base.type, base.storage);
                 total += charge(mip) - charge(next[start + level]);
                 next[start + level] = mip;
@@ -880,6 +900,15 @@ final class WebGLTextures {
         int value = query ? 0 : Ops.toInt32(args[2]);
         Texture texture = binding(target);
         if (texture == null) return query ? Js.NULL : Js.UNDEFINED;
+        if (gl.second && (key == 0x813c || key == 0x813d)) {
+            if (query) return Js.num(key == 0x813c ? texture.base : texture.max);
+            if (value < 0) gl.fail(0x501);
+            else if (gl.vertex(54, new int[] { target, key, value }, null)) {
+                if (key == 0x813c) texture.base = value;
+                else texture.max = value;
+            }
+            return Js.UNDEFINED;
+        }
         if (key < 0x2800 || key > 0x2803) {
             gl.fail(0x500);
             return query ? Js.NULL : Js.UNDEFINED;

@@ -279,7 +279,7 @@ final class WebGLUniforms {
         for (int i = 0; i < count; i++) {
             Active a = active(bridge, p, i, true);
             if (a == null) return null;
-            if (a.type != 0x8b5e && a.type != 0x8b60) continue;
+            if (WebGLFormats.sampler(a.type) == 0) continue;
             int length = Ops.toInt32(a.get("size"));
             if (length < 1 || length > (slots.length - next) / 2) return null;
             int pos = a.name.lastIndexOf("[0]");
@@ -528,7 +528,7 @@ final class WebGLUniforms {
         if (args[0].isNullOrUndefined()) return;
         Location loc = check(args[0], programs.selected());
         if (loc == null) return;
-        if (loc.type == 0x8b5e || loc.type == 0x8b60) {
+        if (WebGLFormats.sampler(loc.type) != 0) {
             if (!integer || unsigned || width != 1) {
                 gl.fail(0x502);
                 return;

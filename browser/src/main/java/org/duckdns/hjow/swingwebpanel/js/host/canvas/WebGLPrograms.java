@@ -233,7 +233,7 @@ final class WebGLPrograms {
         String clean = preprocessor.process(text.toString());
         shader.es300 = preprocessor.es300;
         // 전처리로 선택된 본문만 대상으로 정수 반복문과 배열 인덱스를 검사한다.
-        if (clean != null) clean = WebGLShaderLoops.validate(clean);
+        if (clean != null) clean = WebGLShaderLoops.validate(clean, shader.es300);
         if (clean != null && !shader.es300 && shader.stage == 0x8b31) clean = WebGLUniforms.vertexIndices(clean);
         if (clean == null || clean.indexOf('#') >= 0 || !bounded(clean)
                 || java.util.regex.Pattern.compile("\\b(while|do)\\b|\\b_?webgl_").matcher(clean).find()) return;

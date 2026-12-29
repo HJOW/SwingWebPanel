@@ -3593,14 +3593,18 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
         - [x] P74-03-a3b2. WebGLFormats·WebGLTextures와 장치에서 565·4444·5551·10:10:10:2 및 압축 실수의 전송과 조합 거부를 검증한다. 원본 FBO 시험에서 정규화 저장 형식과 픽셀 값을 대조한다.
           - [x] P74-03-a3b2i. WebGLFormats·WebGLTextures·surface.c에서 압축 성분 입력과 표본 추출 및 렌더버퍼 형식을 확인한다.
           - [x] P74-03-a3b2ii. WebGLPixels·surface.c에서 RGB10_A2의 32비트 읽기와 크기 초과 오프셋을 확인한다. P74-03-a3c와 함께 read-pixels-from-fbo-test를 재검사한다.
-      - [ ] P74-03-a3c. 정수 입력과 출력의 부호·크기, 샘플러의 형식 및 readPixels 포맷과 버퍼 전송을 WebGLUniforms·WebGLTextures·WebGLPixels·WebGLFramebuffers와 장치에서 검증한다.
+      - [x] P74-03-a3c. 정수 입력과 출력의 부호·크기, 샘플러의 형식 및 readPixels 포맷과 버퍼 전송을 WebGLUniforms·WebGLTextures·WebGLPixels·WebGLFramebuffers와 장치에서 검증한다.
         - [x] P74-03-a3c1. WebGLFormats·WebGLTextures·WebGLFramebuffers·WebGLPixels와 surface.c에서 정수 저장·전송과 부호별 지우기 및 읽기를 구현한다. 원본 FBO의 정수 색상과 배열·픽셀 버퍼 구간을 확인한다.
-        - [ ] P74-03-a3c2. WebGLUniforms·WebGLTextures에서 정수 샘플러 유형과 필터, 텍스처 단위 충돌을 검사하고 샘플링 결과와 부호 변경 오류를 대조한다.
+        - [x] P74-03-a3c2. WebGLUniforms·WebGLTextures에서 정수 샘플러 유형과 필터, 텍스처 단위 충돌을 검사하고 샘플링 결과와 부호 변경 오류를 대조한다.
       - [ ] P74-03-a3d. 깊이·스텐실 텍스처의 형식·정렬·비교 모드와 연결 제한을 WebGLTextures·WebGLFramebuffers·surface.c에서 검증한다.
+        - [ ] P74-03-a3d1. WebGLFormats·WebGLTextures·surface.c에 깊이·스텐실 저장과 형식 배열·빈 저장소, 비교 함수와 그림자 샘플러를 연결한다. 실제 표본과 미지원 조합을 대조한다.
+        - [ ] P74-03-a3d2. WebGLFramebuffers·surface.c에서 깊이·스텐실 연결, 삭제·수명과 렌더버퍼 형식을 대조한다. 깊이 검사 및 그리기 중 피드백을 확인한다.
   - [ ] P74-03-b. 3D·배열 및 불변 텍스처와 샘플러의 생성·전송·복사·질의를 검증한다.
     - [ ] P74-03-b1. WebGLTextures·WebGLPixels·surface.c에 3D와 2D 배열 대상, texImage3D·texSubImage3D, 행·이미지 건너뜀과 층 선택을 구현한다. tex-unpack-params 원본 3개와 층별 표본을 대조한다.
     - [ ] P74-03-b2. WebGLTextures와 장치에 texStorage2D·3D와 불변 단계 질의, 부분 갱신·복사 제한을 구현한다. 재할당 실패와 밉맵·층별 결과를 확인한다.
     - [ ] P74-03-b3. WebGLContext·WebGLTextures와 장치에 샘플러의 생성·바인딩·설정·삭제를 구현하고 단위별 표본, 필터 제한, 문맥 복원 후 무효화를 확인한다.
+      - [ ] P74-03-b3a. WebGLSamplers·WebGLTextures·surface.c에서 샘플러 생성·삭제·소유권과 설정·필터 우선순위·복원을 대조한다.
+      - [ ] P74-03-b3b. 3D·배열과 깊이·비교 모드, 정수 형식과 샘플러의 조합을 원본 incompatible-texture-type-for-sampler 및 samplers 페이지에서 재검증한다.
   - [ ] P74-03-c. 읽기와 그리기 바인딩 분리, 다중 색상·깊이·스텐실과 멀티샘플·복사를 확인한다.
     - [ ] P74-03-c1. WebGLFramebuffers·WebGLContext·surface.c에서 READ_FRAMEBUFFER와 DRAW_FRAMEBUFFER를 분리하고 readBuffer·drawBuffers와 기본 버퍼 상태를 연결한다. 상태 질의, 삭제 후 복원과 복수 출력의 읽기를 대조한다.
     - [ ] P74-03-c2. 장치와 WebGLFramebuffers에서 렌더버퍼 멀티샘플, blitFramebuffer와 무효화를 연결한다. 색·깊이·스텐실 복사와 크기·형식 제한을 검사한다.

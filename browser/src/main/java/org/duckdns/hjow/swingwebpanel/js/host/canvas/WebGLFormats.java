@@ -88,6 +88,20 @@ final class WebGLFormats {
         return row[3] * element(type).getSize();
     }
 
+    /** Maps GLSL sampler types to binding slots plus one.
+     * GLSL 샘플러 형식을 바인딩 슬롯 번호에 1을 더한 값으로 변환한다.
+     * @param type active uniform type / 활성 uniform 형식
+     * @return slot plus one or zero for other uniforms / 슬롯 번호에 1을 더한 값, 그 외에는 0 */
+    static int sampler(int type) {
+        switch (type) {
+            case 0x8b5e: case 0x8b62: case 0x8dca: case 0x8dd2: return 1;
+            case 0x8b60: case 0x8dc5: case 0x8dcc: case 0x8dd4: return 2;
+            case 0x8b5f: case 0x8dcb: case 0x8dd3: return 3;
+            case 0x8dc1: case 0x8dc4: case 0x8dcf: case 0x8dd7: return 4;
+            default: return 0;
+        }
+    }
+
     /** Returns integer component kind for a storage format.
      * 저장 형식의 정수 성분 종류를 구한다.
      * @param storage internal format / 내부 형식

@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-03-a3c2 (2026-12-29) ===
+
+현재 작업 번호: P74-03-a3c2
+
+완료한 내용: 정수 샘플러의 부호·필터와 다른 형식의 단위 충돌을 확인하고 기본·최대 밉맵 단계를 적용한다. ES 3 반복문을 펼치기 전 샘플러 배열 첨자를 검사한다.
+
+변경 파일: WebGLFormats·WebGLTextures·WebGLUniforms·WebGLShaderLoops·WebGLPrograms, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: Windows JRE 6 및 WSL JRE 17 x64 BridgeWebGL2IntegerSampler 통과. Khronos 2.0.1 isampler150 3/5에서 첨자 검사 보완 후 isampler150b 5/5(샘플러 uniform 107건·정수 기본 단계 4건 등) 통과. sourcecheck 6개 통과.
+
+미해결 사항: incompatible-texture-type-for-sampler는 WRAP_R, 3D·배열·깊이와 별도 샘플러가 필요해 P74-03-b3b에 남겼다.
+
+다음 작업 번호: P74-03-a3d1.
+
 === P74-03-a3c1 (2026-12-29) ===
 
 현재 작업 번호: P74-03-a3c1
@@ -13082,6 +13096,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-03-a3c2 | 정수 샘플러의 부호·필터와 다른 형식의 단위 충돌을 확인하고 기본·최대 밉맵 단계를 적용한다. ES 3 반복문을 펼치기 전 샘플러 배열 첨자를 검사한다.
 
 - 2026-12-29 | P74-03-a3c1 | 정수 색상 형식과 지우기 명령 4종, RGB10_A2 및 부호별 정수 읽기와 픽셀 버퍼·배열 위치 검사를 연결했다. 형식에 맞춰 렌더버퍼 초기화와 저장 예산을 적용한다.
 
