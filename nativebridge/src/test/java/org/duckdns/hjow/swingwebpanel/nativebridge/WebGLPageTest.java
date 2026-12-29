@@ -996,6 +996,42 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Verifies WebGL 2 identity, exclusivity, accelerated pixels and restoration.
+     * WebGL 2의 객체 식별·독점·가속 화소와 복원을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Context() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var a=new OffscreenCanvas(4,3),h=a.getContext('webgl'),b=new OffscreenCanvas(8,3),k=b.getContext('webgl2');"
+                    + "var r=[g instanceof WebGL2RenderingContext,!(g instanceof WebGLRenderingContext),"
+                    + "h instanceof WebGLRenderingContext,!(h instanceof WebGL2RenderingContext),g.canvas===c,k.canvas===b,"
+                    + "g===c.getContext('webgl2'),c.getContext('webgl')===null,c.getContext('2d')===null,a.getContext('webgl2')===null,"
+                    + "b.getContext('experimental-webgl')===null,g.getParameter(g.VERSION).indexOf('WebGL 2.0')===0,"
+                    + "k.getParameter(k.SHADING_LANGUAGE_VERSION).indexOf('WebGL GLSL ES 3.00')===0];"
+                    + "try{g.clear.call(h,0);r.push(false)}catch(e){r.push(e instanceof TypeError)}"
+                    + "function pixel(x){var p=new Uint8Array(4);x.readPixels(0,0,1,1,x.RGBA,x.UNSIGNED_BYTE,p);return p.join('.')}"
+                    + "function fill(x,t){x.clearColor(t,1-t,0,1);x.clear(x.COLOR_BUFFER_BIT);return pixel(x)}"
+                    + "r.push(g.drawingBufferWidth,k.drawingBufferHeight,fill(g,1),fill(k,0));"
+                    + "c.width=17;r.push(g.drawingBufferWidth,pixel(g));var ext=g.getExtension('WEBGL_lose_context');"
+                    + "c.addEventListener('webglcontextlost',function(e){e.preventDefault();setTimeout(function(){ext.restoreContext()},0)});"
+                    + "c.addEventListener('webglcontextrestored',function(){r.push(g===c.getContext('webgl2'),fill(g,0),g.getError());"
+                    + "document.title=r.join(',')});ext.loseContext()}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No ES 3 hardware");
+            }
+            Check.equal("true,true,true,true,true,true,true,true,true,true,true,true,true,true,120,3,255.0.0.255,0.255.0.255,"
+                    + "17,0.0.0.0,true,0.255.0.255,0", result, "WebGL 2 context");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Checks asynchronous WebGL loss, restoration and invalidated device names.
      * 비동기 WebGL 손실·복원 및 장치 이름 무효화를 검사한다.
      * @throws Exception on failure / 실패 시 */

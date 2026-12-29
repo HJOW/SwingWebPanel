@@ -3523,6 +3523,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
                   - [x] P73-05-b5d8c2c2b. 알파를 버리는 시스템 출력에서는 투명 VP8을 미지원으로 구분하고 P71 선택 정책으로 video 모듈에 전달한다. WebmVp8Video에서 독립 알파 디코더를 같은 시각으로 이동하여 원본 투명 화소와 일반 WebM 회귀를 확인한다.
             - [x] P73-05-b5d8c3. Canvas와 WebGL Canvas의 대형 업로드 원본에서 최종 완료 통지를 재검증한다.
           - [ ] P73-05-b5d8d. readPixels의 범위 밖과 정렬, 형식·자료형별 결과를 원본과 대조하고 textures·reading 전 범위를 재실행한다.
+            - [ ] P73-05-b5d8d4. WebGLTextures·WebGLFramebuffers와 surface.c에 ES 3 기반 EXT_sRGB 형식과 연결점 조회를 추가하고 1.0의 texture-srgb-upload에서 배열·비디오 표본을 대조한다.
             - [x] P73-05-b5d8d1. WebGLPixels.read의 교차 영역만 복사하고 대상 배열의 나머지 성분과 패딩을 보존한다. 스크립트에서 음수 좌표·완전 이탈·큰 정수와 0 크기를 검사한다.
             - [x] P73-05-b5d8d2. CanvasGraphics·WebGLContext의 연속 draw에서 화면 게시를 합치고 동기 복사·보존·초기화·폐기 시점과 실제 Swing 출력을 확인한다. 원본 read-pixels-test와 many-draw-calls를 다시 실행한다.
             - [x] P73-05-b5d8d3. 전체 textures·reading 결과와 남은 차이를 기록한다.
@@ -3538,7 +3539,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
 
 - [ ] P74-01. 캔버스 바인딩과 모듈의 기능 조회에 `webgl2`와 `WebGL2RenderingContext`를 연결한다. 1.0만 가능한 장치에서 2.0 요청은 null이고 뒤이은 1.0 요청이 성공해야 한다. 두 버전의 객체·상수·셰이더 문법과 컨텍스트 독점 규칙을 검증한다.
   - [ ] P74-01-a. WebGLContext와 CanvasBindings·OffscreenBindings에서 ES 3 장치 탐지와 분리한 인터페이스를 연결한다. 창과 Worker에서 WebGL 1/2의 독점, 메서드 수신자, 크기·버전·초기화·복원과 각각의 화소를 확인한다.
-    - [ ] P74-01-a1. ES 3 생성과 복원, 인터페이스별 식별과 기본 색 버퍼를 WebGLPageTest의 창과 OffscreenCanvas에서 대조한다.
+    - [x] P74-01-a1. ES 3 생성과 복원, 인터페이스별 식별과 기본 색 버퍼를 WebGLPageTest의 창과 OffscreenCanvas에서 대조한다.
     - [ ] P74-01-a2. Worker 전송과 장치 부재·ES 2 전용 상황에서 실패한 2.0 요청이 캔버스를 점유하지 않는지 확인한다.
   - [ ] P74-01-b. WebGLPrograms·WebGLPreprocessor의 GLSL ES 3.00 선언과 입출력, 버전 혼합, 금지 구문, 새 정수·행렬 uniform과 한도 조회를 두 버전의 링크 결과·화소로 대조한다.
   - [ ] P74-01-c. WebGL 2 전용 상수와 각 객체의 식별·삭제·손실 후 재생성, 기존 확장의 코어 승격을 시험하고 원본 context·glsl 및 1.0의 texture-srgb-upload를 대조한다.

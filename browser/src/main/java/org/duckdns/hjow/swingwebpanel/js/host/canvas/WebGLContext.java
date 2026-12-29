@@ -22,7 +22,16 @@ final class WebGLContext {
     /** Script interface name. / 스크립트 인터페이스 이름이다. */
     private static final String NAME = "WebGLRenderingContext";
     /** Hardware probe result for this class loader. / 클래스 로더별 가속 시험 결과다. */
-    private static Boolean available;
+    private static final Boolean[] AVAILABLE = new Boolean[2];
+    /** Interface for the ES 3 device. / ES 3 장치용 인터페이스다. */
+    private static final String NAME2 = "WebGL2RenderingContext";
+    /** Selects ES 3 for this context and subsequent restorations.
+     * 이 컨텍스트를 만들고 복원할 때 ES 3을 선택한다. */
+    final boolean second;
+
+    /** Selects the matching independent script prototype. / 독립적인 스크립트 프로토타입을 선택한다.
+     * @return context interface name / 컨텍스트 인터페이스 이름 */
+    String interfaceName() { return second ? NAME2 : NAME; }
     /** Canvas that owns the context. / 컨텍스트를 소유한 캔버스다. */
     private final CanvasSurface canvas;
     /** Accelerated drawing buffer. / 가속 그리기 버퍼다. */
@@ -159,8 +168,10 @@ final class WebGLContext {
      * @param bindings image source resolver / 이미지 원본 처리기
      * @param canvas owning canvas / 소유 캔버스
      * @param graphics hardware target / 하드웨어 대상
-     * @param attributes options / 설정 */
-    private WebGLContext(CanvasHost host, CanvasBindings bindings, CanvasSurface canvas, CanvasGraphics graphics, Attributes attributes) {
+     * @param attributes options / 설정
+     * @param second true for WebGL 2 / WebGL 2이면 참 */
+    private WebGLContext(CanvasHost host, CanvasBindings bindings, CanvasSurface canvas, CanvasGraphics graphics, Attributes attributes, boolean second) {
+        this.second = second;
         this.host = host;
         this.bindings = bindings;
         this.canvas = canvas;
@@ -190,10 +201,11 @@ final class WebGLContext {
     /** Opens a clean drawing buffer. / 초기화된 그리기 버퍼를 연다.
      * @param canvas surface / 표면
      * @param a creation attributes / 생성 속성
+     * @param second require ES 3 / ES 3 필요 여부
      * @return ready device or null / 준비된 장치 또는 null */
-    private static Surface open(CanvasSurface canvas, Attributes a) {
+    private static Surface open(CanvasSurface canvas, Attributes a, boolean second) {
         if (!canvas.scalable()) return null;
-        Surface device = NativeBridges.openGraphics(true, 2, canvas.drawingWidth(), canvas.drawingHeight());
+        Surface device = NativeBridges.openGraphics(true, second ? 3 : 2, canvas.drawingWidth(), canvas.drawingHeight());
         if (device == null) return null;
         if (device.command(60, new int[] { a.depth ? 1 : 0, a.stencil ? 1 : 0, a.alpha ? 0 : 1 }, null, null) != 0) {
             device.close();
@@ -263,7 +275,7 @@ final class WebGLContext {
                     }
                     synchronized (canvas) {
                         if (!restorable || !host.graphicsEnabled() || canvas.isDisposed() || !graphics.isLost()) return;
-                        Surface device = open(canvas, attributes);
+                        Surface device = open(canvas, attributes, second);
                         if (device == null) return;
                         graphics.restore(device);
                         bindings.trackDevice(graphics);
@@ -327,14 +339,15 @@ final class WebGLContext {
     }
 
     /** Probes only when explicitly enabled by the host. / 호스트가 허용할 때만 조사한다.
+     * @param version requested ES major version / 요청한 ES 주 버전
      * @return true for a verified device / 검증한 장치이면 참 */
-    private static synchronized boolean supported() {
-        if (available == null) {
-            Surface probe = NativeBridges.openGraphics(true, 2, 1, 1);
-            available = Boolean.valueOf(probe != null);
+    private static synchronized boolean supported(int version) {
+        if (AVAILABLE[version - 2] == null) {
+            Surface probe = NativeBridges.openGraphics(true, version, 1, 1);
+            AVAILABLE[version - 2] = Boolean.valueOf(probe != null);
             if (probe != null) probe.close();
         }
-        return available.booleanValue();
+        return AVAILABLE[version - 2].booleanValue();
     }
 
     /** Selects a hardware context without changing an existing canvas mode.
@@ -344,10 +357,11 @@ final class WebGLContext {
      * @param bridge DOM bridge / DOM 브리지
      * @param canvas surface / 표면
      * @param options creation dictionary / 생성 사전
+     * @param second request WebGL 2 / WebGL 2 요청 여부
      * @return wrapper or null / 래퍼 또는 null */
-    static JsValue select(CanvasBindings bindings, CanvasHost host, DomBridge bridge, CanvasSurface canvas, JsValue options) {
+    static JsValue select(CanvasBindings bindings, CanvasHost host, DomBridge bridge, CanvasSurface canvas, JsValue options, boolean second) {
         synchronized (canvas) {
-            if (canvas.webgl != null) return bridge.toJs(canvas.webgl);
+            if (canvas.webgl != null) return canvas.webgl.second == second ? bridge.toJs(canvas.webgl) : Js.NULL;
             if (canvas.hasContext() || canvas.isDisposed() || !host.graphicsEnabled()) return Js.NULL;
         }
         Attributes attributes = new Attributes(options);
@@ -358,14 +372,14 @@ final class WebGLContext {
             int height;
             synchronized (canvas) {
                 // 속성 접근자나 회수 대기 중의 문서 종료로 상태가 달라질 수 있다.
-                if (canvas.webgl != null) return bridge.toJs(canvas.webgl);
+                if (canvas.webgl != null) return canvas.webgl.second == second ? bridge.toJs(canvas.webgl) : Js.NULL;
                 if (canvas.hasContext() || canvas.isDisposed() || !host.graphicsEnabled()
-                        || bridge.getInterface(NAME) == null || !canvas.scalable()) return Js.NULL;
-                Surface device = open(canvas, attributes);
+                        || bridge.getInterface(second ? NAME2 : NAME) == null || !canvas.scalable()) return Js.NULL;
+                Surface device = open(canvas, attributes, second);
                 if (device != null) {
                     CanvasGraphics target = canvas.attachGraphics(device, attributes.alpha, attributes.premultiplied);
                     if (target == null) return Js.NULL;
-                    canvas.webgl = new WebGLContext(host, bindings, canvas, target, attributes);
+                    canvas.webgl = new WebGLContext(host, bindings, canvas, target, attributes, second);
                     bindings.trackDevice(target);
                     return bridge.toJs(canvas.webgl);
                 }
@@ -382,16 +396,8 @@ final class WebGLContext {
      * @param bridge DOM bridge / DOM 브리지
      * @param realm script realm / 스크립트 영역 */
     static void install(CanvasHost host, DomBridge bridge, JsRealm realm) {
-        if (!host.graphicsEnabled() || bridge.getInterface(NAME) != null || !supported()) return;
+        if (!host.graphicsEnabled() || bridge.getInterface(NAME) != null || !supported(2)) return;
         WebGLContextEvent.install(bridge, realm);
-        DomBridge.InterfaceInfo info = bridge.defineInterface(NAME, null, WebGLContext.class, new String[0]);
-        bridge.setFactory(NAME, new DomBridge.Factory() {
-            /** Wraps one context. / 컨텍스트 하나를 감싼다. */
-            public HostObject create(DomBridge owner, JsObject prototype, Object context) {
-                return new Wrapper(owner, prototype, (WebGLContext) context);
-            }
-        });
-        JsObject proto = info.getPrototype();
         bridge.defineInterface("WebGLUniformLocation", null, WebGLUniforms.Location.class, new String[0]);
         bridge.defineInterface("WebGLActiveInfo", null, WebGLUniforms.Active.class, new String[0]);
         bridge.defineInterface("WebGLShaderPrecisionFormat", null, Precision.class, new String[0]);
@@ -400,13 +406,32 @@ final class WebGLContext {
         bridge.defineInterface("WebGLRenderbuffer", null, WebGLFramebuffers.Render.class, new String[0]);
         bridge.defineInterface("WebGLBuffer", null, WebGLBuffers.Buffer.class, new String[0]);
         bridge.defineInterface("WebGLVertexArrayObjectOES", null, WebGLBuffers.VertexArray.class, new String[0]);
+        bridge.defineInterface("WebGLShader", null, WebGLPrograms.Shader.class, new String[0]);
+        bridge.defineInterface("WebGLProgram", null, WebGLPrograms.Program.class, new String[0]);
+        installVersion(bridge, realm, false);
+        if (supported(3)) installVersion(bridge, realm, true);
+    }
+
+    /** Binds separate peer interfaces, sharing resource types and implementation.
+     * 자원 종류와 구현을 공유하되 두 인터페이스는 서로 독립적으로 등록한다.
+     * @param bridge document bindings / 문서 바인딩
+     * @param realm script environment / 스크립트 환경
+     * @param second true for WebGL 2 / WebGL 2이면 참 */
+    private static void installVersion(DomBridge bridge, JsRealm realm, final boolean second) {
+        String type = second ? NAME2 : NAME;
+        DomBridge.InterfaceInfo info = bridge.defineInterface(type, null, WebGLContext.class, new String[0]);
+        bridge.setFactory(type, new DomBridge.Factory() {
+            /** Wraps one context. / 컨텍스트 하나를 감싼다. */
+            public HostObject create(DomBridge owner, JsObject prototype, Object context) {
+                return new Wrapper(owner, prototype, (WebGLContext) context);
+            }
+        });
+        JsObject proto = info.getPrototype();
         // 각 텍스처 단위의 열거값은 장치 한도와 별도로 정의한다.
         for (int i = 0; i < 32; i++) {
             proto.defineData("TEXTURE" + i, Js.num(0x84c0 + i), false, true, false);
             info.getConstructor().defineData("TEXTURE" + i, Js.num(0x84c0 + i), false, true, false);
         }
-        bridge.defineInterface("WebGLShader", null, WebGLPrograms.Shader.class, new String[0]);
-        bridge.defineInterface("WebGLProgram", null, WebGLPrograms.Program.class, new String[0]);
         // 생성자와 프로토타입에 동일한 상수를 설치한다.
         for (String pair : new String[] { "COLOR_BUFFER_BIT:4000", "DEPTH_BUFFER_BIT:100", "STENCIL_BUFFER_BIT:400",
                 "RED_BITS:d52", "GREEN_BITS:d53", "BLUE_BITS:d54", "ALPHA_BITS:d55", "DEPTH_BITS:d56", "STENCIL_BITS:d57",
@@ -482,7 +507,7 @@ final class WebGLContext {
             proto.defineAccessor(key, realm.newFunction("get " + key, 0, new NativeFunction.Call() {
                 /** Reads one property. / 속성 하나를 읽는다. */
                 public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                    WebGLContext state = receiver(self);
+                    WebGLContext state = receiver(self, second);
                     if ("canvas".equals(key)) return ((Wrapper) self).element;
                     int size = "drawingBufferWidth".equals(key) ? state.canvas.drawingWidth() : state.canvas.drawingHeight();
                     return Js.num(state.graphics.isLost() ? 0 : Math.max(1, size));
@@ -520,7 +545,7 @@ final class WebGLContext {
             proto.defineData(name, realm.newFunction(name, count, new NativeFunction.Call() {
                 /** Validates the receiver and dispatches. / 수신자를 확인한 뒤 실행한다. */
                 public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                    WebGLContext state = receiver(self);
+                    WebGLContext state = receiver(self, second);
                     if (args.length < count) throw JsException.typeError("Not enough arguments for " + name);
                     return state.call(r, name, args, ((Wrapper) self).getBridge());
                 }
@@ -530,10 +555,11 @@ final class WebGLContext {
 
     /** Checks the receiver brand. / 수신자 종류를 확인한다.
      * @param self receiver / 수신자
+     * @param second required interface / 필요한 인터페이스
      * @return context / 컨텍스트 */
-    private static WebGLContext receiver(JsValue self) {
+    private static WebGLContext receiver(JsValue self, boolean second) {
         WebGLContext context = (WebGLContext) DomBridge.targetOf(self, WebGLContext.class);
-        if (context == null || !(self instanceof Wrapper)) throw JsException.typeError("Illegal invocation");
+        if (context == null || context.second != second || !(self instanceof Wrapper)) throw JsException.typeError("Illegal invocation");
         return context;
     }
 
@@ -712,8 +738,8 @@ final class WebGLContext {
                 // 장치 식별 문자열은 직접 노출하지 않는다.
                 if (key == 0x1f00) return Js.str("SwingWebPanel");
                 if (key == 0x1f01) return Js.str("WebGL hardware renderer");
-                if (key == 0x1f02) return Js.str("WebGL 1.0 (SwingWebPanel)");
-                if (key == 0x8b8c) return Js.str("WebGL GLSL ES 1.0 (SwingWebPanel)");
+                if (key == 0x1f02) return Js.str(second ? "WebGL 2.0 (SwingWebPanel)" : "WebGL 1.0 (SwingWebPanel)");
+                if (key == 0x8b8c) return Js.str(second ? "WebGL GLSL ES 3.00 (SwingWebPanel)" : "WebGL GLSL ES 1.0 (SwingWebPanel)");
                 if (key == 0x86a3) return TypedArrays.newTypedArray(r, ElementType.UINT32,
                         TypedArrays.newArrayBuffer(r, new byte[0]), 0, 0);
                 if (key == 0x8dfb || key == 0x8dfd) return Js.num(WebGLUniforms.vectorLimit(this, key));

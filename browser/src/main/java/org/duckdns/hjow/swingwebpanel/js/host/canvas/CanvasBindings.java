@@ -850,7 +850,7 @@ public final class CanvasBindings implements CanvasSource {
                 } else if (target instanceof ImageBitmapValue) {
                     return "ImageBitmap";
                 } else if (target instanceof WebGLContext) {
-                    return "WebGLRenderingContext";
+                    return ((WebGLContext) target).interfaceName();
                 } else if (target instanceof BitmapRenderingContext) {
                     return "ImageBitmapRenderingContext";
                 } else if (target instanceof CanvasGradient) {
@@ -1131,8 +1131,8 @@ public final class CanvasBindings implements CanvasSource {
                     throw bridge.domError(DomException.invalidState("Cannot get context from a canvas that has transferred its control to offscreen."));
                 }
                 String id = Ops.toString(args[0]);
-                if ("webgl".equals(id) || "experimental-webgl".equals(id)) {
-                    return WebGLContext.select(CanvasBindings.this, host, bridge, surfaceOf(e), Js.arg(args, 1));
+                if ("webgl".equals(id) || "experimental-webgl".equals(id) || "webgl2".equals(id)) {
+                    return WebGLContext.select(CanvasBindings.this, host, bridge, surfaceOf(e), Js.arg(args, 1), "webgl2".equals(id));
                 }
                 if ("bitmaprenderer".equals(id)) {
                     return BitmapRenderingContext.select(bridge, surfaceOf(e), Js.arg(args, 1));

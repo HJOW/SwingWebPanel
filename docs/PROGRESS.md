@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-01-a1 (2026-12-29) ===
+
+현재 작업 번호: P74-01-a1
+
+완료한 내용: ES 3 하드웨어를 별도 확인해 HTML·OffscreenCanvas에 WebGL 2와 1의 독립 프로토타입 및 배타적 선택을 연결했다. 복원 시 같은 장치 버전을 요청한다.
+
+변경 파일: CanvasBindings, OffscreenBindings, WebGLContext, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: Windows JRE 6 및 WSLg JRE 17 하드웨어 BridgeWebGL 각 39/39. 버전과 수신자 검사, 두 컨텍스트의 화소와 크기 변경·복원 확인. sourcecheck 4파일 위반 0.
+
+미해결 사항: 2.0은 기본 컨텍스트만 연결된 부분 구현이다. GLSL ES 3.00 추가 문법과 2.0 전용 명령 미완료. 1.0 texture-srgb-upload는 이제 상수 조회 후 EXT_sRGB 미지원으로 그리기 오류가 발생한다.
+
+다음 작업 번호: P73-05-b5d8d4, P74-01-a2.
+
 === P73-05-b5d8d3 (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d8d3
@@ -12522,6 +12536,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-01-a1 | ES 3 하드웨어를 별도 확인해 HTML·OffscreenCanvas에 WebGL 2와 1의 독립 프로토타입 및 배타적 선택을 연결했다. 복원 시 같은 장치 버전을 요청한다.
 
 - 2026-12-29 | P73-05-b5d8d3 | textures·reading 167페이지의 전체 실행과 추가 대조 결과를 정리하고 WebGL 2에 의존하는 항목을 구분했다.
 
