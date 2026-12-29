@@ -577,6 +577,12 @@ public class HttpFetcher {
             storeCookies(st, headers);
             List<String> location = headers.get("location");
             if (isRedirect(status) && location != null && !location.isEmpty()) {
+                // 동기 문서 XHR의 외부 이동은 다음 연결을 열기 전에 차단한다.
+                if ("XHR".equals(st.req.getRequestSource()) && "error".equals(st.req.getFetchRedirect())) {
+                    return fail(st, FailureKind.BLOCKED_SCHEME, "This XMLHttpRequest cannot follow redirects");
+                }
+
+
                 // 이전 CSP 보고는 Fetch의 redirect=error를 사용한다.
                 if (st.req.getPurpose() == RequestPurpose.CSP_REPORT) {
                     return fail(st, FailureKind.BLOCKED_SCHEME, "CSP reporting does not follow legacy report redirects");

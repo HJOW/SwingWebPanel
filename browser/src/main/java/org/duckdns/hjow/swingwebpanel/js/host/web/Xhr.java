@@ -6,6 +6,9 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.duckdns.hjow.swingwebpanel.net.Origin;
 import org.duckdns.hjow.swingwebpanel.dom.Event;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
@@ -21,8 +24,8 @@ import org.duckdns.hjow.swingwebpanel.net.ContentType;
 /**
  * The state machine of one <code>XMLHttpRequest</code> (XMLHttpRequest Standard, section 3): the states unsent, opened, headers received,
  * loading and done, the author request headers, the response, and the events <code>readystatechange</code>, <code>loadstart</code>,
- * <code>progress</code>, <code>load</code>, <code>error</code>, <code>abort</code>, <code>timeout</code>, <code>loadend</code>. A request is always asynchronous
- * (synchronous requests are refused with <code>InvalidAccessError</code>, which the standard allows for pages). The network work is done by the
+ * <code>progress</code>, <code>load</code>, <code>error</code>, <code>abort</code>, <code>timeout</code>, <code>loadend</code>. Only same-origin HTTP(S) GET
+ * on a document script thread can wait for the response synchronously. The network work is done by the
  * component's {@link WebRequestSource}; its results are queued to the page thread by {@link WebApis}, and every result carries the
  * <em>epoch</em> of the send that started it, so a result of a request that was aborted or reopened in the meantime is ignored. The
  * response body is delivered once, when it is complete: <code>responseText</code> is empty while the state is loading, and
@@ -30,7 +33,7 @@ import org.duckdns.hjow.swingwebpanel.net.ContentType;
  * <p>
  * <code>XMLHttpRequest</code> 하나의 상태 기계(XMLHttpRequest 표준 3절): unsent, opened, headers received, loading, done 상태, 작성자 요청 헤더, 응답, 그리고
  * <code>readystatechange</code>, <code>loadstart</code>, <code>progress</code>, <code>load</code>, <code>error</code>, <code>abort</code>, <code>timeout</code>,
- * <code>loadend</code> 이벤트. 요청은 항상 비동기이다(동기 요청은 표준이 페이지에 허용하는 대로 <code>InvalidAccessError</code> 로 거부). 네트워크 작업은 컴포넌트의
+ * <code>loadend</code> 이벤트. 문서 스크립트 스레드에서만 같은 출처의 HTTP(S) GET을 동기로 읽을 수 있다. 네트워크 작업은 컴포넌트의
  * {@link WebRequestSource} 가 하고 결과는 {@link WebApis} 가 페이지 스레드에 줄 세우며, 모든 결과는 그것을 시작한 send 의 <em>epoch</em> 를 가지므로 그 사이
  * 중단되었거나 다시 열린 요청의 결과는 무시된다. 응답 본문은 완성되었을 때 한 번 전달된다. 상태가 loading 인 동안 <code>responseText</code> 는 비어 있고
  * <code>progress</code> 이벤트는 전송의 바이트 수를 알린다. 모든 메서드는 페이지 JavaScript 를 소유한 스레드에서 실행된다.
@@ -87,6 +90,9 @@ final class Xhr extends XhrEventTarget {
 
     /** The response type. / 응답 종류. */
     private String responseType = "";
+
+    /** Wait on the document script thread. / 문서 스크립트 스레드에서 응답을 기다리는지 여부다. */
+    private boolean synchronous;
 
     /** The MIME type that overrides the response's, or null. / 응답의 것을 덮어쓰는 MIME 타입. 없으면 null. */
     private String overrideMime;
@@ -194,11 +200,18 @@ final class Xhr extends XhrEventTarget {
             throw api.domError("SyntaxError", "Failed to execute 'open' on 'XMLHttpRequest': Invalid URL");
         }
         if (!async) {
-            throw api.domError("InvalidAccessError", "Failed to execute 'open' on 'XMLHttpRequest': Synchronous requests are not supported.");
+            Origin target = Origin.of(abs);
+            // 화면 스레드, 워커 또는 외부 출처에 동기 네트워크 대기를 허용하지 않는다.
+            if (!api.hasDocuments() || java.awt.EventQueue.isDispatchThread() || !"GET".equals(normalized)
+                    || timeout != 0 || responseType.length() != 0 || !Origin.of(api.documentUrl()).isSameOrigin(target)
+                    || !("http".equals(target.getScheme()) || "https".equals(target.getScheme()))) {
+                throw api.domError("InvalidAccessError", "Only same-origin HTTP(S) GET on a document script thread can wait.");
+            }
         }
         // 진행 중이던 가져오기를 끝낸다. 그 결과는 epoch 가 달라 무시된다.
         terminate();
         sendFlag = false;
+        synchronous = !async;
         method = normalized;
         url = abs;
         author.clear();
@@ -320,7 +333,7 @@ final class Xhr extends XhrEventTarget {
         sendFlag = true;
         final int mine = ++epoch;
         startedAt = System.currentTimeMillis();
-        fireProgress(this, "loadstart", 0, 0);
+        if (!synchronous) fireProgress(this, "loadstart", 0, 0);
         if (!uploadComplete && uploadListener) {
             fireProgress(upload, "loadstart", 0, uploadLength);
         }
@@ -342,6 +355,10 @@ final class Xhr extends XhrEventTarget {
         if (data != null) {
             data.applyTo(req, contentType);
         }
+        if (synchronous) {
+            readSynchronously(source, req.setMode(WebRequest.MODE_SAME_ORIGIN).setRedirect("error"));
+            return;
+        }
         if (source == null) {
             api.post(new Runnable() {
                 public void run() {
@@ -362,6 +379,80 @@ final class Xhr extends XhrEventTarget {
         }
         scheduleTimeout();
     }
+
+    /** Receives only the final filtered response, without queuing script callbacks.
+     * 스크립트 콜백을 예약하지 않고 필터를 거친 최종 응답만 받는다. */
+    private static final class Reply implements WebRequestSource.Callback {
+        /** Completion signal. / 완료 신호다. */
+        final CountDownLatch ready = new CountDownLatch(1);
+        /** Result published by the signal. / 신호로 전달할 결과다. */
+        WebResponse result;
+
+        /** Ignores provisional headers. / 중간 헤더는 무시한다.
+         * @param head preliminary response / 중간 응답 */
+        public void onHeaders(WebResponse head) { }
+
+        /** Ignores progress during a synchronous read. / 동기 읽기 중의 진행 상황을 무시한다.
+         * @param loaded bytes read / 읽은 바이트
+         * @param total expected bytes / 예상 바이트 */
+        public void onProgress(long loaded, long total) { }
+
+        /** Wakes the script thread. / 스크립트 스레드를 깨운다.
+         * @param response filtered response / 필터를 거친 응답 */
+        public void onComplete(WebResponse response) {
+            result = response;
+            ready.countDown();
+        }
+    }
+
+    /** Waits within the script deadline and honours document cancellation.
+     * 스크립트 실행 시간 안에서 기다리고 문서 취소에 따른다.
+     * @param source request service / 요청 서비스
+     * @param request restricted request / 제한된 요청 */
+    private void readSynchronously(WebRequestSource source, WebRequest request) {
+        Reply reply = new Reply();
+        WebResponse done = null;
+        try {
+            if (source == null || java.awt.EventQueue.isDispatchThread() || !api.active()) {
+                throw api.domError("NetworkError", "Synchronous network access unavailable.");
+            }
+            try {
+                call = source.start(request, reply);
+            } catch (RuntimeException failure) {
+                throw api.domError("NetworkError", "Request could not start.");
+            }
+            if (call == null) throw api.domError("NetworkError", "Missing request handle.");
+            api.track(call);
+            // 페이지 큐의 다른 스크립트를 재진입시키지 않고 취소와 실행 제한을 검사한다.
+            while (api.active()) {
+                api.realm().getLimits().poll();
+                if (reply.ready.await(25, TimeUnit.MILLISECONDS)) {
+                    api.realm().getLimits().poll();
+                    if (api.active()) done = reply.result;
+                    break;
+                }
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } finally {
+            if (done == null && call != null) call.cancel();
+            releaseCall();
+            sendFlag = false;
+            state = DONE;
+        }
+        if (done == null || done.isError() || !Origin.of(url).isSameOrigin(Origin.of(done.getUrl()))) {
+            throw api.domError("NetworkError", "Synchronous request failed.");
+        }
+        response = done;
+        received = done.getBody();
+        headersDone = true;
+        long length = Math.max(0L, done.getDeclaredLength());
+        fireReadyState();
+        fireProgress(this, "load", received.length, length);
+        fireProgress(this, "loadend", received.length, length);
+    }
+
+
 
     /**
      * Forces the charset parameter of a Content-Type value to UTF-8 when it names another charset.
@@ -677,6 +768,7 @@ final class Xhr extends XhrEventTarget {
      * @param ms milliseconds / 밀리초
      */
     void setTimeout(long ms) {
+        if (synchronous) throw api.domError("InvalidAccessError", "Synchronous document requests cannot set timeout.");
         timeout = ms;
         if (sendFlag) {
             scheduleTimeout();
@@ -732,6 +824,7 @@ final class Xhr extends XhrEventTarget {
             throw api.domError("InvalidStateError", "Failed to set the 'responseType' property on 'XMLHttpRequest': The response type cannot be "
                     + "set if the object's state is LOADING or DONE.");
         }
+        if (synchronous) throw api.domError("InvalidAccessError", "Synchronous document requests cannot set responseType.");
         responseType = type;
     }
 

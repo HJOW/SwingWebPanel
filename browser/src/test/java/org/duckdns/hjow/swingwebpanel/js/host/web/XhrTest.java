@@ -32,6 +32,27 @@ public class XhrTest {
     public XhrTest() {
     }
 
+    /** Tests same-origin blocking GET and errors without intermediate callbacks.
+     * 중간 콜백 없는 같은 출처의 동기 GET과 오류를 시험한다. */
+    public void testSynchronousDocumentGet() {
+        WebFixture f = new WebFixture();
+        f.env.streaming = false;
+        f.env.immediate = WebFixture.response(200, "text/plain", "data");
+        f.js(RECORD + "x.open('GET','data',false);");
+        Check.equal("InvalidAccessError", f.js("try{x.timeout=1}catch(e){e.name}"), "no timeout");
+        Check.equal("InvalidAccessError", f.js("try{x.responseType='text'}catch(e){e.name}"), "no type");
+        Check.equal("200:data", f.js("x.send();x.status+':'+x.responseText"), "inline body");
+        Check.equal("rsc1,rsc4,load:4:c4/4,loadend:4:c4/4", f.js("ev.join()"), "sync events");
+        Check.equal("same-origin", f.env.started.get(0).request.getMode(), "same origin");
+        Check.equal("error", f.env.started.get(0).request.getRedirect(), "no redirect");
+        f.env.immediate = WebResponse.error("failed", false);
+        Check.equal("NetworkError:4:0", f.js("x.open('GET','data',false);try{x.send()}catch(e){e.name+':'+x.readyState+':'+x.status}"), "network");
+        Check.equal("InvalidAccessError", f.js("try{x.open('POST','data',false)}catch(e){e.name}"), "no POST");
+        Check.equal("InvalidAccessError", f.js("try{x.open('GET','data:,abc',false)}catch(e){e.name}"), "no data URL");
+        Check.equal("InvalidAccessError", f.js("x.open('GET','data');x.timeout=1;try{x.open('GET','data',false)}catch(e){e.name}"), "prior timeout");
+        Check.equal(2, f.env.started.size(), "invalid requests did not start");
+    }
+
     /**
      * A normal request: the states and events in the order of the standard, the response properties and the request that reached the
      * request layer.
@@ -150,7 +171,7 @@ public class XhrTest {
         Check.equal("SecurityError", f.js("try { x.open('TRACE', '/'); 'no' } catch (e) { e.name }"), "TRACE is forbidden");
         Check.equal("SecurityError", f.js("try { x.open('connect', '/'); 'no' } catch (e) { e.name }"), "CONNECT in any case is forbidden");
         Check.equal("SyntaxError", f.js("try { x.open('GET', 'http://[bad'); 'no' } catch (e) { e.name }"), "bad URL");
-        Check.equal("InvalidAccessError", f.js("try { x.open('GET', '/', false); 'no' } catch (e) { e.name }"), "synchronous requests are refused");
+        Check.equal("InvalidAccessError", f.js("try { x.open('GET', 'https://other.test/', false); 'no' } catch (e) { e.name }"), "foreign synchronous requests are refused");
         Check.equal("0", f.js("String(x.readyState)"), "a failed open changes nothing");
         f.js("x.open('get', '/x'); x.setRequestHeader('X', 'y');");
         Check.equal("SyntaxError", f.js("try { x.setRequestHeader('bad name', 'v'); 'no' } catch (e) { e.name }"), "bad header name");

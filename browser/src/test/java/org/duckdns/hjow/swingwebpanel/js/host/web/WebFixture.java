@@ -130,6 +130,9 @@ final class WebFixture {
         /** False to simulate a host without a request service. / 요청 서비스가 없는 호스트를 흉내 내려면 false. */
         boolean hasSource = true;
 
+        /** Optional immediate reply for blocking reads. / 동기 읽기용 선택적 즉시 응답이다. */
+        WebResponse immediate;
+
         /** False to switch scripts off. / 스크립트를 끄려면 false. */
         boolean scripting = true;
 
@@ -267,6 +270,7 @@ final class WebFixture {
                 public Call start(WebRequest request, Callback callback) {
                     Started s = new Started(request, callback);
                     started.add(s);
+                    if (immediate != null) callback.onComplete(immediate);
                     return s;
                 }
             };

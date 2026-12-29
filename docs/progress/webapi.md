@@ -98,3 +98,8 @@
 인식의 첫 독립 검증 자료는 Pete Warden과 Google의 Speech Commands에서 TensorFlow 튜토리얼용으로 발췌한 영어 `down`, `go`, `left`, `no`, `right`, `stop`, `up`, `yes` 녹음이다. 원본 ZIP에서 각 단어에 1,000개 음성이 있다. ZIP은 182,082,353바이트이며 SHA-256은 `49650F2341B26D886B46B3F4FB8FED59E30300B17550F1EE4A768B3106CF93A0`이다. Google의 자료는 CC BY 4.0으로 제공된다. 원본 음성을 배포 JAR에 넣을 필요 없이, 입력을 분석해 얻은 모델과 귀속 표시를 배포하도록 구현하고 모델의 분류 성능은 화자별로 분리한 자료로 잰다. [TensorFlow 튜토리얼](https://www.tensorflow.org/tutorials/audio/simple_audio) [Speech Commands 논문](https://arxiv.org/abs/1804.03209) [원본 ZIP](https://storage.googleapis.com/download.tensorflow.org/data/mini_speech_commands.zip)
 
 학습 도구는 화자 ID로 학습·검증 샘플을 분리한다. 검증 샘플 1,031개 중 최상위 후보가 751개에서 정답(72.8%)이었으며, 수용 임계값을 통과한 839개 중 689개에서 정답(82.1%)이었다. 생성한 `keyword-model.bin.gz`는 694,521바이트이며 JRE 6u45 두 번 실행의 SHA-256이 `2EE6A3416F0E6ECEC2C951E245850AFD2C47F62780714D75EFFB0CCEA7051DD2`로 일치했다. 배포 JAR에는 원형 모델과 `META-INF/NOTICE-speech-commands.txt`를 넣었다. 시험용 원본 녹음 두 개의 귀속은 리소스 README에 기록했다.
+
+### P73-05-b4a 동기 문서 요청 제한 변경 (2026-12-29)
+
+[XMLHttpRequest Living Standard §3.5](https://xhr.spec.whatwg.org/) 2026-12-21 판을 tools/webfetch로 JRE 25에서 조회했다(최종 URL 동일, 2026-12-29). 기존 P20의 동기 요청 일괄 거부 정책 중 문서 스크립트 스레드의 동일 출처 HTTP(S) GET만 허용한다. 조립한 WebRequest는 same-origin, redirect=error로 PageWebRequests를 거친다. EDT·다른 출처·워커·다른 메서드 및 timeout·responseType 지정은 이 경로에서 제외한다. HTTP 리디렉션은 다음 연결 전에 중지한다. 이 기능은 선택 브리지 유무와 관계없이 동작한다.
+성공 시 상태 1과 4 및 load, loadend를 전달한다. 요청 중 스크립트를 재진입시키지 않고 실행 시간과 문서 취소를 확인한다. 네트워크 오류는 NetworkError로 보고한다. XhrTest.testSynchronousDocumentGet은 모의 응답의 본문·이벤트·정책과 거부 사례를 확인한다.

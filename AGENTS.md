@@ -3448,7 +3448,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P73-05-b2. `WebGLTextures`, `WebGLPixels`에 copyTexImage2D·copyTexSubImage2D와 미지원 압축 입력 처리를 연결한다. methods 및 경계 밖 복사·피드백·압축 오류를 확인한다.
     - [ ] P73-05-b3. `WebGLConformanceTest`에서 전체 실행을 기록한다. 1.0.3과 추가 목록의 성공·실패·건너뜀·미완료 및 공통 원인을 `docs/progress`에 남긴다.
     - [ ] P73-05-b4. `Xhr`와 문서 요청 처리에서 같은 출처의 동기 자료 읽기 경로를 검토하고 gl-enum-tests, gl-object-get-calls에서 시험 스크립트의 실제 실행과 문서 취소·출처 제한을 확인한다.
-    - [ ] P73-05-b4a. `Xhr`와 `XhrTest`에서 동일 출처 HTTP(S) GET의 동기 읽기를 기존 요청 계층으로 한정한다. 주어진 응답 본문, 상태·이벤트 순서, 잘못된 옵션 및 외부 출처 차단을 대조한다.
+    - [x] P73-05-b4a. `Xhr`와 `XhrTest`에서 동일 출처 HTTP(S) GET의 동기 읽기를 기존 요청 계층으로 한정한다. 주어진 응답 본문, 상태·이벤트 순서, 잘못된 옵션 및 외부 출처 차단을 대조한다.
     - [ ] P73-05-b4b. 실제 Swing 페이지에서 지연 응답 중 탐색·종료와 외부 출처 리디렉션을 확인한다. Khronos gl-enum-tests 및 gl-object-get-calls의 원본 스크립트를 재실행하고 남은 WebGL 오류를 구분한다.
     - [ ] P73-05-b5. 전체 실행에서 확인한 나머지 실패를 기능별로 분류해 하위 항목으로 세분하고 수정·재검증한다. 필수 항목을 전부 대조하기 전에는 상위 항목을 완료하지 않는다.
       - [x] P73-05-b5a. `WebGLPrograms`의 셰이더 소스에서 GL_ES 및 GL_FRAGMENT_PRECISION_HIGH 조건부 구문을 처리한다. ogles/GL/all·any·dot 원본과 잘못된 중첩 및 금지된 매크로를 대조한다.
