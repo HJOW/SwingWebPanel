@@ -58,6 +58,8 @@ final class WebGLPrograms {
         final int stage;
         /** Original source. / 원래 소스다. */
         String source = "";
+        /** Source for the last compiled executable. / 마지막에 컴파일한 실행 코드의 원문이다. */
+        String compiledSource;
         /** Latest compilation status. / 최근 컴파일 상태다. */
         boolean compiled;
         /** Attached program count. / 연결된 프로그램 수다. */
@@ -153,7 +155,7 @@ final class WebGLPrograms {
                 // 드라이버에 큰 배열이나 동적 식을 전달하지 않는다.
                 while (i < source.length() && source.charAt(i) >= '0' && source.charAt(i) <= '9') {
                     number = number * 10 + source.charAt(i++) - '0';
-                    if (number > 256) return false;
+                    if (number > WebGLUniforms.MAX_ARRAY) return false;
                 }
                 if (start == i || i - start > 1 && source.charAt(start) == '0') return false;
                 // 닫는 괄호까지 식이 이어지면 거부한다.
@@ -244,6 +246,7 @@ final class WebGLPrograms {
      * @param shader shader / 셰이더 */
     private void compile(Shader shader) {
         shader.compiled = false;
+        shader.compiledSource = null;
         shader.log = "Source outside supported GLSL ES 1.00 subset";
         String source = shader.source;
         if (source.length() > 65536 - 13) return;
@@ -277,9 +280,11 @@ final class WebGLPrograms {
         String clean = guards(text.toString().trim());
         // 전처리로 선택된 본문만 대상으로 정수 반복문과 배열 인덱스를 검사한다.
         if (clean != null) clean = WebGLShaderLoops.validate(clean);
+        if (clean != null && shader.stage == 0x8b31) clean = WebGLUniforms.vertexIndices(clean);
         if (clean == null || clean.indexOf('#') >= 0 || !bounded(clean)
                 || java.util.regex.Pattern.compile("\\b(while|do|buffer|shared)\\b|\\b_?webgl_").matcher(clean).find()) return;
         shader.compiled = gl.object(2, shader.id, 0, "#version 100\n" + clean) == 1;
+        if (shader.compiled) shader.compiledSource = clean;
         shader.log = gl.log(false, shader.id);
     }
 
@@ -348,6 +353,11 @@ final class WebGLPrograms {
             if (p.attributes < 0) {
                 p.linked = false;
                 p.log = "Active attributes overlap or exceed available slots";
+                return;
+            }
+            if (!uniforms.fits(bridge, p)) {
+                p.linked = false;
+                p.log = "Uniforms exceed the available vector rows";
                 return;
             }
             p.samplers = uniforms.samplers(bridge, p);

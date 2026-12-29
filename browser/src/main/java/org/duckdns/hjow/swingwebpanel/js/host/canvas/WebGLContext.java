@@ -700,7 +700,8 @@ final class WebGLContext {
                 if (key == 0x8b8c) return Js.str("WebGL GLSL ES 1.0 (SwingWebPanel)");
                 if (key == 0x86a3) return TypedArrays.newTypedArray(r, ElementType.UINT32,
                         TypedArrays.newArrayBuffer(r, new byte[0]), 0, 0);
-                if (key == 0xd50 || key >= 0x8dfb && key <= 0x8dfd) return Js.num(object(101, key, 0, null));
+                if (key == 0x8dfb || key == 0x8dfd) return Js.num(WebGLUniforms.vectorLimit(this, key));
+                if (key == 0xd50 || key == 0x8dfc) return Js.num(object(101, key, 0, null));
                 if (key == 0xd3a) {
                     int[] limits = { key, 0 };
                     return vertex(101, limits, null) ? WebGLState.vector(r, null, limits) : Js.NULL;

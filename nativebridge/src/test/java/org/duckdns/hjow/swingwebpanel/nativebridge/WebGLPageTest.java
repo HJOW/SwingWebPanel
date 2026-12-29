@@ -402,7 +402,7 @@ public final class WebGLPageTest {
                     + "var s=g.createShader(g.VERTEX_SHADER);function check(x){g.shaderSource(s,x);g.compileShader(s);"
                     + "return g.getShaderParameter(s,g.COMPILE_STATUS)?1:g.getShaderInfoLog(s).length?0:2}"
                     + "function ref(i){return check('uniform vec4 a[2];uniform int j;void main(){gl_Position=a['+i+'];}')}"
-                    + "var good='void main(){gl_Position=vec4(1.);}',r=[ref('1'),ref('2'),ref('j'),ref('9999999999999'),"
+                    + "var good='void main(){gl_Position=vec4(1.);}',r=[ref('1'),ref('2'),ref('j'),ref('j++'),ref('9999999999999'),"
                     + "ref('-1'),ref('0 /* ignored ] */'),check('#define X 1\\n'+good),check('/*'+good),"
                     + "check('#define X 1\\n#define X 2\\n'+good),check('#define X 257\\nuniform vec4 u[X];'+good),"
                     + "check('#define X(t) t\\n'+good),check('#define GL_ES 2\\n'+good),"
@@ -416,7 +416,7 @@ public final class WebGLPageTest {
                 if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
                 Check.skip("No accelerated device");
             }
-            Check.equal("1,0,0,0,0,1,1,0,0,0,0,0,0,0,0,1,1,1,0,0,0,0", result, "shader limits");
+            Check.equal("1,0,1,0,0,0,1,1,0,0,0,0,0,0,0,0,1,1,1,0,0,0,0", result, "shader limits");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);
@@ -500,6 +500,41 @@ public final class WebGLPageTest {
             drained(initial);
         }
     }
+
+    /** Checks uniform indexing at both edges and independent nested field locations.
+     * uniform 양 끝의 변수 인덱스 접근과 중첩 필드 위치의 독립성을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLUniformArrays() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + "var p=g.createProgram();function stage(k,t){var s=g.createShader(k);g.shaderSource(s,t);"
+                    + "g.compileShader(s);if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw g.getShaderInfoLog(s);g.attachShader(p,s)}"
+                    + "stage(g.VERTEX_SHADER,'attribute vec2 a;uniform int i;uniform vec4 v[2];varying lowp vec4 t;"
+                    + "void main(){gl_Position=vec4(a,0.,1.);t=v[i];}');"
+                    + "stage(g.FRAGMENT_SHADER,'precision mediump float;struct S{vec4 x[2];};uniform S u[2];"
+                    + "varying lowp vec4 t;void main(){gl_FragColor=t+u[0].x[1]+u[1].x[1];}');"
+                    + "g.bindAttribLocation(p,0,'a');g.linkProgram(p);g.useProgram(p);var b=g.createBuffer();"
+                    + "g.bindBuffer(g.ARRAY_BUFFER,b);g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);"
+                    + "g.enableVertexAttribArray(0);g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);"
+                    + "function loc(k){return g.getUniformLocation(p,k)}g.uniform4fv(loc('v'),[1,0,0,1,0,1,0,1]);"
+                    + "g.uniform4f(loc('u[0].x[1]'),0,0,0.5,0);g.uniform4f(loc('u[1].x[1]'),0,0,0.5,0);"
+                    + "function pixel(i){g.uniform1i(loc('i'),i);g.drawArrays(g.TRIANGLES,0,3);var d=new Uint8Array(4);"
+                    + "g.readPixels(1,1,1,1,g.RGBA,g.UNSIGNED_BYTE,d);return d.join('.')}"
+                    + "document.title=[pixel(-5),pixel(1),pixel(8),loc('v[2]')===null,g.getParameter(g.MAX_VERTEX_UNIFORM_VECTORS)<=256,"
+                    + "g.getParameter(g.MAX_FRAGMENT_UNIFORM_VECTORS)<=256,g.getError()].join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                Check.skip("No accelerated device");
+            }
+            Check.equal("255.0.255.255,0.255.255.255,0.255.255.255,true,true,true,0", result, "uniform arrays");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
 
     /** Checks uniforms through both driver readback and transformed pixels.
      * 드라이버에서 되읽은 값과 변환한 화소로 uniform을 검증한다.

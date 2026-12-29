@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d7a1 (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d7a1
+
+완료한 내용: uniform 벡터 한도와 활성 선언 길이, 구조체의 마지막 배열 첨자, 정점 셰이더의 배열 선택과 잘못된 첨자 거부를 보완했다.
+
+변경 파일: WebGLContext.java, WebGLPrograms.java, WebGLUniforms.java, WebGLPageTest.java, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: JDK 6 교체 빌드 SDK 1.0.4 35/36페이지 1246건 통과, Windows 및 WSLg BridgeWebGL 각각 32/32, sourcecheck 위반 0.
+
+미해결 사항: out-of-bounds-uniform-array-access 32초 미완료. 복합식과 모든 구조체 배치는 미지원.
+
+다음 작업 번호: P73-05-b5d7a2, P73-05-b5d7b.
+
 === P73-05-b5d6 (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d6
@@ -12074,6 +12088,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d7a1 | uniform 벡터 한도와 활성 선언 길이, 구조체의 마지막 배열 첨자, 정점 셰이더의 배열 선택과 잘못된 첨자 거부를 보완했다.
 
 - 2026-12-29 | P73-05-b5d6 | 장치 손실 뒤에도 손실 확장 자체의 오류는 기록한다. canvas·context·limits·offscreencanvas 선택 영역을 전체 재검증하고 셰이더 대조 계획을 나눴다.
 

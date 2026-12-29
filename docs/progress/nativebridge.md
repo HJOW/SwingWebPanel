@@ -264,3 +264,11 @@ WorkerCanvasTest.testWorkerCanvasBitmapTransfer에서 2D 왕복, 참조 동일�
 ### P73-05 캔버스 및 컨텍스트 회귀 (2026-12-29)
 
 WEBGL_lose_context 확장의 잘못된 중복 손실 또는 조기 복원 요청은 장치가 손실된 동안에도 INVALID_OPERATION을 반환한다. 일반 연산의 손실 처리와 분리했다. Windows x64 6u45에서 SDK 1.0.4 선택식 `conformance/(canvas|context|limits|offscreencanvas)/`, 페이지당 90초 제한, 1 GiB 힙으로 재실행했다. 첫 실행 50/56, 수정 뒤 56/56페이지 2,585건 통과. BridgeWebGL의 31개 검사는 Windows와 WSLg에서 각각 통과했다.
+
+### P73-05 uniform 한도와 첨자 (2026-12-29)
+
+공시한 단계별 uniform 벡터 수는 하드웨어 한도와 셰이더 검사 상한 256 중 작은 값이다. 기본 자료형 활성 선언의 원소 수와 벡터·행렬 행 수를 대조한다. 구조체 멤버의 배열 위치 조회에서 마지막 첨자만 정규화한다. 자바 쪽 검사는 모든 구조체의 재귀적 배치나 혼합 배열의 단편화를 계산하지 않으며 드라이버의 링크 성공도 요구한다.
+
+정점 셰이더의 기본 자료형 uniform 배열에 인덱스 변수 하나로 접근하면 양쪽 경계에서 가장 가까운 유효 원소를 선택하는 상수 첨자 식으로 바꾼다. 생성한 식에 기존 길이·깊이·첨자 개수 제한을 적용한다. 부작용이 있는 식, 동적 샘플러 인덱스, 프래그먼트 단계의 임의 첨자는 지원하지 않는다.
+
+Windows JRE 6u45에서 SDK 1.0.4의 `uniforms/|shader-with-too-many-uniforms|shader-uniform-packing|shader-with-array-of-struct|shader-with-arbitrary-index` 36페이지 중 35페이지 1,246건 통과. 32초 대기에서 out-of-bounds-uniform-array-access가 미완료로 남아 별도 대조한다. WebGLPageTest의 정점 입력 -5, 1, 8 및 구조체 안의 배열 두 개를 이용한 실제 화소를 포함해 BridgeWebGL은 Windows와 WSLg 모두 32/32 통과.

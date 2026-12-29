@@ -14,6 +14,141 @@ import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
 /** Queries active variables and binds locations to the original program link.
  * 활성 변수를 조회하고 위치를 프로그램의 원래 링크에 연결한다. */
 final class WebGLUniforms {
+    /** Array bound accepted by the shader validator. / 셰이더 검사가 허용하는 배열 상한이다. */
+    static final int MAX_ARRAY = 256;
+
+    /** Simple declarations in the preprocessed WebGL 1 stage.
+     * 전처리를 마친 WebGL 1 단계의 기본 자료형 선언이다. */
+    private static final java.util.regex.Pattern DECLARATION = java.util.regex.Pattern.compile(
+            "\\buniform\\s+(?:(?:highp|mediump|lowp)\\s+)?(float|bool|int|[ib]?vec[234]|mat[234]|sampler2D|samplerCube)\\s+([^;{}]+);");
+
+    /** Declarator and optional bounded length. / 변수 이름과 선택적인 제한된 배열 길이다. */
+    private static final java.util.regex.Pattern VARIABLE = java.util.regex.Pattern.compile(
+            "\\s*([A-Za-z_]\\w*)\\s*(?:\\[\\s*([0-9]{1,3})\\s*\\])?\\s*");
+
+    /** Simple vertex uniform access with a single index variable.
+     * 인덱스 변수 하나를 쓰는 정점 uniform 접근이다. */
+    private static final java.util.regex.Pattern INDEX = java.util.regex.Pattern.compile(
+            "\\b([A-Za-z_]\\w*)\\s*\\[\\s*([A-Za-z_]\\w*)\\s*\\]");
+
+    /** Builds a balanced selection using constant array subscripts only.
+     * 상수 첨자만 사용하는 균형 선택식을 만든다.
+     * @param out bounded expression / 크기가 제한된 식
+     * @param name uniform name / uniform 이름
+     * @param index integer variable / 정수 변수
+     * @param lo first element / 첫 원소
+     * @param hi last element / 마지막 원소 */
+    private static void select(StringBuilder out, String name, String index, int lo, int hi) {
+        if (lo == hi) {
+            out.append(name).append('[').append(lo).append(']');
+            return;
+        }
+        // 양 끝을 넘는 입력도 유효한 원소만 읽는다.
+        int mid = (lo + hi) / 2;
+        out.append('(').append(index).append("<=").append(mid).append('?');
+        select(out, name, index, lo, mid);
+        out.append(':');
+        select(out, name, index, mid + 1, hi);
+        out.append(')');
+    }
+
+    /** Expands vertex-stage uniform indexing before validating all generated subscripts.
+     * 생성한 모든 첨자를 검사하기 전에 정점 단계의 uniform 인덱스를 전개한다.
+     * @param source preprocessed shader / 전처리된 셰이더
+     * @return translated source or null on excess / 변환한 소스 또는 한도 초과 시 null */
+    static String vertexIndices(String source) {
+        java.util.regex.Matcher uses = INDEX.matcher(source);
+        if (!uses.find()) return source;
+        java.util.Map<String, Integer> arrays = new java.util.HashMap<String, Integer>();
+        java.util.regex.Matcher declarations = DECLARATION.matcher(source);
+        // 샘플러는 동적 인덱스를 허용하지 않는다.
+        while (declarations.find()) {
+            if (declarations.group(1).startsWith("sampler")) continue;
+            // 리터럴 길이가 확인되는 기본 자료형 배열만 선택한다.
+            for (String item : declarations.group(2).split(",")) {
+                java.util.regex.Matcher value = VARIABLE.matcher(item);
+                if (!value.matches() || value.group(2) == null || value.group(2).startsWith("0")) continue;
+                int length = Integer.parseInt(value.group(2));
+                if (length <= MAX_ARRAY) arrays.put(value.group(1), Integer.valueOf(length));
+            }
+        }
+        int next = 0;
+        StringBuilder out = new StringBuilder();
+        // 전개된 식은 길이와 첨자 개수 검사를 다시 거친다.
+        do {
+            String name = uses.group(1);
+            Integer length = arrays.get(name);
+            if (length == null) return null;
+            out.append(source.substring(next, uses.start()));
+            String index = uses.group(2);
+            if (length.intValue() == 1) {
+                // 원소 하나라도 인덱스의 정수형 검사를 생략하지 않는다.
+                out.append('(').append(index).append("==0?").append(name).append("[0]:").append(name).append("[0])");
+            } else {
+                select(out, name, index, 0, length.intValue() - 1);
+            }
+            if (out.length() > 65523) return null;
+            next = uses.end();
+        } while (uses.find());
+        out.append(source.substring(next));
+        return out.length() > 65523 ? null : out.toString();
+    }
+
+
+
+    /** Returns the smaller of the stage and implementation limits.
+     * 단계별 장치 한도와 구현 한도 중 작은 값을 반환한다.
+     * @param gl context / 문맥
+     * @param key stage parameter / 단계별 조회 키
+     * @return available rows / 사용 가능한 행 수 */
+    static int vectorLimit(WebGLContext gl, int key) {
+        return Math.min(MAX_ARRAY, gl.object(101, key, 0, null));
+    }
+
+    /** Checks the declared extent of active uniforms even if the driver optimized trailing elements.
+     * 드라이버가 뒤쪽 원소를 생략해도 활성 uniform의 선언 길이를 검사한다.
+     * @param bridge realm bridge / 영역 브리지
+     * @param p linked program / 링크한 프로그램
+     * @return true if within the stage budgets / 단계별 한도 이내이면 참 */
+    boolean fits(DomBridge bridge, WebGLPrograms.Program p) {
+        java.util.Set<String> names = new java.util.HashSet<String>();
+        int count = gl.object(11, p.id, 0x8b86, null);
+        // 구조체 필드는 드라이버의 자료형과 위치 검증을 유지한다.
+        for (int i = 0; i < count; i++) {
+            Active a = active(bridge, p, i, true);
+            if (a == null) return false;
+            int bracket = a.name.indexOf('[');
+            names.add(bracket < 0 ? a.name : a.name.substring(0, bracket));
+        }
+        // 하나의 uniform이 양쪽 단계에 활성인 경우 각각의 한도에 포함한다.
+        for (WebGLPrograms.Shader shader : p.shaders) {
+            int limit = vectorLimit(gl, shader.stage == 0x8b31 ? 0x8dfb : 0x8dfd);
+            int[] rows = new int[5];
+            java.util.regex.Matcher declarations = DECLARATION.matcher(shader.compiledSource);
+            // 각 벡터와 행렬의 행 너비를 계산하고 배열 하나가 차지하는 연속 길이도 검사한다.
+            while (declarations.find()) {
+                String type = declarations.group(1);
+                int height = type.startsWith("mat") ? type.charAt(3) - '0' : 1;
+                int width = height > 1 ? (height == 3 ? 3 : 4)
+                        : type.indexOf("vec") >= 0 ? type.charAt(type.length() - 1) - '0' : 1;
+                // 쉼표로 구분된 개별 선언마다 독립된 길이를 쓴다.
+                for (String item : declarations.group(2).split(",")) {
+                    java.util.regex.Matcher variable = VARIABLE.matcher(item);
+                    if (!variable.matches() || !names.contains(variable.group(1))) continue;
+                    int n = variable.group(2) == null ? 1 : Integer.parseInt(variable.group(2));
+                    if (n * height > limit) return false;
+                    rows[width] += n * height;
+                }
+            }
+            // 세 칸 벡터의 남은 한 칸에는 스칼라만 들어간다.
+            int left = limit - rows[4] - rows[3];
+            if (left < 0 || rows[2] > 2 * left || rows[1] > rows[3] + 4 * left - 2 * rows[2]) return false;
+        }
+        return true;
+    }
+
+
+
     /** Device owner. / 장치 소유자다. */
     private final WebGLContext gl;
     /** Context program bindings. / 컨텍스트의 프로그램 연결이다. */
@@ -128,7 +263,7 @@ final class WebGLUniforms {
             if (a.type != 0x8b5e && a.type != 0x8b60) continue;
             int length = Ops.toInt32(a.get("size"));
             if (length < 1 || length > (slots.length - next) / 2) return null;
-            int pos = a.name.indexOf("[0]");
+            int pos = a.name.lastIndexOf("[0]");
             // 배열 위치가 연속이라는 가정 없이 개별 조회한다.
             for (int j = 0; j < length; j++) {
                 String key = j == 0 ? a.name : pos < 0 ? a.name + "[" + j + "]"
@@ -193,7 +328,7 @@ final class WebGLUniforms {
             for (int i = 0; i < count; i++) {
                 Active a = active(bridge, p, i, true);
                 if (a == null) break;
-                if (a.name.equals(key) || a.name.equals(key + "[0]") || a.name.equals(key.replaceFirst("\\[[0-9]+\\]", "[0]"))) {
+                if (a.name.equals(key) || a.name.equals(key + "[0]") || a.name.equals(key.replaceFirst("\\[[0-9]+\\]$", "[0]"))) {
                     return new Location(bridge.getInterface("WebGLUniformLocation").getPrototype(), p, slot, a.type);
                 }
             }

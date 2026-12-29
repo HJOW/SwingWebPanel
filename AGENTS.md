@@ -3482,6 +3482,8 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
                       - [x] P73-05-b5d6b3c2b3c. 전용 워커의 중첩 생성과 메시지 전송, 부모 종료 시 자손 정리를 `WorkerScope`, `WorkerHandle`과 원본 페이지로 검증한다. CSP·오리진·문서별 한도는 중첩에도 적용한다.
         - [ ] P73-05-b5d7. `WebGLPrograms`, `WebGLUniforms`, `WebGLShaderLoops`에서 glsl·ogles·programs·uniforms·deqp 영역을 재실행하고 실패하는 소스와 오류 판정별로 보완한다.
           - [ ] P73-05-b5d7a. `WebGLContext`, `WebGLPrograms`, `WebGLUniforms`에서 자바 쪽 배열 한도와 드라이버 벡터 한도의 교집합을 공시한다. 최대 uniform 배열의 시작·끝, 범위 밖 위치, 구조체와 인접 배열의 독립성을 확인한다.
+            - [x] P73-05-b5d7a1. 자바와 장치의 공통 벡터 한도, 활성 선언 길이와 구조체 배열 위치, 정점 단계 변수 첨자의 제한된 선택식을 구현하고 최대·초과·음수·인접 원소를 읽어 검증했다.
+            - [ ] P73-05-b5d7a2. `WebGLConformanceTest`의 진행 수로 out-of-bounds-uniform-array-access 원본의 미완료 원인을 확인한다. 원본을 수정하지 않고 재실행하며 완료 시 결과를 기록한다.
           - [ ] P73-05-b5d7b. `WebGLPrograms`의 전처리에서 비활성 분기와 주석을 먼저 거르고 버전·내장 매크로·정수와 선택 조건을 처리한다. 미승인 확장과 잘못된 지시문, 원본 문자 집합·전처리 시험을 대조한다.
           - [ ] P73-05-b5d7c. `WebGLShaderLoops`에서 상한이 확인되는 중첩 반복과 제어문, 정적 배열 인덱스 식을 검증한다. 생성된 본문의 작업량과 크기 제한, 수정된 제어 변수 거부를 확인한다.
           - [ ] P73-05-b5d7d. `WebGLPrograms`와 링크 단계에서 활성 uniform의 단계별 용량과 한정자, 선언 및 셰이더 생성·컴파일 결과 차이를 확인한다. 나머지 glsl·ogles·deqp 입력을 분류하고 재실행한다.
