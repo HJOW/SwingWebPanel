@@ -2448,6 +2448,39 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Verifies program collection, shared shader lifetime and the live object limit.
+     * 프로그램 수거, 공유 셰이더 수명과 생존 객체 한도를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2ProgramReclaim() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var keep=[],s=g.createShader(g.VERTEX_SHADER),r=[];"
+                    + "for(var i=0;i<2047;i++){keep.push(g.createProgram());if(i<2)g.attachShader(keep[i],s)}"
+                    + "g.deleteShader(s);r.push(g.getError(),g.createProgram()===null,g.getError());"
+                    + "keep[0].cycle=keep[0];keep[0]=null;document.title='collect';"
+                    + "function verify(){var x=g.createShader(g.FRAGMENT_SHADER),e=g.getError();"
+                    + "if(e===g.OUT_OF_MEMORY){setTimeout(verify,100);return}"
+                    + "r.push(e,g.isShader(s),g.getAttachedShaders(keep[1])[0]===s,g.createProgram()===null,g.getError());"
+                    + "g.detachShader(keep[1],s);g.deleteShader(s);r.push(g.isShader(s),!!g.createProgram(),g.getError());"
+                    + "g.deleteShader(x);g.deleteShader(x);g.deleteProgram(keep[1]);g.deleteProgram(keep[1]);"
+                    + "r.push(!!g.createProgram(),!!g.createProgram(),g.getError());document.title=r.join(',')}"
+                    + "setTimeout(verify,100)}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            long end = System.currentTimeMillis() + 5000;
+            // 시험에서만 수거를 유도하며 스크립트가 잡은 두 번째 프로그램과 연결은 보존한다.
+            while ("collect".equals(panel.getTitle()) && System.currentTimeMillis() < end) {
+                System.gc();
+                Thread.sleep(100);
+            }
+            Check.equal("0,true,1285,0,true,true,true,1285,false,true,0,true,true,0", panel.getTitle(), "ProgramReclaim");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Checks that only live buffers consume the context budget after collection.
      * 수거 뒤에는 살아 있는 버퍼만 컨텍스트 예산에 포함하는지 확인한다.
      * @throws Exception on failure / 실패 시 */

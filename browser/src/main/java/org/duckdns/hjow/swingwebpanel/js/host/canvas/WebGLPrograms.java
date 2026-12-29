@@ -1,6 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.js.host.canvas;
 
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
@@ -16,8 +19,10 @@ final class WebGLPrograms {
     private final WebGLContext gl;
     /** Currently installed executable. / 현재 사용 중인 실행 프로그램이다. */
     private Program current;
-    /** Live object count. / 살아 있는 객체 수다. */
-    private int live;
+    /** Driver objects awaiting deletion or final detach. / 삭제 또는 마지막 연결 해제를 기다리는 장치 객체다. */
+    private final HashSet<Allocation> live = new HashSet<Allocation>();
+    /** Collected handles to retire on the owning context. / 소유 문맥에서 정리할 수거된 핸들이다. */
+    private final ReferenceQueue<Handle> collected = new ReferenceQueue<Handle>();
     /** Uniform operations for this context. / 이 문맥의 uniform 연산이다. */
     private final WebGLUniforms uniforms;
 
@@ -28,12 +33,72 @@ final class WebGLPrograms {
         uniforms = new WebGLUniforms(gl, this);
     }
 
+    /** Tracks driver ownership without retaining script objects or their properties.
+     * 스크립트 객체나 속성을 붙잡지 않고 드라이버 자원 소유 관계를 기록한다. */
+    private final class Allocation extends WeakReference<Handle> {
+        /** Driver name to retire. / 회수할 드라이버 이름이다. */
+        final int name;
+        /** Attached shader reservations for programs only. / 프로그램에만 있는 셰이더 연결 예약이다. */
+        final List<Allocation> stages;
+        /** Number of programs using this shader. / 이 셰이더를 사용하는 프로그램 수다. */
+        int references;
+        /** Driver has received the delete call. / 드라이버가 삭제 요청을 받았는지 나타낸다. */
+        boolean pending;
+
+        /** Records a new driver object. / 새 드라이버 객체를 기록한다.
+         * @param handle script handle / 스크립트 핸들 */
+        Allocation(Handle handle) {
+            super(handle, collected);
+            name = handle.id;
+            stages = handle instanceof Program ? new ArrayList<Allocation>(2) : null;
+            live.add(this);
+        }
+
+        /** Returns the shader reservation after the final detach.
+         * 마지막 연결이 해제되면 셰이더 예약을 돌려준다. */
+        void detach() {
+            if (--references == 0 && pending) live.remove(this);
+        }
+
+        /** Returns all reservations of an inactive program. / 비활성 프로그램의 모든 예약을 돌려준다. */
+        void release() {
+            // 삭제를 요청한 공유 셰이더는 마지막 프로그램이 놓을 때까지 남겨 둔다.
+            for (Allocation stage : stages) stage.detach();
+            stages.clear();
+            live.remove(this);
+        }
+
+        /** Sends deletion once, deferring the current program's release until unbound.
+         * 삭제를 한 번만 전송하고 사용 중인 프로그램 해제는 바인딩이 끝날 때까지 미룬다.
+         * @param bound currently used program / 현재 사용 중인 프로그램 여부 */
+        void delete(boolean bound) {
+            if (pending) return;
+            gl.object(stages == null ? 3 : 5, name, 0, null);
+            pending = true;
+            if (stages == null) {
+                if (references == 0) live.remove(this);
+            } else if (!bound) release();
+        }
+    }
+
+    /** Drains unreachable handles while the owning graphics context is active.
+     * 소유 그래픽 문맥이 활성일 때 도달할 수 없는 핸들을 정리한다. */
+    private void reclaim() {
+        Allocation item;
+        // 큐에 늦게 도착한 명시적 삭제는 재사용된 드라이버 이름을 건드리지 않는다.
+        while ((item = (Allocation) collected.poll()) != null) {
+            if (live.contains(item)) item.delete(false);
+        }
+    }
+
     /** Script handle with an unforgeable Java identity. / 자바 객체로 식별하는 스크립트 핸들이다. */
     static abstract class Handle extends JsObject {
         /** Owner token. / 소유자 식별자다. */
         final WebGLPrograms owner;
         /** Driver object name. / 드라이버 객체 이름이다. */
         final int id;
+        /** Device reservation or null for a lost context. / 장치 예약이며 문맥 손실 중에는 null이다. */
+        final Allocation allocation;
         /** Deletion requested. / 삭제 요청 여부다. */
         boolean deleted;
         /** Driver or input validation log. / 드라이버 또는 입력 검증 로그다. */
@@ -48,7 +113,7 @@ final class WebGLPrograms {
             super(proto);
             this.owner = owner;
             this.id = id;
-            if (id != 0) owner.live++;
+            allocation = id == 0 ? null : owner.new Allocation(this);
         }
     }
 
@@ -66,8 +131,6 @@ final class WebGLPrograms {
         boolean compiled;
         /** Source version at the most recent compilation. / 가장 최근 컴파일 시의 소스 버전이다. */
         boolean es300;
-        /** Attached program count. / 연결된 프로그램 수다. */
-        int references;
         /** Creates a shader. / 셰이더를 만든다.
          * @param owner context state / 문맥 상태
          * @param proto prototype / 프로토타입
@@ -119,12 +182,8 @@ final class WebGLPrograms {
 
         /** Drops references after the program is no longer current. / 사용을 마친 프로그램의 참조를 제거한다. */
         void release() {
-            // 드라이버가 마지막 연결을 해제할 때 Java의 예약도 함께 돌려준다.
-            for (Shader s : shaders) {
-                if (--s.references == 0 && s.deleted) owner.live--;
-            }
             shaders.clear();
-            owner.live--;
+            allocation.release();
         }
     }
 
@@ -144,7 +203,7 @@ final class WebGLPrograms {
         }
         if (h.deleted) {
             if (deleting) return null;
-            if (program ? current != h : ((Shader) h).references == 0) {
+            if (program ? current != h : h.allocation.references == 0) {
                 gl.fail(0x501);
                 return null;
             }
@@ -327,9 +386,8 @@ final class WebGLPrograms {
         else if ("getShaderSource".equals(name)) return Js.str(s.source);
         else if ("getShaderInfoLog".equals(name)) return Js.str(s.log);
         else if ("deleteShader".equals(name)) {
-            gl.object(3, s.id, 0, null);
+            s.allocation.delete(false);
             s.deleted = true;
-            if (s.references == 0) live--;
         } else {
             if (param == 0x8b81) return Js.bool(s.compiled);
             if (param == 0x8b4f) return Js.num(s.stage);
@@ -356,10 +414,12 @@ final class WebGLPrograms {
             }
             gl.object(6, p.id, s.id, null);
             p.shaders.add(s);
-            s.references++;
+            p.allocation.stages.add(s.allocation);
+            s.allocation.references++;
         } else if (p.shaders.remove(s)) {
             gl.object(7, p.id, s.id, null);
-            if (--s.references == 0 && s.deleted) live--;
+            p.allocation.stages.remove(s.allocation);
+            s.allocation.detach();
         } else gl.fail(0x502);
     }
 
@@ -556,7 +616,8 @@ final class WebGLPrograms {
                 gl.fail(0x500);
                 return Js.NULL;
             }
-            if (live >= 2048) {
+            reclaim();
+            if (live.size() >= 2048) {
                 gl.fail(0x505);
                 return Js.NULL;
             }
@@ -572,7 +633,7 @@ final class WebGLPrograms {
             }
             Handle h = (Handle) args[0];
             // 삭제를 요청해도 연결 또는 사용 중인 객체는 마지막 참조가 사라질 때까지 유효하다.
-            return Js.bool(h.owner == this && (!h.deleted || (h instanceof Program ? current == h : ((Shader) h).references > 0)));
+            return Js.bool(h.owner == this && (!h.deleted || (h instanceof Program ? current == h : h.allocation.references > 0)));
         }
         if (name.startsWith("getShader") || "shaderSource".equals(name) || "compileShader".equals(name)
                 || "deleteShader".equals(name)) return shader(name, args);
@@ -609,9 +670,9 @@ final class WebGLPrograms {
             return name.startsWith("bind") ? Js.UNDEFINED : Js.num(-1);
         }
         if ("deleteProgram".equals(name)) {
-            gl.object(5, p.id, 0, null);
+            p.allocation.delete(current == p);
             p.deleted = true;
-            if (current != p) p.release();
+            if (current != p) p.shaders.clear();
         } else if ("attachShader".equals(name) || "detachShader".equals(name)) {
             attach(p, (Shader) handle(args[1], false, false), name.equals("attachShader"));
         } else if ("getAttachedShaders".equals(name)) return bridge.getRealm().newArray(p.shaders);
