@@ -169,4 +169,23 @@ class NativeBridgeLoader {
     /** Reports the native ABI version and target. / 네이티브 ABI 버전과 대상을 반환한다.
      * @return compiled identity / 빌드한 식별자 */
     private static native String identify();
+
+    /** Queries Windows decoder registration independently of graphics.
+     * 그래픽과 독립적으로 Windows 디코더 등록을 확인한다.
+     * @return media decoder flags, zero if unavailable / 디코더 비트 또는 미지원 시 0 */
+    static int decoderFlags() {
+        String path = new SystemBridge().libraryResource();
+        if (path == null || !path.startsWith("native/windows-") || INSTANCE.initialize(path) != null) {
+            return 0;
+        }
+        try {
+            return windowsDecoders();
+        } catch (LinkageError unavailable) {
+            return 0;
+        }
+    }
+
+    /** Enumerates installed Media Foundation decoders. / 설치된 Media Foundation 디코더를 열거한다.
+     * @return supported subtype bits / 지원 입력 형식 비트 */
+    private static native int windowsDecoders();
 }

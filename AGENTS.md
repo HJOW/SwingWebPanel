@@ -3350,9 +3350,12 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
 선행 작업은 P68이다. `nativebridge/src/main/native/windows`에서 Media Foundation을 사용하고 공통 Java 어댑터를 `VideoProvider`·`VideoSource`에 연결한다.
 
 - [ ] P69-01. H.264·H.265 MP4와 VP8·VP9·AV1 WebM의 컨테이너·프로파일·오디오 조합을 조회한다. 시스템 재생 기능이나 HEVC 확장이 빠진 경우를 포함해 `canPlayType`과 실제 열기 결과를 비교한다. 확장자만으로 지원을 확정하지 않고 설치 상태별 결과를 기록한다.
-  - [ ] P69-01-a. `nativebridge/src/main/native/windows/media.cpp`와 `NativeBridgeLoader`에서 설치된 Media Foundation 디코더를 조회한다. 시스템 라이브러리와 디코더 누락이 JNI와 그래픽 로딩에 영향을 주지 않아야 한다.
+  - [x] P69-01-a. `nativebridge/src/main/native/windows/media.cpp`와 `NativeBridgeLoader`에서 설치된 Media Foundation 디코더를 조회한다. 시스템 라이브러리와 디코더 누락이 JNI와 그래픽 로딩에 영향을 주지 않아야 한다.
   - [ ] P69-01-b. 시스템 비디오 공급자의 컨테이너·코덱·프로파일·오디오별 `canPlayType`과 실제 열기 결과를 H.264·HEVC MP4, VP8·VP9·AV1 WebM으로 대조한다. 설치 상태와 확인할 수 없는 사례를 남긴다.
 - [ ] P69-02. 브라우저가 받은 `MediaData`를 시스템 입력 스트림으로 연결한다. 영상 프레임과 PCM, 무음 시간축을 기존 플레이어에 공급한다. 색상·시각을 아는 영상, 음성 포함·무음·미지원 오디오 트랙, 잘린 파일로 화소, 동기화, 탐색, 종료 및 오류 처리를 확인한다.
+  - [ ] P69-02-a. Windows용 `media.cpp`의 Source Reader에서 메모리와 파일 데이터를 열어 RGB32 프레임을 얻는다. 시스템 인코더로 만든 색상 표본의 화소와 탐색·닫힘을 확인한다.
+  - [ ] P69-02-b. `WindowsVideoSource`에서 오디오 PCM과 무음 시계를 제공한다. 음성·무음·미지원 트랙과 손상 표본을 열어 읽기·탐색·동기화·오류를 검증한다.
+  - [ ] P69-02-c. `SystemBridge`의 비디오 공급자와 연결해 JRE 6에서 두 입력 방식, 브라우저와 독립 플레이어를 통한 실제 재생과 취소를 확인한다.
 - [ ] P69-03. Windows x64와 ARM64에서 재생·일시정지·반복 탐색·중도 취소를 실측한다. COM과 미디어 자원을 해제하고 EDT가 멈추지 않아야 한다. 각 대상에서 H.264·H.265 재생 성공과 디코더 부재 시 대체 동작을 구분해 기록한다.
 
 ### P70. Linux 시스템 비디오 재생

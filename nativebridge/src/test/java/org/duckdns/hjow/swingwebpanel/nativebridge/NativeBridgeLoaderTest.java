@@ -21,6 +21,22 @@ public final class NativeBridgeLoaderTest {
         Check.isNull(new SystemBridge().initialize(), "shared loader");
     }
 
+    /** Repeats system discovery and verifies JNI remains usable.
+     * 시스템 기능을 재조회하고 JNI가 계속 동작하는지 확인한다. */
+    public void testBridgeDecoderRegistration() {
+        SystemBridge bridge = new SystemBridge();
+        String path = bridge.libraryResource();
+        int flags = NativeBridgeLoader.decoderFlags();
+        if (path == null || !path.startsWith("native/windows-")) {
+            Check.equal(0, flags, "Windows probe skipped");
+            return;
+        }
+        Check.isNull(bridge.initialize(), "JNI after media discovery");
+        Check.equal(0, flags & ~1023, "known decoder flags");
+        Check.equal(flags, NativeBridgeLoader.decoderFlags(), "repeat enumeration");
+        System.out.println("Media Foundation decoder flags: " + flags);
+    }
+
     /** Counts initialization attempts and emulates linker responses.
      * 초기화 시도 횟수를 세고 링커 응답을 모의한다. */
     private static final class Probe extends NativeBridgeLoader {

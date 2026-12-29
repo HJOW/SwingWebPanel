@@ -40,3 +40,9 @@ JDK 6으로 Java 코드를 컴파일한다. JRE 6u45의 실제 회귀와 플랫�
 - Windows x64 JRE 6u45와 Ubuntu 26.04 WSL x64 OpenJDK 17.0.21.1에서 같은 배포 JAR의 실제 JNI 조회와 모듈 시험 5건을 통과했다. WSL 사용자 캐시에 푼 JDK의 설정 파일 링크를 같은 캐시의 etc로 수정하고 재실행했다.
 - Linux는 로딩 직후 파일과 전용 하위 디렉터리를 삭제한다. Windows에서 열린 DLL은 즉시 삭제되지 않아 종료 시도 후에도 남을 수 있다. 다음 실행에서 하루가 지난 전용 이름의 잠기지 않은 DLL을 정리한다.
 - Windows ARM64와 Linux ARM64는 교차 컴파일과 PE·ELF 헤더 판정만 완료했다. 실제 ARM64 실행은 P75-04에서 별도로 확인한다. 이 결과는 코덱과 GPU 가속 지원 판정에 사용하지 않는다.
+
+## P69-01-a Windows 디코더 조회 (2026-12-29)
+
+Windows SDK 10.0.26100.0의 mfapi.h, mfreadwrite.h와 Microsoft의 [MFTEnumEx](https://learn.microsoft.com/en-us/windows/win32/api/mfapi/nf-mfapi-mftenumex), [MFCreateSourceReaderFromByteStream](https://learn.microsoft.com/en-us/windows/win32/api/mfreadwrite/nf-mfreadwrite-mfcreatesourcereaderfrombytestream)를 참고했다(2026-12-29 tools/webfetch, Zulu 25). mfplat.dll과 mfreadwrite.dll은 시스템 디렉터리에서 미디어 요청 시에만 열고 실패하면 비디오 가용성만 0으로 둔다.
+
+Windows x64 JRE 6u45에서 MFTEnumEx로 두 번 열거한 비트 값은 893이었다. 하위 비트부터 H.264, HEVC, VP8, VP9, AV1, AAC, Opus, Vorbis, MP3, FLAC 순이다. HEVC와 Vorbis는 열거되지 않았다. 등록 정보는 컨테이너·프로파일별 실제 재생을 보장하지 않는다. 두 DLL을 dumpbin /dependents로 검사해 ole32.dll과 KERNEL32.dll만 정적으로 필요한 것을 확인했다. ARM64 실행과 미디어 기능이 빠진 Windows의 동작은 미확인이다.

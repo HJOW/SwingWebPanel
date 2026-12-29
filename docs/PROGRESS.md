@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P69-01-a (2026-12-29) ===
+
+현재 작업 번호: P69-01-a
+
+완료한 내용: Windows의 Media Foundation 라이브러리를 동적으로 열어 영상·음성 디코더 10종의 등록을 조회했다.
+
+변경 파일: nativebridge/{build.bat,windows/media.cpp,Windows DLL 2개,NativeBridgeLoader,NativeBridgeLoaderTest}, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: nativebridge/build.bat 성공, dumpbin /dependents에 MF 정적 의존 없음. mvn -B -o -Pnativebridge -pl nativebridge,video -am -Dtest.filter=Bridge verify 11건 통과. Windows x64 JRE 6u45 두 번 조회 결과 893, sourcecheck nativebridge 0.
+
+미해결 사항: HEVC와 Vorbis는 이 PC에서 열거되지 않았다. 등록과 실제 디코딩을 구분한다. ARM64와 MF 미설치 Windows는 실기 미확인.
+
+다음 작업 번호: P69-02-a, P69-01-b(실제 열기 대조).
+
 === P71-01-a (2026-12-29) ===
 
 현재 작업 번호: P71-01-a
@@ -11150,6 +11164,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P69-01-a | Windows의 Media Foundation 라이브러리를 동적으로 열어 영상·음성 디코더 10종의 등록을 조회했다.
 
 - 2026-12-29 | P71-01-a | 공통 비디오 선택 경로에서 시스템 재생을 우선하고 미지원 형식만 같은 MediaData로 재시도한다. CPU 공급자의 트랙 선택과 실시간 VP8 경로를 유지한다.
 
