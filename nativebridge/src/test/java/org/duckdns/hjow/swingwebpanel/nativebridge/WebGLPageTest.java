@@ -2448,6 +2448,38 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Checks that only live buffers consume the context budget after collection.
+     * 수거 뒤에는 살아 있는 버퍼만 컨텍스트 예산에 포함하는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2BufferReclaim() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var t=g.ARRAY_BUFFER,n=16777216,r=[],keep=[];function create(size){var b=g.createBuffer();"
+                    + "g.bindBuffer(t,b);g.bufferData(t,size,g.STATIC_DRAW);return b}"
+                    + "create(n);g.vertexAttribPointer(0,4,g.FLOAT,false,0,0);keep.push(create(n),create(n),create(n));"
+                    + "r.push(g.getError());var next=create(4);r.push(g.getError());keep.pop();document.title='collect';"
+                    + "function verify(){g.bufferData(t,n,g.STATIC_DRAW);var e=g.getError();"
+                    + "if(e==g.OUT_OF_MEMORY){setTimeout(verify,100);return}r.push(e,g.getBufferParameter(t,g.BUFFER_SIZE)==n);"
+                    + "create(4);r.push(g.getError());g.deleteBuffer(next);create(n);r.push(g.getError());document.title=r.join(',')}"
+                    + "setTimeout(verify,100)}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            long end = System.currentTimeMillis() + 5000;
+            // 시험에서만 수거를 유도하며 현재 정점 배열이 잡고 있는 첫 버퍼는 유지한다.
+            while ("collect".equals(panel.getTitle()) && System.currentTimeMillis() < end) {
+                System.gc();
+                Thread.sleep(100);
+            }
+            Check.equal("0,1285,0,true,1285,0", panel.getTitle(), "BufferReclaim");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Checks that unreachable textures return storage while attached images stay alive.
      * 도달하지 못하는 텍스처의 예약량 회수와 연결된 이미지의 생존을 확인한다.
      * @throws Exception on failure / 실패 시 */

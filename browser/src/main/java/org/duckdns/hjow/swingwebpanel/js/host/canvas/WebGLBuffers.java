@@ -42,7 +42,11 @@ final class WebGLBuffers {
     private Buffer indices;
     /** Additional generic ES 3 bindings, indexed by target. / 대상별 ES 3 추가 일반 바인딩이다. */
     private final java.util.Map<Integer, Buffer> extra = new java.util.HashMap<Integer, Buffer>();
-    /** Total bytes reserved by live buffers. / 사용 중인 버퍼의 총 바이트 수다. */
+    /** Nonempty stores kept alive only by bindings and callers.
+     * 바인딩과 호출자가 유지하는 비어 있지 않은 저장소의 약한 목록이다. */
+    private final java.util.WeakHashMap<Buffer, Boolean> stores = new java.util.WeakHashMap<Buffer, Boolean>();
+    /** Reserved bytes, including collected stores until a recount.
+     * 다시 셀 때까지 수거된 저장소도 포함하는 예약 바이트 수다. */
     private int allocated;
 
     /** Uniform block indexed bindings. / 균일 블록의 색인 바인딩이다. */
@@ -197,10 +201,24 @@ final class WebGLBuffers {
         }
     }
 
+    /** Checks whether replacing a buffer would exceed the live storage limit.
+     * 버퍼를 교체할 때 살아 있는 저장소 한도를 초과하는지 검사한다.
+     * @param delta change in bytes / 바이트 수 변화
+     * @return true if the replacement fits / 교체 가능하면 참 */
+    private boolean fits(int delta) {
+        if (allocated + delta <= 67108864) return true;
+        int total = 0;
+        // 한도에 도달할 때만 살아 있는 저장소를 다시 센다. 제품에서 강제 수거를 요청하지 않는다.
+        for (Buffer b : stores.keySet()) total += b.bytes.length;
+        allocated = total;
+        return allocated + delta <= 67108864;
+    }
+
     /** Frees retired storage after the last array releases it. / 마지막 배열이 분리되면 삭제했던 저장 공간을 해제한다.
      * @param b buffer / 버퍼 */
     private void collect(Buffer b) {
         if (b.deleted && b.refs == 0 && b.bytes != null) {
+            stores.remove(b);
             allocated -= b.bytes.length;
             b.bytes = null;
         }
@@ -737,8 +755,10 @@ final class WebGLBuffers {
         } else if (data != null && full) {
             if (param != 0x88e4 && param != 0x88e0 && param != 0x88e8
                     && !(gl.second && param >= 0x88e0 && param <= 0x88ea && (param & 3) != 3)) gl.fail(0x500);
-            else if (allocated - b.bytes.length + data.length > 67108864) gl.fail(0x505);
+            else if (!fits(data.length - b.bytes.length)) gl.fail(0x505);
             else {
+                if (data.length == 0) stores.remove(b);
+                else stores.put(b, Boolean.TRUE);
                 allocated += data.length - b.bytes.length;
                 b.bytes = data;
                 b.usage = param;
