@@ -68,6 +68,9 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void, VertexAttribI4i, (unsigned, int, int, int, int)) \
+    X(void, VertexAttribI4ui, (unsigned, unsigned, unsigned, unsigned, unsigned)) \
+    X(void, VertexAttribIPointer, (unsigned, int, unsigned, int, const void *)) \
     X(void, GetInteger64v, (unsigned, int64_t *)) \
     X(int, GetFragDataLocation, (unsigned, const char *)) \
     X(void, GetUniformuiv, (unsigned, int, unsigned *)) \
@@ -363,7 +366,9 @@ static int vertexInput(JNIEnv *env, Surface *s, const jint *v, jbyteArray data) 
     int index = v[0], size = v[1], type = v[2], stride = v[4], offset = v[5];
     if (index < 0 || index >= s->attributes || !data || size < 1 || size > 4
             || stride < 0 || stride > 255 || offset < 0) return 0x0501;
-    int unit = type == 0x1406 ? 4 : (type == 0x1402 || type == 0x1403) ? 2
+    int integer = v[3] == 2;
+    if (v[3] < 0 || v[3] > 2 || (integer && (!s->VertexAttribIPointer || type == 0x1406))) return 0x0502;
+    int unit = type == 0x1406 || (s->VertexAttribIPointer && (type == 0x1404 || type == 0x1405)) ? 4 : (type == 0x1402 || type == 0x1403) ? 2
             : (type == 0x1400 || type == 0x1401) ? 1 : 0;
     int length = (*env)->GetArrayLength(env, data);
     if (!unit || offset % unit || stride % unit || length > 16777216 || offset > length - unit * size)
@@ -377,7 +382,8 @@ static int vertexInput(JNIEnv *env, Surface *s, const jint *v, jbyteArray data) 
     s->BufferData(0x8892, length, bytes, 0x88e4);
     (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
     if (s->GetError()) return 0x0505;
-    s->VertexAttribPointer((unsigned)index, size, (unsigned)type, (unsigned char)(v[3] != 0), stride,
+    if (integer) s->VertexAttribIPointer((unsigned)index, size, (unsigned)type, stride, (const void *)(intptr_t)offset);
+    else s->VertexAttribPointer((unsigned)index, size, (unsigned)type, (unsigned char)(v[3] != 0), stride,
             (const void *)(intptr_t)offset);
     s->EnableVertexAttribArray((unsigned)index);
     if (s->GetError()) return -1;
@@ -595,7 +601,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 54: case 60: case 67: case 69: case 102: arity = 3; break;
         case 22: case 23: case 24: case 40: case 83: case 90: case 91:
         case 92: case 94: arity = 4; break;
-        case 72: case 103: arity = 5; break;
+        case 72: case 103: case 108: case 109: arity = 5; break;
         case 20: arity = 6; break;
         case 55: case 56: case 104: arity = 8; break;
         default: break;
@@ -863,6 +869,11 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             (*env)->SetIntArrayRegion(env, values, 0, 3, v);
             return (jint)s->GetError();
         }
+        case 108: case 109:
+            if (object >= (unsigned)s->attributes || !s->VertexAttribI4i) return 0x501;
+            if (op == 108) s->VertexAttribI4i(object, v[1], v[2], v[3], v[4]);
+            else s->VertexAttribI4ui(object, (unsigned)v[1], (unsigned)v[2], (unsigned)v[3], (unsigned)v[4]);
+            break;
         case 103:
             if (object >= (unsigned)s->attributes) return 0x501;
             s->VertexAttrib4f(object, realValue(v[1]), realValue(v[2]), realValue(v[3]), realValue(v[4]));

@@ -234,6 +234,8 @@ final class WebGLUniforms {
         int count = gl.object(11, p.id, 0x8b89, null);
         int limit = gl.object(25, 0, 0, null);
         int used = 0;
+        p.signedInputs = 0;
+        p.unsignedInputs = 0;
         // 드라이버에서 중복 위치를 허용해도 WebGL은 활성 속성의 위치 중복을 금지한다.
         for (int i = 0; i < count; i++) {
             Active a = active(bridge, p, i, false);
@@ -245,6 +247,8 @@ final class WebGLUniforms {
             int mask = ((1 << width) - 1) << first;
             if ((mask & used) != 0) return -1;
             used |= mask;
+            if (a.type == 0x1404 || a.type >= 0x8b53 && a.type <= 0x8b55) p.signedInputs |= mask;
+            if (a.type == 0x1405 || a.type >= 0x8dc6 && a.type <= 0x8dc8) p.unsignedInputs |= mask;
         }
         return used;
     }

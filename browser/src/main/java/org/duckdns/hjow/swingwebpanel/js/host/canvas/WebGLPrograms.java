@@ -91,6 +91,10 @@ final class WebGLPrograms {
         int[] samplers = new int[0];
         /** Linked vertex slots, including matrix columns. / 행렬 열을 포함한 링크된 정점 위치다. */
         int attributes;
+        /** Signed integer vertex inputs of the linked program. / 링크한 프로그램의 부호 있는 정수 입력이다. */
+        int signedInputs;
+        /** Unsigned integer vertex inputs. / 부호 없는 정수 입력이다. */
+        int unsignedInputs;
         /** Creates a program. / 프로그램을 만든다.
          * @param owner context state / 문맥 상태
          * @param proto prototype / 프로토타입

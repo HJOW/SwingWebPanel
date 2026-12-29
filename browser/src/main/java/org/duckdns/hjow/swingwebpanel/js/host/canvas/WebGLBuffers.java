@@ -23,6 +23,11 @@ final class WebGLBuffers {
     private Attribute[] attributes;
     /** Generic constants shared across arrays. / 모든 배열이 공유하는 상수 속성이다. */
     private final float[][] generic;
+    /** Integer constants stored without float conversion. / 실수 변환 없이 보관하는 정수 상수다. */
+    private final int[][] integers;
+    /** Constant kind, zero for floats, one for signed and two for unsigned.
+     * 상수 형식으로 0은 실수, 1은 부호 있는 정수, 2는 부호 없는 정수다. */
+    private final int[] kinds;
     /** Default array state. / 기본 배열 상태다. */
     private final VertexArray defaults;
     /** Active array state. / 활성 배열 상태다. */
@@ -77,6 +82,8 @@ final class WebGLBuffers {
         int offset;
         /** Integer normalization. / 정수 정규화 여부다. */
         boolean normalized;
+        /** Preserves integer components. / 정수 성분을 그대로 보존한다. */
+        boolean integer;
         /** Array enabled. / 배열 활성 여부다. */
         boolean enabled;
         /** Last uploaded revision. / 마지막으로 올린 변경 번호다. */
@@ -90,6 +97,8 @@ final class WebGLBuffers {
         this.gl = gl;
         viewport = new int[] { 0, 0, canvas.drawingWidth(), canvas.drawingHeight() };
         generic = new float[Math.max(0, Math.min(16, gl.object(25, 0, 0, null)))][4];
+        integers = new int[generic.length][4];
+        kinds = new int[generic.length];
         // 상수 값은 배열 바인딩과 독립적으로 유지한다.
         for (int i = 0; i < generic.length; i++) generic[i][3] = 1;
         defaults = current = new VertexArray(null, this);
@@ -368,7 +377,8 @@ final class WebGLBuffers {
     /** Returns the supported scalar size. / 지원하는 성분 크기를 반환한다.
      * @param type vertex type / 정점 형식
      * @return byte count or zero / 바이트 수 또는 0 */
-    private static int unit(int type) {
+    private int unit(int type) {
+        if (gl.second && (type == 0x1404 || type == 0x1405)) return 4;
         if (type == 0x1406) return 4;
         if (type == 0x1402 || type == 0x1403) return 2;
         return type == 0x1400 || type == 0x1401 ? 1 : 0;
@@ -376,12 +386,22 @@ final class WebGLBuffers {
 
     /** Checks every active layout and uploads modified data. / 활성 배치를 모두 확인하고 바뀐 자료를 올린다.
      * @param last maximum vertex index / 최대 정점 인덱스
-     * @param active linked attribute mask / 링크된 속성 마스크
+     * @param program currently linked inputs / 현재 링크된 입력
      * @return true when safe to draw / 그려도 되면 참 */
-    private boolean prepare(long last, int active) {
+    private boolean prepare(long last, WebGLPrograms.Program program) {
+        int active = program.attributes;
         // 크기 계산은 오버플로를 피하도록 long으로 한다.
         for (int i = 0; i < attributes.length; i++) {
             Attribute a = attributes[i];
+            if (gl.second && (active & (1 << i)) != 0) {
+                int expected = (program.signedInputs & (1 << i)) != 0 ? 1 : (program.unsignedInputs & (1 << i)) != 0 ? 2 : 0;
+                int actual = !a.enabled ? kinds[i] : !a.integer ? 0 : (a.type & 1) == 0 ? 1 : 2;
+                // 비활성 배열은 현재 상수의 형식을 비교한다.
+                if (expected != actual) {
+                    gl.fail(0x502);
+                    return false;
+                }
+            }
             if (!a.enabled) continue;
             if (a.buffer == null || a.buffer.bytes == null) {
                 gl.fail(0x502);
@@ -400,7 +420,7 @@ final class WebGLBuffers {
                 return false;
             }
             if (a.uploaded != a.buffer.version) {
-                int[] layout = { i, a.size, a.type, a.normalized ? 1 : 0, a.stride, a.offset };
+                int[] layout = { i, a.size, a.type, a.integer ? 2 : a.normalized ? 1 : 0, a.stride, a.offset };
                 if (!gl.vertex(20, layout, a.buffer.bytes)) return false;
                 a.uploaded = a.buffer.version;
             }
@@ -456,7 +476,7 @@ final class WebGLBuffers {
                 if (index > last) last = index;
             }
         }
-        if (prepare(last, programs.selected().attributes)) gl.vertex(indexed ? 23 : 22, new int[] { mode, count, first, type }, data);
+        if (prepare(last, programs.selected())) gl.vertex(indexed ? 23 : 22, new int[] { mode, count, first, type }, data);
     }
 
     /** Sets a constant vertex attribute without altering its captured buffer.
@@ -465,6 +485,26 @@ final class WebGLBuffers {
      * @param name method / 메소드
      * @param args arguments / 인수 */
     private void constant(int index, String name, JsValue[] args) {
+        if (name.startsWith("vertexAttribI")) {
+            boolean unsigned = name.indexOf("ui") >= 0;
+            int[] values = { index, 0, 0, 0, 0 };
+            JsObject source = null;
+            if (name.endsWith("v")) {
+                if (!(args[1] instanceof JsObject)) throw JsException.typeError("Expected an integer sequence");
+                source = (JsObject) args[1];
+                if (Ops.toLength(source.get("length")) < 4) {
+                    gl.fail(0x501);
+                    return;
+                }
+            }
+            // 부호에 관계없이 하위 32비트를 장치에 전달한다.
+            for (int i = 0; i < 4; i++) values[i + 1] = Ops.toInt32(source == null ? args[i + 1] : source.get(Integer.toString(i)));
+            if (gl.vertex(unsigned ? 109 : 108, values, null)) {
+                System.arraycopy(values, 1, integers[index], 0, 4);
+                kinds[index] = unsigned ? 2 : 1;
+            }
+            return;
+        }
         int width = name.charAt(12) - '0';
         float[] next = { 0, 0, 0, 1 };
         JsObject array = null;
@@ -481,7 +521,10 @@ final class WebGLBuffers {
             next[i] = (float)Ops.toNumber(array == null ? args[i + 1] : array.get(Integer.toString(i)));
         }
         if (gl.vertex(103, new int[] { index, Float.floatToIntBits(next[0]), Float.floatToIntBits(next[1]),
-                Float.floatToIntBits(next[2]), Float.floatToIntBits(next[3]) }, null)) generic[index] = next;
+                Float.floatToIntBits(next[2]), Float.floatToIntBits(next[3]) }, null)) {
+            generic[index] = next;
+            kinds[index] = 0;
+        }
     }
 
     /** Dispatches buffer and geometry calls. / 버퍼와 도형 호출을 처리한다.
@@ -517,7 +560,16 @@ final class WebGLBuffers {
                 return Js.num(0);
             }
             if (key == 0x889f) return a.buffer == null ? Js.NULL : a.buffer;
-            if (key == 0x8626) return WebGLState.vector(bridge.getRealm(), generic[index], null);
+            if (key == 0x88fd && gl.second) return Js.bool(a.integer);
+            if (key == 0x8626) {
+                JsRealm r = bridge.getRealm();
+                if (kinds[index] == 0) return WebGLState.vector(r, generic[index], null);
+                if (kinds[index] == 1) return WebGLState.vector(r, null, integers[index]);
+                TypedArrayObject out = TypedArrays.newTypedArray(r, ElementType.UINT32, TypedArrays.newArrayBuffer(r, new byte[16]), 0, 4);
+                // 원래 상수와 메모리를 공유하지 않는 복사본이다.
+                for (int i = 0; i < 4; i++) out.setElement(i, integers[index][i] & 0xffffffffL);
+                return out;
+            }
             if (key == 0x8622) return Js.bool(a.enabled);
             if (key == 0x8623) return Js.num(a.size);
             if (key == 0x8624) return Js.num(a.stride);
@@ -526,12 +578,13 @@ final class WebGLBuffers {
             gl.fail(0x500);
             return Js.NULL;
         }
-        if ("vertexAttribPointer".equals(name)) {
+        boolean integer = "vertexAttribIPointer".equals(name);
+        if (integer || "vertexAttribPointer".equals(name)) {
             int size = Ops.toInt32(args[1]), type = Ops.toInt32(args[2]);
-            boolean normalized = Ops.toBoolean(args[3]);
-            int stride = Ops.toInt32(args[4]), start = offset(args[5]);
+            boolean normalized = !integer && Ops.toBoolean(args[3]);
+            int stride = Ops.toInt32(args[integer ? 3 : 4]), start = offset(args[integer ? 4 : 5]);
             int unit = unit(type);
-            if (unit == 0) gl.fail(0x500);
+            if (unit == 0 || integer && type == 0x1406) gl.fail(0x500);
             else if (size < 1 || size > 4 || stride < 0 || stride > 255 || start < 0) gl.fail(0x501);
             else if (vertices == null && start != 0 || start % unit != 0 || stride % unit != 0) gl.fail(0x502);
             else {
@@ -540,6 +593,7 @@ final class WebGLBuffers {
                 a.stride = stride;
                 a.offset = start;
                 a.normalized = normalized;
+                a.integer = integer;
                 a.buffer = reference(a.buffer, vertices);
                 a.uploaded = -1;
             }

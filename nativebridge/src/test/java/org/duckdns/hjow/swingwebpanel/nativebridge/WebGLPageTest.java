@@ -1267,6 +1267,37 @@ public final class WebGLPageTest {
 
 
 
+    /** Compares signed and unsigned vertex constants with captured integer pointers.
+     * 정점의 부호 있는 상수·부호 없는 상수와 배열에 저장된 정수 포인터를 대조한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2IntegerInputs() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2.replace("in vec2 pos;", "in vec2 pos;layout(location=1) in uint key;layout(location=2) in int polarity;")
+                            .replace("vec4(pos,0.,1.)", "vec4(pos,key==4294967295u&&polarity<0?0.:2.,1.)")
+                    + "var p=program(g,'void main(){color=vec4(0.,1.,0.,1.);}');"
+                    + "var r=[];g.vertexAttribI4i(2,-2,0,0,1);g.vertexAttribI4ui(1,-1,2,3,4);"
+                    + "var u=g.getVertexAttrib(1,g.CURRENT_VERTEX_ATTRIB);r.push(u instanceof Uint32Array,u[0],pixel(),g.getError());"
+                    + "g.vertexAttribI4iv(2,new Int32Array([-3,4,5,1]));r.push(g.getVertexAttrib(2,g.CURRENT_VERTEX_ATTRIB) instanceof Int32Array);"
+                    + "g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Uint32Array([-1,-1,-1]),g.STATIC_DRAW);"
+                    + "g.enableVertexAttribArray(1);g.vertexAttribIPointer(1,1,g.INT,0,0);g.drawArrays(g.TRIANGLES,0,3);r.push(g.getError());"
+                    + "g.vertexAttribIPointer(1,1,g.UNSIGNED_INT,0,0);g.clear(g.COLOR_BUFFER_BIT);r.push(pixel(),g.getError(),"
+                    + "g.getVertexAttrib(1,g.VERTEX_ATTRIB_ARRAY_INTEGER));g.vertexAttribIPointer(1,1,g.FLOAT,0,0);r.push(g.getError());"
+                    + "g.disableVertexAttribArray(1);g.vertexAttrib4f(1,0,0,0,0);g.drawArrays(g.TRIANGLES,0,3);r.push(g.getError());"
+                    + "g.vertexAttribI4uiv(1,[-1,2,3,4]);r.push(pixel(),g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,4294967295,0.255.0.255,0,true,1282,0.255.0.255,0,true,1280,1282,0.255.0.255,0", result, "IntegerInputs");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
