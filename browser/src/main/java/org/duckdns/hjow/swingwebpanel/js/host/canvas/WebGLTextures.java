@@ -381,28 +381,51 @@ final class WebGLTextures {
      * @param bpp bytes per pixel / 화소당 바이트
      * @param type element type / 원소 형식
      * @param sub partial update / 부분 갱신 여부
+     * @param offset starting element or buffer byte / 시작 원소 또는 버퍼 바이트
      * @return initialized bytes or null / 초기화한 자료 또는 null */
-    private byte[] typed(JsValue input, int w, int h, int bpp, int type, boolean sub) {
-        if (input.isNullOrUndefined()) {
-            if (!sub) return new byte[w * h * bpp];
+    private byte[] typed(JsValue input, int w, int h, int bpp, int type, boolean sub, long offset) {
+        WebGLBuffers.Buffer pbo = gl.second ? gl.buffers.bound(0x88ec) : null;
+        int row = w * bpp, start, length;
+        byte[] data;
+        if (pbo != null || gl.second && !(input instanceof JsObject) && !input.isNullOrUndefined()) {
+            if (pbo == null || input instanceof JsObject || input.isNullOrUndefined() || gl.buffers.busy(pbo)
+                    || pixels.flip || pixels.multiply) {
+                gl.fail(0x502);
+                return null;
+            }
+            int unit = type == 0x1401 ? 1 : type == 0x1406 ? 4 : 2;
+            if (offset < 0 || offset % unit != 0) {
+                gl.fail(offset < 0 ? 0x501 : 0x502);
+                return null;
+            }
+            start = (int)offset;
+            data = pbo.bytes;
+            length = data.length - start;
+        } else if (input.isNullOrUndefined()) {
+            if (!sub) return new byte[row * h];
             gl.fail(0x501);
             return null;
+        } else {
+            if (!(input instanceof TypedArrayObject)) throw JsException.typeError("Expected texture array");
+            TypedArrayObject view = (TypedArrayObject) input;
+            boolean compatible = type == 0x1401 ? view.getType() == ElementType.UINT8 || view.getType() == ElementType.UINT8_CLAMPED
+                    : view.getType() == (type == 0x1406 ? ElementType.FLOAT32 : ElementType.UINT16);
+            long skip = offset * view.getType().getSize();
+            if (view.getBuffer().isDetached() || view.isOutOfBounds() || !compatible || skip > view.getByteLength()) {
+                gl.fail(0x502);
+                return null;
+            }
+            data = view.getBuffer().getData();
+            start = view.getByteOffset() + (int)skip;
+            length = view.getByteLength() - (int)skip;
         }
-        if (!(input instanceof TypedArrayObject)) throw JsException.typeError("Expected texture array");
-        TypedArrayObject view = (TypedArrayObject) input;
-        int row = w * bpp, stride = (row + pixels.unpack - 1) / pixels.unpack * pixels.unpack;
-        boolean compatible = type == 0x1401 ? view.getType() == ElementType.UINT8 || view.getType() == ElementType.UINT8_CLAMPED
-                : view.getType() == (type == 0x1406 ? ElementType.FLOAT32 : ElementType.UINT16);
-        if (view.getBuffer().isDetached() || view.isOutOfBounds() || !compatible
-                || h > 0 && (h - 1) * stride + row > view.getByteLength()) {
-            gl.fail(0x502);
-            return null;
-        }
+        int[] rows = pixels.rows(false, w, h, bpp, length);
+        if (rows == null) return null;
         byte[] result = new byte[row * h];
-        // 선택한 뷰의 바이트만 복사하며 마지막 행의 패딩은 요구하지 않는다.
+        // 마지막 행 뒤의 패딩은 필요하지 않다.
         for (int i = 0; i < h; i++) {
             int pos = (pixels.flip ? h - i - 1 : i) * row;
-            System.arraycopy(view.getBuffer().getData(), view.getByteOffset() + stride * i, result, pos, row);
+            System.arraycopy(data, start + rows[0] + rows[1] * i, result, pos, row);
         }
         if (pixels.multiply && type == 0x1406 && (bpp == 16 || bpp == 8)) {
             java.nio.ByteBuffer packed = java.nio.ByteBuffer.wrap(result).order(java.nio.ByteOrder.LITTLE_ENDIAN);
@@ -447,13 +470,20 @@ final class WebGLTextures {
      * @param format color format / 색 형식
      * @param type component type / 성분 형식
      * @param bpp byte width / 바이트 너비
+     * @param w selected width / 선택한 너비
+     * @param h selected height / 선택한 높이
      * @param bitmap true for an ImageBitmap source / ImageBitmap 원본이면 참
      * @return packed data / 연속 자료 */
-    private byte[] convert(CanvasImage image, int format, int type, int bpp, boolean bitmap) {
+    private byte[] convert(CanvasImage image, int format, int type, int bpp, int w, int h, boolean bitmap) {
         // ImageBitmap에는 생성 시의 방향과 알파 정책을 사용하며 UNPACK 상태를 중복 적용하지 않는다.
         boolean flip = !bitmap && pixels.flip;
         boolean multiply = bitmap ? image.multiplyOnUpload : pixels.multiply;
-        int w = image.getWidth(), h = image.getHeight();
+        int left = pixels.layout[5], top = pixels.layout[4];
+        if (left > image.getWidth() - w || top > image.getHeight() - h) {
+            gl.fail(0x502);
+            return null;
+        }
+        if (flip) top = image.getHeight() - h - top;
         byte[] out = new byte[w * h * bpp];
         int[] colors = !bitmap && pixels.conversion == 0 ? image.sourcePixels : image.getPixels();
         // 행 방향과 색상 변환을 원본에 영향을 주지 않는 배열에서 수행한다.
@@ -461,7 +491,7 @@ final class WebGLTextures {
             int pos = (flip ? h - 1 - y : y) * w * bpp;
             // 각 화소를 대상 형식의 성분 순서로 변환한다.
             for (int x = 0; x < w; x++) {
-                int argb = colors[y * w + x], a = argb >>> 24;
+                int argb = colors[(top + y) * image.getWidth() + left + x], a = argb >>> 24;
                 int r = argb >> 16 & 255, g = argb >> 8 & 255, b = argb & 255;
                 if (multiply) {
                     r = (r * a + 127) / 255;
@@ -509,8 +539,16 @@ final class WebGLTextures {
         int at = dom ? (sub ? 4 : 3) : 6;
         int format = Ops.toInt32(args[at]), type = Ops.toInt32(args[at + 1]);
         JsValue source = args[at + 2];
+        boolean explicit = !dom && gl.second && source instanceof JsObject && !(source instanceof TypedArrayObject)
+                && !(source instanceof org.duckdns.hjow.swingwebpanel.js.builtins.typed.DataViewObject);
+        long offset = !gl.second || dom ? 0 : source instanceof TypedArrayObject && args.length > 9 ? Ops.toUint32(args[9])
+                : !(source instanceof JsObject) && !source.isNullOrUndefined() ? WebGLBuffers.offset(source) : 0;
         CanvasImage image = null;
-        if (dom) {
+        if (dom || explicit) {
+            if (gl.second && gl.buffers.bound(0x88ec) != null) {
+                gl.fail(0x502);
+                return;
+            }
             try {
                 if (org.duckdns.hjow.swingwebpanel.js.host.web.BlobBytes.bytes(source) != null) {
                     throw JsException.typeError("Blob is not a texture source");
@@ -522,10 +560,12 @@ final class WebGLTextures {
                 gl.fail(0x501);
                 return;
             }
-            w = image.getWidth();
-            h = image.getHeight();
+            if (dom) {
+                w = image.getWidth();
+                h = image.getHeight();
+            }
             // 고유 길이가 없는 SVG는 업로드하는 순간의 요소 치수를 사용한다.
-            if (image.defaultViewport) {
+            if (dom && image.defaultViewport) {
                 org.duckdns.hjow.swingwebpanel.dom.Element element = (org.duckdns.hjow.swingwebpanel.dom.Element)
                         DomBridge.targetOf(source, org.duckdns.hjow.swingwebpanel.dom.Element.class);
                 if (element != null) {
@@ -579,8 +619,8 @@ final class WebGLTextures {
         }
         // DOM 입력은 동일한 RGB(A) 성분 순서로 전달하고 장치의 표본 추출 시 선형화한다.
         int channels = format == 0x8c40 ? 0x1907 : format == 0x8c42 ? 0x1908 : format;
-        byte[] bytes = dom ? convert(image, channels, type, bpp, DomBridge.targetOf(source, ImageBitmapValue.class) != null)
-                : typed(source, w, h, bpp, type, sub);
+        byte[] bytes = image != null ? convert(image, channels, type, bpp, w, h, DomBridge.targetOf(source, ImageBitmapValue.class) != null)
+                : typed(source, w, h, bpp, type, sub, offset);
         // 일부 ES 장치가 ALPHA 실수 저장을 거부하므로 실제 저장은 동일한 (0,0,0,A) 표본을 갖는 RGBA로 한다.
         if (bytes != null && format == 0x1906 && type == 0x1406) {
             byte[] expanded = new byte[bytes.length * 4];

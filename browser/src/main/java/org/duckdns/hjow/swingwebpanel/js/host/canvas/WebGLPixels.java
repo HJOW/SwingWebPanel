@@ -21,7 +21,7 @@ final class WebGLPixels {
     int unpack = 4;
     /** Row lengths and skips for pack and unpack, followed by image skips and height.
      * 읽기·업로드의 행 길이와 건너뛸 행·화소, 이어서 건너뛸 이미지 수와 높이다. */
-    private final int[] layout = new int[8];
+    final int[] layout = new int[8];
     /** Flip uploaded rows. / 업로드 행 반전 여부다. */
     boolean flip;
     /** Premultiply uploaded colors. / 업로드 색에 알파를 미리 곱할지 여부다. */

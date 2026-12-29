@@ -1803,6 +1803,35 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks row selection in views, pixel buffers and DOM inputs.
+     * 뷰·픽셀 버퍼·DOM 입력의 행 선택을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Unpack() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],t=g.TEXTURE_2D,p=g.PIXEL_UNPACK_BUFFER,b=g.createBuffer(),x=g.createTexture(),v=new Uint8Array(21);"
+                    + "v.set([1,2,3,255],17);g.bindTexture(t,x);g.pixelStorei(g.UNPACK_ROW_LENGTH,3);g.pixelStorei(g.UNPACK_SKIP_ROWS,1);"
+                    + "g.pixelStorei(g.UNPACK_SKIP_PIXELS,1);g.texImage2D(t,0,g.RGBA8,1,1,0,g.RGBA,g.UNSIGNED_BYTE,v,1);"
+                    + "g.bindFramebuffer(g.FRAMEBUFFER,g.createFramebuffer());g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,t,x,0);"
+                    + "function read(){var q=new Uint8Array(4);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,q);r.push(q.join('.'),g.getError())}read();"
+                    + "g.bindBuffer(p,b);v[17]=5;g.bufferData(p,v,g.STATIC_DRAW);g.texSubImage2D(t,0,0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,1);read();"
+                    + "g.texSubImage2D(t,0,0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,2);r.push(g.getError());g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,1);"
+                    + "g.texImage2D(t,0,g.RGBA8,1,1,0,g.RGBA,g.UNSIGNED_BYTE,1);r.push(g.getError());g.bindBuffer(p,null);"
+                    + "var q=document.createElement('canvas').getContext('2d').createImageData(2,2);q.data.set([7,3,2,255],4);"
+                    + "g.texImage2D(t,0,g.RGBA8,1,1,0,g.RGBA,g.UNSIGNED_BYTE,q);read();"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("1.2.3.255,0,5.2.3.255,0,1282,1282,7.3.2.255,0", result, "Unpack");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
