@@ -518,3 +518,11 @@ recheck197은 subscript195의 실행 복사본으로 페이지당 1,800,000ms를
 [OpenGL ES 3.0.6](https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf) 2019-11-01 판 §3.8.3, 인쇄 126쪽을 2026-12-29 tools/webfetch JRE 25로 확인했다. 전송할 깊이값은 0~1로 제한한다. WebGLTextures.typed에서 정렬과 행·층 선택을 마친 사본의 실수 깊이에만 적용한다. 스텐실 워드와 일반 실수 색상은 그대로 둔다.
 
 Windows JRE 6u45 및 WSLg JRE 17의 WebGL2DepthClamp·DepthAttach·DepthSample 각 3개 통과. DEPTH_COMPONENT32F에 -2, 3, 0.5를 전송해 셰이더에서 각각 0, 1, 0.5와 같은지 검증했다. 부분 입력 오프셋과 픽셀 버퍼 오프셋을 적용한 뒤에도 JS 배열과 버퍼 원본은 변하지 않았다. SDK 2.0.0 shadowquick202는 두 페이지 모두 실수 깊이 비교 오류 1건을 보고한 뒤 스크립트 10초 제한에 도달했다. 전송 단계 수정만으로는 원본 그림자 시험을 해결하지 못했다.
+
+### P74-04-b2e3d3e conformance2 재시험 (2026-12-29)
+
+es2final199는 JRE 6u45, Radeon에서 프로그램 회수 적용 후 1663~2668번을 100개씩 별도 JVM에서 실행했다. 페이지 대기 24,000ms, 스크립트 기본 한도다. 초기 전수와 대소문자 포함 경로가 같은 1,006개 중 1,003개 통과, 3개 실패였다.
+
+- misc/uninitialized-test-2.html은 47건 보고 뒤 2억 단계 한도에서 중단됐다.
+- renderbuffers/framebuffer-test.html은 56건 통과, 4건 실패다. 실패 문구에는 FRAMEBUFFER_ATTACHMENT_RED_SIZE와 FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE가 있지만 실제 네 호출은 FRAMEBUFFER_RED_SIZE와 FRAMEBUFFER_DEPTH_SIZE를 넘긴다. 같은 리비전 specs/latest/2.0/index.html의 getFramebufferAttachmentParameter 표에 없는 이름이므로 INVALID_ENUM을 유지한다. Windows JRE 6u45와 WSLg JRE 17에서 BridgeWebGL2MissingAttachment가 읽기 및 그리기 대상을 검사했다. 올바른 이름으로 빈 연결의 크기를 조회하면 INVALID_OPERATION이고 OBJECT_NAME은 오류 없이 null이다.
+- textures/canvas_sub_rectangle/tex-3d-rgb32f-rgb-float.html은 507건 통과, 6건 실패다. 전송 시 OUT_OF_MEMORY 세 번과 각 화소 불일치가 있었다. 원본은 매회 새 텍스처를 만들고 명시적으로 지우지 않는다. 64 MiB 문맥 한도와 기존 참조 큐를 유지했다. depth201 복사본에서 RGB32F와 RGBA32F를 함께 독립 JVM으로 세 번 반복한 canvas202v1~3은 각각 두 페이지 513건씩 통과했다. 회수 시점의 영향을 배제하지 못하므로 간헐 실패로 남긴다.

@@ -3113,6 +3113,29 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Separates invalid query names from valid queries on missing attachments.
+     * 잘못된 조회 이름과 유효한 이름으로 빈 연결을 조회하는 경우를 구분한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2MissingAttachment() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[];function inspect(t){g.bindFramebuffer(t,g.createFramebuffer());"
+                    + "function query(a,k){var x=g.getFramebufferAttachmentParameter(t,a,k);r.push(x===null&&g.getError())}"
+                    + "query(g.COLOR_ATTACHMENT0,g.FRAMEBUFFER_RED_SIZE);query(g.DEPTH_ATTACHMENT,g.FRAMEBUFFER_DEPTH_SIZE);"
+                    + "query(g.COLOR_ATTACHMENT0,g.FRAMEBUFFER_ATTACHMENT_RED_SIZE);"
+                    + "query(g.DEPTH_ATTACHMENT,g.FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE);"
+                    + "query(g.COLOR_ATTACHMENT0,g.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME)}"
+                    + "inspect(g.READ_FRAMEBUFFER);inspect(g.DRAW_FRAMEBUFFER);document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("1280,1280,1282,1282,0,1280,1280,1282,1282,0", result, "MissingAttachment");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Checks bounds for fixed array variables and sampler restrictions.
      * 길이가 고정된 배열의 변수 첨자와 샘플러 제약을 확인한다.
      * @throws Exception on failure / 실패 시 */
