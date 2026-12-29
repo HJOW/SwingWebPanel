@@ -3446,7 +3446,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [ ] P73-05-b. WebGL 1.0.3과 고정 리비전의 추가 항목에 대해 시험별 실행 결과를 `docs/progress`에 남긴다. 문맥·상태·그리기 등 영역별 실패를 재현하고 원인별로 수정 및 재검증한다.
     - [x] P73-05-b1. `WebGLContext`, `WebGLBuffers`, `surface.c`에 버전·한도·정밀도·기본 정점 값 조회 및 변경을 추가한다. constants-and-properties, gl-getstring, gl-get-calls와 실제 정점 속성 출력으로 검증한다.
     - [x] P73-05-b2. `WebGLTextures`, `WebGLPixels`에 copyTexImage2D·copyTexSubImage2D와 미지원 압축 입력 처리를 연결한다. methods 및 경계 밖 복사·피드백·압축 오류를 확인한다.
-    - [ ] P73-05-b3. `WebGLConformanceTest`에서 전체 실행을 기록한다. 1.0.3과 추가 목록의 성공·실패·건너뜀·미완료 및 공통 원인을 `docs/progress`에 남긴다.
+    - [x] P73-05-b3. `WebGLConformanceTest`에서 전체 실행을 기록한다. 1.0.3과 추가 목록의 성공·실패·건너뜀·미완료 및 공통 원인을 `docs/progress`에 남긴다.
     - [x] P73-05-b4. `Xhr`와 문서 요청 처리에서 같은 출처의 동기 자료 읽기 경로를 검토하고 gl-enum-tests, gl-object-get-calls에서 시험 스크립트의 실제 실행과 문서 취소·출처 제한을 확인한다.
     - [x] P73-05-b4a. `Xhr`와 `XhrTest`에서 동일 출처 HTTP(S) GET의 동기 읽기를 기존 요청 계층으로 한정한다. 주어진 응답 본문, 상태·이벤트 순서, 잘못된 옵션 및 외부 출처 차단을 대조한다.
     - [x] P73-05-b4b. 실제 Swing 페이지에서 지연 응답 중 탐색·종료와 외부 출처 리디렉션을 확인한다. Khronos gl-enum-tests 및 gl-object-get-calls의 원본 스크립트를 재실행하고 남은 WebGL 오류를 구분한다.
@@ -3455,10 +3455,15 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [x] P73-05-b5b. 같은 클래스에서 활성 정점 속성과 행렬의 열 위치가 겹치면 링크를 거부한다. gl-bindAttribLocation-aliasing과 gl-bindAttribLocation-matrix를 다시 실행한다.
       - [x] P73-05-b5c. `WebGLBuffers`의 정점 입력 및 버퍼 오류 판정을 공식 attribs·buffers 시험과 대조한다. 비활성 속성과 삭제 이후의 포인터 및 크기 제한을 구분한다.
       - [ ] P73-05-b5d. 최초 실행 표의 나머지 영역과 미완료를 항목별로 재검증한다.
-        - [x] P73-05-b5d4. 동기 자료 읽기 후 드러난 객체 삭제 대기·예약 속성명·인덱스 범위 판정을 `WebGLPrograms`, `WebGLBuffers`와 원본 object-deletion-behaviour, webgl-specific, draw-elements-out-of-bounds에서 검증한다.
         - [x] P73-05-b5d1. `WebGLPrograms`와 `WebGLShaderLoops`에서 GLSL ES 부록 A 형식 중 정수 상수 for를 검사한다. 본문 내 제어 변수 변경·불명확한 종료와 과도한 반복은 거부하고 원본 atan·acos 및 재시도 페이지에서 정상 컴파일을 확인한다.
         - [x] P73-05-b5d2. `WebGLPageTest`와 캔버스 화면 게시 경로에서 preserveDrawingBuffer가 꺼진 경우 다음 프레임의 비우기 동작을 복구한다. 화면 스냅샷과 읽기 대상의 수명을 구분해 buffer-preserve·buffer-offscreen 원본으로 검사한다.
-        - [ ] P73-05-b5d3. 전체 실행표에서 최초 실패·건너뜀·시간 초과를 영역별로 분리해 나머지 보완 작업을 추가한다.
+        - [x] P73-05-b5d3. 전체 실행표에서 최초 실패·건너뜀·시간 초과를 영역별로 분리해 나머지 보완 작업을 추가한다.
+        - [x] P73-05-b5d4. 동기 자료 읽기 후 드러난 객체 삭제 대기·예약 속성명·인덱스 범위 판정을 `WebGLPrograms`, `WebGLBuffers`와 원본 object-deletion-behaviour, webgl-specific, draw-elements-out-of-bounds에서 검증한다.
+        - [ ] P73-05-b5d5. `WebGLFramebuffers`에서 불완전한 색·스텐실·깊이 부착의 상태 코드를 판정한다. webgl-specific-stencil-settings, framebuffer 및 renderbuffers 원본을 다시 실행한다.
+        - [ ] P73-05-b5d6. `WebGLContext`, `CanvasSurface`와 화면 게시 경로에서 canvas·context·limits·offscreencanvas 영역의 크기 변경, 생성 한도 및 수명을 수정하고 창과 워커에서 대조한다.
+        - [ ] P73-05-b5d7. `WebGLPrograms`, `WebGLUniforms`, `WebGLShaderLoops`에서 glsl·ogles·programs·uniforms·deqp 영역을 재실행하고 실패하는 소스와 오류 판정별로 보완한다.
+        - [ ] P73-05-b5d8. `WebGLTextures`, `WebGLPixels`에서 textures·reading 영역의 DOM 입력, 자료형과 복사·되읽기를 검증한다. 소스별 원본 화소와 대조한다.
+        - [ ] P73-05-b5d9. `WebGLState`, `WebGLContext`와 실행기에서 extensions·rendering·misc·more 등 나머지 페이지의 실패와 미완료를 대조한다. 전체 재실행 표를 보존하고 검증 범위를 갱신한다.
   - [x] P73-05-c. `WebGLPageTest`에서 실제 requestAnimationFrame으로 움직이는 삼각형의 시간별 화소와 종료 시 장치 해제를 검사한다. 2D·OffscreenCanvas·워커와 브리지 부재 회귀 시험을 대조한다.
 
 ### P74. WebGL 2.0

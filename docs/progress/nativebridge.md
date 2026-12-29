@@ -183,3 +183,41 @@ WebGLPageTest.testBridgeWebGLComposite는 Windows 6u45, WSLg 17에서 통과했�
 
 Windows JRE 6의 WebRequestApiTest.testXhrSynchronousNavigation에서 두 출처를 사용했다. 같은 출처 본문을 읽고, 리디렉션 목적지에 요청을 보내지 않았고, 8초 지연 응답 중 탐색·폐기를 각각 4초 미만에 마쳤다. 기존 비동기 경로와 별도로 동작한다. 상세 정책은 [webapi.md](webapi.md) 참조.
 초기 로그에서 동기 요청 예외가 발생한 SDK 21개를 16초 한도로 재실행했다. gl-enum-tests(66)와 gl-object-get-calls(130)를 포함한 17개 통과. object-deletion-behaviour 3개, webgl-specific 2개, draw-elements-out-of-bounds 2개 오류와 multisample-corruption 시간 초과가 남았다. 전수 통과로 판정하지 않았다.
+
+### P73-05-b3 · b5d3 최초 전수 실행과 후속 대조 (2026-12-29)
+
+위 P73-05-a의 고정 SDK ZIP, Windows x64 AMD Radeon, JRE 6u45, -Xmx1024m, 버전 1.0.4, 페이지당 8초, 선택 필터 없이 971개 모두 실행했다(약 28분 7초). 제품은 20261229-050, 실행기는 051이다. 1.0.3 목록의 765개 경로가 모두 포함돼 경로로 분리했다. [페이지별 표](webgl1-20261229.tsv)에서 index는 1.0.4 목록의 0부터 시작하는 번호이고 since는 두 목록 중 처음 나타난 목록이다. baseline과 result에는 상태 및 해당 페이지에서 보고한 성공/실패/건너뜀 검사 수를 표시한다. TIMEOUT은 종료 통지를 못 받았으므로 검사 수를 알 수 없다. 예외로 스크립트가 중단된 경우도 여기에 포함된다.
+
+| 목록 | 페이지 | 최초 통과 | 실패 | 시간 초과 | 재시험 반영 통과 | 실패 | 시간 초과 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1.0.3 | 765 | 453 | 167 | 145 | 588 | 137 | 40 |
+| 1.0.4 추가 | 206 | 133 | 50 | 23 | 138 | 45 | 23 |
+| 합계 | 971 | 586 | 217 | 168 | 726 | 182 | 63 |
+
+최초 실행에서 목록상 미실행, SKIP, EMPTY는 모두 0이다. 두 단계 모두 필수 적합성 검증 미완료다. 재시험 반영 수치는 선택한 196개 경로의 마지막 실행과 나머지 최초 결과의 혼합이다. -062 기준 전체 재실행 수치가 아니며, 제한 시간 차이도 있다. retest의 -는 최초 결과만 있음을 뜻한다. 재시험 묶음은 다음과 같다.
+
+- limits(-052), copy2(-053), attributes(-056)는 한도·텍스처 복사·정점 검증에 대응한다.
+- guard-suite(-054)는 OGLES 141개(20초 한도, 110 통과, 8 실패, 23 시간 초과), loops2(-057)는 반복문 4개, composite(-058)는 화면 보존 2개다.
+- sync-suite(-061)는 동기 요청 오류 21개, syncfix(-062)는 객체 수명과 그리기 경계 등 10개(각 16초 한도)다. 같은 경로를 다시 실행하면 최근 실행을 적었다.
+
+| 묶음 | 재시험 반영 실패 | 시간 초과 |
+|---|---:|---:|
+| conformance/canvas | 3 | 0 |
+| conformance/context | 5 | 4 |
+| conformance/extensions | 10 | 0 |
+| conformance/glsl | 57 | 10 |
+| conformance/limits | 2 | 0 |
+| conformance/misc | 5 | 1 |
+| conformance/ogles | 8 | 21 |
+| conformance/offscreencanvas | 7 | 1 |
+| conformance/programs | 3 | 0 |
+| conformance/reading | 0 | 1 |
+| conformance/renderbuffers | 1 | 0 |
+| conformance/rendering | 3 | 2 |
+| conformance/textures | 49 | 17 |
+| conformance/uniforms | 18 | 2 |
+| conformance/more | 8 | 0 |
+| deqp/data | 3 | 4 |
+| 합계 | 182 | 63 |
+
+대표 원인은 컨텍스트 생성 한도와 크기 변경, 미지원 셰이더 전처리·배열·반복문, 객체·형식의 오류 판정, 텍스처 소스별 픽셀 차이, 미지원 확장과 워커 경로다. 확장 탐지 실패와 미지원 시 허용되는 동작을 구별해야 한다. 시간 초과와 JS 예외를 장치 자체의 실패로 단정하지 않는다. 후속 보완은 AGENTS.md P73-05-b5d5 이후에 추적한다.
