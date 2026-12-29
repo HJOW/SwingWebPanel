@@ -3448,6 +3448,8 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P73-05-b2. `WebGLTextures`, `WebGLPixels`에 copyTexImage2D·copyTexSubImage2D와 미지원 압축 입력 처리를 연결한다. methods 및 경계 밖 복사·피드백·압축 오류를 확인한다.
     - [ ] P73-05-b3. `WebGLConformanceTest`에서 전체 실행을 기록한다. 1.0.3과 추가 목록의 성공·실패·건너뜀·미완료 및 공통 원인을 `docs/progress`에 남긴다.
     - [ ] P73-05-b4. `Xhr`와 문서 요청 처리에서 같은 출처의 동기 자료 읽기 경로를 검토하고 gl-enum-tests, gl-object-get-calls에서 시험 스크립트의 실제 실행과 문서 취소·출처 제한을 확인한다.
+    - [ ] P73-05-b4a. `Xhr`와 `XhrTest`에서 동일 출처 HTTP(S) GET의 동기 읽기를 기존 요청 계층으로 한정한다. 주어진 응답 본문, 상태·이벤트 순서, 잘못된 옵션 및 외부 출처 차단을 대조한다.
+    - [ ] P73-05-b4b. 실제 Swing 페이지에서 지연 응답 중 탐색·종료와 외부 출처 리디렉션을 확인한다. Khronos gl-enum-tests 및 gl-object-get-calls의 원본 스크립트를 재실행하고 남은 WebGL 오류를 구분한다.
     - [ ] P73-05-b5. 전체 실행에서 확인한 나머지 실패를 기능별로 분류해 하위 항목으로 세분하고 수정·재검증한다. 필수 항목을 전부 대조하기 전에는 상위 항목을 완료하지 않는다.
       - [x] P73-05-b5a. `WebGLPrograms`의 셰이더 소스에서 GL_ES 및 GL_FRAGMENT_PRECISION_HIGH 조건부 구문을 처리한다. ogles/GL/all·any·dot 원본과 잘못된 중첩 및 금지된 매크로를 대조한다.
       - [x] P73-05-b5b. 같은 클래스에서 활성 정점 속성과 행렬의 열 위치가 겹치면 링크를 거부한다. gl-bindAttribLocation-aliasing과 gl-bindAttribLocation-matrix를 다시 실행한다.
@@ -3456,7 +3458,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
         - [x] P73-05-b5d1. `WebGLPrograms`와 `WebGLShaderLoops`에서 GLSL ES 부록 A 형식 중 정수 상수 for를 검사한다. 본문 내 제어 변수 변경·불명확한 종료와 과도한 반복은 거부하고 원본 atan·acos 및 재시도 페이지에서 정상 컴파일을 확인한다.
         - [x] P73-05-b5d2. `WebGLPageTest`와 캔버스 화면 게시 경로에서 preserveDrawingBuffer가 꺼진 경우 다음 프레임의 비우기 동작을 복구한다. 화면 스냅샷과 읽기 대상의 수명을 구분해 buffer-preserve·buffer-offscreen 원본으로 검사한다.
         - [ ] P73-05-b5d3. 전체 실행표에서 최초 실패·건너뜀·시간 초과를 영역별로 분리해 나머지 보완 작업을 추가한다.
-  - [ ] P73-05-c. `WebGLPageTest`에서 실제 requestAnimationFrame으로 움직이는 삼각형의 시간별 화소와 종료 시 장치 해제를 검사한다. 2D·OffscreenCanvas·워커와 브리지 부재 회귀 시험을 대조한다.
+  - [x] P73-05-c. `WebGLPageTest`에서 실제 requestAnimationFrame으로 움직이는 삼각형의 시간별 화소와 종료 시 장치 해제를 검사한다. 2D·OffscreenCanvas·워커와 브리지 부재 회귀 시험을 대조한다.
 
 ### P74. WebGL 2.0
 

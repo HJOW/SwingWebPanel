@@ -597,6 +597,40 @@ public final class WebGLPageTest {
             + "function draw(d,x,y,b,t){g.uniform1f(z,d);g.uniform4f(paint,x,y,b,t);g.drawArrays(g.TRIANGLES,0,3)}"
             + "function pixel(){var bytes=new Uint8Array(4);g.readPixels(60,40,1,1,g.RGBA,g.UNSIGNED_BYTE,bytes);return bytes.join('.')}";
 
+    /** Moves a triangle through three animation frames and checks the displayed final frame.
+     * 애니메이션 세 프레임 동안 삼각형을 움직이고 마지막 표시 화면을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLAnimation() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            paint(panel);
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + LAYERS
+                    + "var i=0,r=[],last=-1;function frame(t){"
+                    + "if(!(t>last)){document.title='frame clock '+last+' '+t;return}last=t;"
+                    + "g.viewport(i*40-40,0,120,80);draw(0,1,0,0,1);"
+                    + "var b=new Uint8Array(4);for(var x=20;x<120;x+=40){"
+                    + "g.readPixels(x,40,1,1,g.RGBA,g.UNSIGNED_BYTE,b);r.push(b[0])}"
+                    + "if(++i<3)requestAnimationFrame(frame);else document.title=r.join('.')+':'+g.getError()}"
+                    + "requestAnimationFrame(frame)}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                Check.skip("No accelerated device");
+            }
+            Check.equal("255.0.0.0.255.0.0.0.255:0", result, "moving triangle");
+            BufferedImage image = paint(panel);
+            Check.equal(0xffff0000, image.getRGB(100, 40), "last triangle position");
+            Check.isTrue(image.getRGB(20, 40) != 0xffff0000, "no stale triangle");
+            panel.setPage("about:blank");
+            drained(initial);
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Checks depth comparison, winding, stencil and resize with masks.
      * 깊이 판정, 면 방향, 스텐실과 쓰기 제한 중 크기 변경을 검사한다.
      * @throws Exception on failure / 실패 시 */
