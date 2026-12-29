@@ -400,3 +400,7 @@ Windows x64 6u45에서 166 기준 Khronos 2.0.1의 필터 `conformance2/(renderb
 ### P74-03-d1 전용 워커의 프레임 콜백
 
 [HTML Living Standard, Animation frames](https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#animation-frames)에서 Window와 DedicatedWorkerGlobalScope의 AnimationFrameProvider를 확인했다. tools/webfetch 원문 및 최종 URL은 https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html 이다. 2026-12-29 JRE 25 조회, Last-Modified 2026-12-21 19:23:13 GMT, ETag `"6b297ca1-1ba6e"`. 기존 WorkerGlobalScopeTest가 requestAnimationFrame을 페이지 전용으로 보던 기대를 갱신하고 공유 워커에서는 두 메서드 모두 없는지도 검사한다. 전용 워커는 약 16ms 뒤 자체 큐에서 같은 프레임의 콜백을 한 번씩 실행한다. 시각은 performance.now()와 같은 단조 시계 기준이다. 실제 모니터 수직 동기화는 보장하지 않는다. Windows JRE 6의 Khronos 2.0.1 worker170에서 query 3개와 offscreencanvas-query까지 4/4 통과.
+
+### P74-03-d 및 P74-02-f4 질의와 동기화
+
+WebGL 2 문맥마다 질의와 동기화 지점을 각각 최대 4096개까지 만든다. 동기화 포인터는 네이티브 문맥 안에서만 보관한다. 클라이언트 대기 한도는 0ns이며 완료되지 않은 결과는 다음 작업에서 다시 조회한다. 문맥을 복원하면 이전 객체는 사용할 수 없다. Windows JRE 6 및 WSLg Linux JRE 17 x64의 BridgeWebGL2 54/54씩 통과. CaptureSync는 점 3개를 기록하면서 가시성과 기록 수를 동시에 질의하고, 동기화 후 복사한 버퍼의 실수 6개를 대조한다. Windows의 Khronos 2.0.1 sync171은 14/14 통과했다. simultaneous_binding 131건, transform_feedback 124건, get-buffer-sub-data-validity 27건과 워커·동기화 시험을 포함한다. 전체 적합성과 ARM64 실기 결과는 별도다.

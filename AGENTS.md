@@ -3557,7 +3557,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P74-01-c1. WebGLContext에 2.0 IDL의 상수와 32비트 무부호·음수 특수값을 등록한다. 버전별 constants-and-properties에서 생성자와 프로토타입을 검사한다.
     - [x] P74-01-c2. WebGLContext 및 surface.c의 ES 3 전용 스칼라 한도, 힌트와 래스터 상태를 설정·조회하고 gl-get-calls와 WebGLPageTest로 대조한다.
     - [ ] P74-01-c3. WebGL 2로 승격된 확장, 컨텍스트·전역 객체의 이름과 프로토타입, 삭제 및 복원 뒤 무효화를 각 기능과 함께 시험한다. context, glsl과 texture-srgb-upload 원본을 대조한다.
-- [ ] P74-02. 정점 배열, 인스턴스 그리기, uniform 블록, 정수 속성, 버퍼 복사와 변환 피드백을 구현한다. 복수 인스턴스의 화소와 되읽은 버퍼, 정렬 오류, 잘못된 상태 전이를 비교한다.
+- [x] P74-02. 정점 배열, 인스턴스 그리기, uniform 블록, 정수 속성, 버퍼 복사와 변환 피드백을 구현한다. 복수 인스턴스의 화소와 되읽은 버퍼, 정렬 오류, 잘못된 상태 전이를 비교한다.
   - [x] P74-02-a. WebGLBuffers와 WebGLContext에서 WebGLVertexArrayObject를 코어로 제공한다. 정점·인덱스 바인딩의 전환, 삭제, 타 문맥과 복원 전 객체 거부를 OES와 대조한다.
   - [x] P74-02-b. WebGLBuffers와 surface.c에서 정수 정점 속성, 부호·정규화와 셰이더 입력 형식을 검증한다. 상수·버퍼의 화소와 형식 오류를 대조한다.
     - [x] P74-02-b3. WebGLPrograms·WebGLStage에서 명시한 정점 위치와 ES 3의 비활성 입력 충돌을 확인한다. 같은 위치의 두 입력을 링크하는 원본과 ES 1 회귀를 대조한다.
@@ -3574,12 +3574,12 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [x] P74-02-e. WebGLPrograms·WebGLUniforms와 장치에 uniform 블록, 색인 바인딩과 조회를 연결하고 범위 정렬·부족한 버퍼·출력을 검사한다.
     - [x] P74-02-e1. WebGLPrograms·WebGLUniforms·surface.c에서 uniform 이름·색인과 블록 멤버 메타데이터를 질의한다. 비활성 이름, 활성 변수 수, 배열 오프셋, 블록 크기와 단계 참조를 SDK와 대조한다.
     - [x] P74-02-e2. WebGLBuffers와 장치에서 블록 위치 지정과 안전한 구간 업로드를 구현한다. 할당 전·크기 부족 그리기 거부, 범위 변경, 다시 링크한 뒤 위치와 실제 화소를 확인한다.
-  - [ ] P74-02-f. WebGLPrograms·WebGLBuffers와 장치에서 변환 피드백 객체와 출력 변수를 연결한다. 시작·일시정지·재개·종료, 충돌과 기록된 값을 검증한다.
+  - [x] P74-02-f. WebGLPrograms·WebGLBuffers와 장치에서 변환 피드백 객체와 출력 변수를 연결한다. 시작·일시정지·재개·종료, 충돌과 기록된 값을 검증한다.
     - [x] P74-02-f1. WebGLPrograms·WebGLUniforms·surface.c에 출력 변수 목록과 모드 지정, 링크 뒤 크기·형식·이름 조회를 연결한다. 없는 변수와 재링크, 분리·교차 출력의 질의를 대조한다.
     - [x] P74-02-f2. WebGLBuffers·WebGLContext에서 변환 피드백 객체별 색인 구간과 상태, 기본 객체, 사용 중 프로그램·버퍼의 수명 및 충돌을 검사한다. 시작·일시정지·전환·재개·종료 순서의 상태와 오류를 대조한다.
     - [x] P74-02-f3. WebGLBuffers·surface.c에서 GPU가 기록한 구간을 회수하고 그리기별 출력량·모드·오버플로를 검사한다. 기본 객체와 복수 객체, 버퍼 부족·중첩과 되읽기를 원본 사례와 대조한다.
-    - [ ] P74-02-f4. P74-03-a2·d 구현 후 WebGLConformanceTest에서 simultaneous_binding, transform_feedback, get-buffer-sub-data-validity를 다시 실행해 픽셀 버퍼·질의·동기화와 함께 쓰는 경우를 대조한다.
-- [ ] P74-03. 3D·배열 텍스처, 저장 형식과 샘플러, 다중 출력, 멀티샘플, 프레임버퍼 복사, 질의와 동기화 객체를 구현한다. 층별 화소, 복사 범위, 완료 상태 조회와 폐기 도중 대기 해제를 확인한다.
+    - [x] P74-02-f4. P74-03-a2·d 구현 후 WebGLConformanceTest에서 simultaneous_binding, transform_feedback, get-buffer-sub-data-validity를 다시 실행해 픽셀 버퍼·질의·동기화와 함께 쓰는 경우를 대조한다.
+- [x] P74-03. 3D·배열 텍스처, 저장 형식과 샘플러, 다중 출력, 멀티샘플, 프레임버퍼 복사, 질의와 동기화 객체를 구현한다. 층별 화소, 복사 범위, 완료 상태 조회와 폐기 도중 대기 해제를 확인한다.
   - [x] P74-03-a. WebGLTextures·WebGLPixels와 surface.c의 픽셀 저장·읽기·저장 형식·샘플링을 두 버전별로 확인한다.
     - [x] P74-03-a1. ES 3의 RGB8·RGBA8을 RGB·RGBA 바이트 입력과 구별한다. 삭제된 픽셀 버퍼 다음의 texImage2D, 부적합 형식 거부와 색상을 확인한다.
     - [x] P74-03-a2. PACK·UNPACK의 행 길이와 건너뜀, 오프셋과 픽셀 버퍼의 유효 범위를 전송 양쪽에서 대조한다.
@@ -3625,15 +3625,17 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P74-03-c3. CanvasGraphics·WebGLContext와 장치의 기본 버퍼에서 antialias 요청과 실제 표본 수를 확인한다. context-attributes-alpha-depth-stencil-antialias와 합성·크기 변경을 대조한다.
       - [x] P74-03-c3a. surface.c와 WebGLContext·WebGLFramebuffers에서 ES 3 기본 화면의 실제 표본 수와 별도 읽기 이미지를 연결한다. 크기 변경, 읽기·복사·합성 및 blit 대상 제한을 WebGLPageTest에서 검증한다.
       - [x] P74-03-c3b. Khronos의 context-attributes-alpha-depth-stencil-antialias와 WebGL 1·2 원본, WebGLPageTest와 GraphicsWindowTest를 다시 확인한다. WebGL 1 및 장치별 대체 동작을 기록한다.
-  - [ ] P74-03-d. 질의와 동기화 명령의 초기 상태, 결과, 대기 한도 및 문맥 수명과 폐기 시점을 확인한다.
+  - [x] P74-03-d. 질의와 동기화 명령의 초기 상태, 결과, 대기 한도 및 문맥 수명과 폐기 시점을 확인한다.
     - [x] P74-03-d1. WebGLContext·WebGLQueries·surface.c에 WebGLQuery 객체, 가시성 및 변환 피드백 기본 요소 수 질의를 연결한다. 시작·종료·중복·삭제·복원과 결과의 이벤트 루프 경계를 원본 query·offscreencanvas-query에서 확인한다.
       - [x] P74-03-d1a. WebGLQueries와 surface.c에서 질의의 유형·재사용·작업 시점과 삭제·복원을 구현하고 일반 캔버스의 query 원본과 대조한다.
       - [x] P74-03-d1b. WorkerGlobals에서 전용 워커의 requestAnimationFrame·cancelAnimationFrame과 같은 프레임의 시간·취소·재예약을 확인하고 offscreencanvas-query 원본을 다시 실행한다.
     - [x] P74-03-d2. WebGLQueries·surface.c에 WebGLSync와 fenceSync·clientWaitSync·waitSync를 구현한다. 대기 한도, 작업 큐 전환 뒤 완료와 삭제·문맥 손실·폐기 및 원본 sync-webgl-specific·offscreencanvas-sync를 확인한다.
-    - [ ] P74-03-d3. WebGLPageTest와 WebGLConformanceTest에서 질의와 동기화·피드백·버퍼 복사를 함께 확인하고 P74-02-f4 결과를 대조한다.
+    - [x] P74-03-d3. WebGLPageTest와 WebGLConformanceTest에서 질의와 동기화·피드백·버퍼 복사를 함께 확인하고 P74-02-f4 결과를 대조한다.
 - [ ] P74-04. WebGL 2.0 적합성 시험, WebGL 1.0 회귀, 창과 Worker의 실제 페이지를 실행한다. 버전별 필수 항목과 확장별 결과, 장치별 차이, 미해결 실패를 기록하고 필수 동작 검증을 마쳐야 완료한다.
   - [x] P74-04-a. WebGLConformanceTest에서 고정 SDK 2.0.0의 공유 페이지도 webglVersion=2로 실행한다. 목록과 원본 gl-uniformmatrix4fv·gl-uniform-arrays-sub-source의 버전별 검사 결과를 대조한다.
   - [ ] P74-04-b. WebGLConformanceTest로 2.0.0과 1.0.4의 전체 목록을 실행하고 창과 워커, 장치별 미완료 사례를 docs/progress에 기록한다.
+    - [ ] P74-04-b1. WebGLConformanceTest에서 2.0.0 초기 실행의 연속 문맥 생성 실패를 같은 페이지의 새 프로세스 결과와 대조한다. SystemGraphics와 Windows 창·장치 수명, 누적 자원과 반복 해제를 점검한다.
+    - [ ] P74-04-b2. WebGLConformanceTest에서 동기화와 멀티샘플 적용 후 2.0.0과 1.0.4 목록을 구간별로 재실행한다. 누락·중복·실패와 환경별 결과를 docs/progress에 기록하고 차이를 분류한다.
 
 ### P75. 데스크톱 설정, 선택 배포와 통합 검증
 

@@ -2381,6 +2381,35 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks captured bytes and primitive counts after the same fence.
+     * 같은 동기화 지점 뒤에 기록된 바이트와 기본 요소 개수를 대조한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2CaptureSync() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + CAPTURE
+                    + "var p=build(['pair'],g.INTERLEAVED_ATTRIBS),t=g.TRANSFORM_FEEDBACK_BUFFER,b=g.createBuffer();g.useProgram(p);"
+                    + "g.bindBufferBase(t,0,b);g.bufferData(t,24,g.DYNAMIC_COPY);g.enable(g.RASTERIZER_DISCARD);"
+                    + "var q=g.createQuery(),o=g.createQuery(),k=g.TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN,a=g.ANY_SAMPLES_PASSED;"
+                    + "g.beginQuery(k,q);g.beginQuery(a,o);g.beginTransformFeedback(0);g.drawArrays(0,2,3);g.endTransformFeedback();"
+                    + "g.endQuery(a);g.endQuery(k);g.bindBufferBase(t,0,null);g.bindBuffer(g.COPY_READ_BUFFER,b);"
+                    + "var d=g.COPY_WRITE_BUFFER;g.bindBuffer(d,g.createBuffer());g.bufferData(d,24,g.STREAM_READ);"
+                    + "g.copyBufferSubData(g.COPY_READ_BUFFER,d,0,0,24);var s=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);"
+                    + "r.push(g.getError(),g.getQueryParameter(q,g.QUERY_RESULT_AVAILABLE));"
+                    + "function poll(){if(g.clientWaitSync(s,0,0)===g.TIMEOUT_EXPIRED||!g.getQueryParameter(q,g.QUERY_RESULT_AVAILABLE)"
+                    + "||!g.getQueryParameter(o,g.QUERY_RESULT_AVAILABLE)){setTimeout(poll,5);return}"
+                    + "var v=new Float32Array(6);g.getBufferSubData(d,0,v);r.push(g.getQueryParameter(q,g.QUERY_RESULT),"
+                    + "g.getQueryParameter(o,g.QUERY_RESULT),v.join('.'),g.getError());document.title=r.join(',')}setTimeout(poll,5);}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0,false,3,0,2.3.3.4.4.5,0", result, "CaptureSync");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Checks fence lifetime, nonblocking polls and invalid waits.
      * 동기화 지점의 수명과 비차단 조회, 잘못된 대기를 확인한다.
      * @throws Exception on failure / 실패 시 */
