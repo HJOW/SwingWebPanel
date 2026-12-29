@@ -882,7 +882,7 @@ SwingWebPanel 의 공개 API 만으로 만든 Swing 웹 브라우저 응용 프�
 | NB-GL1-VAR | WebGLUniformLocation, 활성 변수와 uniform | WebGLUniforms, WebGLPageTest.testBridgeWebGLUniforms | 부분 구현. 활성 변수와 위치 수명, int·vec4·mat4 출력 확인 |
 | NB-GL1-PIX | 텍스처·프레임버퍼·렌더버퍼·픽셀 입력과 출력 | WebGLPixels, WebGLTextures, WebGLFramebuffers, WebGLPageTest | 부분 구현. RGBA8 되읽기·부분 뷰, 2D·큐브 텍스처와 샘플링, DOM 화소의 출처·반전·알파, 버퍼 초기화와 크기 불일치·복원 확인 |
 | NB-GL1-STATE | 깊이·스텐실·블렌딩, 쓰기 마스크, 면·표본 설정과 조회 | WebGLState, WebGLPageTest | 부분 구현. 겹친 삼각형과 크기 변경, 반투명 혼합, 연산 오류 검사 |
-| NB-GL1-SDK | WebGL 1.0.3 및 1.0.4 추가 적합성 시험 | WebGLConformanceTest, [시험별 결과](progress/webgl1-20261229.tsv), [실행 조건과 한계](progress/nativebridge.md) | 부분 구현. Windows 6u45 최초 586/971 통과, 217 실패, 168 시간 초과. 196개 선택 재시험 반영 시 726 통과, 182 실패, 63 시간 초과. 전수 재검증 필요 |
+| NB-GL1-SDK | WebGL 1.0.3 및 1.0.4 추가 적합성 시험 | WebGLConformanceTest, [시험별 결과](progress/webgl1-20261229.tsv), [실행 조건과 한계](progress/nativebridge.md) | 부분 구현. Windows 6u45 전수 실행 all111은 966/971 통과, 4 실패, 1 시간 초과. 이후 9개 재시험을 합산하면 969/971 통과. 이중 밑줄 관련 원본 2개 실패 유지 |
 
 
 | NB-GL1-FLOAT | OES_texture_float, OES_texture_float_linear | WebGLTextures, WebGLFramebuffers, WebGLPageTest.testBridgeWebGLFloatTexture | 부분 구현. 지원 장치에서 Float32Array와 DOM 표본 입력, 선택 선형 필터. 실수 색 출력 및 자동 밉맵 생성 미지원 |

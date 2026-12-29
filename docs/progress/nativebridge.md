@@ -347,3 +347,20 @@ Windows JRE 6u45에서 동일 리비전 dEQP preprocessor의 실패가 매크로
 ### P74-01-b2 및 P74-04-a 버전별 균일 변수 (2026-12-29)
 
 Windows x64 JRE 6u45에서 위 고정 SDK의 `js/webgl-test-utils.js`가 해석하는 `webglVersion=2`를 2.0 이상 공유 페이지에도 전달했다. `-Dswp.khronos.version=2.0.0` 목록 2669개에서 gl-uniform-bool, gl-uniformmatrix4fv, gl-getstring 3개를 골라 모두 통과했다. 2.0.1 목록 2865개에서는 같은 세 개와 2.0.1부터 추가된 uniform-struct-with-non-square-matrix, gl-uniform-arrays-sub-source(1594개 검사)를 포함한 5개가 통과했다. 필터는 `gl-uniformmatrix4fv|gl-uniform-arrays-sub-source|uniform-struct-with-non-square-matrix|gl-getstring|gl-uniform-bool`이다. WebGL 2 전치 허용 여부는 공유 gl-uniformmatrix4fv의 버전별 분기를 기준으로 확인했다. 전체 실행과 장치별 대조는 남았다.
+
+### P73-05-b5d9c WebGL 1 전수 재검증 (2026-12-29)
+
+[페이지별 결과](webgl1-20261229.tsv)의 앞 여섯 열은 기존 기록이다. all073·all104·all111은 같은 Windows x64 JRE 6u45 AMD Radeon 환경에서 20261229의 해당 번호까지 반영한 전수 실행이다. recheck는 뒤에 따로 실행한 시험 이름이고 latest는 all111에서 그 행만 재시험 결과로 대체한 값이다. 페이지별 수치는 통과/실패/건너뜀 검사 수다.
+
+| 실행 | 통과 | 실패 | 시간 초과 | 1.0.3 통과 / 765 | 1.0.4 추가분 통과 / 206 |
+|---|---:|---:|---:|---:|---:|
+| all073 | 821 | 108 | 42 | 653 | 168 |
+| all104 | 965 | 5 | 1 | 763 | 202 |
+| all111 | 966 | 4 | 1 | 761 | 205 |
+| latest (9개 재시험 합산) | 969 | 2 | 0 | 764 | 205 |
+
+모두 위 ZIP의 1.0.4 목록을 사용했다. 페이지당 대기 시간은 각 18초, 240초, 180초다. 뒤 두 번은 image·video 및 브리지와 함께 `-Dswp.khronos.quiet=true -Dswp.khronos.video=true`로 실행했다. 두 전수 실행의 일부 시간대가 겹쳤다. 스크립트 작업 한도는 10초다. all111에서 ext-sRGB는 밉맵 오류 검사 한 건이 실패했다. glsl-function-texture2dprojlod는 스크립트 종료 표시가 없었고 out-of-bounds-uniform-array-access는 스크립트가 중단돼 시간 초과로 집계했다.
+
+20261229-120까지 반영해 같은 옵션으로 페이지당 300초, `-Dswp.khronos.cases=out-of-bounds-uniform-array-access|glsl-function-texture2dprojlod|ext-sRGB|texture-switch-performance|tex-image-and-sub-image-2d-with-array-buffer-view|texture-video-transparent|texture-srgb-upload|shader-with-double-underscore|shader-with-reserved-words`를 인수 하나로 주고 실행했다. recheck120은 7개 통과, 2개 실패였다. 위 세 페이지의 검사 61·101·32개가 각각 통과했다. 전수 실행과 선택 재시험 모두 실패가 있어 종료 코드는 1이다.
+
+이중 밑줄 이름을 금지한 기존 시험 8건과 별도 시험의 프래그먼트 셰이더 1건이 남았다. 후자는 프래그먼트 단계에 정점 입력 전용 `attribute`를 선언한다. 고정한 본문 및 단계 규칙을 유지하고 두 페이지를 실패로 기록했다. 이 결과로 전체 적합성을 선언하지 않는다.
