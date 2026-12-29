@@ -3639,10 +3639,10 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P74-03-d3. WebGLPageTest와 WebGLConformanceTest에서 질의와 동기화·피드백·버퍼 복사를 함께 확인하고 P74-02-f4 결과를 대조한다.
 - [ ] P74-04. WebGL 2.0 적합성 시험, WebGL 1.0 회귀, 창과 Worker의 실제 페이지를 실행한다. 버전별 필수 항목과 확장별 결과, 장치별 차이, 미해결 실패를 기록하고 필수 동작 검증을 마쳐야 완료한다.
   - [x] P74-04-a. WebGLConformanceTest에서 고정 SDK 2.0.0의 공유 페이지도 webglVersion=2로 실행한다. 목록과 원본 gl-uniformmatrix4fv·gl-uniform-arrays-sub-source의 버전별 검사 결과를 대조한다.
-  - [ ] P74-04-b. WebGLConformanceTest로 2.0.0과 1.0.4의 전체 목록을 실행하고 창과 워커, 장치별 미완료 사례를 docs/progress에 기록한다.
+  - [x] P74-04-b. WebGLConformanceTest로 2.0.0과 1.0.4의 전체 목록을 실행하고 창과 워커, 장치별 미완료 사례를 docs/progress에 기록한다.
     - [x] P74-04-b3. WebGLTextures와 WebGLPageTest에서 명시적으로 삭제하지 않고 참조를 잃은 텍스처의 이름·예약량 반환과 바인딩 및 프레임버퍼 보유분 보호를 검증한다. canvas_sub_rectangle의 2D·3D 부동소수점 원본에서 64 MiB 한도와 화소를 대조한다.
     - [x] P74-04-b1. WebGLConformanceTest에서 2.0.0 초기 실행의 연속 문맥 생성 실패를 같은 페이지의 새 프로세스 결과와 대조한다. SystemGraphics와 Windows 창·장치 수명, 누적 자원과 반복 해제를 점검한다.
-    - [ ] P74-04-b2. WebGLConformanceTest에서 동기화와 멀티샘플 적용 후 2.0.0과 1.0.4 목록을 구간별로 재실행한다. 누락·중복·실패와 환경별 결과를 docs/progress에 기록하고 차이를 분류한다.
+    - [x] P74-04-b2. WebGLConformanceTest에서 동기화와 멀티샘플 적용 후 2.0.0과 1.0.4 목록을 구간별로 재실행한다. 누락·중복·실패와 환경별 결과를 docs/progress에 기록하고 차이를 분류한다.
       - [x] P74-04-b2a. WebGLPrograms·WebGLPreprocessor의 GLSL ES 3.00 줄 연결과 확장 지시문 순서를 검사하고 두 버전의 원본 전처리 시험 및 실제 셰이더 동작을 대조한다.
       - [x] P74-04-b2b. WebGLPrograms와 선언 처리에서 ES 3.00 배열 생성·암시적 크기·상수식·한정자 순서와 유효 범위를 검사하고 dEQP data의 arrays·constant_expressions·qualification_order 등 차이를 분류해 검증한다.
         - [x] P74-04-b2b1. WebGLPrograms·WebGLShaderLoops와 배열 크기 처리에서 암시적 생성자 길이, 초기화된 배열, 정수 상수식, 배열 길이와 직접 생성한 배열의 첨자를 처리한다. arrays·constant_expressions 원본 및 한도 초과를 검사한다.
@@ -3662,7 +3662,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
         - [x] P74-04-b2d5. WebGLPrograms·WebGLDeclarations에서 ES 3의 삼항·순차 연산자 제약과 벡터·행렬 첨자를 검사한다. forbidden-operators·sequence-operator-returns-non-constant·vector-dynamic-indexing을 대조한다.
           - [x] P74-04-b2d5a. WebGLPrograms에서 ES 3.00 삼항 및 순차 연산 결과의 배열·구조체·void 제약과 상수식 문맥을 확인한다. forbidden-operators·sequence-operator-returns-non-constant와 허용 입력을 대조한다.
           - [x] P74-04-b2d5b. WebGLPrograms·WebGLArraySizes에서 벡터·행렬의 동적 첨자를 검사하고 경계를 제한한다. vector-dynamic-indexing의 읽기·쓰기·중첩 사례 및 배열 범위 회귀를 대조한다.
-      - [ ] P74-04-b2e. WebGLConformanceTest에서 변경 후 전체 실행 결과를 구간별로 합산하고 dEQP 기능별 실패와 시간 초과를 분리한다. docs/progress에 장치와 재실행 별도 결과를 기록한다.
+      - [x] P74-04-b2e. WebGLConformanceTest에서 변경 후 전체 실행 결과를 구간별로 합산하고 dEQP 기능별 실패와 시간 초과를 분리한다. docs/progress에 장치와 재실행 별도 결과를 기록한다.
         - [x] P74-04-b2e1. WebGLConformanceTest와 PageRuntime에서 프레임의 작업 한도와 전체 페이지 대기를 구분하고 uninitialized-test-2 및 긴 공통 시험을 측정한다. 제품 기본 한도를 유지한다.
         - [x] P74-04-b2e2. WebGLConformanceTest·WebGLPrograms에서 deqp/data의 15개 원본을 전체 재실행하고 각 셰이더 판정과 기본 glsl3 입력을 대조한다.
         - [x] P74-04-b2e3. WebGLConformanceTest에서 기능별 dEQP의 상태 조회·버퍼·그리기·셰이더·텍스처 등 장시간 대표 입력을 다시 실행한다. 기본·진단·실제 오류를 나눠 기록한다.
@@ -3682,18 +3682,18 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
                 - [x] P74-04-b2e3d3d1. WebGLTextures에서 음수와 1보다 큰 실수 깊이 자료를 제한한다. WebGLPageTest에서 전체·부분·픽셀 버퍼 전송 뒤 값과 원본을 확인한다.
                 - [x] P74-04-b2e3d3d2. WebGLConformanceTest의 최근접 밉맵 깊이 비교에서 그림자 참조값, 오차와 한도 중단을 분리하고 x64에서 재현 가능한 입력을 검증한다.
               - [x] P74-04-b2e3d3e. WebGLConformanceTest에서 conformance2 전체 재실행 중 renderbuffers/framebuffer-test와 canvas_sub_rectangle의 오류를 분리한다. 잘못된 조회 인수와 실수 텍스처의 메모리 한도를 검증한다.
-        - [ ] P74-04-b2e4. docs/progress에서 WebGL 1.0.4 전수와 2.0.0 구간별 목록의 누락·중복 및 재시험 상태를 추적하고 실기 결과와 남은 오류를 구분한다.
+        - [x] P74-04-b2e4. docs/progress에서 WebGL 1.0.4 전수와 2.0.0 구간별 목록의 누락·중복 및 재시험 상태를 추적하고 실기 결과와 남은 오류를 구분한다.
           - [x] P74-04-b2e4a. WebGL 1.0.4의 971개 원본을 기존 목록과 대조해 전체·재시험 상태와 간헐 실패를 docs/progress에 남긴다.
-          - [ ] P74-04-b2e4b. WebGL 2.0.0 초기 전수와 구간별 재실행, 선택 시험을 2,669개 원본 경로와 대조해 docs/progress에 남긴다.
+          - [x] P74-04-b2e4b. WebGL 2.0.0 초기 전수와 구간별 재실행, 선택 시험을 2,669개 원본 경로와 대조해 docs/progress에 남긴다.
             - [x] P74-04-b2e4b1. WebGL 2의 첫 전수 로그에서 SDK 인덱스별 경로·상태·완료 보고를 확인하고 문맥 자원 문제를 포함한 초기 통계를 docs/progress에 분리한다.
-            - [ ] P74-04-b2e4b2. 초기 2,669개 경로와 구간별 후속 로그, 장시간 재실행·선택 회귀를 대조해 docs/progress 표와 기능 표에 반영한다.
+            - [x] P74-04-b2e4b2. 초기 2,669개 경로와 구간별 후속 로그, 장시간 재실행·선택 회귀를 대조해 docs/progress 표와 기능 표에 반영한다.
             - [x] P74-04-b2e4b3. WebGLConformanceTest에서 WSLg의 2.0.0 문맥·셰이더·균일 변수·깊이 및 Windows 미해결 사례를 대조한다. 두 장치의 원본 결과와 제한을 구분해 기록한다.
               - [x] P74-04-b2e4b3a. WebGLPrograms에서 textureOffset 계열의 상수 오프셋을 장치 범위와 대조한다. WebGLPageTest에서 상·하한과 한 칸 밖 입력의 컴파일 결과를 비교한다.
               - [x] P74-04-b2e4b3b. WebGLShaderLoops와 WebGLPageTest에서 단락 연산을 포함한 반복문의 부수 효과와 실제 화소를 확인한다. loops-with-side-effects의 Windows와 Linux 차이를 재시험한다.
               - [x] P74-04-b2e4b3c. WebGLTextures와 WebGLPageTest의 정규화 깊이 비교에서 범위 밖 참조값과 스텐실을 확인한다. WSLg의 depth24_stencil8 원본 차이를 분리한다.
                 - [x] P74-04-b2e4b3c1. surface.c의 D3D12 경로에서 스텐실 값이 깊이에 섞이는 업로드를 보완하고 WebGLPageTest로 깊이와 스텐실, 부분 갱신 및 상태 복원을 대조한다.
                 - [x] P74-04-b2e4b3c2. WebGLConformanceTest에서 두 x64 장치의 원본 2D 그림자 비교 결과와 시간 제한을 기록한다.
-            - [ ] P74-04-b2e4b4. WebGLArraySizes와 WebGLPageTest로 구조체 배열 및 중첩 필드의 동적 첨자를 각 배열의 실제 길이에 맞춰 검사한다. 읽기·쓰기와 원본 shaderstruct, shaderbuiltinvar 결과를 대조한다.
+            - [x] P74-04-b2e4b4. WebGLArraySizes와 WebGLPageTest로 구조체 배열 및 중첩 필드의 동적 첨자를 각 배열의 실제 길이에 맞춰 검사한다. 읽기·쓰기와 원본 shaderstruct, shaderbuiltinvar 결과를 대조한다.
 
 ### P75. 데스크톱 설정, 선택 배포와 통합 검증
 
