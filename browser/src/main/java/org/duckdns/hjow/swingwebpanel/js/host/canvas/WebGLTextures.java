@@ -390,7 +390,8 @@ final class WebGLTextures {
             return;
         }
         if (level < 0 || level > 12 || border != 0 || w < 0 || h < 0 || w > (4096 >> level) || h > (4096 >> level)
-                || x < 0 || y < 0 || !sub && cube && w != h) {
+                || x < 0 || y < 0 || !sub && cube && w != h
+                || !sub && level > 0 && (Integer.bitCount(w) > 1 || Integer.bitCount(h) > 1)) {
             gl.fail(0x501);
             return;
         }
@@ -433,12 +434,91 @@ final class WebGLTextures {
         }
     }
 
+    /** Copies only the readable rectangle. A new level starts zeroed. A partial update
+     * preserves all texels outside the intersection.
+     * 읽을 수 있는 교집합만 복사한다. 새 단계는 0으로 초기화하고 부분 갱신은 교집합 밖을 유지한다.
+     * @param sub partial copy / 부분 복사 여부
+     * @param a arguments / 인수 */
+    private void copy(boolean sub, JsValue[] a) {
+        int face = Ops.toInt32(a[0]), level = Ops.toInt32(a[1]);
+        int format = sub ? 0 : Ops.toInt32(a[2]);
+        int dx = sub ? Ops.toInt32(a[2]) : 0, dy = sub ? Ops.toInt32(a[3]) : 0;
+        int start = sub ? 4 : 3;
+        int x = Ops.toInt32(a[start]), y = Ops.toInt32(a[start + 1]);
+        int w = Ops.toInt32(a[start + 2]), h = Ops.toInt32(a[start + 3]);
+        int border = sub ? 0 : Ops.toInt32(a[7]);
+        boolean cube = face >= 0x8515 && face <= 0x851a;
+        if (!cube && face != 0xde1) {
+            gl.fail(0x500);
+            return;
+        }
+        if (level < 0 || level > 12 || dx < 0 || dy < 0 || w < 0 || h < 0 || w > (4096 >> level)
+                || h > (4096 >> level) || border != 0 || !sub && cube && w != h
+                || !sub && level > 0 && (Integer.bitCount(w) > 1 || Integer.bitCount(h) > 1)) {
+            gl.fail(0x501);
+            return;
+        }
+        Texture texture = binding(cube ? 0x8513 : 0xde1);
+        if (texture == null || !gl.frames.ready(true)) return;
+        int slot = (cube ? (face - 0x8515) * 13 : 0) + level;
+        Level old = texture.levels[slot];
+        if (sub && old == null || gl.frames.writes(texture) && level == 0 && gl.frames.face() == face) {
+            gl.fail(0x502);
+            return;
+        }
+        if (sub) {
+            format = old.format;
+            if (dx > old.width - w || dy > old.height - h) {
+                gl.fail(0x501);
+                return;
+            }
+        }
+        int stride = size(format, 0x1401);
+        if (stride == 0) return;
+        Level source = pixels.source();
+        if ((source.format == 0x1907 || source.format == 0x8d62) && format != 0x1907 && format != 0x1909) {
+            gl.fail(0x502);
+            return;
+        }
+        if (!sub) {
+            Level next = new Level(w, h, format, 0x1401);
+            int total = reserved - charge(old) + charge(next);
+            if (total > BUDGET) {
+                gl.fail(0x505);
+                return;
+            }
+            if (!gl.vertex(55, new int[] { face, level, 0, 0, w, h, format, 0x1401 }, new byte[w * h * stride])) return;
+            texture.levels[slot] = next;
+            reserved = total;
+        }
+        // 좌표 합은 64비트에서 계산하고 완전히 바깥이면 복사를 생략한다.
+        int left = Math.max(x, 0), bottom = Math.max(y, 0);
+        long right = Math.min((long)x + w, source.width), top = Math.min((long)y + h, source.height);
+        if (right <= left || top <= bottom) return;
+        gl.vertex(104, new int[] { face, level, dx + (left - x), dy + (bottom - y), left, bottom,
+                (int)right - left, (int)top - bottom }, null);
+    }
+
     /** Dispatches texture commands. / 텍스처 명령을 처리한다.
      * @param bridge realm bridge / 영역 브리지
      * @param name operation / 연산
      * @param args script arguments / 스크립트 인수
      * @return result / 결과 */
     JsValue call(DomBridge bridge, String name, JsValue[] args) {
+        if (name.startsWith("copyTex")) {
+            copy("copyTexSubImage2D".equals(name), args);
+            return Js.UNDEFINED;
+        }
+        if (name.startsWith("compressedTex")) {
+            // 확장을 노출하지 않으므로 사용할 수 있는 압축 형식이 없다.
+            int index = name.equals("compressedTexImage2D") ? 6 : 7;
+            if (!(args[index] instanceof TypedArrayObject)
+                    && !(args[index] instanceof org.duckdns.hjow.swingwebpanel.js.builtins.typed.DataViewObject)) {
+                throw JsException.typeError("Expected compressed texture data");
+            }
+            gl.fail(0x500);
+            return Js.UNDEFINED;
+        }
         if ("createTexture".equals(name)) {
             if (count >= 4096) {
                 gl.fail(0x505);

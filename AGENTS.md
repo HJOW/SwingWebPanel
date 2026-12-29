@@ -3445,10 +3445,14 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [x] P73-05-a. `nativebridge/src/test`의 `WebGLConformanceTest`에서 고정 Khronos ZIP의 sdk/tests 목록과 상속한 버전 필터를 읽어 로컬 HTTP에 시험 페이지를 연다. 공식 콜백의 성공·실패·건너뜀·종료 신호를 구분하고, 신호 누락을 성공으로 집계하지 않는지 검사한다.
   - [ ] P73-05-b. WebGL 1.0.3과 고정 리비전의 추가 항목에 대해 시험별 실행 결과를 `docs/progress`에 남긴다. 문맥·상태·그리기 등 영역별 실패를 재현하고 원인별로 수정 및 재검증한다.
     - [x] P73-05-b1. `WebGLContext`, `WebGLBuffers`, `surface.c`에 버전·한도·정밀도·기본 정점 값 조회 및 변경을 추가한다. constants-and-properties, gl-getstring, gl-get-calls와 실제 정점 속성 출력으로 검증한다.
-    - [ ] P73-05-b2. `WebGLTextures`, `WebGLPixels`에 copyTexImage2D·copyTexSubImage2D와 미지원 압축 입력 처리를 연결한다. methods 및 경계 밖 복사·피드백·압축 오류를 확인한다.
+    - [x] P73-05-b2. `WebGLTextures`, `WebGLPixels`에 copyTexImage2D·copyTexSubImage2D와 미지원 압축 입력 처리를 연결한다. methods 및 경계 밖 복사·피드백·압축 오류를 확인한다.
     - [ ] P73-05-b3. `WebGLConformanceTest`에서 전체 실행을 기록한다. 1.0.3과 추가 목록의 성공·실패·건너뜀·미완료 및 공통 원인을 `docs/progress`에 남긴다.
     - [ ] P73-05-b4. `Xhr`와 문서 요청 처리에서 같은 출처의 동기 자료 읽기 경로를 검토하고 gl-enum-tests, gl-object-get-calls에서 시험 스크립트의 실제 실행과 문서 취소·출처 제한을 확인한다.
     - [ ] P73-05-b5. 전체 실행에서 확인한 나머지 실패를 기능별로 분류해 하위 항목으로 세분하고 수정·재검증한다. 필수 항목을 전부 대조하기 전에는 상위 항목을 완료하지 않는다.
+      - [ ] P73-05-b5a. `WebGLPrograms`의 셰이더 소스에서 GL_ES 및 GL_FRAGMENT_PRECISION_HIGH 조건부 구문을 처리한다. ogles/GL/all·any·dot 원본과 잘못된 중첩 및 금지된 매크로를 대조한다.
+      - [ ] P73-05-b5b. 같은 클래스에서 활성 정점 속성과 행렬의 열 위치가 겹치면 링크를 거부한다. gl-bindAttribLocation-aliasing과 gl-bindAttribLocation-matrix를 다시 실행한다.
+      - [ ] P73-05-b5c. `WebGLBuffers`의 정점 입력 및 버퍼 오류 판정을 공식 attribs·buffers 시험과 대조한다. 비활성 속성과 삭제 이후의 포인터 및 크기 제한을 구분한다.
+      - [ ] P73-05-b5d. 최초 실행 표의 나머지 영역과 미완료를 항목별로 재검증한다.
   - [ ] P73-05-c. `WebGLPageTest`에서 실제 requestAnimationFrame으로 움직이는 삼각형의 시간별 화소와 종료 시 장치 해제를 검사한다. 2D·OffscreenCanvas·워커와 브리지 부재 회귀 시험을 대조한다.
 
 ### P74. WebGL 2.0

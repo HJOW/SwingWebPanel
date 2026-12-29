@@ -65,6 +65,15 @@ final class WebGLPixels {
         else gl.fail(0x500);
     }
 
+    /** Describes the current readable target after completeness validation.
+     * 완전성 검사를 마친 현재 읽기 대상의 크기와 형식을 구한다.
+     * @return readable color storage / 읽을 색상 저장 공간 */
+    WebGLTextures.Level source() {
+        if (gl.frames.custom()) return gl.frames.level(0);
+        return new WebGLTextures.Level(Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()),
+                canvas.isOpaque() ? 0x1907 : 0x1908, 0x1401);
+    }
+
     /** Reads an RGBA rectangle with zero fill for coordinates outside the target.
      * 대상 밖 좌표를 0으로 채우고 RGBA 사각형을 읽는다.
      * @param args readPixels arguments / readPixels 인수 */

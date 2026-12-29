@@ -789,6 +789,36 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Checks clipped copies, preserved texels, aliasing and unavailable compression.
+     * 잘린 복사와 유지된 화소, 피드백과 압축 미지원을 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLCopy() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "c.width=2;c.height=2;var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + "var f=g.createFramebuffer(),t=g.createTexture(),T=g.TEXTURE_2D,F=g.FRAMEBUFFER;"
+                    + "function read(){g.bindFramebuffer(F,f);g.framebufferTexture2D(F,g.COLOR_ATTACHMENT0,T,t,0);"
+                    + "var a=new Uint8Array(12);g.readPixels(0,0,3,1,g.RGBA,g.UNSIGNED_BYTE,a);return a.join('.')}"
+                    + "g.bindTexture(T,t);g.clearColor(1,0,0,1);g.clear(g.COLOR_BUFFER_BIT);g.copyTexImage2D(T,0,g.RGBA,-1,0,3,1,0);"
+                    + "var v=[read(),g.getError()];g.copyTexSubImage2D(T,0,0,0,0,0,1,1);v.push(g.getError());"
+                    + "g.bindFramebuffer(F,null);g.clearColor(0,1,0,1);g.clear(g.COLOR_BUFFER_BIT);"
+                    + "g.copyTexSubImage2D(T,0,0,0,1,0,3,1);g.copyTexSubImage2D(T,0,0,0,2147483647,0,3,1);"
+                    + "v.push(read(),g.getError());g.bindFramebuffer(F,null);g.copyTexSubImage2D(T,0,2,0,0,0,2,1);v.push(g.getError());"
+                    + "g.compressedTexImage2D(T,0,0x83f0,4,4,0,new Uint8Array(8));v.push(g.getError(),"
+                    + "g.getParameter(g.COMPRESSED_TEXTURE_FORMATS).length);document.title=v.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No accelerated device");
+            }
+            Check.equal("0.0.0.0.255.0.0.255.255.0.0.255,0,1282,0.255.0.255.255.0.0.255.255.0.0.255,0,1281,1280,0",
+                    result, "texture copies");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Checks null stores, partial rows, 2D and cube mipmaps, and DOM source conversion.
      * 빈 저장소, 부분 행, 2D와 큐브 밉맵, DOM 원본 변환을 확인한다.
      * @throws Exception on failure / 실패 시 */

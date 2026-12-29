@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b2 (2026-12-29) ===
+
+현재 작업 번호: P73-05-b2
+
+완료한 내용: 텍스처 전체·부분 복사와 범위 밖 처리, 압축 확장 미지원 시 오류를 구현했다.
+
+변경 파일: WebGLContext, WebGLFramebuffers, WebGLTextures, WebGLPixels, WebGLPageTest, surface.c, 4종 바이너리, AGENTS.md, 이 문서.
+
+검증 결과: Maven Canvas 112건, Windows 6u45·WSLg 17 BridgeWebGLCopy 통과. Windows Khronos 1.0.3 methods 및 복사 대상 7개 페이지 통과. sourcecheck 38개 위반 0건.
+
+미해결 사항: 처음 실패한 copyTexImage2DBadArgs의 0보다 큰 밉 단계 비거듭제곱 입력을 거부하고 JDK 6 재컴파일 후 원본 7건을 다시 확인했다. 최초 전체 실행 중이다.
+
+다음 작업 번호: P73-05-b5a.
+
 === P73-05-b1 (2026-12-29) ===
 
 현재 작업 번호: P73-05-b1
@@ -11724,6 +11738,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b2 | 텍스처 전체·부분 복사와 범위 밖 처리, 압축 확장 미지원 시 오류를 구현했다.
 
 - 2026-12-29 | P73-05-b1 | WebGL 상수 19개와 장치 한도·셰이더 정밀도·버전 조회 및 상수 정점 속성 8개 메소드를 추가했다.
 

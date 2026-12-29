@@ -452,6 +452,7 @@ final class WebGLContext {
                 "createRenderbuffer0", "bindRenderbuffer2", "deleteRenderbuffer1", "isRenderbuffer1", "renderbufferStorage4",
                 "getRenderbufferParameter2", "getFramebufferAttachmentParameter3", "framebufferRenderbuffer4", "framebufferTexture2D5",
                 "createTexture0", "bindTexture2", "activeTexture1", "deleteTexture1", "isTexture1", "texParameteri3", "texParameterf3",
+                "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" }) {
             final int count = entry.charAt(entry.length() - 1) - '0';
             final String name = entry.substring(0, entry.length() - 1);
@@ -629,7 +630,8 @@ final class WebGLContext {
                     || name.startsWith("vertexAttrib") || name.startsWith("draw") || "viewport".equals(name)) {
                 return buffers.call(bridge, name, args, programs);
             }
-            if (name.endsWith("Texture") || name.startsWith("tex") || "getTexParameter".equals(name) || "generateMipmap".equals(name)) {
+            if (name.startsWith("compressedTex") || name.startsWith("copyTex") || name.endsWith("Texture")
+                    || name.startsWith("tex") || "getTexParameter".equals(name) || "generateMipmap".equals(name)) {
                 return textures.call(bridge, name, args);
             }
             return programs.call(bridge, name, args);

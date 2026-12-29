@@ -99,6 +99,10 @@ final class WebGLFramebuffers {
      * @return true on overlap / 겹치면 참 */
     boolean writes(Texture texture) { return frame != null && frame.slots[0] == texture; }
 
+    /** Identifies the attached texture face. / 연결된 텍스처 면을 구한다.
+     * @return target or zero / 대상 또는 0 */
+    int face() { return frame == null ? 0 : frame.face; }
+
     /** Resolves a slot against current storage after redefinition.
      * 저장 공간을 재정의한 뒤 현재 슬롯의 정보를 구한다.
      * @param slot attachment index / 연결 인덱스

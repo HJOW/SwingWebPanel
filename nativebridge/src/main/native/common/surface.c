@@ -17,6 +17,7 @@
     X(void, GetTexParameteriv, (unsigned, unsigned, int *)) X(void, PixelStorei, (unsigned, int)) \
     X(void, TexSubImage2D, (unsigned, int, int, int, int, int, unsigned, unsigned, const void *)) \
     X(void, GenerateMipmap, (unsigned)) \
+    X(void, CopyTexSubImage2D, (unsigned, int, int, int, int, int, int, int)) \
     X(void, TexParameteri, (unsigned, unsigned, int)) \
     X(void, TexImage2D, (unsigned, int, int, int, int, int, unsigned, unsigned, const void *)) \
     X(void, GenFramebuffers, (int, unsigned *)) X(void, BindFramebuffer, (unsigned, unsigned)) \
@@ -529,7 +530,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 92: case 94: arity = 4; break;
         case 72: case 103: arity = 5; break;
         case 20: arity = 6; break;
-        case 55: case 56: arity = 8; break;
+        case 55: case 56: case 104: arity = 8; break;
         default: break;
     }
     if (count != arity) return 0x0501;
@@ -780,6 +781,18 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             if (object >= (unsigned)s->attributes) return 0x501;
             s->VertexAttrib4f(object, realValue(v[1]), realValue(v[2]), realValue(v[3]), realValue(v[4]));
             break;
+        case 104: {
+            if (object != TEXTURE_2D && (object < 0x8515 || object > 0x851a)) return 0x500;
+            if (param > 12 || v[2] < 0 || v[3] < 0 || v[4] < 0 || v[5] < 0 || v[6] < 1 || v[7] < 1
+                    || v[2] > (4096 >> param) - v[6] || v[3] > (4096 >> param) - v[7]
+                    || v[4] > (s->userFbo ? 4096 : s->width) - v[6]
+                    || v[5] > (s->userFbo ? 4096 : s->height) - v[7]) return 0x501;
+            int binding = 0;
+            s->GetIntegerv(object == TEXTURE_2D ? 0x8069 : 0x8514, &binding);
+            if (!binding || (unsigned)binding == s->texture) return 0x502;
+            s->CopyTexSubImage2D(object, v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
+            break;
+        }
         default: return 0x0500;
     }
     if (source) (*env)->ReleaseStringUTFChars(env, text, source);
