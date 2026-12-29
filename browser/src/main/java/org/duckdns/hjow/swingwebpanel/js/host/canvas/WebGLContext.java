@@ -637,7 +637,7 @@ final class WebGLContext {
                 "createTexture0", "bindTexture2", "activeTexture1", "deleteTexture1", "isTexture1", "texParameteri3", "texParameterf3",
                 "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" },
-                new String[] { "texStorage2D5", "texStorage3D6", "framebufferTextureLayer5", "texImage3Da", "texSubImage3Db", "clearBufferiv3", "clearBufferuiv3", "clearBufferfv3", "clearBufferfi4",
+                new String[] { "copyTexSubImage3D9", "texStorage2D5", "texStorage3D6", "framebufferTextureLayer5", "texImage3Da", "texSubImage3Db", "clearBufferiv3", "clearBufferuiv3", "clearBufferfv3", "clearBufferfi4",
                 "createTransformFeedback0", "bindTransformFeedback2", "deleteTransformFeedback1", "isTransformFeedback1",
                 "beginTransformFeedback1", "pauseTransformFeedback0", "resumeTransformFeedback0", "endTransformFeedback0",
                 "transformFeedbackVaryings3", "getTransformFeedbackVarying2",

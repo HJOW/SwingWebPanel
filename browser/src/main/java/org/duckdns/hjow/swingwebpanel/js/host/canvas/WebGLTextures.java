@@ -844,37 +844,40 @@ final class WebGLTextures {
      * preserves all texels outside the intersection.
      * 읽을 수 있는 교집합만 복사한다. 새 단계는 0으로 초기화하고 부분 갱신은 교집합 밖을 유지한다.
      * @param sub partial copy / 부분 복사 여부
+     * @param volume copies to a layer / 층 대상 여부
      * @param a arguments / 인수 */
-    private void copy(boolean sub, JsValue[] a) {
+    private void copy(boolean sub, boolean volume, JsValue[] a) {
         int face = Ops.toInt32(a[0]), level = Ops.toInt32(a[1]);
         int format = sub ? 0 : Ops.toInt32(a[2]);
         int dx = sub ? Ops.toInt32(a[2]) : 0, dy = sub ? Ops.toInt32(a[3]) : 0;
-        int start = sub ? 4 : 3;
+        int layer = volume ? Ops.toInt32(a[4]) : 0;
+        int start = volume ? 5 : sub ? 4 : 3;
         int x = Ops.toInt32(a[start]), y = Ops.toInt32(a[start + 1]);
         int w = Ops.toInt32(a[start + 2]), h = Ops.toInt32(a[start + 3]);
         int border = sub ? 0 : Ops.toInt32(a[7]);
         boolean cube = face >= 0x8515 && face <= 0x851a;
-        if (!cube && face != 0xde1) {
+        if (volume ? point(face) < 2 : !cube && face != 0xde1) {
             gl.fail(0x500);
             return;
         }
-        if (level < 0 || level > 12 || dx < 0 || dy < 0 || w < 0 || h < 0 || w > (4096 >> level)
+        if (level < 0 || level > 12 || layer < 0 || dx < 0 || dy < 0 || w < 0 || h < 0 || w > (4096 >> level)
                 || h > (4096 >> level) || border != 0 || !sub && cube && w != h
                 || !gl.second && !sub && level > 0 && (Integer.bitCount(w) > 1 || Integer.bitCount(h) > 1)) {
             gl.fail(0x501);
             return;
         }
-        Texture texture = binding(cube ? 0x8513 : 0xde1);
+        Texture texture = binding(cube ? 0x8513 : face);
         if (texture == null || !gl.frames.ready(true)) return;
         int slot = (cube ? (face - 0x8515) * 13 : 0) + level;
         Level old = texture.levels[slot];
-        if (!sub && texture.immutable != 0 || sub && (old == null || old.type == 0x1406) || gl.frames.writes(texture) && level == 0 && gl.frames.face() == face) {
+        if (!sub && texture.immutable != 0 || sub && (old == null || !gl.second && old.type == 0x1406)
+                || gl.frames.reads(texture, face, level, layer)) {
             gl.fail(0x502);
             return;
         }
         if (sub) {
             format = old.format;
-            if (dx > old.width - w || dy > old.height - h) {
+            if (dx > old.width - w || dy > old.height - h || layer >= old.depth) {
                 gl.fail(0x501);
                 return;
             }
@@ -883,30 +886,57 @@ final class WebGLTextures {
             gl.fail(0x500);
             return;
         }
-        int stride = size(format, 0x1401);
-        if (stride == 0) return;
+        int[] descriptor = gl.second ? WebGLFormats.find(sub ? old.storage : format) : null;
+        int stride = descriptor == null ? size(format, 0x1401)
+                : WebGLFormats.bytes(descriptor[0], descriptor[1], descriptor[2], false);
+        if (stride <= 0) return;
         Level source = pixels.source();
-        if ((source.format == 0x1907 || source.format == 0x8d62) && format != 0x1907 && format != 0x1909) {
+        // 먼저 교집합을 확정한다. 같은 텍스처의 다른 단계를 재정의하면 원래 읽기 대상이 불완전해질 수 있다.
+        int left = Math.max(x, 0), bottom = Math.max(y, 0);
+        long right = Math.min((long)x + w, source.width), top = Math.min((long)y + h, source.height);
+        if (!gl.second && (source.format == 0x1907 || source.format == 0x8d62) && format != 0x1907 && format != 0x1909) {
             gl.fail(0x502);
             return;
         }
         if (!sub) {
-            Level next = new Level(w, h, format, 0x1401);
+            Level next = descriptor == null ? new Level(w, h, format, 0x1401)
+                    : new Level(w, h, descriptor[1], descriptor[2], format);
             int total = reserved - charge(old) + charge(next);
             if (total > BUDGET) {
                 gl.fail(0x505);
                 return;
             }
-            if (!gl.vertex(55, new int[] { face, level, 0, 0, w, h, format, 0x1401 }, new byte[w * h * stride])) return;
+            // 전체가 읽기 영역 안에 있으면 장치의 성분 정밀도와 저장 형식 검증을 그대로 적용한다.
+            if (gl.second && w > 0 && h > 0 && x >= 0 && y >= 0 && x <= source.width - w && y <= source.height - h) {
+                if (gl.vertex(136, new int[] { face, level, format, 0, x, y, w, h }, null)) {
+                    texture.levels[slot] = next;
+                    reserved = total;
+                }
+                return;
+            }
+            int[] allocation = descriptor == null ? new int[] { face, level, 0, 0, w, h, format, 0x1401 }
+                    : new int[] { face, level, 0, 0, w, h, next.format, next.type, format };
+            byte[] init = new byte[w * h * stride];
+            boolean snapshot = gl.second && next.type == 0x1401 && next.format == 0x1908
+                    && (source.storage == 0x8058 || source.storage == 0x1908) && right > left && top > bottom;
+            if (snapshot) {
+                int width = (int)right - left, height = (int)top - bottom;
+                byte[] rgba = new byte[width * height * 4];
+                if (!gl.vertex(40, new int[] { left, bottom, width, height }, rgba)) return;
+                // 복사 범위 밖의 부분은 초기값을 유지한다.
+                for (int i = 0; i < height; i++) {
+                    System.arraycopy(rgba, i * width * 4, init, ((bottom - y + i) * w + left - x) * 4, width * 4);
+                }
+            }
+            if (!gl.vertex(descriptor == null ? 55 : 113, allocation, init)) return;
             texture.levels[slot] = next;
             reserved = total;
+            if (snapshot) return;
         }
-        // 좌표 합은 64비트에서 계산하고 완전히 바깥이면 복사를 생략한다.
-        int left = Math.max(x, 0), bottom = Math.max(y, 0);
-        long right = Math.min((long)x + w, source.width), top = Math.min((long)y + h, source.height);
         if (right <= left || top <= bottom) return;
-        gl.vertex(104, new int[] { face, level, dx + (left - x), dy + (bottom - y), left, bottom,
-                (int)right - left, (int)top - bottom }, null);
+        int[] copy = { face, level, dx + (left - x), dy + (bottom - y), left, bottom,
+                (int)right - left, (int)top - bottom, layer };
+        gl.vertex(volume ? 135 : 104, volume ? copy : java.util.Arrays.copyOf(copy, 8), null);
     }
 
     /** Allocates immutable, zeroed storage for the requested mip chain.
@@ -971,7 +1001,7 @@ final class WebGLTextures {
             return Js.UNDEFINED;
         }
         if (name.startsWith("copyTex")) {
-            copy("copyTexSubImage2D".equals(name), args);
+            copy(name.startsWith("copyTexSub"), name.endsWith("3D"), args);
             return Js.UNDEFINED;
         }
         if (name.startsWith("compressedTex")) {

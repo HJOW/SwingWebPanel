@@ -103,16 +103,26 @@ final class WebGLFramebuffers {
      * @return true on overlap / 겹치면 참 */
     boolean writes(Texture texture) {
         if (frame == null) return false;
-        // 쓰기 마스크나 깊이 검사 사용 여부와 무관하게 연결된 이미지와의 피드백을 금지한다.
+        int first = texture.first();
+        int last = texture.min == 0x2600 || texture.min == 0x2601 ? first : texture.last();
+        // 쓰기 마스크나 깊이 검사 사용 여부와 무관하게 읽는 범위 안의 피드백을 금지한다.
         for (int i = 0; i < frame.slots.length; i++) {
-            if (frame.slots[i] == texture && frame.levels[i] >= texture.base && frame.levels[i] <= texture.max) return true;
+            if (frame.slots[i] == texture && frame.levels[i] >= first && frame.levels[i] <= last) return true;
         }
         return false;
     }
 
-    /** Identifies the attached texture face. / 연결된 텍스처 면을 구한다.
-     * @return target or zero / 대상 또는 0 */
-    int face() { return frame == null ? 0 : frame.faces[0]; }
+    /** Checks whether copying would read the destination image.
+     * 복사 대상 이미지를 원본으로 읽는지 확인한다.
+     * @param t destination texture / 대상 텍스처
+     * @param face texture face / 텍스처 면
+     * @param level mip level / 밉 단계
+     * @param layer array or volume slice / 배열 또는 입체의 층
+     * @return true on overlap / 겹치면 참 */
+    boolean reads(Texture t, int face, int level, int layer) {
+        return frame != null && frame.slots[0] == t && frame.faces[0] == face
+                && frame.levels[0] == level && frame.layers[0] == layer;
+    }
 
     /** Resolves a slot against current storage after redefinition.
      * 저장 공간을 재정의한 뒤 현재 슬롯의 정보를 구한다.

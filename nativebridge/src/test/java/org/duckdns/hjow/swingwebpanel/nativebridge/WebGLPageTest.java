@@ -2127,6 +2127,32 @@ public final class WebGLPageTest {
 
 
 
+    /** Copies one array layer to another and checks feedback errors.
+     * 다른 배열 층으로 복사하고 같은 층으로의 피드백 오류를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2CopyLayer() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],a=g.TEXTURE_2D_ARRAY,t=g.TEXTURE_2D,k=g.COLOR_ATTACHMENT0,f=g.FRAMEBUFFER,v=new Uint8Array(4);"
+                    + "var b=g.createTexture();g.bindTexture(a,b);g.texStorage3D(a,2,g.RGBA8,2,2,2);"
+                    + "g.bindFramebuffer(f,g.createFramebuffer());g.framebufferTextureLayer(f,k,b,0,0);"
+                    + "g.clearColor(1,0,1,1);g.clear(g.COLOR_BUFFER_BIT);g.copyTexSubImage3D(a,0,0,0,0,0,0,2,2);r.push(g.getError());"
+                    + "g.copyTexSubImage3D(a,0,0,0,1,0,0,2,2);g.framebufferTextureLayer(f,k,b,0,1);"
+                    + "function read(){g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,v);r.push(v.join('.'),g.getError())}read();"
+                    + "b=g.createTexture();g.bindTexture(t,b);g.copyTexImage2D(t,0,g.RGBA8,0,0,2,2,0);g.framebufferTexture2D(f,k,t,b,0);read();"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("1282,255.0.255.255,0,255.0.255.255,0", result, "CopyLayer");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

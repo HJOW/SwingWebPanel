@@ -68,6 +68,8 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void, CopyTexSubImage3D, (unsigned, int, int, int, int, int, int, int, int)) \
+    X(void, CopyTexImage2D, (unsigned, int, unsigned, int, int, int, int, int)) \
     X(void, TexStorage2D, (unsigned, int, unsigned, int, int)) \
     X(void, TexStorage3D, (unsigned, int, unsigned, int, int, int)) \
     X(void, FramebufferTextureLayer, (unsigned, unsigned, unsigned, int, int)) \
@@ -797,8 +799,8 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 92: case 94: arity = 4; break;
         case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
         case 128: case 20: arity = 6; break;
-        case 134: case 129: case 55: case 56: case 104: arity = 8; break;
-        case 113: arity = 9; break;
+        case 136: case 134: case 129: case 55: case 56: case 104: arity = 8; break;
+        case 135: case 113: arity = 9; break;
         case 131: case 132: arity = 11; break;
         default: break;
     }
@@ -1288,16 +1290,22 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             break;
 
 
-        case 104: {
-            if (object != TEXTURE_2D && (object < 0x8515 || object > 0x851a)) return 0x500;
+        case 135: case 136: case 104: {
+            int volume = op == 135, define = op == 136;
+            if (op != 104 && !s->CopyTexSubImage3D) return 0x502;
+            if (volume ? object != 0x806f && object != 0x8c1a : object != TEXTURE_2D && (object < 0x8515 || object > 0x851a)) return 0x500;
+            if (volume && (v[8] < 0 || v[8] >= 4096)) return 0x501;
             if (param > 12 || v[2] < 0 || v[3] < 0 || v[4] < 0 || v[5] < 0 || v[6] < 1 || v[7] < 1
-                    || v[2] > (4096 >> param) - v[6] || v[3] > (4096 >> param) - v[7]
+                    || (define ? v[6] > (4096 >> param) : v[2] > (4096 >> param) - v[6]) || v[3] > (4096 >> param) - v[7]
                     || v[4] > (s->userFbo ? 4096 : s->width) - v[6]
                     || v[5] > (s->userFbo ? 4096 : s->height) - v[7]) return 0x501;
             int binding = 0;
-            s->GetIntegerv(object == TEXTURE_2D ? 0x8069 : 0x8514, &binding);
+            s->GetIntegerv(volume ? (object == 0x806f ? 0x806a : 0x8c1d)
+                    : (object == TEXTURE_2D ? 0x8069 : 0x8514), &binding);
             if (!binding || (unsigned)binding == s->texture) return 0x502;
-            s->CopyTexSubImage2D(object, v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
+            if (volume) s->CopyTexSubImage3D(object, v[1], v[2], v[3], v[8], v[4], v[5], v[6], v[7]);
+            else if (define) s->CopyTexImage2D(object, v[1], (unsigned)v[2], v[4], v[5], v[6], v[7], 0);
+            else s->CopyTexSubImage2D(object, v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
             break;
         }
         default: return 0x0500;
