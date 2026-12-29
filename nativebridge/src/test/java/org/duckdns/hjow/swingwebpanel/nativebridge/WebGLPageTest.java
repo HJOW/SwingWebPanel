@@ -2885,6 +2885,31 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks an indexed vector in a constant switch label and a dynamic expression.
+     * switch의 상수 레이블과 동적 식에 쓴 벡터 첨자를 대조한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2ConstantCase() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],p=program(g,'uniform int key;void main(){const ivec3 values=ivec3(4,5,6);"
+                    + "const int index=1+int(false);color=vec4(1.,0.,0.,1.);switch(key){case values[index]:"
+                    + "color=vec4(0.,float(values[key-5]-3),0.,1.);break;default:break;}}');"
+                    + "g.uniform1i(g.getUniformLocation(p,'key'),5);r.push(pixel(),g.getError());"
+                    + "g.uniform1i(g.getUniformLocation(p,'key'),6);r.push(pixel(),g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0.255.0.255,0,255.0.0.255,0", result, "ConstantCase");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

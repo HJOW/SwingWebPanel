@@ -77,7 +77,9 @@ final class WebGLVectorIndices {
                         if (type.startsWith("mat")) rows[end] = type.charAt(type.length() - 1) - '0';
                     }
                 }
-                boolean dynamic = size >= 2 && size <= 4 && !NUMBER.matcher(text).region(i + 1, end).matches();
+                // case 레이블의 첨자는 컴파일러가 상수식으로 검증하므로 함수 호출을 삽입하지 않는다.
+                boolean dynamic = size >= 2 && size <= 4 && !NUMBER.matcher(text).region(i + 1, end).matches()
+                        && WebGLArraySizes.checkedEnd(text, i) != end;
                 wrapped[depth++] = dynamic;
                 out.append(ch);
                 if (dynamic) out.append("webgl_at").append(size).append("((");

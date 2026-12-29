@@ -3660,8 +3660,12 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
           - [x] P74-04-b2d5b. WebGLPrograms·WebGLArraySizes에서 벡터·행렬의 동적 첨자를 검사하고 경계를 제한한다. vector-dynamic-indexing의 읽기·쓰기·중첩 사례 및 배열 범위 회귀를 대조한다.
       - [ ] P74-04-b2e. WebGLConformanceTest에서 변경 후 전체 실행 결과를 구간별로 합산하고 dEQP 기능별 실패와 시간 초과를 분리한다. docs/progress에 장치와 재실행 별도 결과를 기록한다.
         - [x] P74-04-b2e1. WebGLConformanceTest와 PageRuntime에서 프레임의 작업 한도와 전체 페이지 대기를 구분하고 uninitialized-test-2 및 긴 공통 시험을 측정한다. 제품 기본 한도를 유지한다.
-        - [ ] P74-04-b2e2. WebGLConformanceTest·WebGLPrograms에서 deqp/data의 15개 원본을 전체 재실행하고 각 셰이더 판정과 기본 glsl3 입력을 대조한다.
+        - [x] P74-04-b2e2. WebGLConformanceTest·WebGLPrograms에서 deqp/data의 15개 원본을 전체 재실행하고 각 셰이더 판정과 기본 glsl3 입력을 대조한다.
         - [ ] P74-04-b2e3. WebGLConformanceTest에서 기능별 dEQP의 상태 조회·버퍼·그리기·셰이더·텍스처 등 장시간 대표 입력을 다시 실행한다. 기본·진단·실제 오류를 나눠 기록한다.
+          - [ ] P74-04-b2e3a. WebGLState·WebGLFramebuffers·WebGLContext에서 블렌드 인자와 내부 형식별 샘플 수를 대조한다. integerstatequery와 internalformatquery 원본을 검증한다.
+          - [ ] P74-04-b2e3b. WebGLFramebuffers·WebGLQueries에서 drawBuffers·무효화·연결 조회 및 동기화 대기 인수를 검증한다. negativebufferapi·negativefragmentapi·negativestateapi와 공통 회귀를 실행한다.
+          - [ ] P74-04-b2e3c. WebGLTextures·WebGLBuffers에서 크기·형식 오류와 미완성 프레임버퍼의 인덱스 그리기 검사를 대조한다. negativetextureapi와 negativevertexarrayapi를 재실행한다.
+          - [ ] P74-04-b2e3d. WebGLConformanceTest로 장시간 대표 사례와 상태 조회 잔여 실패를 분류하고 실제 렌더링 오류와 시간·단계 초과를 구분한다.
         - [ ] P74-04-b2e4. docs/progress에서 WebGL 1.0.4 전수와 2.0.0 구간별 목록의 누락·중복 및 재시험 상태를 추적하고 실기 결과와 남은 오류를 구분한다.
 
 ### P75. 데스크톱 설정, 선택 배포와 통합 검증
