@@ -394,3 +394,5 @@ Windows에서 1×1×2 배열은 추가 밉 단계가 없는데도 생성 명령�
 ### 프레임버퍼와 표본 해소 (2026-12-29)
 
 Windows x64 6u45에서 166 기준 Khronos 2.0.1의 필터 `conformance2/(renderbuffers/(multisample|readbuffer)|rendering/(blitframebuffer|multisampling|framebuffer-to-texture))|context-attributes-alpha-depth-stencil-antialias`로 22개를 선택해 모두 통과했다. `-Dswp.khronos.ms=26000`을 사용했다. 기본 화면 해소에 실패하던 2건을 포함해 blitframebuffer-resolve-to-back-buffer 30건과 framebuffer-to-texture 12건을 확인했다. 색상의 비트 수와 실제 저장 형식은 기본 화면의 alpha 설정에 따르며, 멀티샘플 대상 간 형식이 맞지 않으면 거부한다. 버퍼 무효화 힌트는 영역과 연결 지점을 검증하고 초기화된 내용을 유지한다. SDK 원본 invalidate-framebuffer 41건을 165에서 확인했다.
+
+기본 antialias 요청 시 ES 3 장치에서 4배 색상·깊이·스텐실 저장소와 읽기 전용 단일 표본 이미지를 둔다. ES 2 장치, 최초 8388608화소 초과 또는 할당 실패에서는 단일 표본을 사용한다. 멀티샘플 화면을 33554432표본보다 크게 확대하면 문맥이 손실된다. 크기 변경, 합성, 가위 영역 밖 읽기와 복사 뒤에도 실제 장치 할당값을 보고한다. 166의 Windows 6u45와 WSLg 17 x64에서 BridgeWebGL 각 90건과 BridgeVisibleGraphics 각 1건을 통과했다. 1.0.4의 `context-attributes|conformance/(canvas|context|renderbuffers)/|conformance/rendering/(rendering-sampling-feedback-loop|preserve|draw-)` 52개도 Windows에서 모두 통과했다. ARM64 실기 결과는 없다.

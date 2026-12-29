@@ -3609,7 +3609,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P74-03-b3. WebGLContext·WebGLTextures와 장치에 샘플러의 생성·바인딩·설정·삭제를 구현하고 단위별 표본, 필터 제한, 문맥 복원 후 무효화를 확인한다.
       - [x] P74-03-b3a. WebGLSamplers·WebGLTextures·surface.c에서 샘플러 생성·삭제·소유권과 설정·필터 우선순위·복원을 대조한다.
       - [x] P74-03-b3b. 3D·배열과 깊이·비교 모드, 정수 형식과 샘플러의 조합을 원본 incompatible-texture-type-for-sampler 및 samplers 페이지에서 재검증한다.
-  - [ ] P74-03-c. 읽기와 그리기 바인딩 분리, 다중 색상·깊이·스텐실과 멀티샘플·복사를 확인한다.
+  - [x] P74-03-c. 읽기와 그리기 바인딩 분리, 다중 색상·깊이·스텐실과 멀티샘플·복사를 확인한다.
     - [x] P74-03-c1. WebGLFramebuffers·WebGLContext·surface.c에서 READ_FRAMEBUFFER와 DRAW_FRAMEBUFFER를 분리하고 readBuffer·drawBuffers와 기본 버퍼 상태를 연결한다. 상태 질의, 삭제 후 복원과 복수 출력의 읽기를 대조한다.
       - [x] P74-03-c1a. WebGLFramebuffers·WebGLPixels와 surface.c에 읽기·쓰기 바인딩을 분리한다. 다른 두 프레임버퍼의 색상, 연결 변경·삭제 및 캔버스 합성 뒤 복원을 WebGLPageTest에서 비교한다.
       - [x] P74-03-c1b. WebGLFramebuffers·WebGLState·WebGLContext와 장치에서 색상 연결과 readBuffer·drawBuffers를 지원한다. 다중 출력 화소와 기본 버퍼의 BACK·NONE 복원 및 원본 gl-get-calls를 확인한다.
@@ -3622,9 +3622,9 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
         - [x] P74-03-c2b1. WebGLFramebuffers·CanvasGraphics와 surface.c에서 사용자 버퍼의 색상·깊이·스텐실과 기본 단일 표본 대상 복사를 확인한다. 경계 반전·형식 불일치 및 framebuffer-to-texture를 검증한다.
         - [x] P74-03-c2b2. P74-03-c3의 기본 멀티샘플 화면 구현 뒤 blitframebuffer-resolve-to-back-buffer를 포함해 원본 21개를 다시 검증한다.
       - [x] P74-03-c2c. WebGLFramebuffers와 WebGLContext에 invalidateFramebuffer·invalidateSubFramebuffer의 대상·배열·범위 검사를 구현한다. 버리기 힌트 뒤 초기화 보장과 원본 invalidate-framebuffer를 확인한다.
-    - [ ] P74-03-c3. CanvasGraphics·WebGLContext와 장치의 기본 버퍼에서 antialias 요청과 실제 표본 수를 확인한다. context-attributes-alpha-depth-stencil-antialias와 합성·크기 변경을 대조한다.
+    - [x] P74-03-c3. CanvasGraphics·WebGLContext와 장치의 기본 버퍼에서 antialias 요청과 실제 표본 수를 확인한다. context-attributes-alpha-depth-stencil-antialias와 합성·크기 변경을 대조한다.
       - [x] P74-03-c3a. surface.c와 WebGLContext·WebGLFramebuffers에서 ES 3 기본 화면의 실제 표본 수와 별도 읽기 이미지를 연결한다. 크기 변경, 읽기·복사·합성 및 blit 대상 제한을 WebGLPageTest에서 검증한다.
-      - [ ] P74-03-c3b. Khronos의 context-attributes-alpha-depth-stencil-antialias와 WebGL 1·2 원본, WebGLPageTest와 GraphicsWindowTest를 다시 확인한다. WebGL 1 및 장치별 대체 동작을 기록한다.
+      - [x] P74-03-c3b. Khronos의 context-attributes-alpha-depth-stencil-antialias와 WebGL 1·2 원본, WebGLPageTest와 GraphicsWindowTest를 다시 확인한다. WebGL 1 및 장치별 대체 동작을 기록한다.
   - [ ] P74-03-d. 질의와 동기화 명령의 초기 상태, 결과, 대기 한도 및 문맥 수명과 폐기 시점을 확인한다.
     - [ ] P74-03-d1. WebGLContext·WebGLQueries·surface.c에 WebGLQuery 객체, 가시성 및 변환 피드백 기본 요소 수 질의를 연결한다. 시작·종료·중복·삭제·복원과 결과의 이벤트 루프 경계를 원본 query·offscreencanvas-query에서 확인한다.
     - [ ] P74-03-d2. WebGLQueries·surface.c에 WebGLSync와 fenceSync·clientWaitSync·waitSync를 구현한다. 대기 한도, 작업 큐 전환 뒤 완료와 삭제·문맥 손실·폐기 및 원본 sync-webgl-specific·offscreencanvas-sync를 확인한다.
