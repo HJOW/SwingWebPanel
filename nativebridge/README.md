@@ -22,3 +22,17 @@ Windows x64에서 `nativebridge\fixtures.bat`을 실행하면 설치된 Media Fo
 ## Linux 미디어 빌드
 
 GStreamer 1.x 코어와 app 개발 헤더가 필요합니다. 기본값은 `pkg-config --cflags gstreamer-app-1.0`입니다. 교차 빌드 시 대상별 헤더 경로를 `GST_CFLAGS_X64`, `GST_CFLAGS_ARM64`로 전달하거나 두 대상에서 같은 헤더를 사용할 수 있으면 `GST_CFLAGS`를 지정하십시오. 실행 시 시스템의 GStreamer와 플러그인만 조회합니다. 패키지를 설치하거나 코덱을 배포하지 않습니다.
+
+## Linux 재생 시험 자료
+
+저장소 루트에서 시험용 GStreamer의 `gst-launch-1.0`과 base·good 요소를 사용할 수 있는 셸에서 다음 명령으로 생성합니다. 디코더와 시험 파일은 제품에 포함하지 않습니다.
+
+```sh
+export GST_PLUGIN_PATH=$LD_LIBRARY_PATH/gstreamer-1.0 GST_REGISTRY=$HOME/.cache/swp-native/test-registry3
+mkdir -p nativebridge/build/fixtures
+cd nativebridge/build/fixtures
+for codec in vp8 vp9; do
+gst-launch-1.0 -q -e webmmux name=mux ! filesink location=colors-$codec.webm concat name=c ! videoconvert ! video/x-raw,format=I420,width=160,height=96,framerate=30/1 ! ${codec}enc deadline=1 keyframe-max-dist=10 ! queue ! mux.video_0 videotestsrc num-buffers=30 pattern=red ! c. videotestsrc num-buffers=30 pattern=blue ! c. || exit 1
+done
+gst-launch-1.0 -q -e webmmux name=mux ! filesink location=pulses-vp8.webm videotestsrc num-buffers=60 pattern=green ! video/x-raw,format=I420,width=160,height=96,framerate=30/1 ! vp8enc deadline=1 ! queue ! mux.video_0 concat name=c ! audio/x-raw,rate=48000,channels=2 ! audioconvert ! opusenc ! queue ! mux.audio_0 audiotestsrc num-buffers=50 samplesperbuffer=480 wave=silence ! c. audiotestsrc num-buffers=50 samplesperbuffer=480 wave=square ! c. audiotestsrc num-buffers=100 samplesperbuffer=480 wave=silence ! c.
+```

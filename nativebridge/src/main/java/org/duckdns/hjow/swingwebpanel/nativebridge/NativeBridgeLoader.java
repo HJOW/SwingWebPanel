@@ -193,6 +193,22 @@ class NativeBridgeLoader {
      * @return decoder and container flags / 디코더와 컨테이너 비트 */
     private static native int linuxDecoders();
 
+    /** Opens a GStreamer reader on the owner thread. / 소유 스레드에서 GStreamer 판독기를 연다.
+     * @param data encoded memory or null / 메모리 입력 또는 null
+     * @param path UTF-8 spool path or null / UTF-8 임시 파일 경로 또는 null
+     * @param metadata dimensions, duration, sample rate and channels / 크기, 시간, 표본율과 채널 수
+     * @return status code / 결과 코드 */
+    static native int linuxOpen(byte[] data, byte[] path, long[] metadata);
+
+    /** Fetches one BGRx frame. / BGRx 영상 한 장을 읽는다.
+     * @param time ticks of 100 ns / 100 ns 단위의 시각
+     * @param pixels RGB destination / RGB 대상
+     * @return status code / 결과 코드 */
+    static native int linuxFrame(long time, int[] pixels);
+
+    /** Stops the thread's pipelines. / 현재 스레드의 파이프라인을 종료한다. */
+    static native void linuxClose();
+
     /** Opens a memory or file resource on the owning thread.
      * 소유 스레드에서 메모리나 파일 자원을 연다.
      * @param data memory bytes or null / 메모리 바이트 또는 null

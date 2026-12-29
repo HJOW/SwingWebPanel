@@ -1,5 +1,13 @@
 /* GStreamer 1.x discovery. No mandatory media dependency at library load time. */
+#define _POSIX_C_SOURCE 200809L
 #include <jni.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <dlfcn.h>
 #include <pthread.h>
 #include <gst/app/gstappsink.h>
@@ -10,10 +18,20 @@
     X(gst_init_check) X(gst_element_factory_find) X(gst_object_unref) \
     X(gst_element_factory_list_get_elements) X(gst_element_factory_list_filter) \
     X(gst_caps_from_string) X(gst_caps_unref) X(gst_plugin_feature_list_free)
-#define APP_API(X) X(gst_app_sink_try_pull_sample) X(gst_app_src_push_buffer)
+#define READER_API(X) \
+    X(gst_parse_launch) X(gst_bin_get_by_name) X(g_error_free) \
+    X(gst_element_set_state) X(gst_element_query_duration) X(gst_element_seek_simple) \
+    X(gst_buffer_new_allocate) X(gst_buffer_map) X(gst_buffer_unmap) X(gst_buffer_unref) \
+    X(gst_sample_unref) X(gst_sample_get_caps) X(gst_caps_get_structure) X(gst_structure_get_int) \
+    X(gst_sample_get_buffer) X(gst_element_get_bus) X(gst_bus_pop_filtered) \
+    X(gst_message_parse_error) X(gst_message_unref) X(gst_stream_error_quark) X(gst_core_error_quark)
+#define APP_API(X) X(gst_app_sink_try_pull_sample) X(gst_app_src_push_buffer) \
+    X(gst_app_src_set_callbacks) X(gst_app_src_set_size) X(gst_app_src_end_of_stream) \
+    X(gst_app_sink_is_eos)
 #define ENTRY(fn) __typeof__(&fn) fn;
 static struct {
     CORE_API(ENTRY)
+    READER_API(ENTRY)
     APP_API(ENTRY)
 } api;
 static pthread_once_t once = PTHREAD_ONCE_INIT;
@@ -46,6 +64,7 @@ static void discover(void) {
 #define CORE(fn) if (!(api.fn = dlsym(core, #fn))) return;
 #define APP(fn) if (!(api.fn = dlsym(app, #fn))) return;
     CORE_API(CORE)
+    READER_API(CORE)
     APP_API(APP)
     if (!api.gst_init_check(NULL, NULL, NULL) || !available("appsrc") || !available("appsink")
             || !available("decodebin") || !available("videoconvert")) return;
@@ -71,4 +90,257 @@ JNIEXPORT jint JNICALL LOADER(linuxDecoders)(JNIEnv *env, jclass cls) {
     (void)cls;
     pthread_once(&once, discover);
     return registry;
+}
+
+enum { OK = 0, UNSUPPORTED = -1, INVALID = -2, ACCESS = -3, LIMIT = -4 };
+typedef struct {
+    int fd;
+    guint8 *bytes;
+    gint64 length;
+    int mp4;
+} Input;
+
+typedef struct {
+    Input *input;
+    guint64 offset;
+    GstElement *pipeline;
+    GstAppSink *sink;
+    GstSample *sample;
+    int width, height;
+    gint64 duration;
+    GstClockTime start, end;
+} Reader;
+
+typedef struct {
+    Input input;
+    Reader video;
+} Movie;
+
+static __thread Movie *current;
+
+static int read_at(Input *input, guint64 offset, guint8 *out, gsize size) {
+    if (offset > (guint64)input->length || size > (guint64)input->length - offset) return 0;
+    if (input->bytes) {
+        memcpy(out, input->bytes + offset, size);
+        return 1;
+    }
+    /* 공유 파일 위치를 변경하지 않고 요청 구간만 읽는다. */
+    while (size) {
+        ssize_t n = pread(input->fd, out, size, (off_t)offset);
+        if (n <= 0) return 0;
+        out += n;
+        offset += n;
+        size -= n;
+    }
+    return 1;
+}
+
+static void feed(GstAppSrc *src, guint size, gpointer data) {
+    Reader *r = data;
+    guint64 left = r->input->length - r->offset;
+    if (!left || !size) {
+        api.gst_app_src_end_of_stream(src);
+        return;
+    }
+    if (size > 1024 * 1024) size = 1024 * 1024;
+    if (size > left) size = (guint)left;
+    GstBuffer *buffer = api.gst_buffer_new_allocate(NULL, size, NULL);
+    GstMapInfo map;
+    if (buffer && api.gst_buffer_map(buffer, &map, GST_MAP_WRITE)) {
+        int valid = read_at(r->input, r->offset, map.data, size);
+        api.gst_buffer_unmap(buffer, &map);
+        if (valid) {
+            r->offset += size;
+            api.gst_app_src_push_buffer(src, buffer);
+            return;
+        }
+    }
+    if (buffer) api.gst_buffer_unref(buffer);
+    api.gst_app_src_end_of_stream(src);
+}
+
+static gboolean reposition(GstAppSrc *src, guint64 offset, gpointer data) {
+    (void)src;
+    Reader *r = data;
+    if (offset > (guint64)r->input->length) return FALSE;
+    r->offset = offset;
+    return TRUE;
+}
+
+static void shutdown_reader(Reader *r) {
+    /* 스트리밍 스레드를 먼저 멈추고 콜백에서 참조하는 원본을 나중에 해제한다. */
+    if (r->pipeline) api.gst_element_set_state(r->pipeline, GST_STATE_NULL);
+    if (r->sample) api.gst_sample_unref(r->sample);
+    if (r->sink) api.gst_object_unref(r->sink);
+    if (r->pipeline) api.gst_object_unref(r->pipeline);
+    memset(r, 0, sizeof(*r));
+}
+
+static void destroy_movie(Movie *movie) {
+    if (!movie) return;
+    shutdown_reader(&movie->video);
+    if (movie->input.fd >= 0) close(movie->input.fd);
+    free(movie->input.bytes);
+    free(movie);
+}
+
+static int failure(Reader *r) {
+    GstBus *bus = api.gst_element_get_bus(r->pipeline);
+    GstMessage *message = api.gst_bus_pop_filtered(bus, GST_MESSAGE_ERROR);
+    int status = INVALID;
+    if (message) {
+        GError *error = NULL;
+        api.gst_message_parse_error(message, &error, NULL);
+        if (error) {
+            if ((error->domain == api.gst_stream_error_quark() && error->code == GST_STREAM_ERROR_CODEC_NOT_FOUND)
+                    || (error->domain == api.gst_core_error_quark() && error->code == GST_CORE_ERROR_MISSING_PLUGIN))
+                status = UNSUPPORTED;
+            api.g_error_free(error);
+        }
+        api.gst_message_unref(message);
+    }
+    api.gst_object_unref(bus);
+    return status;
+}
+
+static int next_sample(Reader *r) {
+    GstSample *sample = api.gst_app_sink_try_pull_sample(r->sink, 3 * GST_SECOND);
+    if (!sample) return failure(r);
+    if (r->sample) api.gst_sample_unref(r->sample);
+    r->sample = sample;
+    GstBuffer *buffer = api.gst_sample_get_buffer(sample);
+    if (!buffer || !GST_BUFFER_PTS_IS_VALID(buffer)) return INVALID;
+    r->start = GST_BUFFER_PTS(buffer);
+    GstClockTime length = GST_BUFFER_DURATION_IS_VALID(buffer) ? GST_BUFFER_DURATION(buffer) : 1;
+    if (length >= GST_CLOCK_TIME_NONE - r->start) return INVALID;
+    r->end = r->start + length;
+    return OK;
+}
+
+static int start_reader(Reader *r, Input *input) {
+    /* 사용자 문자열은 파이프라인에 넣지 않는다. 입력은 반드시 로컬 appsrc 하나다. */
+    char description[512];
+    snprintf(description, sizeof(description),
+            "appsrc name=src stream-type=random-access ! %s name=d d.video_0 ! "
+            "decodebin ! videoconvert ! video/x-raw,format=BGRx ! "
+            "appsink name=out sync=false max-buffers=3 enable-last-sample=false",
+            input->mp4 ? "qtdemux" : "matroskademux");
+    GError *error = NULL;
+    r->input = input;
+    r->pipeline = api.gst_parse_launch(description, &error);
+    if (error) {
+        api.g_error_free(error);
+        return UNSUPPORTED;
+    }
+    if (!r->pipeline) return UNSUPPORTED;
+    r->sink = (GstAppSink *)api.gst_bin_get_by_name((GstBin *)r->pipeline, "out");
+    GstAppSrc *src = (GstAppSrc *)api.gst_bin_get_by_name((GstBin *)r->pipeline, "src");
+    if (!src) return UNSUPPORTED;
+    static GstAppSrcCallbacks callbacks = { .need_data = feed, .seek_data = reposition };
+    api.gst_app_src_set_size(src, input->length);
+    api.gst_app_src_set_callbacks(src, &callbacks, r, NULL);
+    api.gst_object_unref(src);
+    if (!r->sink) return UNSUPPORTED;
+    if (api.gst_element_set_state(r->pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE)
+        return failure(r);
+    int status = next_sample(r);
+    if (status != OK) return status;
+    GstCaps *caps = api.gst_sample_get_caps(r->sample);
+    const GstStructure *format = caps ? api.gst_caps_get_structure(caps, 0) : NULL;
+    if (!format || !api.gst_structure_get_int(format, "width", &r->width)
+            || !api.gst_structure_get_int(format, "height", &r->height)
+            || r->width < 1 || r->height < 1 || (gint64)r->width * r->height > 16777216) return LIMIT;
+    if (!api.gst_element_query_duration(r->pipeline, GST_FORMAT_TIME, &r->duration)
+            || r->duration < 100) return INVALID;
+    return OK;
+}
+
+static int open_input(JNIEnv *env, Input *input, jbyteArray data, jbyteArray path) {
+    if ((!data) == (!path)) return INVALID;
+    if (data) {
+        input->length = (*env)->GetArrayLength(env, data);
+        if (input->length < 12) return INVALID;
+        input->bytes = malloc(input->length);
+        if (!input->bytes) return LIMIT;
+        (*env)->GetByteArrayRegion(env, data, 0, (jsize)input->length, (jbyte *)input->bytes);
+    } else {
+        char file[4096];
+        jsize n = (*env)->GetArrayLength(env, path);
+        if (n < 2 || n >= (jsize)sizeof(file)) return ACCESS;
+        (*env)->GetByteArrayRegion(env, path, 0, n, (jbyte *)file);
+        if (file[0] != '/' || memchr(file, 0, n)) return ACCESS;
+        file[n] = 0;
+        input->fd = open(file, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
+        struct stat info;
+        if (input->fd < 0 || fstat(input->fd, &info) != 0 || !S_ISREG(info.st_mode)) return ACCESS;
+        input->length = info.st_size;
+    }
+    guint8 signature[12];
+    if (!read_at(input, 0, signature, sizeof(signature))) return INVALID;
+    input->mp4 = !memcmp(signature + 4, "ftyp", 4);
+    if (!input->mp4 && memcmp(signature, "\x1a\x45\xdf\xa3", 4)) return UNSUPPORTED;
+    if (!(registry & (input->mp4 ? 1024 : 2048))) return UNSUPPORTED;
+    return OK;
+}
+
+JNIEXPORT jint JNICALL LOADER(linuxOpen)(JNIEnv *env, jclass cls, jbyteArray data,
+                                         jbyteArray path, jlongArray metadata) {
+    (void)cls;
+    if (current || !metadata || (*env)->GetArrayLength(env, metadata) < 5) return INVALID;
+    pthread_once(&once, discover);
+    if (!(registry & 31)) return UNSUPPORTED;
+    Movie *m = calloc(1, sizeof(Movie));
+    if (!m) return LIMIT;
+    m->input.fd = -1;
+    int status = open_input(env, &m->input, data, path);
+    if (status == OK) status = start_reader(&m->video, &m->input);
+    if (status != OK) {
+        destroy_movie(m);
+        return status;
+    }
+    current = m;
+    jlong result[5] = { m->video.width, m->video.height, m->video.duration / 100, 0, 0 };
+    (*env)->SetLongArrayRegion(env, metadata, 0, 5, result);
+    return OK;
+}
+
+static int locate(Reader *r, GstClockTime target) {
+    /* 짧은 순방향 이동은 큐를 소비한다. 역방향과 긴 이동은 큐를 비우고 다시 디코딩한다. */
+    if (target < r->start || (target > r->end && target - r->end > GST_SECOND / 4)) {
+        if (!api.gst_element_seek_simple(r->pipeline, GST_FORMAT_TIME,
+                GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_ACCURATE, target)) return INVALID;
+        return next_sample(r);
+    }
+    for (int i = 0; i < 128 && r->end <= target; ++i) {
+        int status = next_sample(r);
+        if (status != OK) return api.gst_app_sink_is_eos(r->sink) && target < (guint64)r->duration
+                && r->end + GST_MSECOND >= target ? OK : status;
+    }
+    return r->end <= target ? INVALID : OK;
+}
+
+JNIEXPORT jint JNICALL LOADER(linuxFrame)(JNIEnv *env, jclass cls, jlong time, jintArray pixels) {
+    (void)cls;
+    if (!current || time < 0 || !pixels) return INVALID;
+    Reader *r = &current->video;
+    int count = r->width * r->height;
+    if (time >= r->duration / 100 || (*env)->GetArrayLength(env, pixels) < count) return INVALID;
+    int status = locate(r, (GstClockTime)time * 100);
+    if (status != OK) return status;
+    GstBuffer *buffer = api.gst_sample_get_buffer(r->sample);
+    GstMapInfo map;
+    if (!api.gst_buffer_map(buffer, &map, GST_MAP_READ)) return INVALID;
+    /* 두 지원 ABI는 리틀 엔디언이며 BGRx의 하위 24비트가 Java RGB와 같다. */
+    if (map.size == (gsize)count * 4)
+        (*env)->SetIntArrayRegion(env, pixels, 0, count, (const jint *)map.data);
+    else status = INVALID;
+    api.gst_buffer_unmap(buffer, &map);
+    return status;
+}
+
+JNIEXPORT void JNICALL LOADER(linuxClose)(JNIEnv *env, jclass cls) {
+    (void)env;
+    (void)cls;
+    destroy_movie(current);
+    current = NULL;
 }
