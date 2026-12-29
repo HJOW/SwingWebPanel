@@ -89,6 +89,48 @@ final class WebGLArraySizes {
         return m.appendTail(result).toString();
     }
 
+    /** Explicit, numeric-sized arrays whose elements permit dynamic indexing.
+     * 동적 첨자를 허용하는 기본 형식의 크기가 명시된 배열이다. */
+    private static final Pattern DYNAMIC_ARRAY = Pattern.compile("\\b(?:bool|float|int|uint|[biu]?vec[234]|mat[234](?:x[234])?)"
+            + "\\s+([a-zA-Z_]\\w*)\\s*\\[\\s*([1-9][0-9]{0,2})\\s*\\]");
+    /** A single variable used as an index. / 첨자로 쓰인 단일 변수다. */
+    private static final Pattern DYNAMIC_USE = Pattern.compile("\\b([a-zA-Z_]\\w*)\\s*\\[\\s*([a-zA-Z_]\\w*)\\s*\\]");
+
+    /** Bounds individual integer variables using the actual array length in the shader's scope.
+     * 셰이더에서 해당 범위의 실제 배열 길이를 사용해 정수 변수 첨자를 제한한다.
+     * @param text source after size folding / 크기 접기 후 소스
+     * @return source with guarded accesses / 접근 범위를 제한한 소스 */
+    static String indices(String text) {
+        if (text.indexOf('[') < 0) return text;
+        Map<String, Boolean> arrays = new HashMap<String, Boolean>();
+        Matcher defs = DYNAMIC_ARRAY.matcher(text);
+        // 배열 선언 이름이 중복되면 자동 변환을 보류한다.
+        while (defs.find()) {
+            String name = defs.group(1);
+            boolean valid = !arrays.containsKey(name) && Integer.parseInt(defs.group(2)) <= WebGLUniforms.MAX_ARRAY;
+            arrays.put(name, Boolean.valueOf(valid));
+        }
+        if (arrays.isEmpty()) return text;
+        Matcher uses = DYNAMIC_USE.matcher(text);
+        StringBuffer out = new StringBuffer();
+        // 함수 호출이나 산술식은 여기에서 확장하지 않는다.
+        while (uses.find()) {
+            String name = uses.group(1);
+            if (!Boolean.TRUE.equals(arrays.get(name))) continue;
+            int before = uses.start() - 1;
+            // 이름이 같은 구조체 필드는 변환 대상이 아니다.
+            while (before >= 0 && text.charAt(before) <= ' ') before--;
+            if (before >= 0 && text.charAt(before) == '.') continue;
+            int at = text.indexOf('[', uses.start());
+            if (checkedEnd(text, at) == uses.end() - 1) continue;
+            uses.appendReplacement(out, name + "[webgl_atArray(" + uses.group(2) + "," + name + ".length())]");
+            if (out.length() > 65523) return null;
+        }
+        return uses.appendTail(out).toString();
+    }
+
+
+
     /** Prevents construction. / 인스턴스를 만들지 않는다. */
     private WebGLArraySizes() { }
 

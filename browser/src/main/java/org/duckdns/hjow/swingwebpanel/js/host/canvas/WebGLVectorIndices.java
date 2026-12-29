@@ -98,6 +98,12 @@ final class WebGLVectorIndices {
     static String helpers(String source) {
         if (source.indexOf("webgl_at") < 0) return source;
         StringBuilder out = new StringBuilder();
+        if (source.indexOf("webgl_atArray") >= 0) {
+            out.append("highp int webgl_atArray(highp int x,highp int n){return clamp(x,0,n-1);}\n");
+            out.append("highp uint webgl_atArray(highp uint x,highp int n){return min(x,uint(n-1));}\n");
+        }
+
+
         // 함수 호출 인수 평가를 한 번으로 유지하며 실수 첨자는 컴파일러가 거부한다.
         for (int n = 2; n <= 4; n++) {
             String name = "webgl_at" + n;

@@ -2908,7 +2908,7 @@ public final class WebGLPageTest {
                     + "test('vec2 v;float a[2];float f=v[int(a[i])];');test('vec2 v;v[webgl_at2(i)]=1.;');"
                     + "document.title=r.join(',')}");
             if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
-            Check.equal("0.255.0.255,0,false,false,false,false,false", result, "VectorGuard");
+            Check.equal("0.255.0.255,0,false,false,true,true,false", result, "VectorGuard");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);
@@ -3014,6 +3014,33 @@ public final class WebGLPageTest {
                     + "document.title=r.join(',')}");
             if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
             Check.equal("1281,1281,1286,1286,1286,0", result, "EmptyDraw");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
+    /** Checks bounds for fixed array variables and sampler restrictions.
+     * 길이가 고정된 배열의 변수 첨자와 샘플러 제약을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2ArrayGuard() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],p=program(g,'uniform int low;uniform uint high;uniform vec4 colors[4];"
+                    + "void main(){vec4 work[3];work[low]=colors[high];work[high]=vec4(1.,0.,0.,0.);color=work[0]+work[1];}');"
+                    + "g.uniform1i(g.getUniformLocation(p,'low'),-3);g.uniform1ui(g.getUniformLocation(p,'high'),99);"
+                    + "g.uniform4f(g.getUniformLocation(p,'colors[3]'),0,1,0,1);r.push(pixel(),g.getError());"
+                    + "var s=g.createShader(g.FRAGMENT_SHADER);g.shaderSource(s,'#version 300 es\\nprecision highp float;"
+                    + "uniform sampler2D tex[4];uniform int index;out vec4 c;void main(){c=texture(tex[index],vec2(0.));}');"
+                    + "g.compileShader(s);r.push(g.getShaderParameter(s,g.COMPILE_STATUS));"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0.255.0.255,0,false", result, "ArrayGuard");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);

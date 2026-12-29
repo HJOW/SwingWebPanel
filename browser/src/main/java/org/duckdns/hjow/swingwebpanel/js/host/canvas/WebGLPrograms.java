@@ -291,7 +291,8 @@ final class WebGLPrograms {
         if (clean != null) clean = WebGLShaderLoops.validate(clean, shader.es300);
         if (clean != null && !shader.es300 && shader.stage == 0x8b31) clean = WebGLUniforms.vertexIndices(clean);
         if (clean == null || java.util.regex.Pattern.compile("\\b_?webgl_").matcher(clean).find()) return;
-        if (shader.es300) clean = WebGLVectorIndices.guard(clean);
+        if (shader.es300) clean = WebGLArraySizes.indices(clean);
+        if (clean != null && shader.es300) clean = WebGLVectorIndices.guard(clean);
         if (clean == null || clean.indexOf('#') >= 0 || !bounded(clean, shader.es300)
                 || !shader.es300 && java.util.regex.Pattern.compile("\\b(while|do)\\b").matcher(clean).find()) return;
         // 다중 그리기 버퍼 확장을 제공하지 않으므로 출력은 첫 위치만 허용한다.
