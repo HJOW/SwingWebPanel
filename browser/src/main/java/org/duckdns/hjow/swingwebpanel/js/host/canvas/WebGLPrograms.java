@@ -93,6 +93,8 @@ final class WebGLPrograms {
         int attributes;
         /** Signed integer vertex inputs of the linked program. / 링크한 프로그램의 부호 있는 정수 입력이다. */
         int signedInputs;
+        /** Explicit attribute bindings retained across links. / 링크 사이에 유지하는 명시적 속성 바인딩이다. */
+        final java.util.Map<String, Integer> bindings = new java.util.HashMap<String, Integer>();
         /** Unsigned integer vertex inputs. / 부호 없는 정수 입력이다. */
         int unsignedInputs;
         /** Creates a program. / 프로그램을 만든다.
@@ -311,6 +313,11 @@ final class WebGLPrograms {
             p.log = "Shader invariance or uniform precision mismatch";
             return;
         }
+        Shader input = p.shaders.get(vertex);
+        if (input.es300 && !WebGLStage.disjoint(input.compiledSource, p.bindings, gl.object(25, 0, 0, null))) {
+            p.log = "Vertex input locations overlap or exceed available slots";
+            return;
+        }
         p.linked = gl.object(8, p.id, 0, null) == 1;
         p.log = gl.log(true, p.id);
         if (p.linked) {
@@ -402,7 +409,12 @@ final class WebGLPrograms {
             if (key.length() > (gl.second ? 1024 : 256) || !key.matches("[a-zA-Z_0-9.\\[\\]]*")) gl.fail(0x501);
             else if (name.startsWith("bind")) {
                 if (key.startsWith("gl_") || key.startsWith("webgl_") || key.startsWith("_webgl_")) gl.fail(0x502);
-                else gl.object(14, p.id, param, WebGLNames.driver(key));
+                else if (param < 0 || param >= gl.object(25, 0, 0, null)) gl.fail(0x501);
+                else if (gl.second && p.bindings.size() >= 4096 && !p.bindings.containsKey(key)) gl.fail(0x505);
+                else {
+                    gl.object(14, p.id, param, WebGLNames.driver(key));
+                    if (gl.second) p.bindings.put(key, Integer.valueOf(param));
+                }
             } else if (!p.linked) gl.fail(0x502);
             else if (!key.startsWith("webgl_") && !(fragment && key.startsWith("gl_"))) {
                 return Js.num(gl.object(fragment ? 17 : 15, p.id, 0, WebGLNames.driver(key)));

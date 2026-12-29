@@ -7,8 +7,8 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Compares the interface of two compiled WebGL 1 shader stages.
- * 컴파일한 두 WebGL 1 셰이더 단계의 인터페이스를 비교한다. */
+/** Compares the interface of two compiled WebGL shader stages.
+ * 컴파일한 두 WebGL 셰이더 단계의 인터페이스를 비교한다. */
 final class WebGLStage {
     /** Top-level declarations and precision changes. / 최상위 선언과 정밀도 변경이다. */
     private static final Pattern DECL = Pattern.compile("\\b(precision|invariant|varying|uniform)\\s+([^{};]+);");
@@ -82,6 +82,46 @@ final class WebGLStage {
             }
         }
         return result;
+    }
+
+    /** Vertex input declarations with an optional explicit location.
+     * 명시적 위치를 선택적으로 포함하는 정점 입력 선언이다. */
+    private static final Pattern INPUT = Pattern.compile(
+            "(?:layout\\s*\\(\\s*location\\s*=\\s*([0-9]{1,8})\\s*\\)\\s*)?in\\s+"
+            + "(?:(?:lowp|mediump|highp)\\s+)?(\\w+)\\s+([^;()]+)");
+
+    /** Checks input collisions before the device can remove inactive declarations.
+     * 장치가 비활성 선언을 제거하기 전에 정점 입력 위치의 충돌을 확인한다.
+     * @param text compiled ES 3 vertex source / 컴파일한 ES 3 정점 소스
+     * @param bindings API location assignments / API에서 지정한 위치
+     * @param limit attribute slots / 정점 위치 개수
+     * @return true if disjoint / 겹치지 않으면 참 */
+    static boolean disjoint(String text, Map<String, Integer> bindings, int limit) {
+        int level = 0, start = 0, used = 0;
+        // 최상위 선언만 검사해 함수 매개변수의 in을 제외한다.
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch == '{') level++;
+            if (ch == '}' && --level == 0) start = i + 1;
+            if (level != 0 || ch != ';') continue;
+            Matcher input = INPUT.matcher(text.substring(start, i).trim());
+            start = i + 1;
+            if (!input.matches()) continue;
+            String type = input.group(2);
+            int width = type.startsWith("mat") && type.length() > 3 ? type.charAt(3) - '0' : 1;
+            if (width < 1 || width > 4) return false;
+            // 셰이더에 명시한 위치를 API 바인딩보다 우선한다.
+            for (String name : input.group(3).split(",")) {
+                Integer slot = input.group(1) == null ? bindings.get(name.trim()) : Integer.valueOf(input.group(1));
+                if (slot == null) continue;
+                int first = slot.intValue();
+                if (first < 0 || first > limit - width) return false;
+                int bits = ((1 << width) - 1) << first;
+                if ((bits & used) != 0) return false;
+                used |= bits;
+            }
+        }
+        return true;
     }
 
     /** Matches this vertex stage against the fragment stage.
