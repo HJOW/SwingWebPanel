@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P68-03 (2026-12-29) ===
+
+현재 작업 번호: P68-03
+
+완료한 내용: 선택 Maven 프로필과 브라우저의 독립 공급자 탐색, 실행 JVM에 따른 자원 선택을 구현했다.
+
+변경 파일: pom.xml, nativebridge/{pom.xml,SystemBridge와 시험 2개}, browser의 NativeBridgeProvider·NativeBridges·NativeBridgesTest, AGENTS.md, 이 문서.
+
+검증 결과: mvn -B -o validate 기본 12개 모듈, -Pnativebridge -pl nativebridge -am verify 선택 빌드 성공. 쉼표 필터가 단일 문자열로 처리돼 0건으로 나온 결과는 제외했다. JRE 6u45 TestRunner로 기본 JAR의 페이지·오류 격리 1건과 video 없는 선택 JAR의 탐색·플랫폼 2건을 별도 실행해 통과했다. 변경 경로 sourcecheck 위반 0.
+
+미해결 사항: 네이티브 자원 및 기능은 후속 작업이다. WSL 사용자 캐시의 GCC 15로 x64·ARM64 빈 공유 라이브러리 링크를 확인했다.
+
+다음 작업 번호: P68-04-a.
+
 === P68-02 (2026-12-29) ===
 
 현재 작업 번호: P68-02
@@ -11038,6 +11052,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P68-03 | 선택 Maven 프로필과 브라우저의 독립 공급자 탐색, 실행 JVM에 따른 자원 선택을 구현했다.
 
 - 2026-12-29 | P68-02 | sourcecheck에 제한된 네이티브 파일 경로 및 전용 JNI 로더 예외와 허용·거부 자체 시험을 추가했다.
 

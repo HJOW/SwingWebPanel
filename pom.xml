@@ -222,6 +222,10 @@
   </build>
   <profiles>
     <profile>
+      <id>nativebridge</id>
+      <modules><module>nativebridge</module></modules>
+    </profile>
+    <profile>
       <id>jdk6-windows</id>
       <activation><os><family>Windows</family></os></activation>
       <properties>
