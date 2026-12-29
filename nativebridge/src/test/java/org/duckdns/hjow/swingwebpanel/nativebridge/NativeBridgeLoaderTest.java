@@ -27,14 +27,18 @@ public final class NativeBridgeLoaderTest {
         SystemBridge bridge = new SystemBridge();
         String path = bridge.libraryResource();
         int flags = NativeBridgeLoader.decoderFlags();
-        if (path == null || !path.startsWith("native/windows-")) {
-            Check.equal(0, flags, "Windows probe skipped");
+        if (path == null) {
+            Check.equal(0, flags, "Unsupported system");
             return;
         }
         Check.isNull(bridge.initialize(), "JNI after media discovery");
-        Check.equal(0, flags & ~1023, "known decoder flags");
+        boolean linux = path.startsWith("native/linux-");
+        Check.equal(0, flags & ~(linux ? 4095 : 1023), "known decoder flags");
+        if (linux && flags != 0) {
+            Check.isTrue((flags & 3072) != 0, "Linux container available");
+        }
         Check.equal(flags, NativeBridgeLoader.decoderFlags(), "repeat enumeration");
-        System.out.println("Media Foundation decoder flags: " + flags);
+        System.out.println((linux ? "GStreamer" : "Media Foundation") + " decoder flags: " + flags);
     }
 
     /** Counts initialization attempts and emulates linker responses.

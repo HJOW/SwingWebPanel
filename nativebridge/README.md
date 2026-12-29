@@ -18,3 +18,7 @@ sh nativebridge/build.sh
 ## Windows 재생 시험 자료
 
 Windows x64에서 `nativebridge\fixtures.bat`을 실행하면 설치된 Media Foundation 인코더를 사용해 `nativebridge/build/fixtures/` 아래에 160×96, 30fps, 2초 H.264 표본 두 개를 만듭니다. `colors.mp4`는 무음이고 `pulses.mp4`는 48kHz 스테레오 AAC의 왼쪽 채널에 시험 펄스 두 개를 넣습니다. 영상은 1초 지점에서 빨강에서 파랑으로 바뀝니다. 시험용 실행 파일과 자료는 제품에 포함하지 않습니다.
+
+## Linux 미디어 빌드
+
+GStreamer 1.x 코어와 app 개발 헤더가 필요합니다. 기본값은 `pkg-config --cflags gstreamer-app-1.0`입니다. 교차 빌드 시 대상별 헤더 경로를 `GST_CFLAGS_X64`, `GST_CFLAGS_ARM64`로 전달하거나 두 대상에서 같은 헤더를 사용할 수 있으면 `GST_CFLAGS`를 지정하십시오. 실행 시 시스템의 GStreamer와 플러그인만 조회합니다. 패키지를 설치하거나 코덱을 배포하지 않습니다.

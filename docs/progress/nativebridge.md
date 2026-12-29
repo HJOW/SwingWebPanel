@@ -56,3 +56,9 @@ Windows x64 JRE 6u45에서 MFTEnumEx로 두 번 열거한 비트 값은 893이�
 - Windows x64 JRE 6u45에서 같은 MP4를 파일과 메모리로 열어 0초·1.5초·0.2초의 화소와 길이를 대조했다. 두 음성 펄스의 간격과 역방향 탐색 후 위치는 오차 4프레임 이내였다. 음성 표본 항목이 미지원인 경우 영상은 유지했고 중간에 잘린 입력은 CORRUPT로 거부했다.
 - `SystemVideoProvider`는 등록된 디코더와 선언을 비교해 지원 가능성이 있으면 maybe를 반환한다. `WindowsVideoSource`는 첫 프레임을 실제로 얻은 뒤 재생 경로를 확정한다. AV1에서 첫 출력 속성 변경을 무조건 거부하던 문제를 수정한 뒤 selectable-vp8.webm, vp9-seek.webm, av1-hidden.webm 세 표본이 Windows에서 열렸다. 동적 해상도 변경은 추가 검증이 필요하다.
 - HTTP로 제공한 colors.mp4를 HTML video/source와 독립 VideoPlayer에서 열고 각각 탐색했다. 요청은 각 1회였다. 재생·일시정지, 두 소스 중 하나를 읽는 도중 종료, 남은 소스의 프레임과 스레드 종료를 확인했다. 두 JAR 구성의 AV1에서 WindowsVideoSource가 선택됐다. HEVC 등록과 실기, ARM64 실행, 다중 트랙과 사이트별 호환성은 확인하지 못했다.
+
+## P70-01-a Linux 시스템 조회 (2026-12-29)
+
+- [GStreamer 초기화](https://gstreamer.freedesktop.org/documentation/gstreamer/gst.html), [팩토리 목록 필터](https://gstreamer.freedesktop.org/documentation/gstreamer/gstelementfactory.html), [appsrc](https://gstreamer.freedesktop.org/documentation/app/appsrc.html), [appsink](https://gstreamer.freedesktop.org/documentation/app/appsink.html), [decodebin](https://gstreamer.freedesktop.org/documentation/playback/decodebin.html) 문서와 Ubuntu 26.04의 GStreamer 1.28.2 헤더를 대조했다. GStreamer 코어·app은 LGPL 2.1 이상 시스템 라이브러리다. 헤더로 함수 원형을 검사하고 실행 시 동적으로 심볼을 얻는다. 해당 라이브러리와 플러그인은 배포하지 않는다.
+- WSL x64 OpenJDK 17에서 별도 JVM 세 개로 시험했다. `LD_LIBRARY_PATH`에 열 수 없는 코어 파일을 먼저 두거나 기본 코어만 사용하면 결과는 0이었다. 별도 시험용 디렉터리에 Ubuntu base·good과 VPx·Opus·Vorbis 의존 파일을 풀어 `GST_PLUGIN_PATH`와 독립 `GST_REGISTRY`로 실행하면 3276이었다. MP4(1024), WebM(2048), VP8(4), VP9(8), Opus(64), Vorbis(128)다. 등록만으로 재생을 확정하지 않는다.
+- GCC 15로 두 ELF를 빌드했다. x64의 `readelf -d`에서 NEEDED는 libc.so.6 하나다. ARM64에서는 실행하지 못했다. GLib 2.88의 공통 64비트 리틀 엔디언 설정 헤더를 사용했다.

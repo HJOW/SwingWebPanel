@@ -170,16 +170,16 @@ class NativeBridgeLoader {
      * @return compiled identity / 빌드한 식별자 */
     private static native String identify();
 
-    /** Queries Windows decoder registration independently of graphics.
-     * 그래픽과 독립적으로 Windows 디코더 등록을 확인한다.
+    /** Queries system decoder registration independently of graphics.
+     * 그래픽과 독립적으로 시스템 디코더 등록을 확인한다.
      * @return media decoder flags, zero if unavailable / 디코더 비트 또는 미지원 시 0 */
     static int decoderFlags() {
         String path = new SystemBridge().libraryResource();
-        if (path == null || !path.startsWith("native/windows-") || INSTANCE.initialize(path) != null) {
+        if (path == null || INSTANCE.initialize(path) != null) {
             return 0;
         }
         try {
-            return windowsDecoders();
+            return path.startsWith("native/windows-") ? windowsDecoders() : linuxDecoders();
         } catch (LinkageError unavailable) {
             return 0;
         }
@@ -188,6 +188,10 @@ class NativeBridgeLoader {
     /** Enumerates installed Media Foundation decoders. / 설치된 Media Foundation 디코더를 열거한다.
      * @return supported subtype bits / 지원 입력 형식 비트 */
     private static native int windowsDecoders();
+
+    /** Checks the GStreamer 1.x registry. / GStreamer 1.x 등록 상태를 확인한다.
+     * @return decoder and container flags / 디코더와 컨테이너 비트 */
+    private static native int linuxDecoders();
 
     /** Opens a memory or file resource on the owning thread.
      * 소유 스레드에서 메모리나 파일 자원을 연다.

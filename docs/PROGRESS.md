@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P70-01-a (2026-12-29) ===
+
+현재 작업 번호: P70-01-a
+
+완료한 내용: Linux의 GStreamer·컨테이너와 디코더를 동적으로 조회한다.
+
+변경 파일: nativebridge의 build.sh, README, linux/media.c, 두 SO, NativeBridgeLoader 및 시험, SystemVideoProvider, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: GCC 15 x64·ARM64 빌드. WSL x64 JRE 17에서 코어 로드 실패·부분·별도 시험 구성 각 7건 통과 7건 생략, 플래그 0·0·3276. Windows JRE 6에서 13건 통과 1건 생략. sourcecheck 23개 위반 0.
+
+미해결 사항: Linux에서 영상·음성 열기와 비교하기 전에는 공급자를 노출하지 않는다. ARM64 실기 미확인.
+
+다음 작업 번호: P70-02-a, P70-01-b.
+
 === P69-02-c (2026-12-29) ===
 
 현재 작업 번호: P69-02-c
@@ -11234,6 +11248,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P70-01-a | Linux의 GStreamer·컨테이너와 디코더를 동적으로 조회한다.
 
 - 2026-12-29 | P69-02-c | Windows의 시스템 비디오 공급자를 브라우저와 VideoPlayer에 연결했다. 첫 프레임의 형식 변경을 다시 검사해 AV1 오류를 수정했다.
 

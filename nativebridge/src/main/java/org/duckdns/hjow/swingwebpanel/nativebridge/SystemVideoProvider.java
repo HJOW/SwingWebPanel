@@ -47,6 +47,7 @@ final class SystemVideoProvider implements VideoProvider {
     /** Queries the native layer lazily. / 필요할 때 네이티브 계층을 조회한다.
      * @return usable provider or null / 가용 공급자 또는 null */
     static SystemVideoProvider create() {
+        if (!System.getProperty("os.name", "").startsWith("Windows ")) return null;
         int flags = NativeBridgeLoader.decoderFlags();
         return (flags & (WEBM | MP4)) == 0 ? null : new SystemVideoProvider(flags);
     }

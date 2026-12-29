@@ -10,10 +10,16 @@ test -f "$JNI_HOME/include/linux/jni_md.h" || { echo 'Linux JNI headers required
 
 compile_bridge() {
     out=src/main/resources/native/linux-$1
+    case $1 in
+        x64) headers=${GST_CFLAGS_X64:-${GST_CFLAGS:-}} ;;
+        arm64) headers=${GST_CFLAGS_ARM64:-${GST_CFLAGS:-}} ;;
+    esac
+    if [ -z "$headers" ]; then headers=$(pkg-config --cflags gstreamer-app-1.0); fi
     mkdir -p "$out" "build/$1"
     "$2" ${CFLAGS:-} -std=c99 -fPIC -O2 -Wall -Wextra -Werror -shared -Wl,-z,defs,-z,relro,-z,now \
         -I"$JNI_HOME/include" -I"$JNI_HOME/include/linux" src/main/native/common/bridge.c \
-        -o "build/$1/libswpbridge.so"
+        $headers \
+        src/main/native/linux/media.c -ldl -pthread -o "build/$1/libswpbridge.so"
     cp "build/$1/libswpbridge.so" "$out/libswpbridge.so"
 }
 compile_bridge x64 "${CC_X64:-x86_64-linux-gnu-gcc}"
