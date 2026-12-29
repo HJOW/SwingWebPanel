@@ -230,8 +230,20 @@ final class WebGLBuffers {
      * @param value input / 입력
      * @return byte offset or negative on overflow / 위치 또는 범위 초과 시 음수 */
     private static int offset(JsValue value) {
-        double n = Ops.toNumber(value);
+        double n = pointer(value);
         return n < 0 || n > Integer.MAX_VALUE ? -1 : (int)n;
+    }
+
+    /** Converts Web IDL signed long long values before checking the implementation limit.
+     * 구현 한계를 검사하기 전에 Web IDL 부호 있는 64비트 정수로 변환한다.
+     * @param value numeric argument / 수치 인수
+     * @return truncated signed value / 소수부를 버린 부호 있는 값 */
+    private static double pointer(JsValue value) {
+        double n = Ops.toNumber(value);
+        if (Double.isNaN(n) || Double.isInfinite(n)) return 0;
+        // 부호가 있는 나머지를 사용해 작은 음수의 정밀도를 유지한다.
+        n = (n < 0 ? Math.ceil(n) : Math.floor(n)) % 0x1p64;
+        return n >= 0x1p63 ? n - 0x1p64 : n < -0x1p63 ? n + 0x1p64 : n;
     }
 
     /** Copies an ArrayBuffer or a view's exact byte range. / 버퍼 또는 뷰의 정확한 바이트 범위를 복사한다.
@@ -394,7 +406,7 @@ final class WebGLBuffers {
         int first = indexed ? 0 : Ops.toInt32(args[1]);
         int count = Ops.toInt32(args[indexed ? 1 : 2]);
         int type = indexed ? Ops.toInt32(args[2]) : 0;
-        double start = indexed ? Ops.toNumber(args[3]) : first;
+        double start = indexed ? pointer(args[3]) : first;
         if (indexed) first = (int) start;
         if (mode < 0 || mode > 6 || indexed && type != 0x1401 && type != 0x1403) {
             gl.fail(0x500);

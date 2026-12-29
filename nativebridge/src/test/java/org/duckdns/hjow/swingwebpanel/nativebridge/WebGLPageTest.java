@@ -1083,6 +1083,8 @@ public final class WebGLPageTest {
                     + "g.uniform4fv(paint,{length:2147483648});r.push(g.getError());"
                     + "g.bufferData(g.ARRAY_BUFFER,16777217,g.STATIC_DRAW);r.push(g.getError(),g.getBufferParameter(g.ARRAY_BUFFER,g.BUFFER_SIZE));"
                     + "g.bufferSubData(g.ARRAY_BUFFER,4294967296,new Uint8Array(1));r.push(g.getError());"
+                    + "[Infinity,-Infinity,NaN,-.9,Math.pow(2,64),-1].forEach(function(o){"
+                    + "g.bufferSubData(g.ARRAY_BUFFER,o,new Uint8Array(1));r.push(g.getError())});"
                     + "g.drawArrays(g.TRIANGLES,2147483647,2);r.push(g.getError());"
                     + "g.bindFramebuffer(g.FRAMEBUFFER,h.createFramebuffer());r.push(g.getError());"
                     + "g.bindRenderbuffer(g.RENDERBUFFER,h.createRenderbuffer());r.push(g.getError());"
@@ -1095,7 +1097,7 @@ public final class WebGLPageTest {
                 if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
                 Check.skip("No accelerated device");
             }
-            Check.equal("1281,0,1281,1285,24,1281,1281,1282,1282,1282,1281,1282,255.0.255.255,0", result, "limits");
+            Check.equal("1281,0,1281,1285,24,1281,0,0,0,0,0,1281,1281,1282,1282,1282,1281,1282,255.0.255.255,0", result, "limits");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);

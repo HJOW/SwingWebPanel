@@ -3523,7 +3523,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
             - [x] P73-05-b5d8d2. CanvasGraphics·WebGLContext의 연속 draw에서 화면 게시를 합치고 동기 복사·보존·초기화·폐기 시점과 실제 Swing 출력을 확인한다. 원본 read-pixels-test와 many-draw-calls를 다시 실행한다.
             - [ ] P73-05-b5d8d3. 전체 textures·reading 결과와 남은 차이를 기록한다.
         - [ ] P73-05-b5d9. `WebGLState`, `WebGLContext`와 실행기에서 extensions·rendering·misc·more 등 나머지 페이지의 실패와 미완료를 대조한다. 전체 재실행 표를 보존하고 검증 범위를 갱신한다.
-          - [ ] P73-05-b5d9a. WebGLBuffers의 오프셋 변환을 큰 정수·무한대·NaN과 음수로 검사하고 bufferSubDataBadArgs 원본을 재실행한다.
+          - [x] P73-05-b5d9a. WebGLBuffers의 오프셋 변환을 큰 정수·무한대·NaN과 음수로 검사하고 bufferSubDataBadArgs 원본을 재실행한다.
           - [ ] P73-05-b5d9b. multisample-corruption의 대형 배열 검사와 완료 통지를 확인하고 실행 제한과 화소 불일치를 구분한다.
           - [ ] P73-05-b5d9c. WebGLConformanceTest로 전체 1.0.4와 1.0.3 포함 범위를 다시 대조하고 docs/progress의 원본별 상태와 기능 표를 갱신한다.
   - [x] P73-05-c. `WebGLPageTest`에서 실제 requestAnimationFrame으로 움직이는 삼각형의 시간별 화소와 종료 시 장치 해제를 검사한다. 2D·OffscreenCanvas·워커와 브리지 부재 회귀 시험을 대조한다.
