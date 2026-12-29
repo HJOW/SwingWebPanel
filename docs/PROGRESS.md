@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-04-b2d4 (2026-12-29) ===
+
+현재 작업 번호: P74-04-b2d4
+
+완료한 내용: Windows Radeon ES 3 가변 RGBA8의 부분 밉 체인에 한해 그리기 중 임시 GPU 복사본을 사용하고 원래 연결을 복구한다.
+
+변경 파일: WebGLTextures, surface.c, 네 플랫폼 DLL·SO, WebGLPageTest, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: MSVC와 GCC 네 대상 빌드 성공. BridgeWebGL2PartialMip Windows JRE 6·Linux JRE 17 각각 1/1, SDK 2.0.0 mip185 2/2(40개 검사). sourcecheck 두 파일 및 diff 검사 통과.
+
+미해결 사항: 보정은 Windows ATI Radeon의 비영 기준 단계 RGBA8 2D에 한정하며 그리기마다 추가 GPU 복사 비용이 있다. ARM64 실행 미확인.
+
+다음 작업 번호: P74-04-b2d5a.
+
 === P74-04-b2d3 (2026-12-29) ===
 
 현재 작업 번호: P74-04-b2d3
@@ -13572,6 +13586,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-04-b2d4 | Windows Radeon ES 3 가변 RGBA8의 부분 밉 체인에 한해 그리기 중 임시 GPU 복사본을 사용하고 원래 연결을 복구한다.
 
 - 2026-12-29 | P74-04-b2d3 | 활성 정수 출력의 색상 지우기 오류 및 연결 속성·블록 이름 질의 오류의 우선순위를 바로잡았다.
 

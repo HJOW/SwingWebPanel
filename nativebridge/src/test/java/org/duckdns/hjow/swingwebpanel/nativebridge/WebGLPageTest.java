@@ -2796,6 +2796,40 @@ public final class WebGLPageTest {
 
 
 
+    /** Tests derivative-based filtering with a nonzero base level.
+     * 기준 단계가 0이 아닐 때 미분값으로 선택한 축소 필터 화소를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2PartialMip() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[];c.width=2;c.height=2;g.viewport(0,0,2,2);"
+                    + SAMPLER.replace("pos;void main(){", "pos;varying vec2 uv;void main(){uv=pos*.5+.5;")
+                        .replace("tex;void main()", "tex;varying vec2 uv;void main()").replace("vec2(0.25,0.25)", "uv")
+                        .replace("1,-1,0,1", "3,-1,-1,3").replace("60,40", "0,0")
+                    + "function mip(b){g.bindTexture(t,g.createTexture());for(var j=0;j<3;j++){"
+                    + "var w=8>>j,d=new Uint8Array(w*w*4);for(var i=0;i<d.length;i+=4)d[i+j]=d[i+3]=255;"
+                    + "g.texImage2D(t,b+j,rgba,w,w,0,rgba,byteType,d)}"
+                    + "g.texParameteri(t,g.TEXTURE_BASE_LEVEL,b);g.texParameteri(t,g.TEXTURE_MAX_LEVEL,b+2);"
+                    + "g.texParameteri(t,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);g.texParameteri(t,g.TEXTURE_MAG_FILTER,g.LINEAR);"
+                    + "r.push(sample(),g.getError());g.generateMipmap(t);r.push(sample(),g.getError())}mip(0);mip(2);"
+                    + "var orig=g.getParameter(g.TEXTURE_BINDING_2D),f=g.createFramebuffer(),other=g.createTexture();"
+                    + "g.bindTexture(t,other);g.texImage2D(t,0,rgba,1,1,0,rgba,byteType,new Uint8Array([17,8,3,255]));"
+                    + "g.bindFramebuffer(g.READ_FRAMEBUFFER,f);g.framebufferTexture2D(g.READ_FRAMEBUFFER,g.COLOR_ATTACHMENT0,t,other,0);"
+                    + "g.bindTexture(t,orig);g.activeTexture(g.TEXTURE1);r.push(sample(),g.getParameter(g.ACTIVE_TEXTURE)==g.TEXTURE1);"
+                    + "g.activeTexture(g.TEXTURE0);r.push(g.getTexParameter(t,g.TEXTURE_BASE_LEVEL),g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0.0.255.255,0,255.0.0.255,0,0.0.255.255,0,255.0.0.255,0,17.8.3.255,true,2,0", result, "PartialMip");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

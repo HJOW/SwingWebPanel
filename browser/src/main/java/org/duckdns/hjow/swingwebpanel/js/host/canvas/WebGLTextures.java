@@ -32,6 +32,8 @@ final class WebGLTextures {
     private int active;
     /** Temporary bindings for incomplete textures. / 미완성 텍스처의 임시 바인딩이다. */
     private final int[] hidden = new int[32];
+    /** Device copies used for a single draw. / 한 번 그리기에 쓰는 장치 복사본이다. */
+    private final int[] copies = new int[32];
     /** Number of temporary replacements. / 임시 교체 수다. */
     private int changed;
     /** Bytes reserved by all levels. / 모든 단계에서 예약한 바이트다. */
@@ -307,6 +309,29 @@ final class WebGLTextures {
         return true;
     }
 
+    /** Counts sampled levels for a mutable RGBA8 texture with a missing prefix on affected drivers.
+     * 일부 드라이버에서 앞 단계가 비어 있는 가변 RGBA8 텍스처의 표본 범위를 계산한다.
+     * @param t complete texture / 완성된 텍스처
+     * @param min effective minification filter / 유효 축소 필터
+     * @return level count, zero if no copy is needed / 단계 수이며 복사가 필요 없으면 0 */
+    private int partial(Texture t, int min) {
+        if ((floatCaps & 8) == 0 || !gl.second || t.target != 0x0de1 || t.immutable != 0
+                || t.base == 0 || t.base == t.max || min == 0x2600 || min == 0x2601) return 0;
+        Level base = t.levels[t.base];
+        if (base.type != 0x1401 || base.storage != 0x1908 && base.storage != 0x8058) return 0;
+        int end = Math.min(t.max, t.base + 31 - Integer.numberOfLeadingZeros(Math.max(base.width, base.height)));
+        if (end == t.base) return 0;
+        // 앞 단계가 일치하는 연속 체인은 장치가 그대로 축소할 수 있다.
+        for (int i = t.base - 1; i >= 0; i--) {
+            Level previous = t.levels[i], next = t.levels[i + 1];
+            if (previous == null || previous.storage != base.storage || previous.type != base.type
+                    || Math.max(1, previous.width / 2) != next.width || Math.max(1, previous.height / 2) != next.height) {
+                return end - t.base + 1;
+            }
+        }
+        return 0;
+    }
+
     /** Validates sampler aliases and temporarily unbinds incomplete textures.
      * 샘플러 중복을 검사하고 미완성 텍스처를 일시 해제한다.
      * @param p current program / 현재 프로그램
@@ -351,13 +376,45 @@ final class WebGLTextures {
         for (int i = 0; i < targets.length; i++) {
             if (targets[i] == 0) continue;
             Texture t = units[i][targets[i] - 1];
-            if (t != null && !complete(t, gl.second ? gl.samplers.bound(i) : null)) {
-                hidden[changed++] = 4 * i + targets[i] - 1;
-                if (!gl.vertex(53, new int[] { 0x84c0 + i, 0 }, null)
-                        || !gl.vertex(52, new int[] { t.target, 0 }, null)) {
+            if (t == null) continue;
+            WebGLSamplers.Sampler sampler = gl.second ? gl.samplers.bound(i) : null;
+            boolean usable = complete(t, sampler);
+            int levels = usable ? partial(t, sampler == null ? t.min : (int)sampler.values[1]) : 0;
+            if (usable && levels == 0) continue;
+            hidden[changed++] = 4 * i + targets[i] - 1;
+            if (!gl.vertex(53, new int[] { 0x84c0 + i, 0 }, null)) {
+                restore();
+                return false;
+            }
+            if (levels > 0) {
+                int shared = 0;
+                // 동일 원본을 여러 단위에서 읽을 때 임시 저장소는 한 번만 만들고 역순 복구 시 마지막에 해제한다.
+                for (int j = 0; j < changed - 1; j++) {
+                    int pair = hidden[j];
+                    if (copies[j] != 0 && units[pair / 4][pair % 4] == t) {
+                        shared = copies[j];
+                        break;
+                    }
+                }
+                if (shared != 0) {
+                    if (!gl.vertex(52, new int[] { t.target, shared }, null)) {
+                        restore();
+                        return false;
+                    }
+                    continue;
+                }
+
+
+                Level base = t.levels[t.base];
+                int[] values = { t.base, levels, base.width, base.height, Float.floatToIntBits(t.minLod), Float.floatToIntBits(t.maxLod) };
+                if (!gl.vertex(160, values, null)) {
                     restore();
                     return false;
                 }
+                copies[changed - 1] = values[0];
+            } else if (!gl.vertex(52, new int[] { t.target, 0 }, null)) {
+                restore();
+                return false;
             }
         }
         return true;
@@ -372,6 +429,10 @@ final class WebGLTextures {
             Texture t = units[pair / 4][pair % 4];
             gl.object(53, 0x84c0 + pair / 4, 0, null);
             gl.object(52, t.target, t.id, null);
+            if (copies[changed] != 0) {
+                gl.object(51, copies[changed], 0, null);
+                copies[changed] = 0;
+            }
         }
         gl.object(53, 0x84c0 + active, 0, null);
     }

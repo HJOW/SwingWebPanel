@@ -234,6 +234,10 @@ static const char *configure(Surface *s, int major, char *info, size_t count) {
     s->clearDepth = 1;
     s->PixelStorei(0x0cf5, 1);
     if (version[10] >= '3') s->textureCaps |= 4;
+#ifdef _WIN32
+    /* Windows Radeon의 가변 부분 밉 체인에만 별도 표본 읽기를 사용한다. */
+    if (major >= 3 && strstr(vendor, "ATI Technologies") && strstr(renderer, "Radeon")) s->textureCaps |= 8;
+#endif
     s->GenTextures(1, &s->texture);
     s->BindTexture(TEXTURE_2D, s->texture);
     s->TexParameteri(TEXTURE_2D, 0x2801, 0x2600);
@@ -868,7 +872,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 148: case 133: case 130: case 123: case 22: case 23: case 24: case 40: case 83: case 90: case 91:
         case 92: case 94: arity = 4; break;
         case 143: case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
-        case 128: case 20: arity = 6; break;
+        case 160: case 128: case 20: arity = 6; break;
         case 136: case 134: case 129: case 55: case 56: case 104: arity = 8; break;
         case 135: case 113: arity = 9; break;
         case 131: case 132: arity = 11; break;
@@ -1145,6 +1149,57 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             s->BindTexture(object, param);
             break;
         case 53: s->ActiveTexture(object); break;
+        case 160: {
+            /* 비영 기준 단계부터 연속한 RGBA8 범위만 임시 불변 저장소에 복사한다. */
+            int base = v[0], levels = v[1], w = v[2], h = v[3], binding = 0, settings[4];
+            unsigned keys[] = { 0x2800, 0x2801, 0x2802, 0x2803 }, temp = 0, copy = 0;
+            if (!(s->textureCaps & 8) || !s->TexStorage2D) return 0x502;
+            if (base < 1 || base >= 12 || levels < 2 || levels > 13 - base || w < 1 || h < 1
+                    || w > (4096 >> base) || h > (4096 >> base) || (w | h) < (1 << (levels - 1))) return 0x501;
+            s->GetIntegerv(0x8069, &binding);
+            if (!binding || (unsigned)binding == s->texture) return 0x502;
+            for (int i = 0; i < 4; ++i) s->GetTexParameteriv(TEXTURE_2D, keys[i], &settings[i]);
+            s->GenFramebuffers(1, &temp);
+            s->GenTextures(1, &copy);
+            int error = (int)s->GetError();
+            if (!error && (!temp || !copy)) error = 0x505;
+            if (!error) {
+                s->BindFramebuffer(0x8ca8, temp);
+                s->BindTexture(TEXTURE_2D, copy);
+                error = (int)s->GetError();
+            }
+            if (!error) {
+                s->TexStorage2D(TEXTURE_2D, levels, 0x8058, w, h);
+                for (int i = 0; i < 4; ++i) s->TexParameteri(TEXTURE_2D, keys[i], settings[i]);
+                float low, high;
+                memcpy(&low, &v[4], sizeof(low));
+                memcpy(&high, &v[5], sizeof(high));
+                s->TexParameterf(TEXTURE_2D, 0x813a, low);
+                s->TexParameterf(TEXTURE_2D, 0x813b, high);
+                error = (int)s->GetError();
+            }
+            /* 각 단계가 읽기 가능한지 확인한 후 전체를 복사한다. 일부만 채운 복사본은 공개하지 않는다. */
+            for (int i = 0; !error && i < levels; i++) {
+                s->FramebufferTexture2D(0x8ca8, COLOR_ATTACHMENT0, TEXTURE_2D, (unsigned)binding, base + i);
+                error = (int)s->GetError();
+                if (!error && s->CheckFramebufferStatus(0x8ca8) != COMPLETE) error = 0x506;
+                if (error) break;
+                s->CopyTexSubImage2D(TEXTURE_2D, i, 0, 0, 0, 0, w, h);
+                error = (int)s->GetError();
+                if (w > 1) w /= 2;
+                if (h > 1) h /= 2;
+            }
+            s->BindFramebuffer(0x8ca8, s->readFbo ? s->readFbo : s->fbo);
+            if (temp) s->DeleteFramebuffers(1, &temp);
+            if (s->GetError()) return -1;
+            if (error) {
+                s->BindTexture(TEXTURE_2D, (unsigned)binding);
+                if (copy) s->DeleteTextures(1, &copy);
+                return error == 0x507 ? -1 : error;
+            }
+            result = (int)copy;
+            break;
+        }
         case 54:
             if (count != 3) return 0x0501;
             s->TexParameteri(object, param, v[2]);

@@ -420,3 +420,7 @@ es2b171의 1850~2668번은 799/819 통과했다. 실패한 20개는 canvas_sub_r
 위 고정 SDK의 `tests/conformance/more/functions/texImage2DHTML.html`은 다른 출처 이미지 i2의 비동기 완료만 기다리고 data PNG인 i의 완료를 확인하지 않은 채 그리기와 전송을 실행한다. Windows x64 JRE 6 단독 프로세스 반복에서 1.0.4는 4회 중 2회, 2.0.0은 진단용 7회 중 2회 통과했다. 후자의 실패 5회 모두 i에 대한 bitmapSource가 완전한 화소를 아직 받지 못해 INVALID_VALUE를 반환했다. 두 버전에서 i2 및 오염된 캔버스의 SecurityError 검사는 통과했다. 원본에 대기를 추가하거나 결과를 제외하지 않는다.
 
 WebGLPageTest의 BridgeWebGLImageReady는 두 버전에서 PNG를 할당한 직후 미완료 상태와 INVALID_VALUE를 검증한다. 이어서 같은 PNG의 load 이벤트를 기다려 이미지와 이를 그린 2D 캔버스 각각을 전송하고 프레임버퍼에서 빨간 화소를 읽는다. Windows x64와 Linux x64에서 모두 통과했다. 원본의 간헐 실패는 별도로 유지한다.
+
+### P74-04-b2d4 비영 기준 단계 (2026-12-29)
+
+Windows AMD Radeon ES 3에서 가변 RGBA8의 2~4단계만 채우고 8×8을 2×2로 축소하면 4단계 대신 2단계를 선택했다. 0~1단계까지 채우거나 불변 저장소를 사용한 대조군 및 Linux D3D12는 올바른 색이었다. Windows ATI Technologies Radeon 장치에서만 가변 RGBA8 2D 텍스처의 앞 단계가 누락되거나 일치하지 않고 축소 단계가 여럿이면 그리기 동안 GPU에서 해당 범위를 복사한다. 저장량과 복사 비용이 추가되며 다른 형식·큐브·입체 텍스처의 같은 장치 문제까지 검증하지 않았다. BridgeWebGL2PartialMip는 서로 다른 기본 단계, 재생성, 읽기 대상과 활성 텍스처 복구를 확인한다. SDK mip185의 mipmap-fbo와 tex-mipmap-levels는 40개 검사 모두 통과했다.
