@@ -1919,6 +1919,34 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks signed and unsigned attachments and readback offsets.
+     * 부호별 색상 연결과 읽기 위치를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2IntegerRead() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],t=g.TEXTURE_2D,f=g.FRAMEBUFFER,v=new Int32Array(6),a=new Uint32Array(6);g.bindTexture(t,g.createTexture());"
+                    + "g.bindFramebuffer(f,g.createFramebuffer());g.texImage2D(t,0,g.RGBA8I,1,1,0,g.RGBA_INTEGER,g.BYTE,null);"
+                    + "g.framebufferTexture2D(f,g.COLOR_ATTACHMENT0,t,g.getParameter(g.TEXTURE_BINDING_2D),0);g.clearBufferiv(g.COLOR,0,[7,-127,1,2,3],1);"
+                    + "g.readPixels(0,0,1,1,g.RGBA_INTEGER,g.INT,v,1);r.push(v.join('.'),g.getError());"
+                    + "g.readPixels(0,0,1,1,g.RGBA_INTEGER,g.INT,a);r.push(g.getError());"
+                    + "g.texImage2D(t,0,g.RG32UI,1,1,0,g.RG_INTEGER,g.UNSIGNED_INT,null);g.clearBufferuiv(g.COLOR,0,[4294967295,99,0,0]);"
+                    + "var b=g.PIXEL_PACK_BUFFER;g.bindBuffer(b,g.createBuffer());g.bufferData(b,24,g.STATIC_READ);"
+                    + "g.readPixels(0,0,1,1,g.RGBA_INTEGER,g.UNSIGNED_INT,4);g.getBufferSubData(b,0,a);r.push(a.join('.'),g.getError());"
+                    + "g.clearBufferfv(g.COLOR,0,[0,0,0,1]);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0.-127.1.2.3.0,0,1282,0.4294967295.99.0.1.0,0,1282", result, "IntegerRead");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

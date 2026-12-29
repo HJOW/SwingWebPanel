@@ -637,7 +637,8 @@ final class WebGLContext {
                 "createTexture0", "bindTexture2", "activeTexture1", "deleteTexture1", "isTexture1", "texParameteri3", "texParameterf3",
                 "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" },
-                new String[] { "createTransformFeedback0", "bindTransformFeedback2", "deleteTransformFeedback1", "isTransformFeedback1",
+                new String[] { "clearBufferiv3", "clearBufferuiv3", "clearBufferfv3", "clearBufferfi4",
+                "createTransformFeedback0", "bindTransformFeedback2", "deleteTransformFeedback1", "isTransformFeedback1",
                 "beginTransformFeedback1", "pauseTransformFeedback0", "resumeTransformFeedback0", "endTransformFeedback0",
                 "transformFeedbackVaryings3", "getTransformFeedbackVarying2",
                 "uniformBlockBinding3", "getUniformBlockIndex2", "getUniformIndices2", "getActiveUniforms3",
@@ -731,7 +732,7 @@ final class WebGLContext {
      * @return true on success / 성공 시 참 */
     boolean vertex(int op, int[] values, byte[] data) {
         boolean draw = op == 22 || op == 23 || op == 110 || op == 111;
-        if ((draw || op == 72) && !frames.ready(false)) return false;
+        if ((draw || op == 72 || op == 129) && !frames.ready(false)) return false;
         if (draw && (!state.canDraw() || !textures.prepare(programs.selected()))) return false;
         int status;
         try {
@@ -819,6 +820,8 @@ final class WebGLContext {
                 next[i] = value > 0 ? (float) Math.min(1, value) : 0;
             }
             System.arraycopy(next, 0, color, 0, 4);
+        } else if (name.startsWith("clearBuffer")) {
+            frames.clear(name, args);
         } else if ("clear".equals(name)) {
             int bits = Ops.toInt32(args[0]);
             if ((bits & ~0x4500) != 0) fail(0x501);

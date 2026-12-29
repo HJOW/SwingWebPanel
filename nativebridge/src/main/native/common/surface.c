@@ -68,6 +68,10 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void, ClearBufferuiv, (unsigned, int, const unsigned *)) \
+    X(void, ClearBufferiv, (unsigned, int, const int *)) \
+    X(void, ClearBufferfv, (unsigned, int, const float *)) \
+    X(void, ClearBufferfi, (unsigned, int, float, int)) \
     X(void, BeginTransformFeedback, (unsigned)) \
     X(void, EndTransformFeedback, (void)) \
     X(void *, MapBufferRange, (unsigned, intptr_t, intptr_t, unsigned)) \
@@ -597,6 +601,13 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
         if (!s->GetInteger64v || sub) return 0x502;
         // 포인터로 읽을 크기는 입력 성분으로 정하며 저장소 열거값도 허용 목록으로 제한한다.
         switch (sized) {
+            case 0x8231: case 0x8232: case 0x8233: case 0x8234:
+            case 0x8235: case 0x8236: case 0x8237: case 0x8238:
+            case 0x8239: case 0x823a: case 0x823b: case 0x823c:
+            case 0x8d8f: case 0x8d7d: case 0x8d89: case 0x8d77:
+            case 0x8d83: case 0x8d71: case 0x8d8e: case 0x8d7c:
+            case 0x8d88: case 0x8d76: case 0x8d82: case 0x8d70:
+            case 0x906f:
             case 0x8229: case 0x822b: case 0x8051: case 0x8058: case 0x8c41: case 0x8c43:
             case 0x8f94: case 0x8f95: case 0x8f96: case 0x8f97:
             case 0x822d: case 0x822e: case 0x822f: case 0x8230:
@@ -615,8 +626,12 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
     int size = format == RGBA ? 4 : format == 0x1907 ? 3 : format == 0x190a ? 2
             : (format == 0x1906 || format == 0x1909) ? 1 : 0;
     if (s->GetInteger64v && (format == 0x1903 || format == 0x8227)) size = format == 0x1903 ? 1 : 2;
-    if (!size) return 0x0500;
-    if (s->GetInteger64v && ((format == RGBA && type == 0x8368)
+    if (s->GetInteger64v && (format == 0x8d94 || format == 0x8228 || format == 0x8d98 || format == 0x8d99)) {
+        size = format == 0x8d94 ? 1 : format == 0x8228 ? 2 : format == 0x8d98 ? 3 : 4;
+        if (type >= 0x1400 && type <= 0x1405) size *= 1 << ((type - 0x1400) / 2);
+        else if (type != 0x8368 || format != 0x8d99) return 0x502;
+    } else if (!size) return 0x0500;
+    else if (s->GetInteger64v && ((format == RGBA && type == 0x8368)
             || (format == 0x1907 && (type == 0x8c3b || type == 0x8c3e)))) size = 4;
     else if (s->GetInteger64v && type == 0x140b) size *= 2;
     else if (s->GetInteger64v && type == 0x1400) { /* 부호 있는 정규화 바이트 */ }
@@ -645,12 +660,27 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
 /* 저장 후 임시 대상에 붙여 초기화한다. 부분 실패한 저장 공간은 절대로 사용하지 않는다. */
 static int allocateRenderbuffer(Surface *s, unsigned format, int width, int height) {
     unsigned point;
+    int integer = 0;
     if (!s->userRb) return 0x0502;
     if (width < 0 || height < 0 || width > 4096 || height > 4096) return 0x0501;
     switch (format) {
         case 0x8c43:
             if (!(s->textureCaps & 4)) return 0x0500;
             point = COLOR_ATTACHMENT0;
+            break;
+        case 0x8231: case 0x8233: case 0x8235: case 0x8237:
+        case 0x8239: case 0x823b: case 0x8d8e: case 0x8d88:
+        case 0x8d82:
+            if (!s->GetInteger64v) return 0x500;
+            point = COLOR_ATTACHMENT0;
+            integer = 1;
+            break;
+        case 0x8232: case 0x8234: case 0x8236: case 0x8238:
+        case 0x823a: case 0x823c: case 0x8d7c: case 0x8d76:
+        case 0x8d70: case 0x906f:
+            if (!s->GetInteger64v) return 0x500;
+            point = COLOR_ATTACHMENT0;
+            integer = 2;
             break;
         case 0x8229: case 0x822b: case 0x8051: case 0x8058: case 0x8059:
             if (!s->GetInteger64v) return 0x0500;
@@ -672,7 +702,16 @@ static int allocateRenderbuffer(Surface *s, unsigned format, int width, int heig
     s->FramebufferRenderbuffer(FRAMEBUFFER, point, RENDERBUFFER, s->userRb);
     if (format == 0x88f0) s->FramebufferRenderbuffer(FRAMEBUFFER, STENCIL_ATTACHMENT, RENDERBUFFER, s->userRb);
     int valid = s->CheckFramebufferStatus(FRAMEBUFFER) == COMPLETE;
-    if (valid) initializeStorage(s, 0);
+    if (valid && integer) {
+        int zero[4] = { 0 };
+        // 첫 사용 전에 색상 마스크와 가위 영역에 관계없이 정수 저장소를 모두 지운다.
+        if (s->clipped) s->Disable(SCISSOR_TEST);
+        s->ColorMask(1, 1, 1, 1);
+        if (integer == 1) s->ClearBufferiv(0x1800, 0, zero);
+        else s->ClearBufferuiv(0x1800, 0, (const unsigned *)zero);
+        restoreMasks(s);
+        if (s->clipped) s->Enable(SCISSOR_TEST);
+    } else if (valid) initializeStorage(s, 0);
     s->BindFramebuffer(FRAMEBUFFER, s->userFbo ? s->userFbo : s->fbo);
     s->DeleteFramebuffers(1, &temp);
     return valid && !s->GetError() ? 0 : -1;
@@ -699,8 +738,8 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 123: case 22: case 23: case 24: case 40: case 83: case 90: case 91:
         case 92: case 94: arity = 4; break;
         case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
-        case 20: arity = 6; break;
-        case 55: case 56: case 104: arity = 8; break;
+        case 128: case 20: arity = 6; break;
+        case 129: case 55: case 56: case 104: arity = 8; break;
         case 113: arity = 9; break;
         default: break;
     }
@@ -914,17 +953,40 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 25: result = s->attributes; break;
         case 30: case 31: case 32: case 33: case 37: case 122: return queryVariable(env, s, op, object, v[1], values, data);
         case 34: case 35: case 36: case 38: case 39: return setVariable(env, s, op, v[0], v[1], data);
+        case 129: {
+            if (!s->ClearBufferuiv || v[2] < 0 || v[2] >= 16 || param < 0x1800 || (param > 0x1802 && param != 0x84f9)) return 0x501;
+            int components[4];
+            memcpy(components, v + 3, sizeof(components));
+            if (object == 0) s->ClearBufferiv(param, v[2], components);
+            else if (object == 1) s->ClearBufferuiv(param, v[2], (const unsigned *)components);
+            else if (object == 2) {
+                float values4[4];
+                memcpy(values4, v + 3, sizeof(values4));
+                s->ClearBufferfv(param, v[2], values4);
+            } else if (object == 3) s->ClearBufferfi(param, v[2], realValue(v[3]), v[4]);
+            else return 0x501;
+            break;
+        }
+        case 128:
         case 40: {
+            unsigned format = op == 40 ? RGBA : (unsigned)v[4], type = op == 40 ? UNSIGNED_BYTE : (unsigned)v[5];
+            int pixelBytes = 4;
+            if (op == 128) {
+                if (!s->GetInteger64v || !s->userFbo) return 0x502;
+                if (format == 0x8d99 && (type == 0x1404 || type == 0x1405)) pixelBytes = 16;
+                else if (format != RGBA || type != 0x8368) return 0x502;
+            }
             // 교집합만 읽어 임시 배열에 복사한다. 영역 밖과 행 패딩은 Java에서 처리한다.
-            if (count != 4 || !data || v[0] < 0 || v[1] < 0 || v[2] < 1 || v[3] < 1
+            if (!data || v[0] < 0 || v[1] < 0 || v[2] < 1 || v[3] < 1
                     || v[0] > (s->userFbo ? 4096 : s->width) - v[2]
                     || v[1] > (s->userFbo ? 4096 : s->height) - v[3]
-                    || (int64_t)v[2] * v[3] * 4 != (*env)->GetArrayLength(env, data)) return 0x0501;
+                    || (int64_t)v[2] * v[3] * pixelBytes != (*env)->GetArrayLength(env, data)) return 0x0501;
             // 사용자 대상이 기본 캔버스보다 클 수 있으므로 별도 영 초기화 공간을 쓴다.
-            int length = v[2] * v[3] * 4;
+            int length = v[2] * v[3] * pixelBytes;
+            if (length > 67108864) return 0x505;
             unsigned char *dest = s->userFbo ? calloc((size_t)length, 1) : s->rgba;
             if (!dest) return 0x0505;
-            s->ReadPixels(v[0], v[1], v[2], v[3], RGBA, UNSIGNED_BYTE, dest);
+            s->ReadPixels(v[0], v[1], v[2], v[3], format, type, dest);
             unsigned status = s->GetError();
             if (!status) (*env)->SetByteArrayRegion(env, data, 0, length, (const jbyte *)dest);
             if (s->userFbo) free(dest);

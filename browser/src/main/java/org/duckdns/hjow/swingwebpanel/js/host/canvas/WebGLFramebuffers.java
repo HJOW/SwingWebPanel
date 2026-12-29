@@ -130,10 +130,12 @@ final class WebGLFramebuffers {
             Level l = level(i);
             if (l == null || l.width == 0 || l.height == 0) return 0x8cd6;
             // 실수 텍스처의 색 출력 확장은 별도이며 현재는 표본 읽기만 지원한다.
-            if (l.type == 0x1406 || l.type == 0x140b || l.type == 0x1400) return 0x8cd6;
+            int integer = WebGLFormats.integer(l.storage);
+            if (integer == 0 && (l.type == 0x1406 || l.type == 0x140b || l.type == 0x1400)) return 0x8cd6;
+            if (integer != 0 && WebGLFormats.find(l.storage)[1] == 0x8d98) return 0x8cd6;
             int f = l.format;
             if (i == 0 && (l.storage == 0x8c41 || l.storage == 0x8c3a || l.storage == 0x8c3d)) return 0x8cd6;
-            if (i == 0 && f != 0x8229 && f != 0x822b && f != 0x8059
+            if (i == 0 && integer == 0 && f != 0x8229 && f != 0x822b && f != 0x8059
                     && f != 0x1903 && f != 0x8227 && f != 0x8051 && f != 0x8058 && f != 0x1908 && f != 0x1907 && f != 0x8056 && f != 0x8057 && f != 0x8d62 && f != 0x8c42 && f != 0x8c43) return 0x8cd6;
             if (i != 0 && f != (i == 1 ? 0x81a5 : i == 2 ? 0x8d48 : 0x84f9)) return 0x8cd6;
             if (i != 0 && ++auxiliary > 1) return 0x8cdd;
@@ -159,7 +161,7 @@ final class WebGLFramebuffers {
     private void release(Render r) {
         if (r.deleted && r.refs == 0) {
             gl.object(66, r.id, 0, null);
-            bytes -= 4 * r.level.width * r.level.height;
+            bytes -= WebGLFormats.reserve(r.level.storage) * r.level.width * r.level.height;
             count--;
         }
     }
@@ -235,6 +237,54 @@ final class WebGLFramebuffers {
         }
     }
 
+    /** Clears a typed draw buffer or depth and stencil planes.
+     * 지정된 형식의 그리기 버퍼 또는 깊이와 스텐실 평면을 지운다.
+     * @param name operation / 연산
+     * @param args script values / 스크립트 값 */
+    void clear(String name, JsValue[] args) {
+        int kind = name.endsWith("uiv") ? 1 : name.endsWith("iv") ? 0 : name.endsWith("fv") ? 2 : 3;
+        int target = Ops.toInt32(args[0]), index = Ops.toInt32(args[1]);
+        boolean color = target == 0x1800;
+        if (kind == 3 ? target != 0x84f9 : !color && !(target == 0x1801 && kind == 2 || target == 0x1802 && kind == 0)) {
+            gl.fail(0x500);
+            return;
+        }
+        if (index < 0 || index >= (color ? gl.shaderLimit(0x8824) : 1)) {
+            gl.fail(0x501);
+            return;
+        }
+        int[] values = { kind, target, index, 0, 0, 0, 0, 0 };
+        if (kind == 3) {
+            values[3] = Float.floatToRawIntBits((float)Ops.toNumber(args[2]));
+            values[4] = Ops.toInt32(args[3]);
+        } else {
+            if (!(args[2] instanceof JsObject)) throw JsException.typeError("Expected a clear value sequence");
+            JsObject array = (JsObject)args[2];
+            long first = args.length > 3 ? Ops.toUint32(args[3]) : 0;
+            int n = color ? 4 : 1;
+            if (first + n > Ops.toLength(array.get("length"))) {
+                gl.fail(0x501);
+                return;
+            }
+            // 스크립트의 형식 변환이 끝난 후 연결된 대상의 형식을 다시 확인한다.
+            for (int i = 0; i < n; i++) {
+                JsValue value = array.get(Long.toString(first + i));
+                values[3 + i] = kind == 2 ? Float.floatToRawIntBits((float)Ops.toNumber(value)) : Ops.toInt32(value);
+            }
+        }
+        if (color && index == 0) {
+            Level level = custom() ? level(0) : null;
+            int storage = level == null ? 0 : WebGLFormats.integer(level.storage);
+            if ((!custom() || level != null) && storage != (kind == 2 ? 0 : kind + 1)) {
+                gl.fail(0x502);
+                return;
+            }
+        }
+        gl.vertex(129, values, null);
+    }
+
+
+
     /** Allocates initialized storage with a per-context limit. / 컨텍스트 한도 내에서 초기화한 공간을 할당한다.
      * @param args storage arguments / 저장 인수 */
     private void storage(JsValue[] args) {
@@ -244,7 +294,8 @@ final class WebGLFramebuffers {
         else if (format == 0x8c43 && !textures.hasSrgb()) gl.fail(0x500);
         else if (w < 0 || h < 0 || w > limit || h > limit) gl.fail(0x501);
         else {
-            int total = bytes + 4 * (w * h - render.level.width * render.level.height);
+            int total = bytes + WebGLFormats.reserve(format) * w * h
+                    - WebGLFormats.reserve(render.level.storage) * render.level.width * render.level.height;
             if (total > 67108864) gl.fail(0x505);
             else if (gl.vertex(67, new int[] { format, w, h }, null)) {
                 render.level = new Level(w, h, format, 0);

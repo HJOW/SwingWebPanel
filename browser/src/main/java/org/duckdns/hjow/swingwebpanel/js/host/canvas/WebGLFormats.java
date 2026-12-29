@@ -8,6 +8,19 @@ final class WebGLFormats {
     /** Storage, format, transfer type and component count.
      * 저장 형식, 외부 형식, 전송 형식, 성분 수 순서다. */
     private static final int[][] FORMATS = {
+        { 0x8231, 0x8d94, 0x1400, 1 }, { 0x8232, 0x8d94, 0x1401, 1 },
+        { 0x8233, 0x8d94, 0x1402, 1 }, { 0x8234, 0x8d94, 0x1403, 1 },
+        { 0x8235, 0x8d94, 0x1404, 1 }, { 0x8236, 0x8d94, 0x1405, 1 },
+        { 0x8237, 0x8228, 0x1400, 2 }, { 0x8238, 0x8228, 0x1401, 2 },
+        { 0x8239, 0x8228, 0x1402, 2 }, { 0x823a, 0x8228, 0x1403, 2 },
+        { 0x823b, 0x8228, 0x1404, 2 }, { 0x823c, 0x8228, 0x1405, 2 },
+        { 0x8d8f, 0x8d98, 0x1400, 3 }, { 0x8d7d, 0x8d98, 0x1401, 3 },
+        { 0x8d89, 0x8d98, 0x1402, 3 }, { 0x8d77, 0x8d98, 0x1403, 3 },
+        { 0x8d83, 0x8d98, 0x1404, 3 }, { 0x8d71, 0x8d98, 0x1405, 3 },
+        { 0x8d8e, 0x8d99, 0x1400, 4 }, { 0x8d7c, 0x8d99, 0x1401, 4 },
+        { 0x8d88, 0x8d99, 0x1402, 4 }, { 0x8d76, 0x8d99, 0x1403, 4 },
+        { 0x8d82, 0x8d99, 0x1404, 4 }, { 0x8d70, 0x8d99, 0x1405, 4 },
+        { 0x906f, 0x8d99, 0x8368, 1 },
         { 0x8d62, 0x1907, 0x8363, 1 }, { 0x8056, 0x1908, 0x8033, 1 },
         { 0x8057, 0x1908, 0x8034, 1 }, { 0x8059, 0x1908, 0x8368, 1 },
         { 0x8c3a, 0x1907, 0x8c3b, 1 }, { 0x8c3d, 0x1907, 0x8c3e, 1 },
@@ -42,6 +55,9 @@ final class WebGLFormats {
         switch (type) {
             case 0x1400: return ElementType.INT8;
             case 0x1401: return ElementType.UINT8;
+            case 0x1402: return ElementType.INT16;
+            case 0x1404: return ElementType.INT32;
+            case 0x1405: return ElementType.UINT32;
             case 0x1406: return ElementType.FLOAT32;
             case 0x8368: case 0x8c3b: case 0x8c3e: return ElementType.UINT32;
             default: return ElementType.UINT16;
@@ -58,7 +74,7 @@ final class WebGLFormats {
     static int bytes(int storage, int format, int type, boolean dom) {
         int[] row = find(storage);
         if (row == null) return -1;
-        if (row[1] != format || dom && type == 0x1400) return 0;
+        if (row[1] != format || dom && (type == 0x1400 || integer(storage) != 0 && type != 0x1401)) return 0;
         // 일부 압축 저장 형식은 성분을 펼친 바이트나 실수 입력도 받는다.
         if (storage == 0x8d62 && type == 0x1401) return 3;
         if ((storage == 0x8056 || storage == 0x8057) && type == 0x1401) return 4;
@@ -70,6 +86,25 @@ final class WebGLFormats {
         }
         if (row[2] != type && !(row[2] == 0x140b && type == 0x1406)) return 0;
         return row[3] * element(type).getSize();
+    }
+
+    /** Returns integer component kind for a storage format.
+     * 저장 형식의 정수 성분 종류를 구한다.
+     * @param storage internal format / 내부 형식
+     * @return 1 for signed, 2 for unsigned or 0 / 부호 있으면 1, 없으면 2, 나머지 0 */
+    static int integer(int storage) {
+        int[] row = find(storage);
+        if (row == null || row[1] != 0x8d94 && row[1] != 0x8228 && row[1] != 0x8d98 && row[1] != 0x8d99) return 0;
+        return (row[2] & 1) != 0 || storage == 0x906f ? 2 : 1;
+    }
+
+    /** Reserves enough bytes for the driver representation.
+     * 장치 표현을 담도록 충분한 바이트를 예약한다.
+     * @param storage internal format / 내부 형식
+     * @return conservative bytes per pixel / 여유를 둔 화소당 바이트 */
+    static int reserve(int storage) {
+        int[] row = find(storage);
+        return row == null ? 4 : Math.max(4, (row[3] == 3 ? 4 : row[3]) * element(row[2]).getSize());
     }
 
     /** Identifies 32-bit floating point component storage. / 32비트 실수 성분 저장 여부를 확인한다.

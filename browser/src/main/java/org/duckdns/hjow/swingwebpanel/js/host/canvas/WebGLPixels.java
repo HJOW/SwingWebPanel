@@ -81,8 +81,12 @@ final class WebGLPixels {
             case 0x9240: return Js.bool(flip);
             case 0x9241: return Js.bool(multiply);
             case 0x9243: return Js.num(conversion);
-            case 0x8b9b: return Js.num(0x1908);
-            case 0x8b9a: return Js.num(0x1401);
+            case 0x8b9b: case 0x8b9a: {
+                WebGLTextures.Level target = gl.second && gl.frames.custom() ? gl.frames.level(0) : null;
+                int kind = target == null ? 0 : WebGLFormats.integer(target.storage);
+                if (key == 0x8b9b) return Js.num(kind == 0 ? 0x1908 : 0x8d99);
+                return Js.num(kind == 0 ? 0x1401 : kind == 1 ? 0x1404 : 0x1405);
+            }
             default: return null;
         }
     }
@@ -126,7 +130,12 @@ final class WebGLPixels {
             gl.fail(0x501);
             return;
         }
-        if (format != 0x1908 || type != 0x1401) {
+        WebGLTextures.Level target = gl.second && gl.frames.custom() ? gl.frames.level(0) : null;
+        int kind = target == null ? 0 : WebGLFormats.integer(target.storage);
+        boolean packed = target != null && target.storage == 0x8059 && type == 0x8368 && format == 0x1908;
+        int unit = kind == 0 && !packed ? 1 : 4, bpp = kind == 0 ? 4 : 16;
+        if (kind == 0 ? !packed && (format != 0x1908 || type != 0x1401)
+                : format != 0x8d99 || type != (kind == 1 ? 0x1404 : 0x1405)) {
             boolean color = format >= 0x1906 && format <= 0x1908 || format == 0x1903 || format == 0x8227
                     || format == 0x8d94 || format == 0x8228 || format == 0x8d98 || format == 0x8d99;
             boolean value = type >= 0x1400 && type <= 0x1406 || type == 0x140b || type == 0x8033
@@ -140,7 +149,7 @@ final class WebGLPixels {
         byte[] output;
         int start, length;
         if (offsetOnly) {
-            if (offset < 0 || pbo == null || gl.buffers.busy(pbo)) {
+            if (offset < 0 || pbo == null || gl.buffers.busy(pbo) || offset % unit != 0) {
                 gl.fail(offset < 0 ? 0x501 : 0x502);
                 return;
             }
@@ -154,8 +163,13 @@ final class WebGLPixels {
                 return;
             }
             TypedArrayObject array = (TypedArrayObject) args[6];
-            if (pbo != null || array.getType() != ElementType.UINT8 && array.getType() != ElementType.UINT8_CLAMPED
-                    || array.getBuffer().isDetached() || array.isOutOfBounds() || offset > array.getByteLength()) {
+            offset *= unit;
+            if (offset > array.getByteLength()) {
+                gl.fail(0x501);
+                return;
+            }
+            if (pbo != null || array.getType() != WebGLFormats.element(type) && !(unit == 1 && array.getType() == ElementType.UINT8_CLAMPED)
+                    || array.getBuffer().isDetached() || array.isOutOfBounds()) {
                 gl.fail(0x502);
                 return;
             }
@@ -164,7 +178,7 @@ final class WebGLPixels {
             length = array.getByteLength() - (int)offset;
         }
         if (!gl.frames.ready(true) || w == 0 || h == 0) return;
-        int[] rows = rows(true, w, h, 4, length);
+        int[] rows = rows(true, w, h, bpp, length);
         if (rows == null) return;
         start += rows[0];
         int stride = rows[1];
@@ -175,12 +189,14 @@ final class WebGLPixels {
         int width = Math.max(0, right - left), height = Math.max(0, top - bottom);
         byte[] data = null;
         if (width > 0 && height > 0) {
-            if ((long) width * height > 16777216) {
+            if ((long) width * height * bpp > 67108864) {
                 gl.fail(0x505);
                 return;
             }
-            data = new byte[width * height * 4];
-            if (!gl.vertex(40, new int[] { left, bottom, width, height }, data)) return;
+            data = new byte[width * height * bpp];
+            if (unit == 4) {
+                if (!gl.vertex(128, new int[] { left, bottom, width, height, format, type }, data)) return;
+            } else if (!gl.vertex(40, new int[] { left, bottom, width, height }, data)) return;
             if (color == null && canvas.isOpaque()) {
                 // 불투명 기본 버퍼의 알파는 영역 안에서만 255다.
                 for (int i = 3; i < data.length; i += 4) data[i] = (byte)255;
@@ -190,8 +206,8 @@ final class WebGLPixels {
         if (pbo != null) pbo.version++;
         // 프레임버퍼 밖 화소와 행 패딩은 기존 값 그대로 두고 교차 영역의 행만 쓴다.
         for (int i = 0; i < height; i++) {
-            int pos = start + (int)(((long)bottom - y + i) * stride + ((long)left - x) * 4);
-            System.arraycopy(data, i * width * 4, output, pos, width * 4);
+            int pos = start + (int)(((long)bottom - y + i) * stride + ((long)left - x) * bpp);
+            System.arraycopy(data, i * width * bpp, output, pos, width * bpp);
         }
     }
 }

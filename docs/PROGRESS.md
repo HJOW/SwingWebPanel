@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-03-a3c1 (2026-12-29) ===
+
+현재 작업 번호: P74-03-a3c1
+
+완료한 내용: 정수 색상 형식과 지우기 명령 4종, RGB10_A2 및 부호별 정수 읽기와 픽셀 버퍼·배열 위치 검사를 연결했다. 형식에 맞춰 렌더버퍼 초기화와 저장 예산을 적용한다.
+
+변경 파일: WebGLFormats·WebGLTextures·WebGLFramebuffers·WebGLPixels·WebGLContext·CanvasGraphics, surface.c, DLL·SO 4종, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: 네 대상 빌드, Windows JRE 6·Linux JRE 17 x64 BridgeWebGL2IntegerRead 통과. Khronos 2.0.1 iread149 읽기 및 clearBuffer 10/10 통과(원본 FBO 195건, read-pixels-test 301건). sourcecheck 7개 및 diff 검사 통과.
+
+미해결 사항: 정수 샘플러와 다중 그리기 대상은 각각 a3c2·c1에서 확인한다.
+
+다음 작업 번호: P74-03-a3c2.
+
 === P74-03-a3b2i (2026-12-29) ===
 
 현재 작업 번호: P74-03-a3b2i
@@ -13068,6 +13082,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-03-a3c1 | 정수 색상 형식과 지우기 명령 4종, RGB10_A2 및 부호별 정수 읽기와 픽셀 버퍼·배열 위치 검사를 연결했다. 형식에 맞춰 렌더버퍼 초기화와 저장 예산을 적용한다.
 
 - 2026-12-29 | P74-03-a3b2i | 압축 색상 저장 형식 6종과 32비트 워드·펼친 입력, DOM 변환과 RGB10_A2·R8·RG8 렌더버퍼를 연결했다.
 

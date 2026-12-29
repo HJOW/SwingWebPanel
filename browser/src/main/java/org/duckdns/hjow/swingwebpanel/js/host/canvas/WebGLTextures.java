@@ -302,7 +302,7 @@ final class WebGLTextures {
     /** Accounts for one level. / 한 단계의 크기를 계산한다.
      * @param level existing level or null / 이전 단계 또는 null
      * @return byte charge / 예약량 */
-    private int charge(Level level) { return level == null ? 0 : level.width * level.height * (level.type == 0x1406 ? 16 : level.type == 0x140b ? 8 : 4); }
+    private int charge(Level level) { return level == null ? 0 : level.width * level.height * (level.type == 0x1406 ? 16 : WebGLFormats.reserve(level.storage)); }
 
     /** Generates and accounts for the complete mip chain. / 전체 밉 체인을 만들고 크기를 반영한다.
      * @param texture bound texture / 연결한 텍스처 */
@@ -315,7 +315,7 @@ final class WebGLTextures {
             int start = i * 13;
             Level base = next[start];
             // WebGL 1의 EXT_sRGB 형식에서는 ES 3 드라이버가 허용해도 자동 밉맵을 생성하지 않는다.
-            if (base == null || base.storage == 0x8c3a || base.storage == 0x8c3d || base.type == 0x1406 || base.type == 0x140b || base.type == 0x1400
+            if (base == null || WebGLFormats.integer(base.storage) != 0 || base.storage == 0x8c3a || base.storage == 0x8c3d || base.type == 0x1406 || base.type == 0x140b || base.type == 0x1400
                     || base.width == 0 || base.height == 0 || base.storage == 0x8c41
                     || !gl.second && (base.format == 0x8c40 || base.format == 0x8c42
                     || Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
@@ -448,7 +448,7 @@ final class WebGLTextures {
             int pos = (pixels.flip ? h - i - 1 : i) * row;
             System.arraycopy(data, start + rows[0] + rows[1] * i, result, pos, row);
         }
-        boolean hasAlpha = format == 0x1908 || format == 0x190a || format == 0x8c42;
+        boolean hasAlpha = format == 0x1908 || format == 0x190a || format == 0x8c42 || format == 0x8d99;
         if (pixels.multiply && hasAlpha && type == 0x140b) {
             java.nio.ByteBuffer packed = java.nio.ByteBuffer.wrap(result).order(java.nio.ByteOrder.LITTLE_ENDIAN);
             // 반정밀도 값을 정규화하지 않고 색 성분에 알파를 곱한다.
@@ -690,6 +690,10 @@ final class WebGLTextures {
         }
         // DOM 입력은 동일한 RGB(A) 성분 순서로 전달하고 장치의 표본 추출 시 선형화한다.
         int channels = format == 0x8c40 ? 0x1907 : format == 0x8c42 ? 0x1908 : format;
+        if (channels == 0x8d94) channels = 0x1903;
+        else if (channels == 0x8228) channels = 0x8227;
+        else if (channels == 0x8d98) channels = 0x1907;
+        else if (channels == 0x8d99) channels = 0x1908;
         byte[] bytes = image != null ? convert(image, channels, type, bpp, w, h, DomBridge.targetOf(source, ImageBitmapValue.class) != null)
                 : typed(source, format, w, h, bpp, type, sub, offset);
         // 일부 ES 장치가 ALPHA 실수 저장을 거부하므로 실제 저장은 동일한 (0,0,0,A) 표본을 갖는 RGBA로 한다.
