@@ -3614,7 +3614,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [x] P74-03-c1a. WebGLFramebuffers·WebGLPixels와 surface.c에 읽기·쓰기 바인딩을 분리한다. 다른 두 프레임버퍼의 색상, 연결 변경·삭제 및 캔버스 합성 뒤 복원을 WebGLPageTest에서 비교한다.
       - [ ] P74-03-c1b. WebGLFramebuffers·WebGLState·WebGLContext와 장치에서 색상 연결과 readBuffer·drawBuffers를 지원한다. 다중 출력 화소와 기본 버퍼의 BACK·NONE 복원 및 원본 gl-get-calls를 확인한다.
         - [ ] P74-03-c1b3. WebGLPrograms·WebGLFramebuffers와 WebGLState에서 활성 출력의 빠진 셰이더 위치·중복 연결과 쓰기 금지 상태를 확인한다. draw-buffers, framebuffer-unsupported 및 framebuffer-to-texture의 원본 결과를 기록한다.
-        - [ ] P74-03-c1b1. WebGLFramebuffers·WebGLContext와 surface.c에서 복수 색상 연결과 drawBuffers·readBuffer를 구현한다. 두 출력의 개별 읽기, 기본 BACK·NONE, 희소 위치와 원본 gl-get-calls를 확인한다.
+        - [x] P74-03-c1b1. WebGLFramebuffers·WebGLContext와 surface.c에서 복수 색상 연결과 drawBuffers·readBuffer를 구현한다. 두 출력의 개별 읽기, 기본 BACK·NONE, 희소 위치와 원본 gl-get-calls를 확인한다.
         - [ ] P74-03-c1b2. WebGLFramebuffers에서 기본·사용자 연결의 성분, 인코딩, 유형·이름과 오류를 구분한다. framebuffer-object-attachment 및 framebuffer-test 원본을 대조한다.
     - [ ] P74-03-c2. 장치와 WebGLFramebuffers에서 렌더버퍼 멀티샘플, blitFramebuffer와 무효화를 연결한다. 색·깊이·스텐실 복사와 크기·형식 제한을 검사한다.
     - [ ] P74-03-c3. CanvasGraphics·WebGLContext와 장치의 기본 버퍼에서 antialias 요청과 실제 표본 수를 확인한다. context-attributes-alpha-depth-stencil-antialias와 합성·크기 변경을 대조한다.

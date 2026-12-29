@@ -2213,6 +2213,38 @@ public final class WebGLPageTest {
 
 
 
+    /** Reads two fragment results and keeps selections local to each framebuffer.
+     * 두 조각 출력과 프레임버퍼별 읽기·쓰기 선택을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2MultiOutput() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],t=g.TEXTURE_2D,f=g.FRAMEBUFFER,k=g.COLOR_ATTACHMENT0,v=new Uint8Array(4);"
+                    + "program(g,'layout(location=1) out vec4 other;void main(){color=vec4(1,0,0,1);other=vec4(0,1,0,1);}');"
+                    + "var b=g.createFramebuffer();g.bindFramebuffer(f,b);for(var i=0;i<2;i++){var a=g.createTexture();g.bindTexture(t,a);"
+                    + "g.texStorage2D(t,1,g.RGBA8,120,80);g.framebufferTexture2D(f,k+i,t,a,0)}g.drawBuffers([k,k+1]);"
+                    + "r.push(g.getParameter(g.DRAW_BUFFER1)===k+1,pixel());g.readBuffer(k+1);r.push(pixel(),g.getError());"
+                    + "g.drawBuffers([0,k+1]);g.clearColor(0,0,1,1);g.clear(g.COLOR_BUFFER_BIT);"
+                    + "function read(){g.readPixels(60,40,1,1,g.RGBA,g.UNSIGNED_BYTE,v);r.push(v.join('.'),g.getError())}read();"
+                    + "g.bindFramebuffer(f,null);r.push(g.getParameter(g.DRAW_BUFFER0)===g.BACK,g.getParameter(g.READ_BUFFER)===g.BACK);"
+                    + "g.drawBuffers([0]);g.readBuffer(0);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,v);r.push(g.getError());"
+                    + "g.bindFramebuffer(f,b);r.push(g.getParameter(g.DRAW_BUFFER0),g.getParameter(g.READ_BUFFER)===k+1);g.readBuffer(k);read();"
+                    + "g.deleteFramebuffer(b);r.push(g.getParameter(g.DRAW_BUFFER0),g.getParameter(g.READ_BUFFER));"
+                    + "g.drawBuffers([g.BACK]);g.readBuffer(g.BACK);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,255.0.0.255,0.255.0.255,0,0.0.255.255,0,true,true,1282,0,true,255.0.0.255,0,0,0,0", result, "MultiOutput");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

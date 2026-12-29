@@ -68,6 +68,7 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void, DrawBuffers, (int, const unsigned *)) X(void, ReadBuffer, (unsigned)) \
     X(void, GenSamplers, (int, unsigned *)) X(void, DeleteSamplers, (int, const unsigned *)) \
     X(void, BindSampler, (unsigned, unsigned)) X(void, SamplerParameteri, (unsigned, unsigned, int)) \
     X(void, SamplerParameterf, (unsigned, unsigned, float)) X(void, TexParameterf, (unsigned, unsigned, float)) \
@@ -118,6 +119,7 @@ typedef struct {
     GL_API(FIELD)
     GL3_API(FIELD)
     unsigned fbo, texture, auxiliary, userFbo, readFbo, userRb;
+    int backReadDisabled, backDrawDisabled;
     int depth, stencil, opaque, textureCaps;
     unsigned char write[4], depthWrite;
     unsigned frontWrite, backWrite;
@@ -300,6 +302,14 @@ static void restoreFrames(Surface *s) {
     if (s->readFbo != s->userFbo) s->BindFramebuffer(0x8ca8, s->readFbo ? s->readFbo : s->fbo);
 }
 
+static void clearBackBuffer(Surface *s) {
+    unsigned selected = COLOR_ATTACHMENT0;
+    if (s->backDrawDisabled) s->DrawBuffers(1, &selected);
+    initializeStorage(s, s->opaque);
+    selected = 0;
+    if (s->backDrawDisabled) s->DrawBuffers(1, &selected);
+}
+
 static int defaultStorage(Surface *s) {
     s->BindFramebuffer(FRAMEBUFFER, s->fbo);
     if (s->depth || s->stencil) {
@@ -312,7 +322,7 @@ static int defaultStorage(Surface *s) {
         s->BindRenderbuffer(RENDERBUFFER, s->userRb);
     }
     int valid = s->CheckFramebufferStatus(FRAMEBUFFER) == COMPLETE;
-    if (valid) initializeStorage(s, s->opaque);
+    if (valid) clearBackBuffer(s);
     restoreFrames(s);
     return valid && !s->GetError();
 }
@@ -371,7 +381,9 @@ JNIEXPORT jboolean JNICALL LOADER(gpuRead)(JNIEnv *env, jclass cls, jintArray pi
     Surface *s = activeSurface;
     if (!s || s->userFbo || !pixels || (*env)->GetArrayLength(env, pixels) != s->width * s->height) return JNI_FALSE;
     if (s->readFbo) s->BindFramebuffer(0x8ca8, s->fbo);
+    if (s->backReadDisabled) s->ReadBuffer(COLOR_ATTACHMENT0);
     s->ReadPixels(0, 0, s->width, s->height, RGBA, UNSIGNED_BYTE, s->rgba);
+    if (s->backReadDisabled) s->ReadBuffer(0);
     if (s->readFbo) s->BindFramebuffer(0x8ca8, s->readFbo);
     if (s->GetError()) return JNI_FALSE;
     jint *dest = (*env)->GetIntArrayElements(env, pixels, NULL);
@@ -1176,6 +1188,23 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             if (!s->userFbo || count != 3 || param == s->texture) return 0x0502;
             s->FramebufferTexture2D(FRAMEBUFFER, object, (unsigned)v[2], param, 0);
             break;
+        case 144: {
+            if (!s->DrawBuffers || param > 16 || (!s->userFbo && param != 1)) return 0x502;
+            unsigned buffers[16] = { 0 };
+            // 각 위치는 같은 번호의 색상 연결 또는 NONE만 선택할 수 있다.
+            for (unsigned i = 0; i < param; i++) buffers[i] = (object & (1u << i)) ? COLOR_ATTACHMENT0 + i : 0;
+            s->DrawBuffers((int)param, buffers);
+            int error = (int)s->GetError();
+            if (!error && !s->userFbo) s->backDrawDisabled = !object;
+            return error;
+        }
+        case 145: {
+            if (!s->ReadBuffer || (object && (object < COLOR_ATTACHMENT0 || object >= COLOR_ATTACHMENT0 + 16))) return 0x500;
+            s->ReadBuffer(object);
+            int error = (int)s->GetError();
+            if (!error && !s->readFbo) s->backReadDisabled = !object;
+            return error;
+        }
         case 143:
             if (!s->FramebufferTextureLayer || !s->readFbo) return 0x502;
             if (v[2] == RENDERBUFFER) {
@@ -1329,7 +1358,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 105:
             /* 화면에 합성한 기본 버퍼만 지우고 사용자 바인딩과 쓰기 상태를 유지한다. */
             if (s->userFbo) s->BindFramebuffer(FRAMEBUFFER, s->fbo);
-            initializeStorage(s, s->opaque);
+            clearBackBuffer(s);
             if (s->userFbo) restoreFrames(s);
             break;
 

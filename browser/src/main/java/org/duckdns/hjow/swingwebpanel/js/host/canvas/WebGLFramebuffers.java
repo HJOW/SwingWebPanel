@@ -9,8 +9,8 @@ import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
 import org.duckdns.hjow.swingwebpanel.js.host.canvas.WebGLTextures.Texture;
 import org.duckdns.hjow.swingwebpanel.js.host.canvas.WebGLTextures.Level;
 
-/** Tracks WebGL 1 attachments and validates the current framebuffer before use.
- * WebGL 1 연결 상태를 추적하고 사용 전 현재 프레임버퍼를 검사한다. */
+/** Tracks WebGL attachments and validates the current framebuffer before use.
+ * WebGL 연결 상태를 추적하고 사용 전 현재 프레임버퍼를 검사한다. */
 final class WebGLFramebuffers {
     /** Owning context. / 소유 컨텍스트다. */
     private final WebGLContext gl;
@@ -20,6 +20,14 @@ final class WebGLFramebuffers {
     private Frame frame;
     /** Current source of pixel reads. / 현재 화소 읽기 대상이다. */
     private Frame reader;
+    /** Maximum color attachment count. / 최대 색상 연결 수다. */
+    private final int colors;
+    /** Maximum simultaneous outputs. / 최대 동시 출력 수다. */
+    private final int outputs;
+    /** Default read selection. / 기본 읽기 선택이다. */
+    private int backRead = 0x405;
+    /** Default draw selection. / 기본 그리기 선택이다. */
+    private int backDraw = 0x405;
     /** Bound renderbuffer. / 바인딩한 렌더버퍼다. */
     private Render render;
     /** Combined live object count. / 전체 활성 객체 수다. */
@@ -51,13 +59,17 @@ final class WebGLFramebuffers {
     /** Framebuffer attachments. / 프레임버퍼 연결 목록이다. */
     static final class Frame extends Handle {
         /** Color, depth, stencil and combined slots. / 색, 깊이, 스텐실, 결합 슬롯이다. */
-        final JsObject[] slots = new JsObject[4];
+        final JsObject[] slots = new JsObject[19];
         /** Target face at each attachment. / 연결별 텍스처 면이다. */
-        final int[] faces = new int[4];
+        final int[] faces = new int[19];
         /** Selected mip levels. / 선택한 밉맵 단계다. */
-        final int[] levels = new int[4];
+        final int[] levels = new int[19];
         /** Slice indices at the selected mip levels. / 선택한 밉 단계 내의 층 번호다. */
-        final int[] layers = new int[4];
+        final int[] layers = new int[19];
+        /** Color source or NONE. / 색상 원본 또는 NONE이다. */
+        int source = 0x8ce0;
+        /** Enabled color locations. / 활성 색상 위치 비트다. */
+        int mask = 1;
         /** Starts with empty attachments. / 빈 연결 목록으로 시작한다.
          * @param owner owner / 소유자
          * @param proto prototype / 프로토타입
@@ -84,12 +96,20 @@ final class WebGLFramebuffers {
     WebGLFramebuffers(WebGLContext gl, WebGLTextures textures) {
         this.gl = gl;
         this.textures = textures;
+        colors = gl.second ? gl.shaderLimit(0x8cdf) : 1;
+        outputs = gl.second ? gl.shaderLimit(0x8824) : 1;
     }
 
     /** Reads global bindings. / 전역 바인딩을 읽는다.
      * @param key parameter / 항목
      * @return value or Java null / 값 또는 Java null */
     JsValue get(int key) {
+        if (gl.second && key == 0xc02) return Js.num(reader == null ? backRead : reader.source);
+        if (gl.second && key >= 0x8825 && key < 0x8825 + outputs) {
+            int i = key - 0x8825;
+            if (frame == null) return Js.num(i == 0 ? backDraw : 0);
+            return Js.num((frame.mask & 1 << i) == 0 ? 0 : 0x8ce0 + i);
+        }
         if (gl.second && key == 0x8caa) return reader == null ? Js.NULL : reader;
         if (key == 0x8ca6) return frame == null ? Js.NULL : frame;
         if (key == 0x8ca7) return render == null ? Js.NULL : render;
@@ -124,8 +144,10 @@ final class WebGLFramebuffers {
      * @param layer array or volume slice / 배열 또는 입체의 층
      * @return true on overlap / 겹치면 참 */
     boolean reads(Texture t, int face, int level, int layer) {
-        return reader != null && reader.slots[0] == t && reader.faces[0] == face
-                && reader.levels[0] == level && reader.layers[0] == layer;
+        if (reader == null || reader.source == 0) return false;
+        int i = colorSlot(reader.source - 0x8ce0);
+        return reader.slots[i] == t && reader.faces[i] == face
+                && reader.levels[i] == level && reader.layers[i] == layer;
     }
 
     /** Identifies a non-default pixel source. / 사용자 읽기 대상인지 확인한다.
@@ -134,7 +156,21 @@ final class WebGLFramebuffers {
 
     /** Gets the current read image. / 현재 읽기 이미지를 구한다.
      * @return image metadata or null / 이미지 정보 또는 null */
-    Level source() { return reader == null ? null : level(reader, 0); }
+    Level source() {
+        return reader == null || reader.source == 0 ? null : level(reader, colorSlot(reader.source - 0x8ce0));
+    }
+
+    /** Maps a color index past the auxiliary slots. / 보조 슬롯을 건너뛰어 색상 번호를 매핑한다.
+     * @param index color index / 색상 번호
+     * @return attachment slot / 연결 슬롯 */
+    private static int colorSlot(int index) { return index == 0 ? 0 : index + 3; }
+
+    /** Maps slots to device attachments. / 슬롯을 장치의 연결 지점으로 변환한다.
+     * @param i slot / 슬롯
+     * @return attachment enum / 연결 지점 */
+    private static int attachment(int i) {
+        return i == 0 ? 0x8ce0 : i == 1 ? 0x8d00 : i == 2 ? 0x8d20 : i == 3 ? 0x821a : 0x8ce0 + i - 3;
+    }
 
     /** Resolves a slot against current storage after redefinition.
      * 저장 공간을 재정의한 뒤 현재 슬롯의 정보를 구한다.
@@ -164,7 +200,8 @@ final class WebGLFramebuffers {
         Level base = null;
         int auxiliary = 0;
         // 서로 다른 깊이·스텐실 연결은 장치 지원과 무관하게 금지된다.
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < colors + 3; i++) {
+            boolean color = i == 0 || i > 3;
             if (frame.slots[i] == null) continue;
             // 큐브의 일부 면만 존재하면 특정 면을 출력 대상으로 선택해도 완성되지 않는다.
             if (frame.slots[i] instanceof Texture && ((Texture)frame.slots[i]).target == 0x8513
@@ -173,11 +210,11 @@ final class WebGLFramebuffers {
             if (l == null || l.width == 0 || l.height == 0 || frame.slots[i] instanceof Texture && frame.layers[i] >= l.depth) return 0x8cd6;
             // 실수 텍스처의 색 출력 확장은 별도이며 현재는 표본 읽기만 지원한다.
             int integer = WebGLFormats.integer(l.storage);
-            if (i == 0 && integer == 0 && (l.type == 0x1406 || l.type == 0x140b || l.type == 0x1400)) return 0x8cd6;
+            if (color && integer == 0 && (l.type == 0x1406 || l.type == 0x140b || l.type == 0x1400)) return 0x8cd6;
             if (integer != 0 && WebGLFormats.find(l.storage)[1] == 0x8d98) return 0x8cd6;
             int f = l.format;
-            if (i == 0 && (l.storage == 0x8c41 || l.storage == 0x8c3a || l.storage == 0x8c3d)) return 0x8cd6;
-            if (i == 0 && integer == 0 && f != 0x8229 && f != 0x822b && f != 0x8059
+            if (color && (l.storage == 0x8c41 || l.storage == 0x8c3a || l.storage == 0x8c3d)) return 0x8cd6;
+            if (color && integer == 0 && f != 0x8229 && f != 0x822b && f != 0x8059
                     && f != 0x1903 && f != 0x8227 && f != 0x8051 && f != 0x8058 && f != 0x1908 && f != 0x1907 && f != 0x8056 && f != 0x8057 && f != 0x8d62 && f != 0x8c42 && f != 0x8c43) return 0x8cd6;
             if (gl.second) {
                 boolean combined = l.storage == 0x88f0 || l.storage == 0x8cad || l.storage == 0x84f9;
@@ -201,7 +238,7 @@ final class WebGLFramebuffers {
      * @return whether usable / 사용 가능 여부 */
     boolean ready(boolean read) {
         if (status(read) != 0x8cd5) gl.fail(0x506);
-        else if (read && reader != null && reader.slots[0] == null) gl.fail(0x502);
+        else if (read && (reader == null ? backRead == 0 : source() == null)) gl.fail(0x502);
         else return true;
         return false;
     }
@@ -275,7 +312,7 @@ final class WebGLFramebuffers {
             }
             gl.object(63, h.id, 0, null);
             // 각 슬롯은 독립적으로 참조한다.
-            for (int i = 0; i < 4; i++) replace((Frame)h, i, null);
+            for (int i = 0; i < colors + 3; i++) replace((Frame)h, i, null);
             count--;
         } else {
             if (render == h) {
@@ -287,10 +324,10 @@ final class WebGLFramebuffers {
             r.refs++;
             if (frame != null) {
                 // 현재 프레임버퍼에서만 자동으로 분리한다.
-                for (int i = 0; i < 4; i++) {
+                for (int i = 0; i < colors + 3; i++) {
                     if (frame.slots[i] == h) {
                         replace(frame, i, null);
-                        if (gl.second) gl.object(68, i == 0 ? 0x8ce0 : i == 1 ? 0x8d00 : 0x8d20, 0, null);
+                        if (gl.second) gl.object(68, attachment(i), 0, null);
                         else if (i == 0) gl.object(68, 0x8ce0, 0, null);
                         else auxiliary();
                     }
@@ -301,7 +338,7 @@ final class WebGLFramebuffers {
                 for (int i = 0; i < reader.slots.length; i++) {
                     if (reader.slots[i] != h) continue;
                     replace(reader, i, null);
-                    gl.vertex(143, new int[] { i == 0 ? 0x8ce0 : i == 1 ? 0x8d00 : 0x8d20, 0, 0x8d41, 0, 0 }, null);
+                    gl.vertex(143, new int[] { attachment(i), 0, 0x8d41, 0, 0 }, null);
                 }
             }
             r.refs--;
@@ -344,8 +381,8 @@ final class WebGLFramebuffers {
                 values[3 + i] = kind == 2 ? Float.floatToRawIntBits((float)Ops.toNumber(value)) : Ops.toInt32(value);
             }
         }
-        if (color && index == 0) {
-            Level level = custom() ? level(0) : null;
+        if (color && (custom() ? (frame.mask & 1 << index) != 0 : index == 0 && backDraw != 0)) {
+            Level level = custom() ? level(colorSlot(index)) : null;
             int storage = level == null ? 0 : WebGLFormats.integer(level.storage);
             if ((!custom() || level != null) && storage != (kind == 2 ? 0 : kind + 1)) {
                 gl.fail(0x502);
@@ -385,7 +422,7 @@ final class WebGLFramebuffers {
         Frame frame = read ? reader : this.frame;
         boolean layered = name.endsWith("TextureLayer");
         int point = Ops.toInt32(args[1]), key = layered ? 0 : Ops.toInt32(args[2]);
-        int slot = point == 0x8ce0 ? 0 : point == 0x8d00 ? 1 : point == 0x8d20 ? 2 : point == 0x821a ? 3 : -1;
+        int slot = point >= 0x8ce0 && point < 0x8ce0 + colors ? colorSlot(point - 0x8ce0) : point == 0x8d00 ? 1 : point == 0x8d20 ? 2 : point == 0x821a ? 3 : -1;
         boolean texture = layered || name.endsWith("Texture2D");
         int index = texture ? Ops.toInt32(args[layered ? 3 : 4]) : 0;
         int layer = layered ? Ops.toInt32(args[4]) : 0;
@@ -453,12 +490,63 @@ final class WebGLFramebuffers {
         return name.startsWith("get") ? Js.NULL : Js.UNDEFINED;
     }
 
+    /** Selects a color source or the ordered output locations.
+     * 읽기 색상 원본 또는 순서대로 나열한 출력 위치를 선택한다.
+     * @param read select the source / 원본을 선택하면 참
+     * @param input source or sequence / 원본 또는 출력 목록 */
+    private void select(boolean read, JsValue input) {
+        if (read) {
+            int value = Ops.toInt32(input);
+            if (value != 0 && value != 0x405 && (value < 0x8ce0 || value >= 0x8ce0 + colors)) gl.fail(0x500);
+            else if (value != 0 && (reader == null) != (value == 0x405)) gl.fail(0x502);
+            else if (gl.vertex(145, new int[] { value == 0x405 ? 0x8ce0 : value, 0 }, null)) {
+                if (reader == null) backRead = value;
+                else reader.source = value;
+            }
+            return;
+        }
+        if (!(input instanceof JsObject)) throw JsException.typeError("Expected draw buffer sequence");
+        JsObject list = (JsObject)input;
+        long size = (long)Ops.toLength(list.get("length"));
+        if (size > outputs) {
+            gl.fail(0x501);
+            return;
+        }
+        int[] values = new int[(int)size];
+        // 요소 조회 중 바인딩이 달라질 수 있어 자료를 먼저 변환한다.
+        for (int i = 0; i < values.length; i++) values[i] = Ops.toInt32(list.get(Integer.toString(i)));
+        if (frame == null && size != 1) {
+            gl.fail(0x502);
+            return;
+        }
+        int mask = 0;
+        // 위치가 같은 색상 연결만 지정할 수 있으며 NONE은 그 위치를 끈다.
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == 0) continue;
+            if (values[i] != (frame == null ? 0x405 : 0x8ce0 + i)) {
+                gl.fail(0x502);
+                return;
+            }
+            mask |= 1 << i;
+        }
+        if (gl.vertex(144, new int[] { mask, values.length }, null)) {
+            if (frame == null) backDraw = values[0];
+            else frame.mask = mask;
+        }
+    }
+
+
+
     /** Dispatches framebuffer and renderbuffer operations. / 프레임버퍼와 렌더버퍼 연산을 처리한다.
      * @param bridge script realm / 스크립트 영역
      * @param name operation / 연산
      * @param args arguments / 인수
      * @return result / 결과 */
     JsValue call(DomBridge bridge, String name, JsValue[] args) {
+        if ("drawBuffers".equals(name) || "readBuffer".equals(name)) {
+            select("readBuffer".equals(name), args[0]);
+            return Js.UNDEFINED;
+        }
         // WebIDL 객체 인수의 형식은 바인딩 상태나 장치 오류보다 먼저 확인한다.
         if ("framebufferTextureLayer".equals(name)) {
             if (!args[2].isNullOrUndefined() && !(args[2] instanceof Texture)) throw JsException.typeError("Expected WebGLTexture");
