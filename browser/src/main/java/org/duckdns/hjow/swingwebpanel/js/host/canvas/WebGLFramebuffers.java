@@ -124,6 +124,9 @@ final class WebGLFramebuffers {
         // 서로 다른 깊이·스텐실 연결은 장치 지원과 무관하게 금지된다.
         for (int i = 0; i < 4; i++) {
             if (frame.slots[i] == null) continue;
+            // 큐브의 일부 면만 존재하면 특정 면을 출력 대상으로 선택해도 완성되지 않는다.
+            if (frame.slots[i] instanceof Texture && frame.face != 0x0de1
+                    && !((Texture) frame.slots[i]).cubeComplete()) return 0x8cd6;
             Level l = level(i);
             if (l == null || l.width == 0 || l.height == 0) return 0x8cd6;
             // 실수 텍스처의 색 출력 확장은 별도이며 현재는 표본 읽기만 지원한다.

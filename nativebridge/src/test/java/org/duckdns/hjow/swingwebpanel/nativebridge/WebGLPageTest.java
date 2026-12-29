@@ -1147,6 +1147,35 @@ public final class WebGLPageTest {
             + "function sample(){g.drawArrays(g.TRIANGLES,0,3);var px=new Uint8Array(4);g.readPixels(60,40,1,1,rgba,byteType,px);"
             + "return px.join('.')}";
 
+    /** Verifies separately allocated cube faces and partial updates after completion.
+     * 개별 할당한 큐브 면과 완성된 뒤의 부분 갱신을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLCubeFaces() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + "var t=g.TEXTURE_CUBE_MAP,f=g.TEXTURE_CUBE_MAP_NEGATIVE_Z,r=g.RGBA,u=g.UNSIGNED_BYTE,b=g.FRAMEBUFFER;"
+                    + "g.bindTexture(t,g.createTexture());var tex=g.getParameter(g.TEXTURE_BINDING_CUBE_MAP);"
+                    + "g.texImage2D(f,0,r,2,2,0,r,u,null);var a=new Uint8Array(16);a[0]=255;a[3]=255;"
+                    + "g.texSubImage2D(f,0,0,0,2,2,r,u,a);g.bindFramebuffer(b,g.createFramebuffer());"
+                    + "g.framebufferTexture2D(b,g.COLOR_ATTACHMENT0,f,tex,0);var v=[g.getError(),"
+                    + "g.checkFramebufferStatus(b)===g.FRAMEBUFFER_INCOMPLETE_ATTACHMENT];"
+                    + "for(var i=1;i<6;i++)g.texImage2D(f-i,0,r,2,2,0,r,u,null);"
+                    + "v.push(g.checkFramebufferStatus(b)===g.FRAMEBUFFER_COMPLETE);"
+                    + "g.texSubImage2D(f,0,1,0,1,1,r,u,new Uint8Array([0,255,0,255]));"
+                    + "var p=new Uint8Array(8);g.readPixels(0,0,2,1,r,u,p);v.push(p.join('.'),g.getError());"
+                    + "document.title=v.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                Check.skip("No accelerated device");
+            }
+            Check.equal("0,true,true,255.0.0.255.0.255.0.255,0", result, "cube attachment and updates");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Unpacks premultiplied arrays without changing the source buffer.
      * 선곱 배열을 원본 버퍼 변경 없이 읽는다.
      * @throws Exception on failure / 실패 시 */

@@ -54,6 +54,21 @@ final class WebGLTextures {
         int wrapT = 0x2901;
         /** Thirteen levels per face. / 면마다 열세 단계다. */
         final Level[] levels = new Level[78];
+        /** Checks all cube base faces without requiring a sampling mip chain.
+         * 표본 읽기용 밉 체인을 요구하지 않고 큐브의 기본 여섯 면을 확인한다.
+         * @return true for a complete cube base / 기본 여섯 면이 완전하면 참 */
+        boolean cubeComplete() {
+            Level base = levels[0];
+            if (base == null || base.width <= 0 || base.width != base.height) return false;
+            // 너비, 높이와 저장 형식이 모든 면에서 같아야 한다.
+            for (int face = 1; face < 6; face++) {
+                Level next = levels[face * 13];
+                if (next == null || next.width != base.width || next.height != base.height
+                        || next.format != base.format || next.type != base.type) return false;
+            }
+            return true;
+        }
+
         /** Creates the script handle. / 스크립트 핸들을 만든다.
          * @param owner owner / 소유자
          * @param proto prototype / 프로토타입
@@ -188,7 +203,8 @@ final class WebGLTextures {
             }
             targets[unit] = target;
             Texture t = units[unit][target - 1];
-            if (t != null && gl.frames.writes(t)) {
+            // 불완전한 텍스처는 아래에서 읽기 대상에서 빠지므로 실제 피드백이 없다.
+            if (t != null && gl.frames.writes(t) && complete(t)) {
                 gl.fail(0x502);
                 return false;
             }
@@ -517,7 +533,10 @@ final class WebGLTextures {
             format = 0x1908;
         }
         int[] command = { face, level, x, y, w, h, format, type };
-        if (bytes != null && gl.vertex(sub ? 56 : 55, command, bytes)) {
+        // 일부 ES 장치는 나머지 면이 없으면 첫 면 이외의 전체 교체도 부분 갱신으로 처리하지 못한다.
+        // 기존 크기와 형식이 일치하는 전체 면일 때만 같은 저장 형식으로 다시 정의한다.
+        boolean replaceFace = sub && cube && x == 0 && y == 0 && w == old.width && h == old.height;
+        if (bytes != null && gl.vertex(sub && !replaceFace ? 56 : 55, command, bytes)) {
             texture.levels[slot] = next;
             reserved = total;
         }
