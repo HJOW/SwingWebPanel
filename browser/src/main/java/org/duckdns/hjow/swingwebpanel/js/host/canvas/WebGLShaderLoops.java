@@ -67,7 +67,7 @@ final class WebGLShaderLoops {
             }
             Pattern word = Pattern.compile("\\b" + id + "\\b");
             result.append(source.substring(cursor, loop.start()));
-            if (count > 0 && count <= 16 && body.indexOf('[') >= 0 && !CONTROL.matcher(body).find()) {
+            if (count > 0 && count <= 256 && body.indexOf('[') >= 0 && !CONTROL.matcher(body).find()) {
                 // 작은 배열 반복은 상수로 바꾸어 뒤의 인덱스 검사가 각 접근을 확인하도록 한다.
                 result.append('{');
                 for (int i = begin; test(i, op, end); i += step) {

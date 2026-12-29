@@ -164,6 +164,29 @@ final class WebGLPrograms {
         return depth == 0;
     }
 
+    /** Substitutes validated decimal object macros in complete identifier tokens.
+     * 검증한 십진 상수 매크로를 완전한 식별자 토큰 단위로 치환한다.
+     * @param line source line / 소스 한 줄
+     * @param constants active numeric macros / 활성 숫자 매크로
+     * @return substituted line / 치환한 줄 */
+    private static String expand(String line, java.util.Map<String, String> constants) {
+        if (constants.isEmpty()) return line;
+        StringBuilder output = new StringBuilder();
+        int start = 0;
+        // 토큰의 일부나 지수 표기의 일부가 상수 이름과 같아도 치환하지 않는다.
+        for (int i = 0; i <= line.length(); i++) {
+            if (i < line.length() && (Character.isLetterOrDigit(line.charAt(i)) || line.charAt(i) == '_')) continue;
+            if (i > start) {
+                String word = line.substring(start, i);
+                String n = constants.get(word);
+                output.append(n == null ? word : n);
+            }
+            if (i < line.length()) output.append(line.charAt(i));
+            start = i + 1;
+        }
+        return output.toString();
+    }
+
     /** Resolves conditional precision guards without exposing arbitrary preprocessing to the driver.
      * 드라이버에 임의 전처리를 넘기지 않고 정밀도 조건을 처리한다.
      * @param source comment-free shader / 주석을 지운 셰이더
@@ -172,22 +195,32 @@ final class WebGLPrograms {
         if (source.indexOf('#') < 0) return source;
         boolean[] enabled = new boolean[33], alternate = new boolean[33];
         enabled[0] = true;
+        java.util.Map<String, String> constants = new java.util.HashMap<String, String>();
         int depth = 0;
         StringBuilder output = new StringBuilder();
         String[] lines = source.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
-        // 설정된 내장 매크로 두 종류에 대한 조건부만 허용하며 원래의 줄 번호를 유지한다.
+        // 내장 조건과 단일 정수 상수만 처리하고 원래의 줄 번호를 유지한다.
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i].trim();
             if (i > 0) output.append('\n');
             if (!line.startsWith("#")) {
-                if (enabled[depth]) output.append(lines[i]);
+                if (enabled[depth]) output.append(expand(lines[i], constants));
+                if (output.length() > 65523) return null;
                 continue;
             }
             String[] words = line.substring(1).trim().split("\\s+");
-            if (words.length == 2 && ("ifdef".equals(words[0]) || "ifndef".equals(words[0]))) {
+            if (words.length == 3 && "define".equals(words[0])) {
+                // 재귀 확장이나 드라이버 전처리 없이 정수 리터럴 한 개만 등록한다.
+                if (!enabled[depth]) continue;
+                String key = words[1];
+                if (constants.size() >= 128 || !key.matches("[A-Za-z_][A-Za-z_0-9]*")
+                        || key.startsWith("GL_") || key.startsWith("webgl_") || key.startsWith("_webgl_") || key.indexOf("__") >= 0
+                        || !words[2].matches("0|[1-9][0-9]{0,3}") || constants.containsKey(key)) return null;
+                constants.put(key, words[2]);
+            } else if (words.length == 2 && ("ifdef".equals(words[0]) || "ifndef".equals(words[0]))) {
                 if (depth >= 32) return null;
                 boolean defined;
-                if ("GL_ES".equals(words[1])) defined = true;
+                if ("GL_ES".equals(words[1]) || constants.containsKey(words[1])) defined = true;
                 else if ("GL_FRAGMENT_PRECISION_HIGH".equals(words[1])) {
                     int[] precision = { 0x8b30, 0x8df2, 0 };
                     defined = gl.vertex(102, precision, null) && precision[2] != 0;
