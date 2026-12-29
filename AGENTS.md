@@ -3437,7 +3437,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [x] P73-04-a. `WebGLContext`, `CanvasGraphics`, `CanvasHost`, `WebGLContextEvent`에서 컨텍스트 손실·복원과 WEBGL_lose_context를 구현한다. 창과 전용 Worker에서 이벤트 순서, 취소 여부, 객체 무효화, 복원 후 기본 설정과 화소를 대조한다.
     - [x] P73-04-a1. 창의 실제 캔버스에서 확장 이름과 이벤트 생성, 손실 오류·복원 요청, 이전 핸들, 새 화소를 확인한다.
     - [x] P73-04-a2. `WorkerCanvasHost`에서 OffscreenCanvas의 손실·복원, 강제 크기 오류, 이벤트를 취소하지 않은 경우와 종료를 시험한다.
-  - [ ] P73-04-b. `WebGLPageTest`, `GraphicsTest`, `surface.c`에서 범위와 객체 소유 검사를 보강한다. 다른 컨텍스트의 객체, 삭제된 핸들, 초과 할당, 끝 경계와 직접 전달한 잘못된 명령은 상태 손상 없이 거부되어야 한다.
+  - [x] P73-04-b. `WebGLPageTest`, `GraphicsTest`, `surface.c`에서 범위와 객체 소유 검사를 보강한다. 다른 컨텍스트의 객체, 삭제된 핸들, 초과 할당, 끝 경계와 직접 전달한 잘못된 명령은 상태 손상 없이 거부되어야 한다.
   - [ ] P73-04-c. `WebGLPrograms`, `WebGLTextures`와 그리기 경로에서 셰이더 입력 및 샘플러 검증을 보강한다. 허용하지 않은 소스와 범위 밖 접근, 텍스처 피드백, 미완성 텍스처 사용을 점검한다.
 - [ ] P73-05. WebGL 1.0 적합성 시험과 실제 애니메이션 페이지를 실행한다. 필수 항목별 결과와 미실행·실패 사유를 기능 표에 연결하고 2D·OffscreenCanvas·모듈 부재 회귀를 통과한다. 삼각형 출력이나 API 탐지만으로 전체 지원을 표시하지 않는다.
 

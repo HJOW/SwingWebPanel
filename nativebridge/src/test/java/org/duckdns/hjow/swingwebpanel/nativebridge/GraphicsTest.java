@@ -51,6 +51,42 @@ public final class GraphicsTest {
         }
     }
 
+    /** Checks command lengths and exact readback limits without a script wrapper.
+     * 스크립트 래퍼 없이 명령 길이와 읽기 경계를 검사한다.
+     * @throws Exception on device errors / 장치 오류 시 */
+    public void testBridgeWebGLNativeBounds() throws Exception {
+        int initial = SystemGraphics.count();
+        Surface s = NativeBridges.openGraphics(true, 2, 4, 4);
+        if (s == null) {
+            if ("hardware".equals(System.getProperty("swp.test.gpu"))) Check.fail("Expected graphics device");
+            if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+            Check.skip("No graphics device");
+        }
+        try {
+            Check.equal(0x501, s.command(40, null, null, null), "missing parameters");
+            Check.equal(0x501, s.command(80, new int[3], null, null), "unused tail");
+            Check.equal(0x501, s.command(72, new int[4], null, null), "short clear color");
+            Check.equal(0x500, s.command(999, new int[2], null, null), "unknown operation");
+            Check.equal(0x501, s.command(40, new int[] { 0, 0, 4, 4 }, new byte[63], null), "short output");
+            Check.equal(0x501, s.command(40, new int[] { 1, 0, Integer.MAX_VALUE, 1 }, new byte[4], null), "large width");
+            Check.equal(0x502, s.command(20, new int[] { 0, 2, 0x1406, 0, 0, 4 }, new byte[8], null), "vertex end");
+            Check.equal(0x501, s.command(22, new int[] { 4, 2, Integer.MAX_VALUE, 0 }, null, null), "last vertex");
+            Check.equal(0x502, s.command(23, new int[] { 4, 1, 2, 0x1403 }, new byte[3], null), "index end");
+            Check.equal(0x501, s.command(36, new int[] { 0, 4 }, new byte[63], null), "short matrix");
+            Check.equal(0x501, s.command(55, new int[] { 0xde1, 12, 0, 0, 2, 2, 0x1908, 0x1401 },
+                    new byte[16], null), "mip dimensions");
+            Check.isTrue(s.clear(1, 0, 0, 1), "survives invalid input");
+            byte[] rgba = new byte[4];
+            Check.equal(0, s.command(40, new int[] { 3, 3, 1, 1 }, rgba, null), "last pixel");
+            Check.equal(255, rgba[0] & 255, "red");
+            Check.equal(255, rgba[3] & 255, "opaque");
+        } finally {
+            s.close();
+            drained(initial);
+        }
+    }
+
+
     /** Waits for the graphics workers to release their native targets.
      * 그래픽 스레드가 네이티브 대상을 해제할 때까지 기다린다.
      * @param initial previous context count / 이전 컨텍스트 개수

@@ -271,6 +271,10 @@ final class WebGLBuffers {
         }
         if (count == 0) return;
         long last = (long) first + count - 1;
+        if (!indexed && last > Integer.MAX_VALUE) {
+            gl.fail(0x501);
+            return;
+        }
         byte[] data = null;
         if (indexed) {
             data = indices.bytes;

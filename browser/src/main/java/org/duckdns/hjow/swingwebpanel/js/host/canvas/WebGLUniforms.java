@@ -179,7 +179,13 @@ final class WebGLUniforms {
             JsValue input = args[matrix ? 2 : 1];
             if (!(input instanceof JsObject)) throw JsException.typeError("Expected a uniform sequence");
             array = (JsObject) input;
-            count = (int) Ops.toLength(array.get("length"));
+            double length = Ops.toLength(array.get("length"));
+            // 정수 변환에서 큰 길이가 최댓값으로 잘리기 전에 원래 길이를 검사한다.
+            if (length > 65536) {
+                gl.fail(0x501);
+                return;
+            }
+            count = (int)length;
         }
         if (matrix && Ops.toBoolean(args[1]) || count == 0 || count > 65536 || count % (matrix ? width * width : width) != 0) {
             gl.fail(0x501);

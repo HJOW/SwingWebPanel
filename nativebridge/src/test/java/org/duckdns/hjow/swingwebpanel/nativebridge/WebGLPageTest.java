@@ -648,6 +648,39 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Rejects oversized numeric lengths and cross-context names without touching live bindings.
+     * 과도한 길이와 다른 컨텍스트의 이름을 현재 바인딩 변경 없이 거부한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLBounds() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + LAYERS
+                    + "var r=[],n=0,h=new OffscreenCanvas(3,2).getContext('webgl');"
+                    + "g.uniform4fv(paint,{length:4294967300,get 0(){n++;return 1}});r.push(g.getError(),n);"
+                    + "g.uniform4fv(paint,{length:2147483648});r.push(g.getError());"
+                    + "g.bufferData(g.ARRAY_BUFFER,16777217,g.STATIC_DRAW);r.push(g.getError(),g.getBufferParameter(g.ARRAY_BUFFER,g.BUFFER_SIZE));"
+                    + "g.bufferSubData(g.ARRAY_BUFFER,4294967296,new Uint8Array(1));r.push(g.getError());"
+                    + "g.drawArrays(g.TRIANGLES,2147483647,2);r.push(g.getError());"
+                    + "g.bindFramebuffer(g.FRAMEBUFFER,h.createFramebuffer());r.push(g.getError());"
+                    + "g.bindRenderbuffer(g.RENDERBUFFER,h.createRenderbuffer());r.push(g.getError());"
+                    + "g.bindTexture(g.TEXTURE_2D,h.createTexture());r.push(g.getError());"
+                    + "var b=g.createRenderbuffer();g.bindRenderbuffer(g.RENDERBUFFER,b);"
+                    + "g.renderbufferStorage(g.RENDERBUFFER,g.RGBA4,2147483647,2147483647);r.push(g.getError());"
+                    + "g.deleteRenderbuffer(b);g.bindRenderbuffer(g.RENDERBUFFER,b);r.push(g.getError());"
+                    + "draw(0,1,0,1,1);r.push(pixel(),g.getError());document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No accelerated device");
+            }
+            Check.equal("1281,0,1281,1285,24,1281,1281,1282,1282,1282,1281,1282,255.0.255.255,0", result, "limits");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Builds a texture sampler for an interior pixel. / 내부 화소에 쓸 텍스처 샘플러를 만든다. */
     private static final String SAMPLER = "var p=g.createProgram();function stage(k,t){var s=g.createShader(k);g.shaderSource(s,t);g.compileShader(s);"
             + "if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(p,s)}"

@@ -288,7 +288,7 @@ JNIEXPORT jboolean JNICALL LOADER(gpuClear)(JNIEnv *env, jclass cls, jfloat r, j
 JNIEXPORT jboolean JNICALL LOADER(gpuRead)(JNIEnv *env, jclass cls, jintArray pixels) {
     (void)cls;
     Surface *s = activeSurface;
-    if (!s || !pixels || (*env)->GetArrayLength(env, pixels) != s->width * s->height) return JNI_FALSE;
+    if (!s || s->userFbo || !pixels || (*env)->GetArrayLength(env, pixels) != s->width * s->height) return JNI_FALSE;
     s->ReadPixels(0, 0, s->width, s->height, RGBA, UNSIGNED_BYTE, s->rgba);
     if (s->GetError()) return JNI_FALSE;
     jint *dest = (*env)->GetIntArrayElements(env, pixels, NULL);
@@ -356,6 +356,7 @@ static int drawVertices(JNIEnv *env, Surface *s, int indexed, const jint *v, jby
     if (count < 0 || first < 0 || count > 4194304) return 0x0501;
     if (!count) return 0;
     int64_t last = (int64_t)first + count - 1;
+    if (!indexed && last > INT32_MAX) return 0x0501;
     if (indexed) {
         int unit = type == 0x1401 ? 1 : type == 0x1403 ? 2 : 0;
         if (!unit || !data || first % unit || first > (*env)->GetArrayLength(env, data) - count * unit)
@@ -518,7 +519,18 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     Surface *s = activeSurface;
     if (!s) return -1;
     int count = values ? (*env)->GetArrayLength(env, values) : 0;
-    if (count < 2 || count > 16) return 0x0501;
+    // 인수가 모자랄 때 나머지 칸을 암묵적인 0으로 해석하지 않는다.
+    int arity = 2;
+    switch (op) {
+        case 54: case 60: case 67: case 69: arity = 3; break;
+        case 22: case 23: case 24: case 40: case 83: case 90: case 91:
+        case 92: case 94: arity = 4; break;
+        case 72: arity = 5; break;
+        case 20: arity = 6; break;
+        case 55: case 56: arity = 8; break;
+        default: break;
+    }
+    if (count != arity) return 0x0501;
     jint v[16] = { 0 };
     (*env)->GetIntArrayRegion(env, values, 0, count, v);
     if ((*env)->ExceptionCheck(env)) return -1;
