@@ -412,7 +412,7 @@ static int drawVertices(JNIEnv *env, Surface *s, int indexed, const jint *v, jby
     int64_t last = (int64_t)first + count - 1;
     if (!indexed && last > INT32_MAX) return 0x0501;
     if (indexed) {
-        int unit = type == 0x1401 ? 1 : type == 0x1403 ? 2 : 0;
+        int unit = type == 0x1401 ? 1 : type == 0x1403 ? 2 : instanced && type == 0x1405 ? 4 : 0;
         if (!unit || !data || first % unit || first > (*env)->GetArrayLength(env, data) - count * unit)
             return 0x0502;
         if (!s->indices) s->GenBuffers(1, &s->indices);
@@ -425,7 +425,10 @@ static int drawVertices(JNIEnv *env, Surface *s, int indexed, const jint *v, jby
         last = 0;
         // 지원하는 네 대상은 모두 리틀 엔디언이다.
         for (int i = 0; i < count; ++i) {
-            int value = unit == 1 ? start[i] : start[2 * i] | (start[2 * i + 1] << 8);
+            uint32_t value = 0;
+            memcpy(&value, start + i * unit, (size_t)unit);
+            // ES 3 명령에서 각 형식의 최댓값은 정점 번호가 아닌 기본 도형 재시작 표지다.
+            if (instanced && value == (unit == 1 ? 255u : unit == 2 ? 65535u : UINT32_MAX)) continue;
             if (value > last) last = value;
         }
         s->BufferData(0x8893, count * unit, start, 0x88e0);
@@ -436,6 +439,11 @@ static int drawVertices(JNIEnv *env, Surface *s, int indexed, const jint *v, jby
     for (int i = 0; i < s->attributes; ++i) {
         int64_t end = s->divisor[i] ? (unsigned)(instances - 1) / s->divisor[i] : last;
         if (s->capacity[i] && end >= s->capacity[i]) return 0x0502;
+    }
+    // WebGL 2의 단일 인덱스 그리기도 인스턴스 한 개로 이 경로에 들어온다.
+    if (instanced && indexed) {
+        s->Enable(0x8d69);
+        if (s->GetError()) return 0x0502;
     }
     if (instanced && indexed) s->DrawElementsInstanced((unsigned)mode, count, (unsigned)type, NULL, instances);
     else if (instanced) s->DrawArraysInstanced((unsigned)mode, first, count, instances);

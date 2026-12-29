@@ -450,7 +450,7 @@ final class WebGLBuffers {
         double start = indexed ? pointer(args[3]) : first;
         int instances = instanced ? Ops.toInt32(args[indexed ? 4 : 3]) : 1;
         if (indexed) first = (int) start;
-        if (mode < 0 || mode > 6 || indexed && type != 0x1401 && type != 0x1403) {
+        if (mode < 0 || mode > 6 || indexed && type != 0x1401 && type != 0x1403 && !(gl.second && type == 0x1405)) {
             gl.fail(0x500);
             return;
         }
@@ -481,13 +481,16 @@ final class WebGLBuffers {
             last = 0;
             // 인덱스는 지원 대상 JVM의 리틀 엔디언 부호 없는 정수다.
             for (int i = 0, pos = first; i < count; i++, pos += step) {
-                int index = data[pos] & 255;
-                if (step == 2) index |= (data[pos + 1] & 255) << 8;
+                long index = data[pos] & 255;
+                if (step >= 2) index |= (data[pos + 1] & 255) << 8;
+                if (step == 4) index |= (data[pos + 2] & 255L) << 16 | (data[pos + 3] & 255L) << 24;
+                // 재시작 표지는 정점 메모리를 읽지 않는다.
+                if (gl.second && index == (1L << (8 * step)) - 1) continue;
                 if (index > last) last = index;
             }
         }
         if (!prepare(last, instances, programs.selected())) return;
-        if (instanced) gl.vertex(indexed ? 111 : 110, new int[] { mode, count, first, type, instances }, data);
+        if (instanced || gl.second && indexed) gl.vertex(indexed ? 111 : 110, new int[] { mode, count, first, type, instances }, data);
         else gl.vertex(indexed ? 23 : 22, new int[] { mode, count, first, type }, data);
     }
 
@@ -548,6 +551,14 @@ final class WebGLBuffers {
     JsValue call(DomBridge bridge, String name, JsValue[] args, WebGLPrograms programs) {
         if (name.endsWith("VertexArray")) return array(bridge, name.substring(0, name.length() - 11), args);
         if (name.indexOf("Buffer") >= 0 || name.startsWith("buffer")) return buffer(bridge, name, args);
+        if ("drawRangeElements".equals(name)) {
+            int mode = Ops.toInt32(args[0]);
+            long start = Ops.toUint32(args[1]), end = Ops.toUint32(args[2]);
+            // 범위 힌트에 의존하지 않고 실제 인덱스를 모두 검사한다.
+            if (end < start) gl.fail(0x501);
+            else draw(false, true, new JsValue[] { Js.num(mode), args[3], args[4], args[5] }, programs);
+            return Js.UNDEFINED;
+        }
         if (name.startsWith("draw")) {
             draw(name.endsWith("Instanced"), name.startsWith("drawElements"), args, programs);
             return Js.UNDEFINED;

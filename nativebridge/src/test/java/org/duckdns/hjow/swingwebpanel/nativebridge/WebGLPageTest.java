@@ -1384,6 +1384,34 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks fixed restart indices, truncated buffers and reversed ranges.
+     * 고정 재시작 인덱스와 잘린 버퍼, 역순 범위를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Range() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var p=program(g,'void main(){color=vec4(1.,1.,0.,1.);}'),r=[];g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,g.createBuffer());"
+                    + "function run(A,t){g.clear(g.COLOR_BUFFER_BIT);g.bufferData(g.ELEMENT_ARRAY_BUFFER,new A([1,2,-1,0,1,2]),g.STATIC_DRAW);"
+                    + "g.drawRangeElements(g.TRIANGLES,0,2,6,t,0);var v=new Uint8Array(4);g.readPixels(60,40,1,1,g.RGBA,g.UNSIGNED_BYTE,v);"
+                    + "r.push(v.join('.'),g.getError());g.drawElements(g.TRIANGLES,7,t,0);r.push(g.getError())}"
+                    + "run(Uint8Array,g.UNSIGNED_BYTE);run(Uint16Array,g.UNSIGNED_SHORT);run(Uint32Array,g.UNSIGNED_INT);"
+                    + "g.drawRangeElements(4,2,1,3,g.UNSIGNED_INT,12);r.push(g.getError());g.drawElements(4,3,g.UNSIGNED_INT,2);r.push(g.getError());"
+                    + "g.bufferData(g.ELEMENT_ARRAY_BUFFER,new Uint32Array([0,1,4294967294]),g.STATIC_DRAW);"
+                    + "g.drawRangeElements(4,0,2,3,g.UNSIGNED_INT,0);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("255.255.0.255,0,1282,255.255.0.255,0,1282,255.255.0.255,0,1282,1281,1282,1282", result, "Range");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
