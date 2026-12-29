@@ -1807,6 +1807,23 @@ final class MediaElements implements MediaControlSource.VideoText {
         return m.liveSource != null ? m.liveSource.image : m.player == null ? null : m.player.getVideoFrame();
     }
 
+    /** Copies one display frame with the origin decision from the actual fetch.
+     * 실제 응답의 오리진 판정과 함께 현재 표시 프레임을 복사한다.
+     * @param element source video / 원본 비디오
+     * @return snapshot or null before the first frame / 화면 또는 준비 전 null */
+    org.duckdns.hjow.swingwebpanel.js.host.canvas.CanvasImage canvasFrame(Element element) {
+        Media m = states.get(element);
+        if (disposed || m == null || m.readyState < HAVE_CURRENT_DATA || m.protectedMedia) return null;
+        BufferedImage frame = getVideoFrame(element);
+        if (frame == null) return null;
+        int width = frame.getWidth();
+        int height = frame.getHeight();
+        // 최초 주소만으로 허용하면 리디렉션을 거친 타 오리진 응답의 화소가 노출된다.
+        boolean clean = m.sourceAttachment != null || (m.manifest == null && m.readableProtection);
+        int[] rgb = frame.getRGB(0, 0, width, height, null, 0, width);
+        return new org.duckdns.hjow.swingwebpanel.js.host.canvas.CanvasImage(width, height, rgb, clean);
+    }
+
     /** Returns active video caption snapshots on the owner thread. / 문서 스레드에서 활성 영상 자막 스냅샷을 반환한다.
      * @param element the video element / 영상 요소
      * @return showing cues or an empty list / 표시 cue. 없으면 빈 목록 */

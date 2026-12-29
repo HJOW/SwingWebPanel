@@ -438,8 +438,8 @@ public final class CanvasBindings implements CanvasSource {
             return s.image(s == target.getSurface());
         }
         if ("video".equals(tag)) {
-            // 비디오는 지원하지 않으므로 그릴 프레임이 없다. 규격은 HAVE_NOTHING 인 비디오를 그리지 않고 반환하라고 한다.
-            return null;
+            // 영상이 아직 준비되지 않았으면 drawImage는 아무것도 그리지 않는다.
+            return host.videoPixels(e);
         }
         throw JsException.typeError("The provided value is not of type '(CSSImageValue or HTMLImageElement or SVGImageElement or "
                 + "HTMLVideoElement or HTMLCanvasElement or ImageBitmap or OffscreenCanvas or VideoFrame)'.");
@@ -448,12 +448,12 @@ public final class CanvasBindings implements CanvasSource {
     /**
      * Converts a script value to the source picture of <code>createImageBitmap()</code> (<code>ImageBitmapSource</code>): an <code>img</code>
      * element, a <code>canvas</code> element, an <code>OffscreenCanvas</code>, an <code>ImageBitmap</code>, an <code>ImageData</code> or a
-     * <code>Blob</code> whose bytes are decoded as an image. The pixels are a copy that the caller may keep. A <code>video</code> element is a
-     * source that is not usable here (video is not supported by this project).
+     * <code>Blob</code> whose bytes are decoded as an image. The pixels are a copy that the caller may keep.
+     * A video element supplies its current display frame when available.
      * <p>
      * 스크립트 값을 <code>createImageBitmap()</code> 의 원본 그림(<code>ImageBitmapSource</code>)으로 변환한다: <code>img</code> 요소, <code>canvas</code> 요소,
      * <code>OffscreenCanvas</code>, <code>ImageBitmap</code>, <code>ImageData</code>, 바이트를 이미지로 디코딩하는 <code>Blob</code>. 화소는 호출자가 가져도 되는
-     * 복사본이다. <code>video</code> 요소는 여기서 쓸 수 없는 원본이다(이 프로젝트는 비디오를 지원하지 않는다).
+     * 복사본이다. <code>video</code> 요소에서 준비된 현재 표시 프레임도 사용할 수 있다.
      *
      * @param v the value / 값
      * @return the pixels / 화소
@@ -501,7 +501,9 @@ public final class CanvasBindings implements CanvasSource {
             return surfacePixels(surfaceOf(e));
         }
         if ("video".equals(tag)) {
-            throw DomException.invalidState("Video is not supported, so the HTMLVideoElement has no frame to copy.");
+            CanvasImage pixels = host.videoPixels(e);
+            if (pixels == null) throw DomException.invalidState("The HTMLVideoElement has no frame to copy.");
+            return pixels;
         }
         throw JsException.typeError("The provided value is not of type '(HTMLImageElement or SVGImageElement or HTMLVideoElement or HTMLCanvasElement "
                 + "or ImageBitmap or OffscreenCanvas or VideoFrame or Blob or ImageData)'.");

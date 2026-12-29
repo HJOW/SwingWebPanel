@@ -201,6 +201,14 @@ final class CanvasHostImpl implements CanvasHost {
         return view.image;
     }
 
+    /** Obtains the document's frame without waiting for a decoder.
+     * 디코더를 기다리지 않고 문서의 영상을 얻는다.
+     * @param video source element / 원본 요소
+     * @return current frame or null / 현재 프레임 또는 null */
+    public CanvasImage videoPixels(Element video) {
+        return page.media().canvasFrame(video);
+    }
+
     /**
      * Applies the origin-clean rule to an image.
      * <p>

@@ -66,6 +66,12 @@ public interface CanvasHost {
      */
     CanvasImage imagePixels(Element img);
 
+    /** Takes a snapshot of the video currently being presented.
+     * 현재 표시하는 영상의 한 장을 복사한다.
+     * @param video video element / 비디오 요소
+     * @return pixels and read permission, or null / 화소와 읽기 권한 또는 null */
+    CanvasImage videoPixels(Element video);
+
     /**
      * Tells the page that the picture of a canvas changed, so that it is drawn again. It may be called while the surface is locked and must only
      * post work.

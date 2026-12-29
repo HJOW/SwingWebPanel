@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P71-02-c1 (2026-12-29) ===
+
+현재 작업 번호: P71-02-c1
+
+완료한 내용: 준비된 비디오의 현재 프레임을 drawImage·createImageBitmap에 전달하고 응답과 리디렉션의 오리진 판정을 유지한다.
+
+변경 파일: browser의 CanvasBindings, CanvasHost, CanvasHostImpl, MediaElements, nativebridge의 SystemDocumentsTest, AGENTS.md, 이 문서.
+
+검증 결과: mvn -B -o -pl browser -am -Dtest.filter=Canvas verify 111건 통과. Windows 6u45와 WSL JRE 17의 VP8 실기에서 미준비 입력 무변화, 같은 출처 빨강, 다른 출처·리디렉션의 SecurityError를 직접 및 ImageBitmap으로 확인. sourcecheck 29개 위반 0.
+
+미해결 사항: 미디어의 별도 CORS 허용 요청은 기존 기능과 동일하게 지원하지 않는다. 적응형 세그먼트 출처가 확인되지 않으면 읽기를 허용하지 않는다.
+
+다음 작업 번호: P71-02-c2.
+
 === P71-02-b (2026-12-29) ===
 
 현재 작업 번호: P71-02-b
@@ -11332,6 +11346,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P71-02-c1 | 준비된 비디오의 현재 프레임을 drawImage·createImageBitmap에 전달하고 응답과 리디렉션의 오리진 판정을 유지한다.
 
 - 2026-12-29 | P71-02-b | 실제 Swing 패널을 그려 직접 탐색, iframe, 팝업의 영상 화소와 원 요청 재사용 및 부모 clean 뒤 팝업 재생 독립성을 확인했다.
 
