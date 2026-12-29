@@ -373,7 +373,8 @@ final class WebGLPrograms {
                 throw JsException.typeError("Wrong WebGL object type");
             }
             Handle h = (Handle) args[0];
-            return Js.bool(h.owner == this && !h.deleted);
+            // 삭제를 요청해도 연결 또는 사용 중인 객체는 마지막 참조가 사라질 때까지 유효하다.
+            return Js.bool(h.owner == this && (!h.deleted || (h instanceof Program ? current == h : ((Shader) h).references > 0)));
         }
         if (name.startsWith("getShader") || "shaderSource".equals(name) || "compileShader".equals(name)
                 || "deleteShader".equals(name)) return shader(name, args);
@@ -391,7 +392,7 @@ final class WebGLPrograms {
         if (key != null) {
             if (key.length() > 256 || !key.matches("[a-zA-Z_0-9.\\[\\]]*")) gl.fail(0x501);
             else if (name.startsWith("bind")) {
-                if (key.startsWith("gl_")) gl.fail(0x502);
+                if (key.startsWith("gl_") || key.startsWith("webgl_") || key.startsWith("_webgl_")) gl.fail(0x502);
                 else gl.object(14, p.id, param, key);
             } else if (!p.linked) gl.fail(0x502);
             else return Js.num(gl.object(15, p.id, 0, key));

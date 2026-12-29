@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d4 (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d4
+
+완료한 내용: 삭제 대기 중 셰이더·프로그램의 유효성, 예약 속성명과 양수 범위를 넘는 인덱스 요청의 오류 처리를 수정했다.
+
+변경 파일: WebGLPrograms, WebGLBuffers, AGENTS.md, 이 문서.
+
+검증 결과: Windows JRE 6 SDK object-deletion-behaviour(295), webgl-specific(31), draw-elements-out-of-bounds(44), index-validation 6개 통과. BridgeWebGL Windows 및 WSLg 각 26/26, sourcecheck 위반 0.
+
+미해결 사항: 함께 선택한 별도 webgl-specific-stencil-settings에서 불완전 프레임버퍼의 상태 코드 한 건 불일치(총 10개 중 9개 통과).
+
+다음 작업 번호: P73-05-b3, P73-05-b5d3.
+
 === P73-05-b4b (2026-12-29) ===
 
 현재 작업 번호: P73-05-b4b
@@ -11850,6 +11864,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d4 | 삭제 대기 중 셰이더·프로그램의 유효성, 예약 속성명과 양수 범위를 넘는 인덱스 요청의 오류 처리를 수정했다.
 
 - 2026-12-29 | P73-05-b4b | 실제 HTTP에서 탐색·종료 시 동기 읽기 취소와 외부 출처 리디렉션 사전 차단을 검증하고 Khronos 원본 21개를 다시 실행했다.
 

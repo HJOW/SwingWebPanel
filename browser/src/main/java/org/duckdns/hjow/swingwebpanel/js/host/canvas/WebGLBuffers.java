@@ -270,16 +270,19 @@ final class WebGLBuffers {
         int first = indexed ? 0 : Ops.toInt32(args[1]);
         int count = Ops.toInt32(args[indexed ? 1 : 2]);
         int type = indexed ? Ops.toInt32(args[2]) : 0;
-        if (indexed) first = offset(args[3]);
+        double start = indexed ? Ops.toNumber(args[3]) : first;
+        if (indexed) first = (int) start;
         if (mode < 0 || mode > 6 || indexed && type != 0x1401 && type != 0x1403) {
             gl.fail(0x500);
             return;
         }
-        if (first < 0 || count < 0 || count > 4194304) {
+        if (first < 0 || count < 0 || !indexed && count > 4194304) {
             gl.fail(0x501);
             return;
         }
-        if (!programs.ready() || indexed && (indices == null || first % unit(type) != 0)) {
+        // 양수인 큰 인덱스와 개수는 int로 축소하거나 곱하기 전에 버퍼 범위 오류로 구별한다.
+        if (!programs.ready() || indexed && (start > Integer.MAX_VALUE || count > 4194304
+                || indices == null || first % unit(type) != 0)) {
             gl.fail(0x502);
             return;
         }
