@@ -548,3 +548,7 @@ WSLg Ubuntu 26.04 x64 JRE 17, GStreamer 1.28.2. SDK의 720p VP9 BT.709 영상에
 WSLg linux2v205에서 드라이버가 MIN_PROGRAM_TEXEL_OFFSET보다 1 작은 값과 MAX_PROGRAM_TEXEL_OFFSET보다 1 큰 값을 받아들였다. 고정 리비전 specs/latest/2.0/index.html의 텍스처 조회 오프셋 제한에 따라 ES 3.00 식 검사 시 textureOffset, textureProjOffset, texelFetchOffset, LodOffset 및 GradOffset 계열의 실제 오프셋 인수를 구분한다. 명시적 ivec2·ivec3 생성자의 정수식과 장치 경계 상수를 토큰 단위로 확인한다. 다른 변수로 전달된 복합 상수와 나머지 형식은 장치 컴파일러 검사가 필요하다.
 
 Windows JRE 6u45 offset206win 및 Linux JRE 17 offset206의 원본 texture-offset-out-of-range 모두 6/6 통과. 두 환경의 BridgeWebGL2TexelBounds에서 양 경계, 한 칸 밖, 정수식과 중첩 좌표 인수를 확인했다.
+
+### P74-04-b2e4b3b 셰이더 반복문의 부수 효과
+
+WSLg D3D12에서 `loops-with-side-effects.html`의 처음 두 검사에 실패했다(8/10). 다른 카운터가 3에서 멈출 때 생기는 색상을 비교하는 작은 시험을 추가했다. 반복문 보호 카운터의 0 이하 탈출과 호출 전체 3,072회 상한을 유지하면서, 감소식 결과의 하한을 명시했다. Windows JRE 6과 WSLg JRE 17 각각 `BridgeWebGL2DynamicLoops` 및 SDK 2.0.0 `/conformance2/glsl3/` 34/34 통과(glsl207, linglsl207). 수정 전후의 차이는 이 장치에서 재현한 결과이며 드라이버 내부 원인은 확정하지 않았다.

@@ -2799,9 +2799,13 @@ public final class WebGLPageTest {
                     + "color=vec4(float(f()-2),float(x-2),float(i-4),1.);}');g.uniform1i(g.getUniformLocation(p,'n'),3);r.push(pixel(),g.getError());"
                     + "p=program(g,'uniform int n;void main(){int i=0;while(i<n){i++;}color=vec4(0.,float(i==3072),0.,1.);}');"
                     + "g.uniform1i(g.getUniformLocation(p,'n'),10000);r.push(pixel(),g.getError());"
+                    + "p=program(g,'uniform int start;int count(int i,int n){bool once=false;while(true){"
+                    + "bool more=once;if(!more){more=i<3;i=i+1;}bool done=!more;if(done){break;}once=false;n++;}"
+                    + "return n;}void main(){color=vec4(0.,float(count(start,start)==3),0.,1.);}');"
+                    + "g.uniform1i(g.getUniformLocation(p,'start'),0);r.push(pixel(),g.getError());"
                     + "document.title=r.join(',')}");
             if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
-            Check.equal("0.255.0.255,0,0.255.0.255,0", result, "DynamicLoops");
+            Check.equal("0.255.0.255,0,0.255.0.255,0,0.255.0.255,0", result, "DynamicLoops");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);

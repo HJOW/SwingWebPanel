@@ -160,7 +160,9 @@ final class WebGLShaderLoops {
     private static final Pattern ITERATION = Pattern.compile("\\b(for|while|do)\\b");
     /** Counts loop bodies across calls, nested loops and all branches.
      * 함수 호출과 중첩 반복문, 모든 분기의 본문 실행 횟수를 합산한다. */
-    private static final String CHARGE = "if(webgl_steps<=0)break;--webgl_steps;";
+    private static final String CHARGE =
+            // WSLg D3D12에서 단순 감소식이 본문의 별도 정수 카운터와 함께 잘못 최적화되는 것을 피한다.
+            "if(webgl_steps<=0)break;webgl_steps=webgl_steps>1?webgl_steps-1:0;";
 
     /** Skips whitespace between validated tokens. / 검증된 토큰 사이의 공백을 건너뛴다.
      * @param s source / 소스
