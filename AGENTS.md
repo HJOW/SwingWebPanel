@@ -3586,8 +3586,11 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [x] P74-03-a2a. WebGLPixels·WebGLBuffers에서 행 길이와 건너뜀 상태, readPixels 뷰·PIXEL_PACK_BUFFER 위치 및 부족한 구간을 검사한다. 정렬과 보호 바이트를 확인한다.
       - [x] P74-03-a2b. WebGLTextures에서 형식 배열 및 PIXEL_UNPACK_BUFFER의 원소·바이트 오프셋, 행 선택, 중복 바인딩과 DOM 입력 규칙을 대조한다.
     - [ ] P74-03-a3. 나머지 정수·실수·깊이·sRGB 저장 형식, 비거듭제곱 크기와 밉맵을 원본 화소와 비교한다.
-      - [ ] P74-03-a3a. WebGLTextures·WebGLFramebuffers·surface.c에서 ES 3 비거듭제곱 크기와 밉맵, RGB8·RGBA8 렌더버퍼와 sRGB를 1.0과 구분한다. 읽기와 표본 색상을 대조한다.
+      - [x] P74-03-a3a. WebGLTextures·WebGLFramebuffers·surface.c에서 ES 3 비거듭제곱 크기와 밉맵, RGB8·RGBA8 렌더버퍼와 sRGB를 1.0과 구분한다. 읽기와 표본 색상을 대조한다.
+        - [ ] P74-03-a3a1. Khronos npot-video-sizing의 원본 MP4로 WindowsVideoTest와 SystemVideoSource·Media Foundation 경로를 확인한다. 지원 가능한 경우 실제 영상 크기와 업로드한 텍스처 높이를 원본 SDK에서 대조한다.
       - [ ] P74-03-a3b. WebGLTextures·WebGLPixels와 장치 코드에서 RED·RG·RGB·RGBA의 정규화·부호 정규화·압축 성분·실수 저장 및 입력 조합을 검증한다. 1.0 전용 확장과 ES 3 형식을 구분하고 표본을 확인한다.
+        - [ ] P74-03-a3b1. WebGLFormats·WebGLTextures·surface.c에서 ES 3 정규화 8비트, 16·32비트 실수와 SNORM의 입력 크기, 배열·DOM 변환과 표본을 확인한다. OES_texture_float의 1.0 전용 노출을 확인한다.
+        - [ ] P74-03-a3b2. WebGLFormats·WebGLTextures와 장치에서 565·4444·5551·10:10:10:2 및 압축 실수의 전송과 조합 거부를 검증한다. 원본 FBO 시험에서 정규화 저장 형식과 픽셀 값을 대조한다.
       - [ ] P74-03-a3c. 정수 입력과 출력의 부호·크기, 샘플러의 형식 및 readPixels 포맷과 버퍼 전송을 WebGLUniforms·WebGLTextures·WebGLPixels·WebGLFramebuffers와 장치에서 검증한다.
       - [ ] P74-03-a3d. 깊이·스텐실 텍스처의 형식·정렬·비교 모드와 연결 제한을 WebGLTextures·WebGLFramebuffers·surface.c에서 검증한다.
   - [ ] P74-03-b. 3D·배열 및 불변 텍스처와 샘플러의 생성·전송·복사·질의를 검증한다.
@@ -3595,6 +3598,9 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [ ] P74-03-b2. WebGLTextures와 장치에 texStorage2D·3D와 불변 단계 질의, 부분 갱신·복사 제한을 구현한다. 재할당 실패와 밉맵·층별 결과를 확인한다.
     - [ ] P74-03-b3. WebGLContext·WebGLTextures와 장치에 샘플러의 생성·바인딩·설정·삭제를 구현하고 단위별 표본, 필터 제한, 문맥 복원 후 무효화를 확인한다.
   - [ ] P74-03-c. 읽기와 그리기 바인딩 분리, 다중 색상·깊이·스텐실과 멀티샘플·복사를 확인한다.
+    - [ ] P74-03-c1. WebGLFramebuffers·WebGLContext·surface.c에서 READ_FRAMEBUFFER와 DRAW_FRAMEBUFFER를 분리하고 readBuffer·drawBuffers와 기본 버퍼 상태를 연결한다. 상태 질의, 삭제 후 복원과 복수 출력의 읽기를 대조한다.
+    - [ ] P74-03-c2. 장치와 WebGLFramebuffers에서 렌더버퍼 멀티샘플, blitFramebuffer와 무효화를 연결한다. 색·깊이·스텐실 복사와 크기·형식 제한을 검사한다.
+    - [ ] P74-03-c3. CanvasGraphics·WebGLContext와 장치의 기본 버퍼에서 antialias 요청과 실제 표본 수를 확인한다. context-attributes-alpha-depth-stencil-antialias와 합성·크기 변경을 대조한다.
   - [ ] P74-03-d. 질의와 동기화 명령의 초기 상태, 결과, 대기 한도 및 문맥 수명과 폐기 시점을 확인한다.
 - [ ] P74-04. WebGL 2.0 적합성 시험, WebGL 1.0 회귀, 창과 Worker의 실제 페이지를 실행한다. 버전별 필수 항목과 확장별 결과, 장치별 차이, 미해결 실패를 기록하고 필수 동작 검증을 마쳐야 완료한다.
   - [x] P74-04-a. WebGLConformanceTest에서 고정 SDK 2.0.0의 공유 페이지도 webglVersion=2로 실행한다. 목록과 원본 gl-uniformmatrix4fv·gl-uniform-arrays-sub-source의 버전별 검사 결과를 대조한다.

@@ -595,7 +595,8 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
     unsigned storage = format;
     if (sized) {
         if (!s->GetInteger64v || sub || type != UNSIGNED_BYTE ||
-                !((sized == 0x8051 && format == 0x1907) || (sized == 0x8058 && format == RGBA))) return 0x502;
+                !(((sized == 0x8051 || sized == 0x8c41) && format == 0x1907)
+                || ((sized == 0x8058 || sized == 0x8c43) && format == RGBA))) return 0x502;
         storage = sized;
     }
     if (format == 0x8c40 || format == 0x8c42) {
@@ -635,6 +636,10 @@ static int allocateRenderbuffer(Surface *s, unsigned format, int width, int heig
     switch (format) {
         case 0x8c43:
             if (!(s->textureCaps & 4)) return 0x0500;
+            point = COLOR_ATTACHMENT0;
+            break;
+        case 0x8051: case 0x8058:
+            if (!s->GetInteger64v) return 0x0500;
             point = COLOR_ATTACHMENT0;
             break;
         case 0x8056: case 0x8057: case 0x8d62: point = COLOR_ATTACHMENT0; break;

@@ -1832,6 +1832,34 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks sRGB sampling and mipmaps on an odd-sized texture.
+     * 홀수 크기 텍스처의 sRGB 표본과 밉맵을 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2SrgbNpot() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var p=program(g,'uniform sampler2D tex;void main(){color=texture(tex,vec2(1.5));}');"
+                    + "var r=[],t=g.TEXTURE_2D,b=g.createTexture(),v=new Uint8Array(60);for(var i=0;i<60;i+=4)v.set([128,0,255,255],i);"
+                    + "g.bindTexture(t,b);g.texImage2D(t,0,g.SRGB8_ALPHA8,3,5,0,g.RGBA,g.UNSIGNED_BYTE,v);g.generateMipmap(t);"
+                    + "var q=pixel().split('.');r.push(Math.abs(q[0]-55)<=1,q[1],q[2],q[3],g.getError());"
+                    + "g.bindFramebuffer(g.FRAMEBUFFER,g.createFramebuffer());g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,t,b,0);"
+                    + "r.push(g.getFramebufferAttachmentParameter(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING)===g.SRGB);"
+                    + "g.bindRenderbuffer(g.RENDERBUFFER,g.createRenderbuffer());g.renderbufferStorage(g.RENDERBUFFER,g.RGB8,3,5);"
+                    + "r.push(g.getRenderbufferParameter(g.RENDERBUFFER,g.RENDERBUFFER_INTERNAL_FORMAT)===g.RGB8,g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,0,255,255,0,true,true,0", result, "SrgbNpot");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

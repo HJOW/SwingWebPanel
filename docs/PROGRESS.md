@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-03-a3a (2026-12-29) ===
+
+현재 작업 번호: P74-03-a3a
+
+완료한 내용: ES 3의 비거듭제곱 밉맵, sRGB 저장·표본 채취와 색 인코딩 질의, RGB8·RGBA8 렌더버퍼를 연결했다.
+
+변경 파일: WebGLTextures·WebGLFramebuffers, surface.c, DLL·SO 4종, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: 네 대상 빌드, Windows JRE 6과 Linux JRE 17 x64 BridgeWebGL2SrgbNpot 통과. Khronos 1.0.4 srgb145v1 4/4, 2.0.1 srgb145 3/4 통과(RGB8 픽셀 버퍼 읽기, NPOT 62건, sRGB 업로드). sourcecheck 3개 통과.
+
+미해결 사항: npot-video-sizing은 MP4 재생에서 EBML 헤더 필요 오류 후 시간 초과. 2.0.0 전수 실행 es2base144는 별도 복사본으로 진행 중이다.
+
+다음 작업 번호: P74-03-a3a1.
+
 === P74-03-a2b (2026-12-29) ===
 
 현재 작업 번호: P74-03-a2b
@@ -13012,6 +13026,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-03-a3a | ES 3의 비거듭제곱 밉맵, sRGB 저장·표본 채취와 색 인코딩 질의, RGB8·RGBA8 렌더버퍼를 연결했다.
 
 - 2026-12-29 | P74-03-a2b | 형식 배열·픽셀 버퍼의 업로드 위치 및 행 간격, DOM 사각형 선택과 반전을 연결했다. 중복 대상 및 픽셀 버퍼와 반전·알파 선곱의 동시 사용을 거부한다.
 

@@ -64,7 +64,7 @@ final class WebGLTextures {
             for (int face = 1; face < 6; face++) {
                 Level next = levels[face * 13];
                 if (next == null || next.width != base.width || next.height != base.height
-                        || next.format != base.format || next.type != base.type) return false;
+                        || next.storage != base.storage || next.type != base.type) return false;
             }
             return true;
         }
@@ -196,7 +196,7 @@ final class WebGLTextures {
         if (base.type == 0x1406 && linear == null
                 && (t.mag != 0x2600 || t.min != 0x2600 && t.min != 0x2700)) return false;
         boolean mips = t.min != 0x2600 && t.min != 0x2601;
-        if ((Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
+        if (!gl.second && (Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
                 && (mips || t.wrapS != 0x812f || t.wrapT != 0x812f)) return false;
         // 모든 면에서 축소 필터가 읽을 수 있는 단계를 확인한다.
         for (int i = 0; i < (t.target == 0xde1 ? 1 : 6); i++) {
@@ -204,7 +204,7 @@ final class WebGLTextures {
             // 두 축이 모두 1인 마지막 단계까지 누락되면 안 된다.
             for (int j = 0; ; j++) {
                 Level l = t.levels[i * 13 + j];
-                if (l == null || l.width != w || l.height != h || l.format != base.format || l.type != base.type) return false;
+                if (l == null || l.width != w || l.height != h || l.storage != base.storage || l.type != base.type) return false;
                 if (!mips || w == 1 && h == 1) break;
                 w = Math.max(1, w / 2);
                 h = Math.max(1, h / 2);
@@ -314,10 +314,11 @@ final class WebGLTextures {
             int start = i * 13;
             Level base = next[start];
             // WebGL 1의 EXT_sRGB 형식에서는 ES 3 드라이버가 허용해도 자동 밉맵을 생성하지 않는다.
-            if (base == null || base.type == 0x1406 || !gl.second && (base.format == 0x8c40 || base.format == 0x8c42)
-                    || Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1
+            if (base == null || base.type == 0x1406 || base.width == 0 || base.height == 0 || base.storage == 0x8c41
+                    || !gl.second && (base.format == 0x8c40 || base.format == 0x8c42
+                    || Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
                     || base.width != next[0].width || base.height != next[0].height
-                    || base.format != next[0].format || base.type != next[0].type) {
+                    || base.storage != next[0].storage || base.type != next[0].type) {
                 gl.fail(0x502);
                 return;
             }
@@ -582,14 +583,15 @@ final class WebGLTextures {
         int bpp = size(format, type);
         if (bpp == 0) return;
         boolean sized = gl.second && type == 0x1401
-                && (internal == 0x8058 && format == 0x1908 || internal == 0x8051 && format == 0x1907);
+                && ((internal == 0x8058 || internal == 0x8c43) && format == 0x1908
+                || (internal == 0x8051 || internal == 0x8c41) && format == 0x1907);
         if (!sub && internal != format && !sized) {
             gl.fail(0x502);
             return;
         }
         if (level < 0 || level > 12 || border != 0 || w < 0 || h < 0 || w > (4096 >> level) || h > (4096 >> level)
                 || x < 0 || y < 0 || !sub && cube && w != h
-                || !sub && level > 0 && (Integer.bitCount(w) > 1 || Integer.bitCount(h) > 1)) {
+                || !gl.second && !sub && level > 0 && (Integer.bitCount(w) > 1 || Integer.bitCount(h) > 1)) {
             gl.fail(0x501);
             return;
         }
@@ -677,7 +679,7 @@ final class WebGLTextures {
         }
         if (level < 0 || level > 12 || dx < 0 || dy < 0 || w < 0 || h < 0 || w > (4096 >> level)
                 || h > (4096 >> level) || border != 0 || !sub && cube && w != h
-                || !sub && level > 0 && (Integer.bitCount(w) > 1 || Integer.bitCount(h) > 1)) {
+                || !gl.second && !sub && level > 0 && (Integer.bitCount(w) > 1 || Integer.bitCount(h) > 1)) {
             gl.fail(0x501);
             return;
         }
