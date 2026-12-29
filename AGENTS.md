@@ -3442,6 +3442,9 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P73-04-c1. `WebGLPrograms`에서 제한된 GLSL ES 입력의 괄호 짝·인덱스·소스 길이와 전처리 구문을 점검한다. 동적·초과 인덱스 및 잘못된 소스의 컴파일 실패와 유효한 고정 배열을 대조한다.
     - [x] P73-04-c2. `WebGLUniforms`, `WebGLTextures`, `WebGLFramebuffers`에서 활성 샘플러와 장치 바인딩을 대조한다. 미완성·비거듭제곱 텍스처의 검정 표본, 재완성 후 원색, 피드백 거부, 잘못된 단위를 시험한다.
 - [ ] P73-05. WebGL 1.0 적합성 시험과 실제 애니메이션 페이지를 실행한다. 필수 항목별 결과와 미실행·실패 사유를 기능 표에 연결하고 2D·OffscreenCanvas·모듈 부재 회귀를 통과한다. 삼각형 출력이나 API 탐지만으로 전체 지원을 표시하지 않는다.
+  - [x] P73-05-a. `nativebridge/src/test`의 `WebGLConformanceTest`에서 고정 Khronos ZIP의 sdk/tests 목록과 상속한 버전 필터를 읽어 로컬 HTTP에 시험 페이지를 연다. 공식 콜백의 성공·실패·건너뜀·종료 신호를 구분하고, 신호 누락을 성공으로 집계하지 않는지 검사한다.
+  - [ ] P73-05-b. WebGL 1.0.3과 고정 리비전의 추가 항목에 대해 시험별 실행 결과를 `docs/progress`에 남긴다. 문맥·상태·그리기 등 영역별 실패를 재현하고 원인별로 수정 및 재검증한다.
+  - [ ] P73-05-c. `WebGLPageTest`에서 실제 requestAnimationFrame으로 움직이는 삼각형의 시간별 화소와 종료 시 장치 해제를 검사한다. 2D·OffscreenCanvas·워커와 브리지 부재 회귀 시험을 대조한다.
 
 ### P74. WebGL 2.0
 

@@ -156,3 +156,15 @@ Windows JRE 6과 WSLg JRE 17에서 BridgeWebGL 15건씩 통과했다. 깊이 비
 ## P73-04-c 셰이더·샘플러 검증 (2026-12-29)
 
 선언 범위를 벗어난 상수 인덱스는 두 ES 컴파일러에서 거부됐다. 동적 인덱스는 현재 제한한다. 활성 샘플러의 위치는 프로그램 링크 후 조회하고 현재 단위와 읽기·쓰기 충돌은 그리기 전에 확인한다. Windows 6u45와 WSLg 17에서 비거듭제곱 반복과 미완성 밉맵은 불투명한 검정으로 읽혔고 설정 복구 및 밉맵 생성 후 빨강이 돌아왔다. 같은 텍스처에 출력하는 요청은 INVALID_OPERATION과 원래 빨강을 유지했다. 별도 단위로 전환하면 정상 동작했다. 두 환경의 BridgeWebGL 21건씩 통과 결과는 이 제한된 입력의 시험이며 전체 적합성 판정은 아니다.
+
+## P73-05-a Khronos 원본 시험 실행 (2026-12-29)
+
+[고정 ZIP](https://codeload.github.com/KhronosGroup/WebGL/zip/2b9666b8a8d14939e0f3133b6b1e74f0e41b8d4b)은 tools/webfetch와 Zulu 25로 받았다. 36,272,784바이트, SHA-256 `b277fd50008fc495c01c9b62a699b7c1c6c8d27c95a040d22d042dd650019c4c`인 사본을 무시 경로인 nativebridge/build/khronos/webgl.zip에 두었다. Java 6 시험 클래스 WebGLConformanceTest가 압축 파일의 sdk/tests/00_test_list.txt에서 시작해 하위 목록을 순회한다. js/webgl-test-harness.js의 최소·최대 버전 상속을 적용했고 느린 항목도 포함한다. 1.0.3의 765개 경로가 1.0.4의 971개에 모두 포함된다. 1.0.4는 고정 소스의 추가 항목을 고르기 위한 필터 값이다.
+
+TestHttpServer에 ZIP 안의 원본 자료를 제공하고 별도의 부모 문서에서 iframe으로 페이지를 열어 js/js-test-pre.js의 reportResults와 notifyFinished 콜백을 받는다. 결과 행의 세 숫자는 성공·실패·건너뜀 횟수다. 실패나 건너뜀이 하나라도 있거나 빈 보고, 시간 초과인 경우 성공으로 집계하지 않는다. 첫 10개 표본은 Windows x64 JRE 6에서 4개 통과, 5개 실패, 1개 시간 초과였다. gl-geterror는 5개 검사가 모두 성공했다. gl-object-get-calls는 동기식 XHR을 열지 못해 종료 보고가 없었다.
+
+독립 빌드와 시험 컴파일 후 nativebridge 디렉터리에서 다음 명령을 실행한다. 전체 실행은 swp.khronos.cases 인수를 생략한다. 목록만 확인하려면 -Dswp.khronos.list=true, 0 기준 인덱스 구간을 선택하려면 swp.khronos.start 이상 swp.khronos.stop 미만을 사용한다. 페이지별 제한은 swp.khronos.ms로 지정하고 기본은 15초다. 재현에는 실제 가속 장치가 필요하다.
+
+```bat
+"C:\Program Files\Java\jdk1.6.0_45\bin\java" -Xmx1024m -Dswp.test.filter=BridgeKhronos -Dswp.test.timeout=36000000 -Dswp.khronos.zip=build/khronos/webgl.zip -Dswp.khronos.version=1.0.3 -Dswp.khronos.cases=state/gl-geterror -cp "target/classes;target/test-classes;../browser/target/swingwebpanel.jar;../engine/target/swingwebpanel-js-tests.jar;../video/target/swingwebpanel-video.jar" org.duckdns.hjow.swingwebpanel.testing.TestRunner --scan target/test-classes
+```
