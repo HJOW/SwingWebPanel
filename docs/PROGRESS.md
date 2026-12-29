@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P72-01-a·b (2026-12-29) ===
+
+현재 작업 번호: P72-01-a·b
+
+완료한 내용: Windows WGL 및 Linux EGL에서 독립된 OpenGL ES 2·3 하드웨어 컨텍스트와 오프스크린 RGBA 출력을 확인했다.
+
+변경 파일: nativebridge의 두 빌드 스크립트, README, common/graphics.h·surface.c, 양 OS graphics 구현, DLL·SO 4개, NativeBridgeLoader, GraphicsTest, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: Windows JRE 6u45 두 버전 통과. WSLg JRE 17 D3D12 10개 JVM에서 60회 통과. llvmpipe·DISPLAY 부재·EGL 누락 각 2건 거부. 초기 드라이버 종료 오류와 수정 기록은 검증 문서 참조. sourcecheck 30개 위반 0.
+
+미해결 사항: 하드웨어 가속 시험까지 진행했다. WebGL 바인딩, 본체의 자원 수명과 ARM64 실기는 미검증이다.
+
+다음 작업 번호: P72-01-c.
+
 === P71-03 (2026-12-29) ===
 
 현재 작업 번호: P71-03
@@ -11374,6 +11388,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P72-01-a·b | Windows WGL 및 Linux EGL에서 독립된 OpenGL ES 2·3 하드웨어 컨텍스트와 오프스크린 RGBA 출력을 확인했다.
 
 - 2026-12-29 | P71-03 | 네 가지 선택 JAR 구성을 새 JVM에서 대조하고 실제 VP8 부호화·복호, DASH·MSE·WebRTC 동작을 검증했다.
 

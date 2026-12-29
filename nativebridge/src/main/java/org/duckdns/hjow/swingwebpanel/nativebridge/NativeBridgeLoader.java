@@ -170,6 +170,30 @@ class NativeBridgeLoader {
      * @return compiled identity / 빌드한 식별자 */
     private static native String identify();
 
+    /** Creates a hardware-backed offscreen framebuffer on the calling thread.
+     * 호출 스레드에 하드웨어 가속 화면 버퍼를 만든다.
+     * @param major requested ES version / 요청할 ES 주 버전
+     * @param width pixel width / 화소 너비
+     * @param height pixel height / 화소 높이
+     * @return device report or failure / 장치 정보 또는 실패 사유 */
+    static native String gpuOpen(int major, int width, int height);
+
+    /** Clears the current target. / 현재 그리기 대상을 지운다.
+     * @param red red component / 빨강
+     * @param green green component / 초록
+     * @param blue blue component / 파랑
+     * @param alpha alpha component / 투명도
+     * @return true on success / 성공 시 참 */
+    static native boolean gpuClear(float red, float green, float blue, float alpha);
+
+    /** Copies the current target in Swing row order. / 현재 대상을 Swing 행 순서로 복사한다.
+     * @param argb destination / 대상 배열
+     * @return true on success / 성공 시 참 */
+    static native boolean gpuRead(int[] argb);
+
+    /** Releases the current GPU context and its objects. / 현재 GPU 컨텍스트와 객체를 해제한다. */
+    static native void gpuClose();
+
     /** Queries system decoder registration independently of graphics.
      * 그래픽과 독립적으로 시스템 디코더 등록을 확인한다.
      * @return media decoder flags, zero if unavailable / 디코더 비트 또는 미지원 시 0 */

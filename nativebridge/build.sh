@@ -19,6 +19,7 @@ compile_bridge() {
     "$2" ${CFLAGS:-} -std=c99 -fPIC -O2 -Wall -Wextra -Werror -shared -Wl,-z,defs,-z,relro,-z,now \
         -I"$JNI_HOME/include" -I"$JNI_HOME/include/linux" src/main/native/common/bridge.c \
         $headers \
+        src/main/native/common/surface.c src/main/native/linux/graphics.c \
         src/main/native/linux/media.c -ldl -pthread -o "build/$1/libswpbridge.so"
     cp "build/$1/libswpbridge.so" "$out/libswpbridge.so"
 }

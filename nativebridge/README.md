@@ -36,3 +36,7 @@ gst-launch-1.0 -q -e webmmux name=mux ! filesink location=colors-$codec.webm con
 done
 gst-launch-1.0 -q -e webmmux name=mux ! filesink location=pulses-vp8.webm videotestsrc num-buffers=60 pattern=green ! video/x-raw,format=I420,width=160,height=96,framerate=30/1 ! vp8enc deadline=1 ! queue ! mux.video_0 concat name=c ! audio/x-raw,rate=48000,channels=2 ! audioconvert ! opusenc ! queue ! mux.audio_0 audiotestsrc num-buffers=50 samplesperbuffer=480 wave=silence ! c. audiotestsrc num-buffers=50 samplesperbuffer=480 wave=square ! c. audiotestsrc num-buffers=100 samplesperbuffer=480 wave=silence ! c.
 ```
+
+## 그래픽 시험
+
+Linux 빌드는 EGL 1.5 개발 헤더도 사용합니다. 실행 시에는 X11과 EGL을 조회합니다. `GraphicsTest`는 37×29 오프스크린 표본을 확인합니다. TestRunner에 `-Dswp.test.gpu=hardware`를 지정하면 가속 불가를 실패로 처리하고 `-Dswp.test.gpu=reject`를 지정하면 소프트웨어 렌더러나 표시 장치 부재에서 GPU가 거부되는지 확인합니다. 기본 WSL의 렌더러가 llvmpipe인 경우와 실제 GPU를 사용하는 경우의 차이는 [시험 기록](../docs/progress/nativebridge.md)을 참조하십시오.
