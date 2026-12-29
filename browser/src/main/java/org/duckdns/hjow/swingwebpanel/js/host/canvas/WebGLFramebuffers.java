@@ -249,6 +249,22 @@ final class WebGLFramebuffers {
         return base == null ? 0x8cd7 : gl.object(70, read && gl.second ? 0x8ca8 : 0x8d40, 0, null);
     }
 
+    /** Detects active integer attachments before clearing color with a floating-point value.
+     * 실수 색상으로 지우기 전에 활성 정수 연결을 찾는다.
+     * @return true for at least one integer output / 정수 출력이 하나라도 있으면 참 */
+    boolean integerDraw() {
+        if (frame == null) return false;
+        // drawBuffers에서 비활성화한 색상 연결은 지우기 대상이 아니다.
+        for (int i = 0; i < outputs; i++) {
+            if ((frame.mask & 1 << i) == 0) continue;
+            Level target = level(colorSlot(i));
+            if (target != null && WebGLFormats.integer(target.storage) != 0) return true;
+        }
+        return false;
+    }
+
+
+
     /** Compares enabled color locations and shader output types before drawing.
      * 그리기 전에 활성 색상 위치와 셰이더 출력 형식을 비교한다.
      * @param p current executable / 실행 프로그램
@@ -528,6 +544,13 @@ final class WebGLFramebuffers {
         boolean texture = layered || name.endsWith("Texture2D");
         int index = texture ? Ops.toInt32(args[layered ? 3 : 4]) : 0;
         int layer = layered ? Ops.toInt32(args[4]) : 0;
+        // 빈 연결의 상태보다 잘못된 질의 열거값을 먼저 검사한다.
+        if (gl.second && name.startsWith("get") && !(key >= 0x8210 && key <= 0x8217 || key >= 0x8cd0 && key <= 0x8cd4)) {
+            gl.fail(0x500);
+            return Js.NULL;
+        }
+
+
         if (frame == null && gl.second && name.startsWith("get")) {
             if (point != 0x405 && point != 0x1801 && point != 0x1802) gl.fail(0x500);
             else if (key == 0x8cd0) return Js.num(gl.hasPlane(point) ? 0x8218 : 0);

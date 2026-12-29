@@ -886,6 +886,9 @@ final class WebGLContext {
         } else if ("clear".equals(name)) {
             int bits = Ops.toInt32(args[0]);
             if ((bits & ~0x4500) != 0) fail(0x501);
+            else if (second && (bits & 0x4000) != 0 && frames.integerDraw()) fail(0x502);
+
+
             else vertex(72, new int[] { bits, Float.floatToIntBits(color[0]), Float.floatToIntBits(color[1]),
                     Float.floatToIntBits(color[2]), Float.floatToIntBits(color[3]) }, null);
         } else if ("scissor".equals(name)) {

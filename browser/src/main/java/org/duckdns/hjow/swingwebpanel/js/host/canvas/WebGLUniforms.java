@@ -371,6 +371,13 @@ final class WebGLUniforms {
         }
         int index = Ops.toInt32(args[1]);
         int key = name.endsWith("Name") ? 0 : Ops.toInt32(args[2]);
+        // 연결되지 않은 프로그램에는 이름을 조회할 활성 블록이 없다.
+        if (name.endsWith("Name") && !p.linked) {
+            gl.fail(0x502);
+            return Js.NULL;
+        }
+
+
         if (index < 0 || index >= gl.object(11, p.id, 0x8a36, null)) {
             gl.fail(0x501);
             return Js.NULL;

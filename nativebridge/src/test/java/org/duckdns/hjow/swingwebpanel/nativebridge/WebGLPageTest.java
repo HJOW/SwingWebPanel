@@ -2768,6 +2768,34 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks masked integer color attachments and query errors.
+     * 정수 색상 연결의 활성 상태와 질의 오류를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2ClearInteger() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],f=g.FRAMEBUFFER,a=g.COLOR_ATTACHMENT1,b=g.RENDERBUFFER;"
+                    + "function query(t){g.getFramebufferAttachmentParameter(f,t,0);r.push(g.getError())}"
+                    + "query(g.BACK);g.bindFramebuffer(f,g.createFramebuffer());query(a);"
+                    + "g.getActiveUniformBlockName(g.createProgram(),0);r.push(g.getError());"
+                    + "g.bindRenderbuffer(b,g.createRenderbuffer());g.renderbufferStorage(b,g.RGBA8UI,2,2);"
+                    + "g.framebufferRenderbuffer(f,a,b,g.getParameter(g.RENDERBUFFER_BINDING));"
+                    + "g.drawBuffers([0,a]);r.push(g.getError());g.clear(g.COLOR_BUFFER_BIT);r.push(g.getError());"
+                    + "g.clear(g.DEPTH_BUFFER_BIT);r.push(g.getError());g.clearBufferuiv(g.COLOR,1,[1,2,3,4]);r.push(g.getError());"
+                    + "g.drawBuffers([0,0]);g.clear(g.COLOR_BUFFER_BIT);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("1280,1280,1282,0,1282,0,0,0", result, "ClearInteger");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

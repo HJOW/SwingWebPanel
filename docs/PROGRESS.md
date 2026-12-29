@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-04-b2d3 (2026-12-29) ===
+
+현재 작업 번호: P74-04-b2d3
+
+완료한 내용: 활성 정수 출력의 색상 지우기 오류 및 연결 속성·블록 이름 질의 오류의 우선순위를 바로잡았다.
+
+변경 파일: WebGLFramebuffers, WebGLContext, WebGLUniforms, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: BridgeWebGL2ClearInteger Windows JRE 6과 Linux JRE 17 각각 1/1. SDK state184 7/8, clear-func-buffer-type-match 22개와 gl-object-get-calls 366개 모두 통과. sourcecheck 네 파일과 diff 통과.
+
+미해결 사항: uninitialized-test-2는 44개 확인 후 프레임 스크립트의 10초 제한 도달. P74-04-b2e1에 분리했다.
+
+다음 작업 번호: P74-04-b2d4.
+
 === P74-04-b2d2b (2026-12-29) ===
 
 현재 작업 번호: P74-04-b2d2b
@@ -13558,6 +13572,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-04-b2d3 | 활성 정수 출력의 색상 지우기 오류 및 연결 속성·블록 이름 질의 오류의 우선순위를 바로잡았다.
 
 - 2026-12-29 | P74-04-b2d2b | unit.js 원문 오류를 보고하고 이미지 준비 전후의 두 WebGL 버전과 2D 원본을 검증했다.
 
