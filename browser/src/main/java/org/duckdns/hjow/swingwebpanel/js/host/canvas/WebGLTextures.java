@@ -96,6 +96,19 @@ final class WebGLTextures {
          * @param format format / 형식
          * @param type type / 종류 */
         Level(int w, int h, int format, int type) {
+            this(w, h, format, type, format);
+        }
+        /** Internal storage format. / 내부 저장 형식이다. */
+        final int storage;
+
+        /** Records the transfer and storage formats separately. / 전송 형식과 저장 형식을 구분해 기록한다.
+         * @param w width / 너비
+         * @param h height / 높이
+         * @param format transfer format / 전송 형식
+         * @param type transfer type / 전송 종류
+         * @param storage internal format / 내부 형식 */
+        Level(int w, int h, int format, int type, int storage) {
+            this.storage = storage;
             width = w;
             height = h;
             this.format = format;
@@ -310,7 +323,7 @@ final class WebGLTextures {
             }
             // 각 축이 1이 될 때까지 반씩 줄인다.
             for (int level = 1; (base.width >> (level - 1)) > 1 || (base.height >> (level - 1)) > 1; level++) {
-                Level mip = new Level(Math.max(1, base.width >> level), Math.max(1, base.height >> level), base.format, base.type);
+                Level mip = new Level(Math.max(1, base.width >> level), Math.max(1, base.height >> level), base.format, base.type, base.storage);
                 total += charge(mip) - charge(next[start + level]);
                 next[start + level] = mip;
             }
@@ -528,7 +541,9 @@ final class WebGLTextures {
         }
         int bpp = size(format, type);
         if (bpp == 0) return;
-        if (!sub && internal != format) {
+        boolean sized = gl.second && type == 0x1401
+                && (internal == 0x8058 && format == 0x1908 || internal == 0x8051 && format == 0x1907);
+        if (!sub && internal != format && !sized) {
             gl.fail(0x502);
             return;
         }
@@ -550,7 +565,7 @@ final class WebGLTextures {
             gl.fail(0x501);
             return;
         }
-        Level next = sub ? old : new Level(w, h, format, type);
+        Level next = sub ? old : new Level(w, h, format, type, internal);
         int total = reserved - charge(old) + charge(next);
         if (total > BUDGET) {
             gl.fail(0x505);
@@ -578,7 +593,12 @@ final class WebGLTextures {
         // 일부 ES 장치는 나머지 면이 없으면 첫 면 이외의 전체 교체도 부분 갱신으로 처리하지 못한다.
         // 기존 크기와 형식이 일치하는 전체 면일 때만 같은 저장 형식으로 다시 정의한다.
         boolean replaceFace = sub && cube && x == 0 && y == 0 && w == old.width && h == old.height;
-        if (bytes != null && gl.vertex(sub && !replaceFace ? 56 : 55, command, bytes)) {
+        int op = sub && !replaceFace ? 56 : 55;
+        if (op == 55 && next.storage != next.format) {
+            op = 113;
+            command = new int[] { face, level, x, y, w, h, format, type, next.storage };
+        }
+        if (bytes != null && gl.vertex(op, command, bytes)) {
             texture.levels[slot] = next;
             reserved = total;
         }

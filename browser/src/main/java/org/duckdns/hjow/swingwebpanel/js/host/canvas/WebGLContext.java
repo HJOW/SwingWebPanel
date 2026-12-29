@@ -636,7 +636,8 @@ final class WebGLContext {
                 "createTexture0", "bindTexture2", "activeTexture1", "deleteTexture1", "isTexture1", "texParameteri3", "texParameterf3",
                 "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" },
-                new String[] { "getBufferSubData3", "copyBufferSubData5", "vertexAttribDivisor2", "drawArraysInstanced4", "drawElementsInstanced5", "drawRangeElements6",
+                new String[] { "bindBufferBase3", "bindBufferRange5", "getIndexedParameter2",
+                "getBufferSubData3", "copyBufferSubData5", "vertexAttribDivisor2", "drawArraysInstanced4", "drawElementsInstanced5", "drawRangeElements6",
                 "vertexAttribI4i5", "vertexAttribI4ui5", "vertexAttribI4iv2", "vertexAttribI4uiv2",
                 "vertexAttribIPointer5", "createVertexArray0", "deleteVertexArray1", "isVertexArray1", "bindVertexArray1",
                 "getFragDataLocation2", "uniform1ui2", "uniform2ui3", "uniform3ui4", "uniform4ui5",
@@ -883,7 +884,7 @@ final class WebGLContext {
                 return buffers.parameter(r, key);
             }
             if (name.indexOf("ramebuffer") >= 0 || name.indexOf("enderbuffer") >= 0) return frames.call(bridge, name, args);
-            if (name.indexOf("Buffer") >= 0 || name.startsWith("buffer") || name.indexOf("VertexAttrib") >= 0
+            if ("getIndexedParameter".equals(name) || name.indexOf("Buffer") >= 0 || name.startsWith("buffer") || name.indexOf("VertexAttrib") >= 0
                     || name.endsWith("VertexArray") || name.startsWith("vertexAttrib") || name.startsWith("draw") || "viewport".equals(name)) {
                 return buffers.call(bridge, name, args, programs);
             }

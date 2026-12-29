@@ -3567,13 +3567,20 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [x] P74-02-c. WebGLBuffers와 surface.c에 정점 제수와 인스턴스 그리기 및 범위 그리기를 추가한다. 인덱스·재시작·복수 인스턴스와 초과 접근을 시험한다.
     - [x] P74-02-c1. WebGLBuffers·WebGLContext·CanvasGraphics와 surface.c에서 인스턴스 명령·제수를 연결한다. 정점 배열별 전환, 인스턴스별 화소, 제수를 적용한 용량 검사와 0개 호출을 확인한다.
     - [x] P74-02-c2. WebGLBuffers와 surface.c에서 32비트 인덱스와 고정 재시작, drawRangeElements를 검증한다. 상한·역순·잘린 범위와 실제 출력 및 WebGL 1 회귀를 대조한다.
-  - [ ] P74-02-d. WebGLBuffers에서 추가 대상과 배열 구간, 버퍼 복사·조회·바인딩 제한을 처리한다. 복사 전후 바이트, 겹침, 정렬 및 삭제를 대조한다.
+  - [x] P74-02-d. WebGLBuffers에서 추가 대상과 배열 구간, 버퍼 복사·조회·바인딩 제한을 처리한다. 복사 전후 바이트, 겹침, 정렬 및 삭제를 대조한다.
     - [x] P74-02-d1. WebGLBuffers의 일반 바인딩과 copyBufferSubData에서 대상별 제약, 같은 저장소의 겹침, 크기·용도·삭제와 복사 후 화면 출력을 확인한다.
     - [x] P74-02-d2. WebGLBuffers에 배열 뷰 구간과 getBufferSubData를 연결한다. 바이트 및 원소 오프셋, DataView, 길이 0, 잘린 입력의 원본 검사와 내용 보존을 대조한다.
-    - [ ] P74-02-d3. WebGLBuffers의 bindBufferBase·bindBufferRange와 getIndexedParameter에 균일 블록과 변환 피드백 대상의 구간·정렬·삭제 제한을 연결한다. 원본 binding 및 delete-buffer 시험을 재실행한다.
+    - [x] P74-02-d3. WebGLBuffers의 bindBufferBase·bindBufferRange와 getIndexedParameter에 균일 블록과 변환 피드백 대상의 구간·정렬·삭제 제한을 연결한다. 원본 binding 및 delete-buffer 시험을 재실행한다.
   - [ ] P74-02-e. WebGLPrograms·WebGLUniforms와 장치에 uniform 블록, 색인 바인딩과 조회를 연결하고 범위 정렬·부족한 버퍼·출력을 검사한다.
   - [ ] P74-02-f. WebGLPrograms·WebGLBuffers와 장치에서 변환 피드백 객체와 출력 변수를 연결한다. 시작·일시정지·재개·종료, 충돌과 기록된 값을 검증한다.
 - [ ] P74-03. 3D·배열 텍스처, 저장 형식과 샘플러, 다중 출력, 멀티샘플, 프레임버퍼 복사, 질의와 동기화 객체를 구현한다. 층별 화소, 복사 범위, 완료 상태 조회와 폐기 도중 대기 해제를 확인한다.
+  - [ ] P74-03-a. WebGLTextures·WebGLPixels와 surface.c의 픽셀 저장·읽기·저장 형식·샘플링을 두 버전별로 확인한다.
+    - [x] P74-03-a1. ES 3의 RGB8·RGBA8을 RGB·RGBA 바이트 입력과 구별한다. 삭제된 픽셀 버퍼 다음의 texImage2D, 부적합 형식 거부와 색상을 확인한다.
+    - [ ] P74-03-a2. PACK·UNPACK의 행 길이와 건너뜀, 오프셋과 픽셀 버퍼의 유효 범위를 전송 양쪽에서 대조한다.
+    - [ ] P74-03-a3. 나머지 정수·실수·깊이·sRGB 저장 형식, 비거듭제곱 크기와 밉맵을 원본 화소와 비교한다.
+  - [ ] P74-03-b. 3D·배열 및 불변 텍스처와 샘플러의 생성·전송·복사·질의를 검증한다.
+  - [ ] P74-03-c. 읽기와 그리기 바인딩 분리, 다중 색상·깊이·스텐실과 멀티샘플·복사를 확인한다.
+  - [ ] P74-03-d. 질의와 동기화 명령의 초기 상태, 결과, 대기 한도 및 문맥 수명과 폐기 시점을 확인한다.
 - [ ] P74-04. WebGL 2.0 적합성 시험, WebGL 1.0 회귀, 창과 Worker의 실제 페이지를 실행한다. 버전별 필수 항목과 확장별 결과, 장치별 차이, 미해결 실패를 기록하고 필수 동작 검증을 마쳐야 완료한다.
   - [x] P74-04-a. WebGLConformanceTest에서 고정 SDK 2.0.0의 공유 페이지도 webglVersion=2로 실행한다. 목록과 원본 gl-uniformmatrix4fv·gl-uniform-arrays-sub-source의 버전별 검사 결과를 대조한다.
   - [ ] P74-04-b. WebGLConformanceTest로 2.0.0과 1.0.4의 전체 목록을 실행하고 창과 워커, 장치별 미완료 사례를 docs/progress에 기록한다.

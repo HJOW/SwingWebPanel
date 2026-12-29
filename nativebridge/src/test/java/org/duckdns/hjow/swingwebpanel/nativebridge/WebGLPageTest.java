@@ -1465,6 +1465,35 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks aligned ranges and RGB storage after deleting a pixel buffer.
+     * 픽셀 버퍼 삭제 뒤 정렬된 구간과 RGB 저장 형식을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Bindings() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + SAMPLER
+                    + "var u=g.UNIFORM_BUFFER,b=g.createBuffer(),f=g.TRANSFORM_FEEDBACK_BUFFER,align=g.getParameter(g.UNIFORM_BUFFER_OFFSET_ALIGNMENT);"
+                    + "g.bindBuffer(g.PIXEL_UNPACK_BUFFER,b);g.bindBufferRange(u,1,b,align,16);var r=[g.getIndexedParameter(g.UNIFORM_BUFFER_BINDING,1)===b,"
+                    + "g.getIndexedParameter(g.UNIFORM_BUFFER_START,1)==align,g.getIndexedParameter(g.UNIFORM_BUFFER_SIZE,1),g.getError()];"
+                    + "g.bindBufferRange(f,1,b,2,8);r.push(g.getError());g.bindBufferRange(f,1,b,4,5);r.push(g.getError());"
+                    + "g.bindBufferBase(u,g.getParameter(g.MAX_UNIFORM_BUFFER_BINDINGS),b);r.push(g.getError());"
+                    + "g.deleteBuffer(b);r.push(g.getIndexedParameter(g.UNIFORM_BUFFER_BINDING,1)===null,g.getParameter(g.PIXEL_UNPACK_BUFFER_BINDING)===null);"
+                    + "g.texImage2D(t,0,g.RGBA8,1,1,0,rgba,byteType,new Uint8Array([255,0,255,255]));r.push(sample(),g.getError());"
+                    + "g.texImage2D(t,0,g.RGB8,1,1,0,g.RGB,byteType,new Uint8Array([0,255,0]));r.push(sample(),g.getError());"
+                    + "g.texImage2D(t,0,g.RGBA8,1,1,0,g.RGB,byteType,null);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,true,16,0,1281,1281,1281,true,true,255.0.255.255,0,0.255.0.255,0,1282", result, "Bindings");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

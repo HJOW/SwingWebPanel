@@ -45,6 +45,33 @@ final class WebGLBuffers {
     /** Total bytes reserved by live buffers. / 사용 중인 버퍼의 총 바이트 수다. */
     private int allocated;
 
+    /** Uniform block indexed bindings. / 균일 블록의 색인 바인딩이다. */
+    private Binding[] blocks;
+    /** Current transform feedback output ranges. / 현재 변환 피드백의 출력 구간이다. */
+    private Binding[] feedback;
+
+    /** One indexed range; a zero length represents the whole buffer.
+     * 색인 구간 하나이며 길이 0은 버퍼 전체를 뜻한다. */
+    static final class Binding {
+        /** Captured storage. / 연결한 저장소다. */
+        final Buffer buffer;
+        /** Byte offset. / 바이트 시작 위치다. */
+        final int start;
+        /** Explicit size or zero for base binding. / 명시한 크기 또는 전체 바인딩이면 0이다. */
+        final int size;
+
+        /** Records the requested range independently of future allocations.
+         * 이후 할당과 독립적으로 요청한 구간을 보관한다.
+         * @param buffer target object / 대상 객체
+         * @param start byte offset / 바이트 위치
+         * @param size byte count / 바이트 수 */
+        Binding(Buffer buffer, int start, int size) {
+            this.buffer = buffer;
+            this.start = start;
+            this.size = size;
+        }
+    }
+
     /** One bounded storage object. / 크기를 제한한 저장 객체다. */
     static final class Buffer extends JsObject {
         /** Owning table. / 소유 테이블이다. */
@@ -412,6 +439,56 @@ final class WebGLBuffers {
         }
     }
 
+    /** Updates or queries a uniform or feedback slot. / 균일 또는 피드백 슬롯을 변경하거나 조회한다.
+     * @param name operation / 연산
+     * @param args arguments / 인수
+     * @return binding, number or undefined / 바인딩, 수치 또는 undefined */
+    private JsValue indexed(String name, JsValue[] args) {
+        boolean query = "getIndexedParameter".equals(name), range = "bindBufferRange".equals(name);
+        int key = Ops.toInt32(args[0]), index = Ops.toInt32(args[1]);
+        int start = range ? offset(args[3]) : 0, size = range ? offset(args[4]) : 0;
+        int target = !query ? key : key == 0x8a28 || key == 0x8a29 || key == 0x8a2a ? 0x8a11
+                : key == 0x8c8f || key == 0x8c84 || key == 0x8c85 ? 0x8c8e : 0;
+        if (target != 0x8a11 && target != 0x8c8e) {
+            gl.fail(0x500);
+            return query ? Js.NULL : Js.UNDEFINED;
+        }
+        boolean uniform = target == 0x8a11;
+        if (uniform && blocks == null) blocks = new Binding[gl.object(101, 0x8a2f, 0, null)];
+        if (!uniform && feedback == null) feedback = new Binding[gl.object(101, 0x8c8b, 0, null)];
+        Binding[] slots = uniform ? blocks : feedback;
+        if (index < 0 || index >= slots.length) {
+            gl.fail(0x501);
+            return query ? Js.NULL : Js.UNDEFINED;
+        }
+        if (query) {
+            Binding slot = slots[index];
+            if (key == 0x8a28 || key == 0x8c8f) return slot == null ? Js.NULL : slot.buffer;
+            return Js.num(slot == null ? 0 : key == 0x8a29 || key == 0x8c84 ? slot.start : slot.size);
+        }
+        if (!args[2].isNullOrUndefined() && !(args[2] instanceof Buffer)) throw JsException.typeError("Expected WebGLBuffer");
+        Buffer b = args[2] instanceof Buffer ? (Buffer) args[2] : null;
+        //  바인딩 뒤 저장소를 할당할 수 있으므로 실제 길이는 소비 시점에 확인한다.
+        if (!accepts(target, b)) gl.fail(0x502);
+        else if (b != null && range && (start < 0 || size <= 0 || (uniform
+                ? start % Math.max(1, gl.object(101, 0x8a34, 0, null)) != 0 : ((start | size) & 3) != 0))) gl.fail(0x501);
+        else {
+            if (b != null && b.target == 0) b.target = target;
+            extra.put(Integer.valueOf(target), b);
+            slots[index] = b == null ? null : new Binding(b, start, size);
+        }
+        return Js.UNDEFINED;
+    }
+
+    /** Clears matching indexed bindings after deletion. / 삭제할 버퍼의 색인 바인딩을 해제한다.
+     * @param slots target bindings / 대상 바인딩
+     * @param b deleted object / 삭제한 객체 */
+    private static void release(Binding[] slots, Buffer b) {
+        if (slots == null) return;
+        // 한 저장소의 서로 다른 구간이 각각 바인딩될 수 있다.
+        for (int i = 0; i < slots.length; i++) if (slots[i] != null && slots[i].buffer == b) slots[i] = null;
+    }
+
     /** Handles buffer allocation, binding and updates. / 버퍼 할당, 바인딩 및 갱신을 처리한다.
      * @param bridge script bridge / 스크립트 브리지
      * @param name method / 메서드
@@ -436,6 +513,8 @@ final class WebGLBuffers {
             else if (delete) {
                 if (b == null || b.deleted) return Js.UNDEFINED;
                 if (vertices == b) vertices = null;
+                release(blocks, b);
+                release(feedback, b);
                 // 한 저장소를 읽기·쓰기 등 여러 대상에 연결할 수 있다.
                 while (extra.values().remove(b)) { }
                 if (indices == b) indices = reference(indices, null);
@@ -665,6 +744,9 @@ final class WebGLBuffers {
      * @param programs program table / 프로그램 표
      * @return script result / 스크립트 결과 */
     JsValue call(DomBridge bridge, String name, JsValue[] args, WebGLPrograms programs) {
+        if ("getIndexedParameter".equals(name) || "bindBufferRange".equals(name) || "bindBufferBase".equals(name)) {
+            return indexed(name, args);
+        }
         if (name.endsWith("VertexArray")) return array(bridge, name.substring(0, name.length() - 11), args);
         if (name.indexOf("Buffer") >= 0 || name.startsWith("buffer")) return buffer(bridge, name, args);
         if ("drawRangeElements".equals(name)) {

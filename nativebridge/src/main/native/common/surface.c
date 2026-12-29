@@ -535,7 +535,7 @@ static jint setVariable(JNIEnv *env, Surface *s, int op, int location, int width
 }
 
 /* 업로드의 행 정렬과 반전은 Java에서 처리한다. 드라이버에는 완전한 연속 자료만 보낸다. */
-static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteArray data) {
+static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteArray data, unsigned sized) {
     unsigned target = (unsigned)v[0], format = (unsigned)v[6], type = (unsigned)v[7];
     int level = v[1], x = v[2], y = v[3], w = v[4], h = v[5];
     if (target != TEXTURE_2D && (target < 0x8515 || target > 0x851a)) return 0x0500;
@@ -543,6 +543,11 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
             || w > (4096 >> level) || h > (4096 >> level) || x > 4096 - w || y > 4096 - h) return 0x0501;
     /* ES 3은 sRGB 저장 형식과 선형 입력 성분의 열거값을 구분한다. */
     unsigned storage = format;
+    if (sized) {
+        if (!s->GetInteger64v || sub || type != UNSIGNED_BYTE ||
+                !((sized == 0x8051 && format == 0x1907) || (sized == 0x8058 && format == RGBA))) return 0x502;
+        storage = sized;
+    }
     if (format == 0x8c40 || format == 0x8c42) {
         if (!(s->textureCaps & 4) || type != UNSIGNED_BYTE) return 0x0500;
         storage = format == 0x8c40 ? 0x8c41 : 0x8c43;
@@ -627,6 +632,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
         case 20: arity = 6; break;
         case 55: case 56: case 104: arity = 8; break;
+        case 113: arity = 9; break;
         default: break;
     }
     if (count != arity) return 0x0501;
@@ -725,7 +731,8 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             if (count != 3) return 0x0501;
             s->TexParameteri(object, param, v[2]);
             break;
-        case 55: case 56: return count == 8 ? uploadTexture(env, s, op == 56, v, data) : 0x0501;
+        case 55: case 56: return uploadTexture(env, s, op == 56, v, data, 0);
+        case 113: return v[8] ? uploadTexture(env, s, 0, v, data, (unsigned)v[8]) : 0x0500;
         case 57: s->GenerateMipmap(object); break;
         case 58:
             if (object != 0x0d33 && object != 0x851c && object != 0x8b4d && object != 0x8872 && object != 0x8b4c)
