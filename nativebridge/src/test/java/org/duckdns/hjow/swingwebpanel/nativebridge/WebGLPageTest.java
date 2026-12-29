@@ -1035,6 +1035,21 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Creates an ES 3 program using the supplied fragment body and reads its center.
+     * 지정한 프래그먼트 본문으로 ES 3 프로그램을 만들고 중앙 화소를 읽는다. */
+    private static final String PROGRAM2 = "function program(g,src){var p=g.createProgram();function add(k,t){var s=g.createShader(k);"
+            + "g.shaderSource(s,'#version 300 es\\n'+t);g.compileShader(s);if(!g.getShaderParameter(s,g.COMPILE_STATUS))"
+            + "throw Error(g.getShaderInfoLog(s));g.attachShader(p,s)}"
+            + "add(g.VERTEX_SHADER,'layout(location=0) in vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}');"
+            + "add(g.FRAGMENT_SHADER,'precision highp float;precision highp int;out vec4 color;'+src);"
+            + "g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(p));g.useProgram(p);"
+            + "g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,0,1]),g.STATIC_DRAW);"
+            + "g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);g.enableVertexAttribArray(0);return p}"
+            + "function pixel(){var v=new Uint8Array(4);g.drawArrays(g.TRIANGLES,0,3);"
+            + "g.readPixels(60,40,1,1,g.RGBA,g.UNSIGNED_BYTE,v);return v.join('.')}";
+
+
+
     /** Verifies source ranges in units of elements.
      * 원소 단위 uniform 입력 구간을 검증한다.
      * @throws Exception on failure / 실패 시 */
@@ -1054,6 +1069,34 @@ public final class WebGLPageTest {
                     + "document.title=r.join(',')}");
             if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
             Check.equal("0,1.0.0.1,0,0.255.0.255,1281,1281,1281,1281,1281,0.1.0.1,0/0.0.1.1", result, "UniformRange");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
+    /** Checks unsigned values across the JNI boundary.
+     * JNI 경계 양쪽의 부호 없는 정수 값을 비교한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Unsigned() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var src='uniform uvec4 v;uniform uint n;void main(){color=n==4294967295u?vec4(v):vec4(0.);}';"
+                    + "var p=program(g,src),n=g.getUniformLocation(p,'n'),v=g.getUniformLocation(p,'v');"
+                    + "g.uniform1ui(n,-1);g.uniform4ui(v,1,-1,2147483648,0);var a=g.getUniform(p,v);"
+                    + "var r=[g.getUniform(p,n),a instanceof Uint32Array,a.join('.'),g.getError()];"
+                    + "g.uniform4uiv(v,new Uint32Array([6,1,0,1,1,6]),1,4);r.push(pixel(),g.getError());"
+                    + "g.uniform1i(n,4);r.push(g.getError());g.uniform2ui(n,4,5);r.push(g.getError());"
+                    + "var h=new OffscreenCanvas(1,1).getContext('webgl2');program(h,src);h.uniform1ui(n,1);r.push(h.getError());"
+                    + "r.push(g.UNSIGNED_INT_VEC4,typeof WebGLRenderingContext.prototype.uniform1ui,g.getUniform(p,n));"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("4294967295,true,1.4294967295.2147483648.0,0,255.0.255.255,0,1282,1282,1282,36296,undefined,4294967295", result, "Unsigned");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);

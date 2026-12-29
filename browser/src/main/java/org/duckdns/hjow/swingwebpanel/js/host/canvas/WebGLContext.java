@@ -29,6 +29,20 @@ final class WebGLContext {
      * 이 컨텍스트를 만들고 복원할 때 ES 3을 선택한다. */
     final boolean second;
 
+    /** Includes core additions only on the newer interface.
+     * 상위 버전의 인터페이스에만 새 코어 항목을 포함한다.
+     * @param second true for WebGL 2 / WebGL 2이면 참
+     * @param common shared entries / 공통 항목
+     * @param extra WebGL 2 additions / WebGL 2 추가 항목
+     * @return interface entries / 인터페이스 항목 */
+    private static String[] versionEntries(boolean second, String[] common, String[] extra) {
+        if (!second) return common;
+        String[] result = new String[common.length + extra.length];
+        System.arraycopy(common, 0, result, 0, common.length);
+        System.arraycopy(extra, 0, result, common.length, extra.length);
+        return result;
+    }
+
     /** Selects the matching independent script prototype. / 독립적인 스크립트 프로토타입을 선택한다.
      * @return context interface name / 컨텍스트 인터페이스 이름 */
     String interfaceName() { return second ? NAME2 : NAME; }
@@ -437,7 +451,7 @@ final class WebGLContext {
             info.getConstructor().defineData("TEXTURE" + i, Js.num(0x84c0 + i), false, true, false);
         }
         // 생성자와 프로토타입에 동일한 상수를 설치한다.
-        for (String pair : new String[] { "COLOR_BUFFER_BIT:4000", "DEPTH_BUFFER_BIT:100", "STENCIL_BUFFER_BIT:400",
+        for (String pair : versionEntries(second, new String[] { "COLOR_BUFFER_BIT:4000", "DEPTH_BUFFER_BIT:100", "STENCIL_BUFFER_BIT:400",
                 "RED_BITS:d52", "GREEN_BITS:d53", "BLUE_BITS:d54", "ALPHA_BITS:d55", "DEPTH_BITS:d56", "STENCIL_BITS:d57",
                 "CURRENT_VERTEX_ATTRIB:8626", "MAX_VIEWPORT_DIMS:d3a", "SUBPIXEL_BITS:d50", "COMPRESSED_TEXTURE_FORMATS:86a3",
                 "UNSIGNED_INT:1405", "DEPTH_COMPONENT:1902", "MAX_VERTEX_UNIFORM_VECTORS:8dfb", "MAX_VARYING_VECTORS:8dfc",
@@ -500,7 +514,8 @@ final class WebGLContext {
                 "TEXTURE_MAG_FILTER:2800", "TEXTURE_MIN_FILTER:2801", "TEXTURE_WRAP_S:2802", "TEXTURE_WRAP_T:2803",
                 "NEAREST:2600", "LINEAR:2601", "NEAREST_MIPMAP_NEAREST:2700", "LINEAR_MIPMAP_NEAREST:2701",
                 "NEAREST_MIPMAP_LINEAR:2702", "LINEAR_MIPMAP_LINEAR:2703", "REPEAT:2901", "CLAMP_TO_EDGE:812f",
-                "MIRRORED_REPEAT:8370", "UNSIGNED_SHORT_4_4_4_4:8033", "UNSIGNED_SHORT_5_5_5_1:8034", "UNSIGNED_SHORT_5_6_5:8363" }) {
+                "MIRRORED_REPEAT:8370", "UNSIGNED_SHORT_4_4_4_4:8033", "UNSIGNED_SHORT_5_5_5_1:8034", "UNSIGNED_SHORT_5_6_5:8363" },
+                new String[] { "UNSIGNED_INT_VEC2:8dc6", "UNSIGNED_INT_VEC3:8dc7", "UNSIGNED_INT_VEC4:8dc8" })) {
             String key = pair.substring(0, pair.indexOf(':'));
             JsValue value = Js.num(Integer.parseInt(pair.substring(key.length() + 1), 16));
             proto.defineData(key, value, false, true, false);
@@ -519,7 +534,7 @@ final class WebGLContext {
             }), null, true, true);
         }
         // Web IDL의 필수 인수 수와 함수 length를 함께 지정한다.
-        for (String entry : new String[] { "getContextAttributes0", "isContextLost0", "clearColor4", "clear1",
+        for (String entry : versionEntries(second, new String[] { "getContextAttributes0", "isContextLost0", "clearColor4", "clear1",
                 "enable1", "disable1", "isEnabled1", "scissor4", "getError0", "getSupportedExtensions0", "getExtension1",
                 "clearDepth1", "clearStencil1", "colorMask4", "depthMask1", "depthRange2", "depthFunc1",
                 "frontFace1", "cullFace1", "stencilMask1", "stencilMaskSeparate2", "stencilOp3", "stencilOpSeparate4",
@@ -543,7 +558,9 @@ final class WebGLContext {
                 "getRenderbufferParameter2", "getFramebufferAttachmentParameter3", "framebufferRenderbuffer4", "framebufferTexture2D5",
                 "createTexture0", "bindTexture2", "activeTexture1", "deleteTexture1", "isTexture1", "texParameteri3", "texParameterf3",
                 "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
-                "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" }) {
+                "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" },
+                new String[] { "uniform1ui2", "uniform2ui3", "uniform3ui4", "uniform4ui5",
+                "uniform1uiv2", "uniform2uiv2", "uniform3uiv2", "uniform4uiv2" })) {
             final int count = entry.charAt(entry.length() - 1) - '0';
             final String name = entry.substring(0, entry.length() - 1);
             proto.defineData(name, realm.newFunction(name, count, new NativeFunction.Call() {

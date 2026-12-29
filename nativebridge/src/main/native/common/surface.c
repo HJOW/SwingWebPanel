@@ -67,9 +67,15 @@
     X(void, UniformMatrix4fv, (int, int, unsigned char, const float *)) \
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
+#define GL3_API(X) \
+    X(void, GetUniformuiv, (unsigned, int, unsigned *)) \
+    X(void, Uniform1uiv, (int, int, const unsigned *)) X(void, Uniform2uiv, (int, int, const unsigned *)) \
+    X(void, Uniform3uiv, (int, int, const unsigned *)) X(void, Uniform4uiv, (int, int, const unsigned *))
+
 #define FIELD(type, name, arguments) type (JNICALL *name) arguments;
 typedef struct {
     GL_API(FIELD)
+    GL3_API(FIELD)
     unsigned fbo, texture, auxiliary, userFbo, userRb;
     int depth, stencil, opaque, textureCaps;
     unsigned char write[4], depthWrite;
@@ -137,6 +143,8 @@ static const char *configure(Surface *s, int major, char *info, size_t count) {
 #define LOAD(type, name, args) { SwpProc address = swpProc("gl" #name); \
     if (!address) { return "Missing gl" #name; } memcpy(&s->name, &address, sizeof(address)); }
     GL_API(LOAD)
+    // ES 2 전용 장치에서는 상위 버전 함수를 요청하지 않는다.
+    if (major >= 3) { GL3_API(LOAD) }
     const char *renderer = (const char *)s->GetString(0x1f01);
     const char *version = (const char *)s->GetString(0x1f02);
     const char *vendor = (const char *)s->GetString(0x1f00);
@@ -427,9 +435,12 @@ static jint queryVariable(JNIEnv *env, Surface *s, int op, unsigned program, int
         return 0;
     }
     if (limit != 64) return 0x0501;
-    union { int i[16]; float f[16]; } values = { { 0 } };
+    union { int i[16]; float f[16]; unsigned u[16]; } values = { { 0 } };
     if (op == 32) s->GetUniformfv(program, index, values.f);
-    else s->GetUniformiv(program, index, values.i);
+    else if (op == 37) {
+        if (!s->GetUniformuiv) return 0x0502;
+        s->GetUniformuiv(program, index, values.u);
+    } else s->GetUniformiv(program, index, values.i);
     unsigned error = s->GetError();
     if (error) return (jint)error;
     (*env)->SetByteArrayRegion(env, data, 0, 64, (const jbyte *)&values);
@@ -440,6 +451,7 @@ static jint queryVariable(JNIEnv *env, Surface *s, int op, unsigned program, int
 static jint setVariable(JNIEnv *env, Surface *s, int op, int location, int width, jbyteArray data) {
     if (!data || location < 0 || width < 1 || width > 4 || (op == 36 && width == 1)) return 0x0501;
     int length = (*env)->GetArrayLength(env, data);
+    if (op == 38 && !s->Uniform1uiv) return 0x0502;
     int step = 4 * (op == 36 ? width * width : width);
     if (!length || length > 262144 || length % step) return 0x0501;
     void *bytes = malloc((size_t)length);
@@ -455,6 +467,11 @@ static jint setVariable(JNIEnv *env, Surface *s, int op, int location, int width
         else if (width == 2) s->Uniform2fv(location, n, bytes);
         else if (width == 3) s->Uniform3fv(location, n, bytes);
         else s->Uniform4fv(location, n, bytes);
+    } else if (op == 38) {
+        if (width == 1) s->Uniform1uiv(location, n, bytes);
+        else if (width == 2) s->Uniform2uiv(location, n, bytes);
+        else if (width == 3) s->Uniform3uiv(location, n, bytes);
+        else s->Uniform4uiv(location, n, bytes);
     } else if (op == 35) {
         if (width == 1) s->Uniform1iv(location, n, bytes);
         else if (width == 2) s->Uniform2iv(location, n, bytes);
@@ -615,8 +632,8 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             s->Viewport(v[0], v[1], v[2], v[3]);
             break;
         case 25: result = s->attributes; break;
-        case 30: case 31: case 32: case 33: return queryVariable(env, s, op, object, v[1], values, data);
-        case 34: case 35: case 36: return setVariable(env, s, op, v[0], v[1], data);
+        case 30: case 31: case 32: case 33: case 37: return queryVariable(env, s, op, object, v[1], values, data);
+        case 34: case 35: case 36: case 38: return setVariable(env, s, op, v[0], v[1], data);
         case 40: {
             // 교집합만 읽어 임시 배열에 복사한다. 영역 밖과 행 패딩은 Java에서 처리한다.
             if (count != 4 || !data || v[0] < 0 || v[1] < 0 || v[2] < 1 || v[3] < 1

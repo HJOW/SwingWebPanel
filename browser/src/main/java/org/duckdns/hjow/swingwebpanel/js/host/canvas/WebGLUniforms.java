@@ -20,7 +20,7 @@ final class WebGLUniforms {
     /** Simple declarations in the preprocessed WebGL 1 stage.
      * 전처리를 마친 WebGL 1 단계의 기본 자료형 선언이다. */
     private static final java.util.regex.Pattern DECLARATION = java.util.regex.Pattern.compile(
-            "\\buniform\\s+(?:(?:highp|mediump|lowp)\\s+)?(float|bool|int|[ib]?vec[234]|mat[234]|sampler2D|samplerCube)\\s+([^;{}]+);");
+            "\\buniform\\s+(?:(?:highp|mediump|lowp)\\s+)?(float|bool|u?int|[iub]?vec[234]|mat[234]|sampler2D|samplerCube)\\s+([^;{}]+);");
 
     /** Declarator and optional bounded length. / 변수 이름과 선택적인 제한된 배열 길이다. */
     private static final java.util.regex.Pattern VARIABLE = java.util.regex.Pattern.compile(
@@ -338,13 +338,16 @@ final class WebGLUniforms {
         Location loc = check(args[1], p);
         if (loc == null) return Js.NULL;
         int t = loc.type;
+        boolean unsigned = t == 0x1405 || t >= 0x8dc6 && t <= 0x8dc8;
         boolean bool = t >= 0x8b56 && t <= 0x8b59;
         boolean floating = t == 0x1406 || t >= 0x8b50 && t <= 0x8b52 || t >= 0x8b5a && t <= 0x8b5c;
         int n = bool ? t - 0x8b55 : t >= 0x8b50 && t <= 0x8b55 ? 2 + (t - 0x8b50) % 3 : 1;
+        if (t >= 0x8dc6 && t <= 0x8dc8) n = t - 0x8dc4;
         if (t >= 0x8b5a && t <= 0x8b5c) n = (t - 0x8b58) * (t - 0x8b58);
         byte[] data = new byte[64];
-        if (!gl.vertex(floating ? 32 : 33, new int[] { p.id, loc.slot }, data)) return Js.NULL;
+        if (!gl.vertex(unsigned ? 37 : floating ? 32 : 33, new int[] { p.id, loc.slot }, data)) return Js.NULL;
         ByteBuffer bytes = ByteBuffer.wrap(data).order(ByteOrder.nativeOrder());
+        if (n == 1 && unsigned) return Js.num(bytes.getInt() & 0xffffffffL);
         if (n == 1) return bool ? Js.bool(bytes.getInt() != 0) : Js.num(floating ? (double) bytes.getFloat() : bytes.getInt());
         if (bool) {
             JsValue[] values = new JsValue[n];
@@ -352,7 +355,7 @@ final class WebGLUniforms {
             for (int i = 0; i < n; i++) values[i] = Js.bool(bytes.getInt() != 0);
             return bridge.getRealm().newArray(values);
         }
-        return TypedArrays.newTypedArray(bridge.getRealm(), floating ? ElementType.FLOAT32 : ElementType.INT32,
+        return TypedArrays.newTypedArray(bridge.getRealm(), floating ? ElementType.FLOAT32 : unsigned ? ElementType.UINT32 : ElementType.INT32,
                 TypedArrays.newArrayBufferCopy(bridge.getRealm(), data, 0, n * 4), 0, n);
     }
 
@@ -362,6 +365,7 @@ final class WebGLUniforms {
      * @param args arguments / 인수 */
     void set(String name, JsValue[] args) {
         boolean matrix = name.startsWith("uniformMatrix");
+        boolean unsigned = name.endsWith("ui") || name.endsWith("uiv");
         boolean integer = name.endsWith("i") || name.endsWith("iv");
         int width = name.charAt(matrix ? 13 : 7) - '0';
         int count = width;
@@ -406,7 +410,7 @@ final class WebGLUniforms {
         Location loc = check(args[0], programs.selected());
         if (loc == null) return;
         if (loc.type == 0x8b5e || loc.type == 0x8b60) {
-            if (!integer || width != 1) {
+            if (!integer || unsigned || width != 1) {
                 gl.fail(0x502);
                 return;
             }
@@ -419,6 +423,6 @@ final class WebGLUniforms {
                 }
             }
         }
-        gl.vertex(matrix ? 36 : integer ? 35 : 34, new int[] { loc.slot, width }, data.array());
+        gl.vertex(matrix ? 36 : unsigned ? 38 : integer ? 35 : 34, new int[] { loc.slot, width }, data.array());
     }
 }
