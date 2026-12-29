@@ -89,41 +89,91 @@ final class WebGLArraySizes {
         return m.appendTail(result).toString();
     }
 
-    /** Explicit, numeric-sized arrays whose elements permit dynamic indexing.
-     * 동적 첨자를 허용하는 기본 형식의 크기가 명시된 배열이다. */
-    private static final Pattern DYNAMIC_ARRAY = Pattern.compile("\\b(?:bool|float|int|uint|[biu]?vec[234]|mat[234](?:x[234])?)"
-            + "\\s+([a-zA-Z_]\\w*)\\s*\\[\\s*([1-9][0-9]{0,2})\\s*\\]");
-    /** A single variable used as an index. / 첨자로 쓰인 단일 변수다. */
-    private static final Pattern DYNAMIC_USE = Pattern.compile("\\b([a-zA-Z_]\\w*)\\s*\\[\\s*([a-zA-Z_]\\w*)\\s*\\]");
+    /** Names and dimensions of arrays with explicit sizes. / 크기를 명시한 배열의 형식과 이름이다. */
+    private static final Pattern DYNAMIC_ARRAY = Pattern.compile("\\b([a-zA-Z_]\\w*)\\s+([a-zA-Z_]\\w*)\\s*\\[\\s*([1-9][0-9]{0,2})\\s*\\]");
+    /** Non-opaque types eligible for variable indexing. / 변수로 첨자를 지정할 수 있는 비불투명 형식이다. */
+    private static final Pattern ELEMENT = Pattern.compile("bool|float|int|uint|[biu]?vec[234]|mat[234](?:x[234])?");
+    /** Named record types. / 이름 있는 구조체 형식이다. */
+    private static final Pattern RECORD = Pattern.compile("\\bstruct\\s+([a-zA-Z_]\\w*)\\s*\\{");
+    /** An integer name with an optional arithmetic operation. / 정수 이름과 선택적인 산술 연산이다. */
+    private static final Pattern DYNAMIC_USE = Pattern.compile("\\b([a-zA-Z_]\\w*)\\s*\\[\\s*"
+            + "([a-zA-Z_]\\w*(?:\\s*[+*/%-]\\s*(?:[a-zA-Z_]\\w*|[0-9]+[uU]?))?"
+            + "|[0-9]+[uU]?\\s*[+*/%-]\\s*[a-zA-Z_]\\w*)\\s*\\]");
 
-    /** Bounds individual integer variables using the actual array length in the shader's scope.
-     * 셰이더에서 해당 범위의 실제 배열 길이를 사용해 정수 변수 첨자를 제한한다.
+    /** Skips whitespace to the left of a field. / 필드 왼쪽의 공백을 건너뛴다.
+     * @param text source / 소스
+     * @param i initial position / 시작 위치
+     * @return last non-space index or -1 / 공백이 아닌 마지막 위치 또는 -1 */
+    private static int previous(String text, int i) {
+        // 점과 배열 첨자 앞의 공백을 제외한다.
+        while (i >= 0 && text.charAt(i) <= ' ') i--;
+        return i;
+    }
+
+    /** Returns a side-effect-free path for querying a member's array length.
+     * 필드 배열의 길이를 조회할 때 부수 효과가 없는 경로를 반환한다.
+     * @param text source / 소스
+     * @param start first letter of the member / 필드의 첫 글자
+     * @param name member name / 필드 이름
+     * @return path or null for unsupported operands / 경로 또는 지원하지 않는 피연산자면 null */
+    private static String path(String text, int start, String name) {
+        int i = start - 1;
+        // 바깥 배열의 첨자는 다시 계산하지 않고 같은 형식의 첫 원소를 참조한다.
+        for (int depth = 0; depth < 32; depth++) {
+            i = previous(text, i);
+            if (i < 0 || text.charAt(i) != '.') return name;
+            i = previous(text, i - 1);
+            boolean array = i >= 0 && text.charAt(i) == ']';
+            if (array) {
+                // 호출 결과나 중첩 첨자는 이 경로에서 처리하지 않는다.
+                i--;
+                while (i >= 0 && text.charAt(i) != '[') {
+                    char c = text.charAt(i--);
+                    if (c == ']' || c == '(' || c == ')' || c == ';') return null;
+                }
+                if (i < 0) return null;
+                i = previous(text, i - 1);
+            }
+            int end = i + 1;
+            // 접근 경로에서 바로 왼쪽 이름만 분리한다.
+            while (i >= 0 && Character.isJavaIdentifierPart(text.charAt(i))) i--;
+            if (end == i + 1 || end - i > 1025) return null;
+            name = text.substring(i + 1, end) + (array ? "[0]." : ".") + name;
+        }
+        return null;
+    }
+
+    /** Bounds integer subscripts using the actual array length in the shader's scope.
+     * 셰이더에서 해당 범위의 실제 배열 길이를 사용해 정수 첨자를 제한한다.
      * @param text source after size folding / 크기 접기 후 소스
      * @return source with guarded accesses / 접근 범위를 제한한 소스 */
     static String indices(String text) {
         if (text.indexOf('[') < 0) return text;
         Map<String, Boolean> arrays = new HashMap<String, Boolean>();
+        java.util.Set<String> records = new java.util.HashSet<String>();
+        Matcher record = RECORD.matcher(text);
+        // 불투명 형식의 동적 인덱싱은 허용하지 않는다.
+        while (record.find()) records.add(record.group(1));
         Matcher defs = DYNAMIC_ARRAY.matcher(text);
-        // 배열 선언 이름이 중복되면 자동 변환을 보류한다.
+        // 다른 구조체에 같은 필드 이름이 있어도 길이는 접근 경로마다 따로 조회한다.
         while (defs.find()) {
-            String name = defs.group(1);
-            boolean valid = !arrays.containsKey(name) && Integer.parseInt(defs.group(2)) <= WebGLUniforms.MAX_ARRAY;
+            if (!ELEMENT.matcher(defs.group(1)).matches() && !records.contains(defs.group(1))) continue;
+            String name = defs.group(2);
+            boolean valid = !Boolean.FALSE.equals(arrays.get(name)) && Integer.parseInt(defs.group(3)) <= WebGLUniforms.MAX_ARRAY;
             arrays.put(name, Boolean.valueOf(valid));
         }
         if (arrays.isEmpty()) return text;
         Matcher uses = DYNAMIC_USE.matcher(text);
         StringBuffer out = new StringBuffer();
-        // 함수 호출이나 산술식은 여기에서 확장하지 않는다.
+        // 정수 식은 한 번만 평가하고 실제 접근 대상의 길이를 적용한다.
         while (uses.find()) {
             String name = uses.group(1);
             if (!Boolean.TRUE.equals(arrays.get(name))) continue;
-            int before = uses.start() - 1;
-            // 이름이 같은 구조체 필드는 변환 대상이 아니다.
-            while (before >= 0 && text.charAt(before) <= ' ') before--;
-            if (before >= 0 && text.charAt(before) == '.') continue;
             int at = text.indexOf('[', uses.start());
             if (checkedEnd(text, at) == uses.end() - 1) continue;
-            uses.appendReplacement(out, name + "[webgl_atArray(" + uses.group(2) + "," + name + ".length())]");
+            String array = path(text, uses.start(), name);
+            if (array == null) continue;
+            uses.appendReplacement(out, Matcher.quoteReplacement(name + "[webgl_atArray(" + uses.group(2) + "," + array + ".length())]"));
             if (out.length() > 65523) return null;
         }
         return uses.appendTail(out).toString();

@@ -588,3 +588,10 @@ JRE 6u45의 `BridgeWindowsDeclarations`, `BridgeWindowsWebmProbe`로 시스템 �
 | HEVC Main, Main 10 선언 | video/mp4, hvc1.1.6.L93.B0 및 hev1.2.4.L120.B0 각각 | 빈 문자열 | 디코더와 재생 표본 부재로 미확인 |
 
 HEVC의 등록을 가정한 단위 시험은 실기 통계에 넣지 않았다. 이 PC의 응답과 첫 화면을 다른 설치 조합이나 임의의 프로파일에 적용할 수 없다.
+
+### P74-04-b2e4b4 구조체 및 필드 배열 (2026-12-29)
+
+Windows x64 SDK 2.0.0 wprec210의 shaderstruct는 2,305,184건 통과 및 16건 컴파일 오류를 보고한 뒤 10초 스크립트 한도에 도달했다. WebGLArraySizes에서 구조체 배열과 중첩 필드의 길이를 접근 경로에 따라 구한다. 바깥 배열의 길이 조회 경로는 같은 형식의 첫 원소로 구성하므로 사용자 첨자를 다시 평가하지 않는다. 호출이나 복합 중첩식 전체를 해석하지는 않는다. struct212에서 3,417,406건 통과 및 역순 접근을 쓰는 4건 컴파일 실패로 좁혔다. 이어 `2-i`도 정수 첨자로 처리했다.
+
+- 이름은 같고 길이가 다른 두 필드에 범위 밖 정수로 읽기와 쓰기를 시도해 결과 화소를 확인했다. Windows JRE 6과 WSLg JRE 17 각각 BridgeWebGL2Array 3/3 통과, Windows ia212 및 ia212b에서 glsl3 전체와 arrays·constant_expressions·functions·scoping 원본 38/38 통과.
+- nb-default210은 변경 전 브라우저로 전체 설치 성공했다. 이 JAR와 새 시험을 혼합한 nb-standalone210은 ArrayFields 1건 실패, 147건 통과, 9건 건너뜀이다. 동일 소스 버전으로 루트 설치부터 다시 진행한다.

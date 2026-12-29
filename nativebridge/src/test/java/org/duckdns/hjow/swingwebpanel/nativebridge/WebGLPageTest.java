@@ -3253,6 +3253,28 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Checks nested member bounds even when two fields share a name.
+     * 두 필드의 이름이 같아도 중첩한 배열 각각의 첨자 범위를 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2ArrayFields() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var p=program(g,'struct A{vec4 b[2];};struct B{A b[3];};uniform int i;uniform int j;"
+                    + "void main(){B s[2];s[i+1].b[j].b[i]=vec4(0.,1.,0.,1.);"
+                    + "s[0].b[2].b[1]=vec4(1.);color=s[2-j].b[j*j].b[i+1];}');"
+                    + "g.uniform1i(g.getUniformLocation(p,'i'),-4);g.uniform1i(g.getUniformLocation(p,'j'),5);"
+                    + "document.title=pixel()+','+g.getError()}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0.255.0.255,0", result, "ArrayFields");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Checks bounds for fixed array variables and sampler restrictions.
      * 길이가 고정된 배열의 변수 첨자와 샘플러 제약을 확인한다.
      * @throws Exception on failure / 실패 시 */
