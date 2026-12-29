@@ -113,6 +113,7 @@ java Swing 에서 사용할 수 있는 웹브라우저 컴포넌트 개발.
   자바스크립트 브레이크 포인트 기능은 아직 지원하지 않도록 한다.
 * Web SQL 은 지원하지 않는다. FileSystem API 는 구현은 해놓되 기본 비활성화된 상태로 필요 시 메소드를 통해 활성화해 사용하도록 구현한다.
 * nativebridge (네이티브 브릿지) 모듈 개발. nativebridge 에는 Windows x64, ARM64, Linux x64, ARM64 용 dll/so 를 내장하여 시스템 네이티브 기능을 지원하도록 한다. 이를 통해 webgl, webgl2 를 추가 지원하며, 다양한 코덱의 비디오 재생을 지원 (단 nativebridge 모듈 안에 코덱 디코딩을 구현하지 않고 시스템에 설치된 컨트롤을 사용한다.) 한다. 비디오 담당 모듈이 같이 사용 가능한 경우 (기능중복 시) nativebridge 쪽을 이용해 비디오 재생이 되도록 구현한다. nativebridge 또한 모듈로, nativebridge 없이도 다른 기능이 정상 동작하여야 하며, 데스크톱 앱 예제에서는 설정 화면 내에서 nativebridge 기능을 비활성화할 수 있어야 한다.
+  nativebridge 모듈은 전체 프로젝트 빌드 시 빌드 대상에서 제외하고, 빌드가 필요한 경우 nativebridge 서브프로젝트 디렉토리에서 빌드 명령을 따로 내리도록 프로젝트를 구성한다.
 
 # 주의사항
 
@@ -3388,9 +3389,9 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [x] P71-02-c. 미디어 컨트롤의 저장과 오류 처리, 다른 오리진의 비디오를 그린 캔버스의 읽기 거부를 실제 공급자로 시험한다.
     - [x] P71-02-c1. `MediaElements`, `CanvasBindings`, `CanvasHostImpl`에 실제 비디오 화소를 연결한다. 같은 출처, 타 출처, 리디렉션 및 미준비 입력으로 화소와 SecurityError를 확인한다.
     - [x] P71-02-c2. `SystemDocumentsTest`에서 독립 영상 문서의 다운로드 버튼으로 저장한 내용과 원본을 대조하고 손상 또는 미지원 영상의 오류 표시를 확인한다.
-- [x] P71-03. `AdaptiveStream`·`AdaptiveFormat`의 WebM 전용 판정과 WebRTC의 `LiveVideoProvider`·`LiveVideoEncoder` 사용처를 대조한다. 실제 처리 가능한 스트림만 광고하고 기존 `video`가 제공하는 VP8 송수신과 트랙 기능을 보존한다. 양 모듈 동시·단독·부재 구성의 기존 회귀와 P69·P70 실기 통합을 통과해야 한다.
-  - [x] P71-03-a. `AdaptiveStream`, `MediaPlayer`의 조립 중 WebM을 선별한다. 두 모듈을 함께 두고 DASH 및 MSE의 트랙 정보와 화면을 검증한다.
-  - [x] P71-03-b. `LiveVideoProvider`와 `LiveVideoEncoder`가 실제 구현된 경우에만 WebRTC와 MediaRecorder가 VP8을 사용하게 한다. 네 모듈 조합으로 송수신·재생을 대조한다.
+- [ ] P71-03. `AdaptiveStream`·`AdaptiveFormat`의 WebM 전용 판정과 WebRTC의 `LiveVideoProvider`·`LiveVideoEncoder` 사용처를 대조한다. 실제 처리 가능한 스트림만 광고하고 기존 `video`가 제공하는 VP8 송수신과 트랙 기능을 보존한다. 양 모듈 동시·단독·부재 구성의 기존 회귀와 P69·P70 실기 통합을 통과해야 한다.
+  - [ ] P71-03-a. `AdaptiveStream`, `MediaPlayer`의 조립 중 WebM을 선별한다. 두 모듈을 함께 두고 DASH 및 MSE의 트랙 정보와 화면을 검증한다.
+  - [ ] P71-03-b. `LiveVideoProvider`와 `LiveVideoEncoder`가 실제 구현된 경우에만 WebRTC와 MediaRecorder가 VP8을 사용하게 한다. 네 모듈 조합으로 송수신·재생을 대조한다.
 
 ### P72. GPU 하드웨어 가속과 Swing 화면 합성
 
