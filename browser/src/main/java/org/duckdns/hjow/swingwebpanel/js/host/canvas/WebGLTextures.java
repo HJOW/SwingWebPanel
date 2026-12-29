@@ -1,5 +1,9 @@
 package org.duckdns.hjow.swingwebpanel.js.host.canvas;
 
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
+import java.util.HashSet;
+import java.util.Set;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
@@ -35,12 +39,56 @@ final class WebGLTextures {
     /** Live texture count. / 살아 있는 텍스처 수다. */
     private int count;
 
+    /** Textures collected in this generation. / 현재 세대에서 수거된 텍스처 큐다. */
+    private final ReferenceQueue<Texture> collected = new ReferenceQueue<Texture>();
+    /** Keeps deletion records alive without rooting script objects. / 스크립트 객체를 붙잡지 않고 삭제 기록을 유지한다. */
+    private final Set<Allocation> allocations = new HashSet<Allocation>();
+
+    /** Keeps the device name and level metadata until release.
+     * 해제할 때까지 장치 이름과 단계별 크기 정보를 보관한다. */
+    private static final class Allocation extends WeakReference<Texture> {
+        /** Device name or zero after explicit deletion. / 장치 이름이며 명시적으로 삭제한 뒤에는 0이다. */
+        int name;
+        /** Metadata only, with no references back to the script. / 스크립트를 참조하지 않는 메타데이터다. */
+        final Level[] levels;
+
+        /** Tracks a new device texture. / 새 장치 텍스처를 추적한다.
+         * @param t script handle / 스크립트 핸들 */
+        Allocation(Texture t) {
+            super(t, t.owner.collected);
+            name = t.id;
+            levels = t.levels;
+        }
+    }
+
+    /** Retires an allocation once, on the context's command stream.
+     * 문맥 명령열에서 할당 하나를 한 번만 회수한다.
+     * @param entry allocation / 할당 정보 */
+    private void release(Allocation entry) {
+        if (!allocations.remove(entry)) return;
+        if (entry.name != 0) gl.object(51, entry.name, 0, null);
+        count--;
+        // 연결되어 있던 모든 면과 밉 단계의 예약량을 차감한다.
+        for (Level level : entry.levels) reserved -= charge(level);
+        entry.clear();
+    }
+
+    /** Drains unreachable handles before reserving more storage.
+     * 새 저장소를 예약하기 전에 도달할 수 없는 핸들을 회수한다. */
+    private void reclaim() {
+        Allocation entry;
+        // 바인딩과 프레임버퍼가 보유한 객체는 이 큐에 들어오지 않는다.
+        while ((entry = (Allocation)collected.poll()) != null) release(entry);
+    }
+
     /** One texture and its defined mip levels. / 한 텍스처와 정의한 밉 단계다. */
     static final class Texture extends JsObject {
         /** Context that allocated this object. / 객체를 할당한 컨텍스트다. */
         final WebGLTextures owner;
         /** Nonzero device name until deletion. / 삭제 전의 0이 아닌 장치 이름이다. */
         int id;
+        /** Record for this device allocation. / 이 장치 할당의 회수 기록이다. */
+        final Allocation allocation;
         /** Initial binding target. / 처음 연결한 대상이다. */
         int target;
         /** Retained attachment count. / 연결 참조 수다. */
@@ -98,6 +146,8 @@ final class WebGLTextures {
             super(proto);
             this.owner = owner;
             this.id = id;
+            allocation = id == 0 ? null : new Allocation(this);
+            if (allocation != null) owner.allocations.add(allocation);
         }
     }
 
@@ -374,7 +424,9 @@ final class WebGLTextures {
      * @return byte charge / 예약량 */
     private int charge(Level level) {
         if (level == null) return 0;
-        long bytes = (long)level.width * level.height * level.depth * (level.type == 0x1406 ? 16 : WebGLFormats.reserve(level.storage));
+        // 크기가 지정된 내부 형식은 전송 원소가 아닌 실제 저장 형식으로 계산한다.
+        int size = level.storage == level.format && level.type == 0x1406 ? 16 : WebGLFormats.reserve(level.storage);
+        long bytes = (long)level.width * level.height * level.depth * size;
         return (int)Math.min(BUDGET + 1, bytes);
     }
 
@@ -847,11 +899,7 @@ final class WebGLTextures {
      * @param delta attachment change / 참조 변화량 */
     void reference(Texture t, int delta) {
         t.refs += delta;
-        if (t.id == 0 && t.refs == 0) {
-            count--;
-            // 마지막 참조가 해제된 시점에만 각 단계의 예약량을 차감한다.
-            for (Level level : t.levels) reserved -= charge(level);
-        }
+        if (t.id == 0 && t.refs == 0) release(t.allocation);
     }
 
     /** Copies only the readable rectangle. A new level starts zeroed. A partial update
@@ -1010,6 +1058,8 @@ final class WebGLTextures {
      * @param args script arguments / 스크립트 인수
      * @return result / 결과 */
     JsValue call(DomBridge bridge, String name, JsValue[] args) {
+        if (name.startsWith("tex") || name.startsWith("copyTex") || "createTexture".equals(name)
+                || "generateMipmap".equals(name)) reclaim();
         if (name.startsWith("texStorage")) {
             storage(name.endsWith("3D"), args);
             return Js.UNDEFINED;
@@ -1077,6 +1127,7 @@ final class WebGLTextures {
                 gl.object(51, t.id, 0, null);
                 gl.frames.detach(t);
                 t.id = 0;
+                t.allocation.name = 0;
                 reference(t, 0);
                 // 모든 단위에서 삭제한 텍스처를 해제한다.
                 for (Texture[] pair : units) {
