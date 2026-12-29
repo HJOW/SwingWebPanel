@@ -882,4 +882,4 @@ SwingWebPanel 의 공개 API 만으로 만든 Swing 웹 브라우저 응용 프�
 | NB-GL1-VAR | WebGLUniformLocation, 활성 변수와 uniform | WebGLUniforms, WebGLPageTest.testBridgeWebGLUniforms | 부분 구현. 활성 변수와 위치 수명, int·vec4·mat4 출력 확인 |
 | NB-GL1-PIX | 텍스처·프레임버퍼·렌더버퍼·픽셀 입력과 출력 | WebGLPixels, WebGLTextures, WebGLFramebuffers, WebGLPageTest | 부분 구현. RGBA8 되읽기·부분 뷰, 2D·큐브 텍스처와 샘플링, DOM 화소의 출처·반전·알파, 버퍼 초기화와 크기 불일치·복원 확인 |
 | NB-GL1-STATE | 깊이·스텐실·블렌딩, 쓰기 마스크, 면·표본 설정과 조회 | WebGLState, WebGLPageTest | 부분 구현. 겹친 삼각형과 크기 변경, 반투명 혼합, 연산 오류 검사 |
-| NB-GL1-LOSS | 손실과 복원, 확장 및 적합성 | P73-04~05 | 미완료 |
+| NB-GL1-LOSS | 손실과 복원, 확장 및 적합성 | WebGLContextEvent, WebGLContext, WebGLPageTest | 부분 구현. WEBGL_lose_context 및 크기 초과 시 창·워커의 이벤트와 복원 검사. 물리 장치 리셋 미검증 |

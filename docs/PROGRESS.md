@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-04-a2 (2026-12-29) ===
+
+현재 작업 번호: P73-04-a2
+
+완료한 내용: 전용 Worker에서 OffscreenCanvas 크기 초과 시 자동 복원, 미취소 이벤트의 복원 거부와 종료를 검증했다.
+
+변경 파일: WebGLPageTest, docs/progress/nativebridge.md, docs/FEATURE_MATRIX.md, AGENTS.md, 이 문서.
+
+검증 결과: Windows 6u45 및 WSLg 17 BridgeWebGLLossWorker 통과. sourcecheck 39개 위반 0건.
+
+미해결 사항: 물리 장치 제거와 드라이버 재시작은 미검증이다.
+
+다음 작업 번호: P73-04-b.
+
 === P73-04-a1 (2026-12-29) ===
 
 현재 작업 번호: P73-04-a1
@@ -11640,6 +11654,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-04-a2 | 전용 Worker에서 OffscreenCanvas 크기 초과 시 자동 복원, 미취소 이벤트의 복원 거부와 종료를 검증했다.
 
 - 2026-12-29 | P73-04-a1 | WebGLContextEvent와 WEBGL_lose_context를 추가하고 손실·복원 이벤트, 이전 핸들 무효화와 재초기화를 연결했다.
 

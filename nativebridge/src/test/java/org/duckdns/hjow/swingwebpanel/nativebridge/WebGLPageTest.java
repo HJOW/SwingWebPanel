@@ -611,6 +611,43 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Checks real resize failure, automatic recovery, and uncanceled worker loss.
+     * 워커의 실제 크기 변경 실패와 자동 복원, 취소하지 않은 손실을 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLLossWorker() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        TestHttpServer server = new TestHttpServer();
+        try {
+            server.routeFixed("/loss.js", TestHttpServer.Response.ok("application/javascript",
+                    "var c=new OffscreenCanvas(5,5),g=c.getContext('webgl');if(!g)postMessage('absent');else{"
+                    + "var v=[],x=g.getExtension('WEBGL_lose_context'),first=true;"
+                    + "c.addEventListener('webglcontextlost',function(e){v.push(e instanceof WebGLContextEvent,g.isContextLost(),g.getError());"
+                    + "if(first){first=false;e.preventDefault();c.width=5}else setTimeout(function(){x.restoreContext();"
+                    + "v.push(g.getError(),g.isContextLost());postMessage(v.join(','))},0)});"
+                    + "c.addEventListener('webglcontextrestored',function(){g.clearColor(0,0,1,1);g.clear(g.COLOR_BUFFER_BIT);"
+                    + "var a=new Uint8Array(4);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,a);"
+                    + "v.push(g.drawingBufferWidth,a.join('.'));x.loseContext()});c.width=20000;v.push(g.drawingBufferWidth)}"));
+            server.routeFixed("/worker-loss", TestHttpServer.Response.html("<script>var w=new Worker('/loss.js');"
+                    + "w.onmessage=function(e){document.title=e.data;w.terminate()};w.onerror=function(e){document.title='error '+e.message}</script>"));
+            server.start();
+            panel.setPage(server.url("/worker-loss"));
+            long end = System.currentTimeMillis() + 8000;
+            // 복원 후 두 번째 손실의 복원 거부까지 기다린다.
+            while (panel.getTitle().length() == 0 && System.currentTimeMillis() < end) Thread.sleep(10);
+            String result = panel.getTitle();
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No worker GPU");
+            }
+            Check.equal("0,true,true,37442,5,0.0.255.255,true,true,37442,1282,true", result, "worker loss");
+        } finally {
+            panel.disposeKeepingStorage();
+            server.stop();
+            drained(initial);
+        }
+    }
+
     /** Builds a texture sampler for an interior pixel. / 내부 화소에 쓸 텍스처 샘플러를 만든다. */
     private static final String SAMPLER = "var p=g.createProgram();function stage(k,t){var s=g.createShader(k);g.shaderSource(s,t);g.compileShader(s);"
             + "if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(p,s)}"
