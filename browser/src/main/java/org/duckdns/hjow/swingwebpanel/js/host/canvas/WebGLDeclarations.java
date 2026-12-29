@@ -20,6 +20,42 @@ final class WebGLDeclarations {
     private static final Pattern VARIABLE = Pattern.compile("([A-Za-z_]\\w*)(?:\\s*\\[\\s*([0-9]{1,3})\\s*\\])?");
     /** Struct introduction. / 구조체 도입부다. */
     private static final Pattern STRUCT = Pattern.compile("(?:(uniform|varying|attribute|const)\\s+)?struct(?:\\s+([a-zA-Z_]\\w*))?");
+    /** Uniform interface block including optional layout qualifiers.
+     * 선택적 배치 한정자를 포함한 uniform 인터페이스 블록이다. */
+    private static final Pattern BLOCK = Pattern.compile("\\buniform\\s+[A-Za-z_]\\w*\\s*$");
+    /** Block instance identifier followed by an optional array length.
+     * 블록 인스턴스 이름과 선택적인 배열 길이다. */
+    private static final Pattern INSTANCE = Pattern.compile("\\s*([A-Za-z_]\\w*)\\s*(\\[[^;{}]+\\])?\\s*;");
+    /** Disallowed implementation-dependent layouts. / 구현 의존적이므로 금지된 배치다. */
+    private static final Pattern NONPORTABLE = Pattern.compile("\\blayout\\s*\\([^()]*\\b(?:shared|packed)\\b");
+
+    /** Block expressions must select a field instead of evaluating a whole block.
+     * 블록 전체를 값으로 쓰지 않고 멤버를 선택하는지 확인한다.
+     * @param source shader text / 셰이더 소스
+     * @param from first token after closing brace / 닫는 중괄호 뒤의 시작 위치
+     * @return true if every reference selects a field / 모든 참조가 필드를 선택하면 참 */
+    private static boolean fields(String source, int from) {
+        Matcher instance = INSTANCE.matcher(source).region(from, source.length());
+        if (!instance.lookingAt()) return true;
+        String name = instance.group(1);
+        boolean array = instance.group(2) != null;
+        Matcher words = WORD.matcher(source).region(instance.end(), source.length());
+        // 장치가 사용하지 않는 식을 버리기 전에 인스턴스 참조의 모양을 검사한다.
+        while (words.find()) {
+            if (!words.group().equals(name)) continue;
+            int pos = words.end();
+            while (pos < source.length() && source.charAt(pos) <= ' ') pos++; // 뒤 공백을 건너뛴다.
+            if (array) {
+                if (pos == source.length() || source.charAt(pos) != '[') return false;
+                pos = source.indexOf(']', pos) + 1;
+                if (pos == 0) return false;
+                while (pos < source.length() && source.charAt(pos) <= ' ') pos++; // 점 앞 공백을 건너뛴다.
+            }
+            if (pos == source.length() || source.charAt(pos) != '.') return false;
+        }
+        return true;
+    }
+
     /** Identifier tokens. / 식별자 토큰이다. */
     private static final Pattern WORD = Pattern.compile("\\b[a-zA-Z_]\\w*");
     /** Side effects disallowed in global initialization. / 전역 초기화에서 금지하는 부수 효과다. */
@@ -223,7 +259,9 @@ final class WebGLDeclarations {
      * @param es300 true for version 300 es / 버전 300 es이면 참
      * @return transformed shader, or null for unsupported declarations / 변환한 소스 또는 미지원 선언이면 null */
     static String initialize(String source, boolean es300) {
+        if (es300 && NONPORTABLE.matcher(source).find()) return null;
         WebGLDeclarations pass = new WebGLDeclarations(es300);
+        int blocks = 0;
         int from = 0, level = 0, parens = 0, entry = -1;
         String inline = null;
         // 괄호 안의 for 헤더와 함수 인수를 일반 선언으로 오인하지 않는다.
@@ -239,7 +277,17 @@ final class WebGLDeclarations {
                 inline = null;
             } else {
                 Matcher struct = STRUCT.matcher(before.trim());
-                if (ch == '{' && struct.matches()) {
+                if (es300 && ch == '{' && level == 0 && BLOCK.matcher(before).find()) {
+                    if (++blocks > 256) return null;
+                    // 블록 멤버는 저장소에서 읽으므로 필드 사이에 초기화 문장을 삽입하지 않는다.
+                    int close = source.indexOf('}', i + 1);
+                    if (close < 0 || source.substring(i, close).indexOf('{', 1) >= 0) return null;
+                    if (!fields(source, close + 1)) return null;
+                    // 전역 기본값만 지정하면 일부 장치가 명시한 블록의 멤버 오프셋만 계산한다.
+                    if (before.indexOf("std140") < 0) pass.out.append("layout(std140) ");
+                    pass.out.append(source.substring(from, close + 1));
+                    i = close;
+                } else if (ch == '{' && struct.matches()) {
                     int close = source.indexOf('}', i + 1);
                     if (close < 0 || source.substring(i, close).indexOf('{', 1) >= 0) return null;
                     String type = struct.group(2) == null ? "" : struct.group(2);

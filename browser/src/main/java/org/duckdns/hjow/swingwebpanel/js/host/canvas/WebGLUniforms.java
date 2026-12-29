@@ -301,6 +301,91 @@ final class WebGLUniforms {
         return loc;
     }
 
+    /** Looks up active uniform indices or metadata, preserving input order.
+     * 입력 순서를 유지하며 활성 uniform 색인 또는 정보를 조회한다.
+     * @param bridge owning realm / 소유 영역
+     * @param p linked program / 링크한 프로그램
+     * @param args arguments / 인수
+     * @param byName look up by public name / 공개 이름으로 조회
+     * @return array or null / 배열 또는 null */
+    private JsValue list(DomBridge bridge, WebGLPrograms.Program p, JsValue[] args, boolean byName) {
+        if (!(args[1] instanceof JsObject)) throw JsException.typeError("Expected a uniform sequence");
+        JsObject input = (JsObject) args[1];
+        double count = Ops.toLength(input.get("length"));
+        if (count > 16384) {
+            gl.fail(0x501);
+            return Js.NULL;
+        }
+        int key = byName ? 0 : Ops.toInt32(args[2]);
+        if (!byName && (key < 0x8a37 || key > 0x8a3e || key == 0x8a39)) {
+            gl.fail(0x500);
+            return Js.NULL;
+        }
+        JsValue[] out = new JsValue[(int)count];
+        int total = byName ? 0 : gl.object(11, p.id, 0x8b86, null);
+        // 이름이 비활성이면 해당 원소만 INVALID_INDEX이고 잘못된 색인은 전체 질의를 무효화한다.
+        for (int i = 0; i < out.length; i++) {
+            JsValue item = input.get(Integer.toString(i));
+            if (byName) {
+                String text = Ops.toString(item);
+                int index = text.length() > 1024 || text.indexOf("webgl_") >= 0 || text.indexOf(0) >= 0 ? -1
+                        : gl.object(115, p.id, 0, WebGLNames.driver(text));
+                out[i] = Js.num(index & 0xffffffffL);
+            } else {
+                int index = Ops.toInt32(item);
+                if (index < 0 || index >= total) {
+                    gl.fail(0x501);
+                    return Js.NULL;
+                }
+                int[] values = { p.id, index, key };
+                if (!gl.vertex(116, values, null)) return Js.NULL;
+                out[i] = key == 0x8a3e ? Js.bool(values[0] != 0) : Js.num(values[0]);
+            }
+        }
+        return bridge.getRealm().newArray(out);
+    }
+
+    /** Returns a named block index, a block name or one of its layout properties.
+     * 이름으로 블록 색인을 찾거나 블록 이름 또는 배치 속성을 반환한다.
+     * @param bridge owning realm / 소유 영역
+     * @param p linked program / 링크한 프로그램
+     * @param name operation / 연산
+     * @param args arguments / 인수
+     * @return public query result / 공개 질의 결과 */
+    private JsValue block(DomBridge bridge, WebGLPrograms.Program p, String name, JsValue[] args) {
+        if ("getUniformBlockIndex".equals(name)) {
+            String key = Ops.toString(args[1]);
+            if (key.length() > 1024 || key.indexOf("webgl_") >= 0 || key.indexOf(0) >= 0) return Js.num(4294967295L);
+            return Js.num(gl.object(114, p.id, 0, WebGLNames.driver(key)) & 0xffffffffL);
+        }
+        int index = Ops.toInt32(args[1]);
+        int key = name.endsWith("Name") ? 0 : Ops.toInt32(args[2]);
+        if (index < 0 || index >= gl.object(11, p.id, 0x8a36, null)) {
+            gl.fail(0x501);
+            return Js.NULL;
+        }
+        if (name.endsWith("Name")) {
+            byte[] data = new byte[4096];
+            int[] values = { p.id, index };
+            if (!gl.vertex(118, values, data)) return Js.NULL;
+            StringBuilder text = new StringBuilder();
+            // 장치에 전달한 ASCII 식별자의 공개 이름을 복원한다.
+            for (int i = 0; i < values[0] && i < data.length; i++) text.append((char)(data[i] & 127));
+            return Js.str(WebGLNames.original(text.toString()));
+        }
+        if (key == 0x8a43) {
+            int[] count = { p.id, index, 0x8a42 };
+            if (!gl.vertex(117, count, null) || count[0] < 0 || count[0] > 16384) return Js.NULL;
+            byte[] bytes = new byte[count[0] * 4];
+            if (!gl.vertex(117, new int[] { p.id, index, key }, bytes)) return Js.NULL;
+            return TypedArrays.newTypedArray(bridge.getRealm(), ElementType.UINT32,
+                    TypedArrays.newArrayBuffer(bridge.getRealm(), bytes), 0, count[0]);
+        }
+        int[] values = { p.id, index, key };
+        if (!gl.vertex(117, values, null)) return Js.NULL;
+        return key == 0x8a44 || key == 0x8a46 ? Js.bool(values[0] != 0) : Js.num(values[0]);
+    }
+
     /** Queries an active variable, a location, or the current value.
      * 활성 변수나 위치 또는 현재 값을 조회한다.
      * @param bridge realm bridge / 영역 브리지
@@ -309,7 +394,11 @@ final class WebGLUniforms {
      * @param p program / 프로그램
      * @return script value / 스크립트 값 */
     JsValue query(DomBridge bridge, String name, JsValue[] args, WebGLPrograms.Program p) {
-        if (p == null) return Js.NULL;
+        if (p == null) return "getUniformBlockIndex".equals(name) ? Js.num(4294967295L) : Js.NULL;
+        if (name.indexOf("UniformBlock") >= 0) return block(bridge, p, name, args);
+        if ("getUniformIndices".equals(name) || "getActiveUniforms".equals(name)) {
+            return list(bridge, p, args, "getUniformIndices".equals(name));
+        }
         if (name.startsWith("getActive")) {
             int index = Ops.toInt32(args[1]);
             if (p.deleted && p != programs.selected()) {

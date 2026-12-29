@@ -68,6 +68,11 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(unsigned, GetUniformBlockIndex, (unsigned, const char *)) \
+    X(void, GetUniformIndices, (unsigned, int, const char *const *, unsigned *)) \
+    X(void, GetActiveUniformsiv, (unsigned, int, const unsigned *, unsigned, int *)) \
+    X(void, GetActiveUniformBlockiv, (unsigned, unsigned, unsigned, int *)) \
+    X(void, GetActiveUniformBlockName, (unsigned, unsigned, int, int *, char *)) \
     X(void, VertexAttribDivisor, (unsigned, unsigned)) \
     X(void, DrawArraysInstanced, (unsigned, int, int, int)) \
     X(void, DrawElementsInstanced, (unsigned, int, unsigned, const void *, int)) \
@@ -626,7 +631,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     // 인수가 모자랄 때 나머지 칸을 암묵적인 0으로 해석하지 않는다.
     int arity = 2;
     switch (op) {
-        case 54: case 60: case 67: case 69: case 102: arity = 3; break;
+        case 116: case 117: case 54: case 60: case 67: case 69: case 102: arity = 3; break;
         case 22: case 23: case 24: case 40: case 83: case 90: case 91:
         case 92: case 94: arity = 4; break;
         case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
@@ -643,7 +648,8 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     int result = 0;
     const char *source = NULL;
     if (op == 17 && !s->GetFragDataLocation) return 0x502;
-    if (op == 2 || (op >= 14 && op <= 17)) {
+    if (op >= 114 && op <= 118 && !s->GetUniformBlockIndex) return 0x502;
+    if (op == 2 || (op >= 14 && op <= 17) || op == 114 || op == 115) {
         /* Java의 공개 이름은 버전에 따라 256자 또는 1024자까지다. 내부 치환 후에도 활성 이름 버퍼 안에서만 허용한다. */
         if (!text || (*env)->GetStringLength(env, text) > (op == 2 ? 65536 : 4095)) return 0x0501;
         source = (*env)->GetStringUTFChars(env, text, NULL);
@@ -669,9 +675,46 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 9: s->UseProgram(object); break;
         case 10: s->ValidateProgram(object); break;
         case 11:
-            if (param != 0x8b83 && param != 0x8b86 && param != 0x8b89) return 0x0500;
+            if (param != 0x8b83 && param != 0x8b86 && param != 0x8b89
+                    && !(param == 0x8a36 && s->GetUniformBlockIndex)) return 0x0500;
             s->GetProgramiv(object, param, &result);
             break;
+        case 114: result = (int)s->GetUniformBlockIndex(object, source); break;
+        case 115: {
+            unsigned index = ~0u;
+            s->GetUniformIndices(object, 1, &source, &index);
+            result = (int)index;
+            break;
+        }
+        case 116:
+            if (v[2] < 0x8a37 || v[2] > 0x8a3e || v[2] == 0x8a39) return 0x500;
+            s->GetActiveUniformsiv(object, 1, &param, (unsigned)v[2], &result);
+            break;
+        case 117:
+            if (v[2] == 0x8a43) {
+                int n = 0;
+                s->GetActiveUniformBlockiv(object, param, 0x8a42, &n);
+                if (s->GetError() || !data || n < 0 || n > 16384 || (*env)->GetArrayLength(env, data) != n * 4) return 0x501;
+                if (n == 0) return 0;
+                // 장치에서 확인한 원소 수만큼 별도 메모리에 받고 Java 배열과 길이가 같을 때만 복사한다.
+                int *indices = calloc((size_t)n, sizeof(int));
+                if (!indices) return 0x505;
+                s->GetActiveUniformBlockiv(object, param, 0x8a43, indices);
+                unsigned error = s->GetError();
+                if (!error) (*env)->SetByteArrayRegion(env, data, 0, n * 4, (const jbyte *)indices);
+                free(indices);
+                return (jint)error;
+            }
+            if (v[2] != 0x8a3f && v[2] != 0x8a40 && v[2] != 0x8a42 && v[2] != 0x8a44 && v[2] != 0x8a46) return 0x500;
+            s->GetActiveUniformBlockiv(object, param, (unsigned)v[2], &result);
+            break;
+        case 118: {
+            char name[4096] = { 0 };
+            if (!data || (*env)->GetArrayLength(env, data) != (int)sizeof(name)) return 0x501;
+            s->GetActiveUniformBlockName(object, param, (int)sizeof(name), &result, name);
+            if (result > 0 && result < (int)sizeof(name)) (*env)->SetByteArrayRegion(env, data, 0, result, (const jbyte *)name);
+            break;
+        }
         case 14: s->BindAttribLocation(object, param, source); break;
         case 15: result = s->GetAttribLocation(object, source); break;
         case 16: result = s->GetUniformLocation(object, source); break;

@@ -3572,6 +3572,8 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P74-02-d2. WebGLBuffers에 배열 뷰 구간과 getBufferSubData를 연결한다. 바이트 및 원소 오프셋, DataView, 길이 0, 잘린 입력의 원본 검사와 내용 보존을 대조한다.
     - [x] P74-02-d3. WebGLBuffers의 bindBufferBase·bindBufferRange와 getIndexedParameter에 균일 블록과 변환 피드백 대상의 구간·정렬·삭제 제한을 연결한다. 원본 binding 및 delete-buffer 시험을 재실행한다.
   - [ ] P74-02-e. WebGLPrograms·WebGLUniforms와 장치에 uniform 블록, 색인 바인딩과 조회를 연결하고 범위 정렬·부족한 버퍼·출력을 검사한다.
+    - [x] P74-02-e1. WebGLPrograms·WebGLUniforms·surface.c에서 uniform 이름·색인과 블록 멤버 메타데이터를 질의한다. 비활성 이름, 활성 변수 수, 배열 오프셋, 블록 크기와 단계 참조를 SDK와 대조한다.
+    - [ ] P74-02-e2. WebGLBuffers와 장치에서 블록 위치 지정과 안전한 구간 업로드를 구현한다. 할당 전·크기 부족 그리기 거부, 범위 변경, 다시 링크한 뒤 위치와 실제 화소를 확인한다.
   - [ ] P74-02-f. WebGLPrograms·WebGLBuffers와 장치에서 변환 피드백 객체와 출력 변수를 연결한다. 시작·일시정지·재개·종료, 충돌과 기록된 값을 검증한다.
 - [ ] P74-03. 3D·배열 텍스처, 저장 형식과 샘플러, 다중 출력, 멀티샘플, 프레임버퍼 복사, 질의와 동기화 객체를 구현한다. 층별 화소, 복사 범위, 완료 상태 조회와 폐기 도중 대기 해제를 확인한다.
   - [ ] P74-03-a. WebGLTextures·WebGLPixels와 surface.c의 픽셀 저장·읽기·저장 형식·샘플링을 두 버전별로 확인한다.

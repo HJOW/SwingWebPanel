@@ -1494,6 +1494,58 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks block names, layout, references and invalid indices.
+     * 블록 이름과 배치, 단계별 참조와 잘못된 색인을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2BlockQuery() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var p=program(g,'layout(std140) uniform Paint {vec4 a;vec4 b;};void main(){color=a+b;}');"
+                    + "var n=g.getUniformBlockIndex(p,'Paint'),ids=g.getUniformIndices(p,['a','b','absent']);"
+                    + "function block(k){return g.getActiveUniformBlockParameter(p,n,k)}"
+                    + "var r=[g.getProgramParameter(p,g.ACTIVE_UNIFORM_BLOCKS),g.getActiveUniformBlockName(p,n),block(g.UNIFORM_BLOCK_DATA_SIZE),"
+                    + "block(g.UNIFORM_BLOCK_REFERENCED_BY_VERTEX_SHADER),block(g.UNIFORM_BLOCK_REFERENCED_BY_FRAGMENT_SHADER),"
+                    + "block(g.UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES) instanceof Uint32Array,block(g.UNIFORM_BLOCK_ACTIVE_UNIFORMS),"
+                    + "g.getActiveUniforms(p,ids.slice(0,2),g.UNIFORM_OFFSET).join('.'),ids[2],g.getUniformBlockIndex(p,'absent'),g.getError()];"
+                    + "r.push(g.getActiveUniforms(p,[99],g.UNIFORM_TYPE)===null,g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("1,Paint,32,false,true,true,2,0.16,4294967295,4294967295,0,true,1281", result, "BlockQuery");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
+    /** Links an explicitly qualified block with a matching default layout.
+     * 명시한 배치와 기본 배치가 같은 블록을 링크한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Std140() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2.replace("in vec2 pos;", "in vec2 pos;layout(std140) uniform Tint {highp vec4 tone;};")
+                            .replace("vec4(pos,0.,1.)", "vec4(pos,tone.x,1.)")
+                    + "var p=program(g,'uniform Tint {highp vec4 tone;};void main(){color=tone;}');"
+                    + "var i=g.getUniformBlockIndex(p,'Tint'),r=[g.getActiveUniformBlockParameter(p,i,g.UNIFORM_BLOCK_REFERENCED_BY_VERTEX_SHADER),"
+                    + "g.getActiveUniformBlockParameter(p,i,g.UNIFORM_BLOCK_REFERENCED_BY_FRAGMENT_SHADER),g.getError()];"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,true,0", result, "Std140");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

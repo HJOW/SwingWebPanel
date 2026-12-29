@@ -636,7 +636,8 @@ final class WebGLContext {
                 "createTexture0", "bindTexture2", "activeTexture1", "deleteTexture1", "isTexture1", "texParameteri3", "texParameterf3",
                 "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" },
-                new String[] { "bindBufferBase3", "bindBufferRange5", "getIndexedParameter2",
+                new String[] { "getUniformBlockIndex2", "getUniformIndices2", "getActiveUniforms3",
+                "getActiveUniformBlockParameter3", "getActiveUniformBlockName2", "bindBufferBase3", "bindBufferRange5", "getIndexedParameter2",
                 "getBufferSubData3", "copyBufferSubData5", "vertexAttribDivisor2", "drawArraysInstanced4", "drawElementsInstanced5", "drawRangeElements6",
                 "vertexAttribI4i5", "vertexAttribI4ui5", "vertexAttribI4iv2", "vertexAttribI4uiv2",
                 "vertexAttribIPointer5", "createVertexArray0", "deleteVertexArray1", "isVertexArray1", "bindVertexArray1",
@@ -791,6 +792,7 @@ final class WebGLContext {
         if (graphics.isLost()) {
             if (name.startsWith("is")) return Js.FALSE;
             if ("getAttribLocation".equals(name) || "getFragDataLocation".equals(name)) return Js.num(-1);
+            if ("getUniformBlockIndex".equals(name)) return Js.num(4294967295L);
             if ("checkFramebufferStatus".equals(name)) return Js.num(0x8cdd);
             if ("getVertexAttribOffset".equals(name)) return Js.num(0);
             if (name.startsWith("create")) return lostObject(bridge, name, args);

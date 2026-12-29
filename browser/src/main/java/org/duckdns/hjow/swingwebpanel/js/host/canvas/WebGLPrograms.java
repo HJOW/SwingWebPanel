@@ -443,7 +443,7 @@ final class WebGLPrograms {
             if (param == 0x8b80) return Js.bool(p.deleted);
             if (param == 0x8b85) return Js.num(p.shaders.size());
             if (param == 0x8b83) return Js.bool(gl.object(11, p.id, param, null) != 0);
-            if (param == 0x8b86 || param == 0x8b89) return Js.num(gl.object(11, p.id, param, null));
+            if (param == 0x8b86 || param == 0x8b89 || gl.second && param == 0x8a36) return Js.num(gl.object(11, p.id, param, null));
             gl.fail(0x500);
             return Js.NULL;
         }
