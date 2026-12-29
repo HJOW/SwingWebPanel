@@ -595,3 +595,9 @@ Windows x64 SDK 2.0.0 wprec210의 shaderstruct는 2,305,184건 통과 및 16건 
 
 - 이름은 같고 길이가 다른 두 필드에 범위 밖 정수로 읽기와 쓰기를 시도해 결과 화소를 확인했다. Windows JRE 6과 WSLg JRE 17 각각 BridgeWebGL2Array 3/3 통과, Windows ia212 및 ia212b에서 glsl3 전체와 arrays·constant_expressions·functions·scoping 원본 38/38 통과.
 - nb-default210은 변경 전 브라우저로 전체 설치 성공했다. 이 JAR와 새 시험을 혼합한 nb-standalone210은 ArrayFields 1건 실패, 147건 통과, 9건 건너뜀이다. 동일 소스 버전으로 루트 설치부터 다시 진행한다.
+
+### P75-05-b2b2 x64 실제 창과 영상 경로 (2026-12-29)
+
+- Windows 10 x64 JRE 6u45, WGL AMD Radeon OGLP-230330. 브라우저·video JAR와 nativebridge를 사용하고 `-Dswp.test.gpu=hardware -Dswp.test.gpuWindow=true -Dswp.test.expectVideo=true`로 TestRunner를 실행했다. 150건 통과, 7건 건너뜀이다. Linux 영상 5건과 SDK를 지정해야 하는 2건을 별도 실행했다. `BridgeWindowsNpot`은 원본 ZIP으로 1/1 통과했고 WebGLConformanceTest의 적합성 시험은 위 표에 구분했다. 실제 창의 320×240 지우기와 읽기 평균 433µs, EDT 처리 243µs였다.
+- Ubuntu 26.04 WSLg x64 JRE 17, AMD Radeon D3D12 Mesa 26.0.8. `GALLIUM_DRIVER=d3d12`에서 BridgeGraphics 4건, BridgeWebGL 123건, BridgeLinux 5건과 별도 BridgeVisibleGraphics 1건이 통과했다. 320×240 지우기와 읽기 846µs, EDT 처리 360µs였다. 측정 값은 다른 작업도 실행 중인 이 PC에서 관찰한 값이다. `MESA_GLES_VERSION_OVERRIDE=2.0` 및 `GALLIUM_DRIVER=llvmpipe`의 BridgeWebGL2Fallback이 각각 통과했다. 후자는 BridgeGraphics 3건 통과, 하드웨어 캔버스 1건 건너뜀으로 ES 2·3 모두 거부했다.
+- JRE 6u45 BridgeVideoMatrix의 `swp.test.modules`를 빈 문자열·video·native·nativevideo로 바꾸고 해당 JAR만 포함해 4/4 통과했다. 데스크톱의 `-Dswp.test.desktop.bridge=true -Dswp.test.filter=BridgeLive`는 SettingsTest 두 건 통과다. 최초 실행에서 관계없는 TLS 시험 클래스 로딩에 누락됐던 tls13과 시험 JAR를 클래스패스에 추가해 전체 탐색도 확인했다. 실제 설정 변경 전후의 탭·프레임·팝업·재생 경로를 검사했다.

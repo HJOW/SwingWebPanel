@@ -309,7 +309,8 @@ if (SwingWebPanel.isVideoModuleAvailable(panel.isNativeBridgeEnabled())) {
 
 - **캔버스**에서 `getContext("webgl2")` 또는 `getContext("webgl")`의 반환값을 확인합니다. 두 버전 모두 부분 구현이며 하드웨어 가속이 확인된 GPU가 필요합니다. 사용할 수 없는 모드는 `null`을 반환합니다. 2D 캔버스는 독립적으로 동작합니다.
 - **비디오**는 Windows의 Media Foundation, Linux의 GStreamer를 사용합니다. H.264와 HEVC 재생 여부는 설치된 시스템 디코더와 스트림에 따라 달라집니다. JAR에 코덱은 포함하지 않습니다. 두 공급자가 있으면 시스템이 지원하는 영상을 먼저 담당하고, 시스템이 지원하지 않는 WebM은 Java 비디오 모듈로 재생을 시도합니다.
-- **실기 검증**은 Windows x64와 WSLg의 Linux x64에서 WebGL 화소를, Windows x64에서 H.264 재생을 확인했습니다. HEVC 재생, Linux H.264 재생 및 ARM64 실기는 미확인입니다. [모듈 빌드](nativebridge/README.md) · [장치별 결과와 제약](docs/progress/nativebridge.md)
+- **데스크톱 배포** 시 브리지 JAR를 별도로 설치한 뒤 `SWP_NATIVEBRIDGE=1`을 설정하고 [배포 스크립트](docs/progress/dist.md)를 실행하면 `lib/`에 포함됩니다. 기본 배포에서는 제외됩니다.
+- **실기 검증**은 Windows x64와 WSLg의 Linux x64에서 WebGL 화소 및 VP8·VP9 재생을, Windows x64에서 H.264 무음·AAC 포함 영상과 AV1 재생을 확인했습니다. HEVC 재생, Linux H.264 재생 및 ARM64 실기는 미확인입니다. [모듈 빌드](nativebridge/README.md) · [장치별 결과와 제약](docs/progress/nativebridge.md)
 
 ### 오디오와 비디오
 

@@ -3717,7 +3717,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [x] P75-05-b2a. 루트 mvn install 전 모듈과 독립 nativebridge clean install을 대조한다. JRE 6 회귀와 생성 JAR의 검사 결과를 기록한다.
       - [ ] P75-05-b2b. 나머지 제품 변경 뒤 전체 회귀와 패키징, 창과 예제 smoke, 선택 조합과 sourcecheck를 재검증한다.
         - [ ] P75-05-b2b1. 루트 Maven 전체 설치와 nativebridge 단독 clean install의 최종 회귀 수와 제외 항목을 대조한다. JAR에 들어 있는 네 장치 라이브러리의 경로·검증값을 확인한다.
-        - [ ] P75-05-b2b2. SwingWebPanel·WebGLPageTest와 데스크톱 설정·창에서 두 x64 환경의 GPU 사용·거부·실기 화소, 영상 및 네 모듈 조합을 재검증한다.
+        - [x] P75-05-b2b2. SwingWebPanel·WebGLPageTest와 데스크톱 설정·창에서 두 x64 환경의 GPU 사용·거부·실기 화소, 영상 및 네 모듈 조합을 재검증한다.
         - [ ] P75-05-b2b3. desktopapp 배포 스크립트의 기본·선택 결과 및 예제와 브리지 제거 후 실행을 확인하고, tools/sourcecheck와 git diff 검사 후 docs/progress에 기록한다.
 
 ## 중간 실행 목표와 다음 작업 선택

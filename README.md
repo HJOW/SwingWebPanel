@@ -276,7 +276,8 @@ if (SwingWebPanel.isVideoModuleAvailable(panel.isNativeBridgeEnabled())) {
 
 - **Canvas.** Check the result of `getContext("webgl2")` or `getContext("webgl")`. Both are partial implementations and require a verified hardware GPU. Unsupported requests return `null`. The 2D canvas works independently.
 - **Video.** Windows uses Media Foundation and Linux uses GStreamer. H.264 and HEVC availability depends on the installed system decoders and the stream. The JAR includes no codecs. When both providers are available, the system handles supported video first. The Java video module can handle unsupported WebM streams.
-- **Test coverage.** WebGL pixels were tested on Windows x64 and Linux x64 under WSLg. H.264 playback was verified on Windows x64. HEVC playback, H.264 on Linux and ARM64 hardware remain unverified. [Native build instructions](nativebridge/README.md) · [Device results and limitations](docs/progress/nativebridge.md)
+- **Desktop distribution.** After installing the bridge JAR separately, set `SWP_NATIVEBRIDGE=1` before running a [distribution script](docs/progress/dist.md) to include the JAR in `lib/`. The default distribution omits it.
+- **Test coverage.** WebGL rendering and VP8 and VP9 playback were verified on Windows x64 and Linux x64 under WSLg. Windows x64 also played H.264 with and without AAC audio and AV1 video. HEVC playback, H.264 on Linux and ARM64 hardware remain unverified. [Native build instructions](nativebridge/README.md) · [Device results and limitations](docs/progress/nativebridge.md)
 
 ### Audio, video and Canvas
 
