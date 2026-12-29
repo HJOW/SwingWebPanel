@@ -102,3 +102,16 @@ Windows x64 JRE 6u45에서 MFTEnumEx로 두 번 열거한 비트 값은 893이�
 
 - 고정한 WebGL 1.0 리비전의 컨텍스트 생성과 속성 부분을 tools/webfetch로 재확인했다. WebGLPageTest가 실제 HTML과 같은 문서의 OffscreenCanvas에서 모드 독점, 두 ID의 래퍼 동일성, 새 속성 객체, 색상 지우기와 잘림, 2D로 복사한 영상, 설정을 끈 문서와 이동 후 해제를 검사한다. Windows 6u45와 WSLg 17의 GPU에서 화면 위아래의 빨강·파랑이 일치했고 llvmpipe에서는 전역 인터페이스와 컨텍스트가 없었다.
 - 현재 색상 버퍼만 사용한다. 깊이·스텐실·멀티샘플 속성은 false다. 프레임 게시 뒤 preserveDrawingBuffer=false의 초기화와 WebGL의 나머지 상태·그리기·손실 규칙은 후속 단계에서 처리한다. 이 단계에서는 Worker에서의 캔버스 전송을 확인하지 않았다.
+
+## P72-02-b 실제 창과 전달 시간 (2026-12-29)
+
+`GraphicsWindowTest`를 TestRunner에서 `-Dswp.test.gpuWindow=true -Dswp.test.filter=BridgeVisibleGraphics`로 실행했다. 포커스를 가져오지 않는 실제 JFrame과 JScrollPane에서 requestAnimationFrame 21회 중 빨강·파랑이 모두 표시됐다. 스크롤 뒤 100%·200%에서 녹색 전경과 캔버스, 오른쪽과 아래쪽 잘림을 EDT에서 실제 JViewport를 그린 결과로 대조했다. 바탕 화면이나 다른 앱의 화소를 수집하지 않았다.
+
+320×240 ARGB, 10회 준비 후 100회 평균(ms), 한 번에 한 프레임을 요청했다.
+
+| 환경 | 지우기와 판독 | EDT 왕복(복사 포함) | 스냅샷 복사만 |
+| --- | ---: | ---: | ---: |
+| Windows x64 6u45 WGL | 0.850 | 0.211 | 0.143 |
+| WSLg x64 17 EGL D3D12 | 1.001 | 0.479 | 0.259 |
+
+[P67-04](canvas-perf.md#10-p67-04-디스플레이-리스트-재사용-2026-12-28)의 6u45 문단 3,000개 및 2D 캔버스 스크립트·렌더링 기준은 0.15ms다. 위 수치는 다른 부하로 측정한 GPU 읽기와 프레임 전달 비용이다. 이 값으로 게임 FPS나 P67 대비 개선율을 추정하지 않는다.
