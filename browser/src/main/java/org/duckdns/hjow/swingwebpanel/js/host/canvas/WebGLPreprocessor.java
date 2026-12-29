@@ -8,10 +8,8 @@ import java.util.regex.Pattern;
 /** Selects WebGL 1 source lines before the bounded shader checks.
  * 제한된 셰이더 검사에 앞서 WebGL 1의 소스 줄을 선택한다. */
 final class WebGLPreprocessor {
-    /** Conditional tests for the available definitions. / 현재 정의를 확인하는 조건식이다. */
-    private static final Pattern DEFINED = Pattern.compile("(!?)\\s*defined(?:\\s*\\(\\s*([a-zA-Z_]\\w*)\\s*\\)|\\s+([a-zA-Z_]\\w*))");
-    /** Single integer comparison. / 정수 비교 하나다. */
-    private static final Pattern COMPARE = Pattern.compile("([a-zA-Z_0-9]+)\\s*(?:(==|!=|>=|<=|<|>)\\s*([a-zA-Z_0-9]+))?");
+    /** Definedness queries whose operands must not be expanded. / 피연산자를 치환하지 않는 정의 여부 검사다. */
+    private static final Pattern DEFINED = Pattern.compile("\\bdefined(?:\\s*\\(\\s*([a-zA-Z_]\\w*)\\s*\\)|\\s+([a-zA-Z_]\\w*))");
     /** User macros and built-in constants. / 사용자 매크로와 내장 상수다. */
     private final Map<String, String> values = new HashMap<String, String>();
     /** Replacement lists before expansion, for checking repeated definitions.
@@ -210,17 +208,6 @@ final class WebGLPreprocessor {
         return true;
     }
 
-    /** Reads a bounded integer macro or literal. / 제한된 정수 매크로나 리터럴을 읽는다.
-     * @param id token / 토큰
-     * @return integer value or null / 정수 값 또는 null */
-    private Long number(String id) {
-        String v = values.get(id);
-        if (v == null) v = id;
-        if (v.matches("0|[1-9][0-9]{0,8}")) return Long.valueOf(v);
-        if (v.matches("0[xX][0-9a-fA-F]{1,8}")) return Long.valueOf(v.substring(2), 16);
-        return null;
-    }
-
     /** Checks both kinds of definitions. / 두 종류의 정의를 모두 확인한다.
      * @param name macro name / 매크로 이름
      * @return true if present / 존재하면 참 */
@@ -236,23 +223,15 @@ final class WebGLPreprocessor {
             if (!text.matches("[A-Za-z_]\\w*")) return null;
             return Boolean.valueOf(defined(text) == "ifdef".equals(op));
         }
-        // 정수 비교를 감싼 괄호를 제거하고 남은 구분자는 식 검사에 맡긴다.
-        for (int i = 0; i < 32 && text.startsWith("(") && text.endsWith(")"); i++) {
-            text = text.substring(1, text.length() - 1).trim();
-        }
         Matcher m = DEFINED.matcher(text);
-        if (m.matches()) return Boolean.valueOf(defined(m.group(2) == null ? m.group(3) : m.group(2)) == m.group(1).isEmpty());
-        m = COMPARE.matcher(text);
-        if (!m.matches()) return null;
-        Long left = number(m.group(1));
-        if (left == null) return null;
-        String cmp = m.group(2);
-        if (cmp == null) return Boolean.valueOf(left.longValue() != 0);
-        Long right = number(m.group(3));
-        if (right == null) return null;
-        int diff = left.compareTo(right);
-        return Boolean.valueOf("==".equals(cmp) ? diff == 0 : "!=".equals(cmp) ? diff != 0 : "<=".equals(cmp) ? diff <= 0
-                : ">=".equals(cmp) ? diff >= 0 : "<".equals(cmp) ? diff < 0 : diff > 0);
+        StringBuffer prepared = new StringBuffer();
+        // defined의 피연산자는 매크로를 풀기 전에 현재 이름 표에서 조회한다.
+        while (m.find()) {
+            String name = m.group(1) == null ? m.group(2) : m.group(1);
+            m.appendReplacement(prepared, defined(name) ? " 1 " : " 0 ");
+        }
+        Integer result = WebGLCondition.evaluate(calls(m.appendTail(prepared).toString()));
+        return result == null ? null : Boolean.valueOf(result.intValue() != 0);
     }
 
     /** Parses one preprocessor directive. / 전처리 지시문 하나를 해석한다.
@@ -306,7 +285,7 @@ final class WebGLPreprocessor {
             boolean callable = "define".equals(op) && function.matches();
             String key = callable ? function.group(1) : tokens[0];
             if (!key.matches("[A-Za-z_]\\w{0,255}") || key.startsWith("GL_") || key.startsWith("webgl_")
-                    || key.startsWith("_webgl_") || "__VERSION__".equals(key)
+                    || key.startsWith("_webgl_") || "defined".equals(key) || "__VERSION__".equals(key)
                     || "__LINE__".equals(key) || "__FILE__".equals(key)) return false;
             if ("undef".equals(op)) {
                 definitions.remove(key);

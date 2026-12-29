@@ -413,6 +413,10 @@ public final class WebGLPageTest {
                     + "check('#define A B\\n#define B 1\\n#define A /*x\\ny*/ B\\nvoid main(){gl_Position=vec4(A);}'),"
                     + "check('#define A(x) x\\n#define A( x ) x\\n'+good),check('#define A(x) x\\n#define A(y) y\\n'+good),"
                     + "check('#define V (X + 1)\\n#define V (X+ 1)\\n'+good),check('#define A B\\n#define B A\\nA '+good),"
+                    + "check('#define FLAG 2\\n#if defined(FLAG) && (FLAG << 2 + 1) == 16 && (5 % 2 == 1)\\n'+good+'\\n#endif'),"
+                    + "check('#if 1 || NO_SUCH\\n'+good+'\\n#endif'),check('#if 0 && (1/0)\\nbad\\n#else\\n'+good+'\\n#endif'),"
+                    + "check('#if 1 / 0\\n'+good+'\\n#endif'),check('#if X + 1\\n'+good+'\\n#endif'),"
+                    + "check('#if ++1\\n'+good+'\\n#endif'),check('#if 1 || (1+)\\n'+good+'\\n#endif'),"
                     + "check('#define GL_ES 2\\n'+good),"
                     + "check('uniform float webgl_test;'+good),check('void main(){(})'),"
                     + "check('x;'.repeat(32768)+good),check(good),"
@@ -429,7 +433,7 @@ public final class WebGLPageTest {
                 if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
                 Check.skip("No accelerated device");
             }
-            Check.equal("1,0,1,0,0,0,1,1,0,0,0,1,1,0,0,0,0,0,1,1,1,0,0,0,0,0,0,0,1,1,1,0,0,1,1,1,0,0,0,1,1,1,0,0,0,0", result, "shader limits");
+            Check.equal("1,0,1,0,0,0,1,1,0,0,0,1,1,0,0,0,0,0,1,1,1,0,0,0,1,1,1,0,0,0,0,0,0,0,0,1,1,1,0,0,1,1,1,0,0,0,1,1,1,0,0,0,0", result, "shader limits");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);
