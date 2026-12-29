@@ -40,6 +40,8 @@ final class WebGLBuffers {
     private Buffer vertices;
     /** Current index binding. / 현재 인덱스 바인딩이다. */
     private Buffer indices;
+    /** Additional generic ES 3 bindings, indexed by target. / 대상별 ES 3 추가 일반 바인딩이다. */
+    private final java.util.Map<Integer, Buffer> extra = new java.util.HashMap<Integer, Buffer>();
     /** Total bytes reserved by live buffers. / 사용 중인 버퍼의 총 바이트 수다. */
     private int allocated;
 
@@ -236,6 +238,14 @@ final class WebGLBuffers {
      * @return exposed state / 노출한 상태 */
     JsValue parameter(JsRealm r, int key) {
         if (key == 0x85b5 && (gl.second || arrays != null)) return current == defaults ? Js.NULL : current;
+        if (gl.second) {
+            int target = key == 0x88ed ? 0x88eb : key == 0x88ef ? 0x88ec : key == 0x8a28 ? 0x8a11
+                    : key == 0x8c8f ? 0x8c8e : key == 0x8f36 || key == 0x8f37 ? key : 0;
+            if (target != 0) {
+                Buffer b = bound(target);
+                return b == null ? Js.NULL : b;
+            }
+        }
         if (key == 0x8894) return vertices == null ? Js.NULL : vertices;
         if (key == 0x8895) return indices == null ? Js.NULL : indices;
         if (key == 0x8869) return Js.num(attributes.length);
@@ -311,6 +321,50 @@ final class WebGLBuffers {
         return result;
     }
 
+    /** Validates the set of buffer targets for the current version.
+     * 현재 버전에서 사용할 버퍼 대상을 확인한다.
+     * @param target binding target / 바인딩 대상
+     * @return true if supported / 지원하면 참 */
+    private boolean valid(int target) {
+        return target == 0x8892 || target == 0x8893 || gl.second && (target == 0x8f36 || target == 0x8f37
+                || target == 0x88eb || target == 0x88ec || target == 0x8a11 || target == 0x8c8e);
+    }
+
+    /** Reads one generic binding, including the current element array.
+     * 현재 인덱스 배열을 포함한 일반 바인딩 하나를 읽는다.
+     * @param target binding target / 바인딩 대상
+     * @return bound buffer or null / 바인딩한 버퍼 또는 null */
+    private Buffer bound(int target) {
+        return target == 0x8892 ? vertices : target == 0x8893 ? indices : extra.get(Integer.valueOf(target));
+    }
+
+    /** Preserves the element/non-element distinction across copy targets.
+     * 복사용 대상에서도 최초 인덱스 저장소 구분을 유지한다.
+     * @param target binding target / 바인딩 대상
+     * @param b requested object / 요청한 객체
+     * @return valid pairing / 허용할 조합 여부 */
+    private boolean accepts(int target, Buffer b) {
+        return b == null || b.owner == this && !b.deleted && (b.target == 0 || target == 0x8f36 || target == 0x8f37
+                || (b.target == 0x8893) == (target == 0x8893));
+    }
+
+    /** Copies non-overlapping byte ranges and invalidates captured GPU uploads.
+     * 겹치지 않는 바이트 구간을 복사하고 GPU에 올린 자료를 무효화한다.
+     * @param args source, destination and byte ranges / 원본, 대상과 바이트 구간 */
+    private void copy(JsValue[] args) {
+        int read = Ops.toInt32(args[0]), write = Ops.toInt32(args[1]);
+        int from = offset(args[2]), to = offset(args[3]), size = offset(args[4]);
+        Buffer a = bound(read), b = bound(write);
+        if (!valid(read) || !valid(write)) gl.fail(0x500);
+        else if (a == null || b == null || (a.target == 0x8893) != (b.target == 0x8893)) gl.fail(0x502);
+        else if (from < 0 || to < 0 || size < 0 || from > a.bytes.length - size || to > b.bytes.length - size
+                || a == b && Math.abs(from - to) < size) gl.fail(0x501);
+        else if (size > 0) {
+            System.arraycopy(a.bytes, from, b.bytes, to, size);
+            b.version++;
+        }
+    }
+
     /** Handles buffer allocation, binding and updates. / 버퍼 할당, 바인딩 및 갱신을 처리한다.
      * @param bridge script bridge / 스크립트 브리지
      * @param name method / 메서드
@@ -318,6 +372,10 @@ final class WebGLBuffers {
      * @return result / 결과 */
     private JsValue buffer(DomBridge bridge, String name, JsValue[] args) {
         if ("createBuffer".equals(name)) return new Buffer(bridge.getInterface("WebGLBuffer").getPrototype(), this);
+        if ("copyBufferSubData".equals(name)) {
+            copy(args);
+            return Js.UNDEFINED;
+        }
         boolean bind = "bindBuffer".equals(name);
         boolean inspect = "isBuffer".equals(name);
         boolean delete = "deleteBuffer".equals(name);
@@ -331,6 +389,8 @@ final class WebGLBuffers {
             else if (delete) {
                 if (b == null || b.deleted) return Js.UNDEFINED;
                 if (vertices == b) vertices = null;
+                // 한 저장소를 읽기·쓰기 등 여러 대상에 연결할 수 있다.
+                while (extra.values().remove(b)) { }
                 if (indices == b) indices = reference(indices, null);
                 // 현재 배열에서만 분리하고 다른 배열이 참조하는 저장 공간은 유지한다.
                 for (Attribute a : attributes) {
@@ -338,12 +398,13 @@ final class WebGLBuffers {
                 }
                 b.deleted = true;
                 collect(b);
-            } else if (target != 0x8892 && target != 0x8893) gl.fail(0x500);
-            else if (b != null && (b.deleted || b.target != 0 && b.target != target)) gl.fail(0x502);
+            } else if (!valid(target)) gl.fail(0x500);
+            else if (!accepts(target, b)) gl.fail(0x502);
             else {
-                if (b != null) b.target = target;
+                if (b != null && b.target == 0) b.target = target;
                 if (target == 0x8892) vertices = b;
-                else indices = reference(indices, b);
+                else if (target == 0x8893) indices = reference(indices, b);
+                else extra.put(Integer.valueOf(target), b);
             }
             return Js.UNDEFINED;
         }
@@ -351,15 +412,16 @@ final class WebGLBuffers {
         boolean full = "bufferData".equals(name);
         int param = query ? Ops.toInt32(args[1]) : full ? Ops.toInt32(args[2]) : offset(args[1]);
         byte[] data = query ? null : bytes(args[full ? 1 : 2], full);
-        Buffer b = target == 0x8892 ? vertices : indices;
-        if (target != 0x8892 && target != 0x8893) gl.fail(0x500);
+        Buffer b = bound(target);
+        if (!valid(target)) gl.fail(0x500);
         else if (b == null) gl.fail(0x502);
         else if (query) {
             if (param == 0x8764) return Js.num(b.bytes.length);
             if (param == 0x8765) return Js.num(b.usage);
             gl.fail(0x500);
         } else if (data != null && full) {
-            if (param != 0x88e4 && param != 0x88e0 && param != 0x88e8) gl.fail(0x500);
+            if (param != 0x88e4 && param != 0x88e0 && param != 0x88e8
+                    && !(gl.second && param >= 0x88e0 && param <= 0x88ea && (param & 3) != 3)) gl.fail(0x500);
             else if (allocated - b.bytes.length + data.length > 67108864) gl.fail(0x505);
             else {
                 allocated += data.length - b.bytes.length;

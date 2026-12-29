@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-02-d1 (2026-12-29) ===
+
+현재 작업 번호: P74-02-d1
+
+완료한 내용: 추가 버퍼 대상과 용도, 인덱스 자료 구분을 유지하는 복사와 변경 버전 갱신을 구현했다.
+
+변경 파일: WebGLBuffers, WebGLContext, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: BridgeWebGL2Copy Windows 6u45·WSLg 17 각각 1/1. 실제 그리기, 겹침 거부와 다중 바인딩 삭제를 검증했다. copy135 원본 buffer-copying-restrictions 71개 검사 통과. sourcecheck 위반 0.
+
+미해결 사항: copy135 나머지 3개는 getBufferSubData 및 bindBufferBase·Range가 필요하다.
+
+다음 작업 번호: P74-02-d2.
+
 === P74-02-c2 (2026-12-29) ===
 
 현재 작업 번호: P74-02-c2
@@ -12872,6 +12886,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-02-d1 | 추가 버퍼 대상과 용도, 인덱스 자료 구분을 유지하는 복사와 변경 버전 갱신을 구현했다.
 
 - 2026-12-29 | P74-02-c2 | 32비트 인덱스와 고정 재시작 표지를 Java와 네이티브에서 구분하며 drawRangeElements에 실제 인덱스 전체 검사를 적용한다.
 

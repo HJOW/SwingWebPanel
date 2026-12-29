@@ -3568,6 +3568,9 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P74-02-c1. WebGLBuffers·WebGLContext·CanvasGraphics와 surface.c에서 인스턴스 명령·제수를 연결한다. 정점 배열별 전환, 인스턴스별 화소, 제수를 적용한 용량 검사와 0개 호출을 확인한다.
     - [x] P74-02-c2. WebGLBuffers와 surface.c에서 32비트 인덱스와 고정 재시작, drawRangeElements를 검증한다. 상한·역순·잘린 범위와 실제 출력 및 WebGL 1 회귀를 대조한다.
   - [ ] P74-02-d. WebGLBuffers에서 추가 대상과 배열 구간, 버퍼 복사·조회·바인딩 제한을 처리한다. 복사 전후 바이트, 겹침, 정렬 및 삭제를 대조한다.
+    - [x] P74-02-d1. WebGLBuffers의 일반 바인딩과 copyBufferSubData에서 대상별 제약, 같은 저장소의 겹침, 크기·용도·삭제와 복사 후 화면 출력을 확인한다.
+    - [ ] P74-02-d2. WebGLBuffers에 배열 뷰 구간과 getBufferSubData를 연결한다. 바이트 및 원소 오프셋, DataView, 길이 0, 잘린 입력의 원본 검사와 내용 보존을 대조한다.
+    - [ ] P74-02-d3. WebGLBuffers의 bindBufferBase·bindBufferRange와 getIndexedParameter에 균일 블록과 변환 피드백 대상의 구간·정렬·삭제 제한을 연결한다. 원본 binding 및 delete-buffer 시험을 재실행한다.
   - [ ] P74-02-e. WebGLPrograms·WebGLUniforms와 장치에 uniform 블록, 색인 바인딩과 조회를 연결하고 범위 정렬·부족한 버퍼·출력을 검사한다.
   - [ ] P74-02-f. WebGLPrograms·WebGLBuffers와 장치에서 변환 피드백 객체와 출력 변수를 연결한다. 시작·일시정지·재개·종료, 충돌과 기록된 값을 검증한다.
 - [ ] P74-03. 3D·배열 텍스처, 저장 형식과 샘플러, 다중 출력, 멀티샘플, 프레임버퍼 복사, 질의와 동기화 객체를 구현한다. 층별 화소, 복사 범위, 완료 상태 조회와 폐기 도중 대기 해제를 확인한다.

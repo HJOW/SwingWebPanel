@@ -1412,6 +1412,34 @@ public final class WebGLPageTest {
 
 
 
+    /** Verifies copy restrictions and refresh of previously uploaded vertex data.
+     * 복사 제한과 이미 올린 정점 자료의 갱신을 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Copy() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var p=program(g,'void main(){color=vec4(1.,0.,0.,1.);}'),r=[pixel()],a=g.getParameter(g.ARRAY_BUFFER_BINDING);"
+                    + "var rd=g.COPY_READ_BUFFER,wr=g.COPY_WRITE_BUFFER,b=g.createBuffer();g.bindBuffer(rd,b);g.bindBuffer(wr,a);"
+                    + "g.bufferData(rd,24,g.DYNAMIC_COPY);g.copyBufferSubData(rd,wr,0,0,24);g.clear(g.COLOR_BUFFER_BIT);"
+                    + "r.push(pixel(),g.getBufferParameter(rd,g.BUFFER_SIZE),g.getBufferParameter(rd,g.BUFFER_USAGE)==g.DYNAMIC_COPY,g.getError());"
+                    + "g.bindBuffer(wr,b);g.copyBufferSubData(rd,wr,0,4,8);r.push(g.getError());g.copyBufferSubData(rd,wr,0,8,8);r.push(g.getError());"
+                    + "g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,b);r.push(g.getError());g.bindBuffer(g.PIXEL_PACK_BUFFER,b);"
+                    + "r.push(g.getParameter(g.PIXEL_PACK_BUFFER_BINDING)===b);g.deleteBuffer(b);"
+                    + "r.push(g.getParameter(rd)===null,g.getParameter(wr)===null,g.getParameter(g.PIXEL_PACK_BUFFER_BINDING)===null,g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("255.0.0.255,0.0.0.0,24,true,0,1281,0,1282,true,true,true,true,0", result, "Copy");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
