@@ -57,7 +57,7 @@ SwingWebPanel 컴포넌트 사용 시 다음 사항을 dependencies 에 넣습�
 ## 소개 (AI 작성)
 
 Java Swing 에서 쓰는 웹 브라우저 컴포넌트입니다. HTML 파서, CSS 처리기, 레이아웃/렌더링 엔진, JavaScript 엔진(ECMA-262 제17판, ECMAScript 2026 기준), DOM, 이미지/오디오 디코더, HTTP/HTTPS/FTP 요청 계층을
-**순수 Java 로 직접 구현**했고 외부 라이브러리, 기존 JavaScript 엔진(Rhino 등), JavaFX WebView, 네이티브 코드(JNI 등), OS 브라우저 실행에 의존하지 않습니다.
+**순수 Java로 직접 구현**했습니다. 기본 빌드는 Java만으로 실행할 수 있습니다. 선택 모듈 `nativebridge`는 GPU 가속과 시스템 비디오에 JNI를 사용합니다.
 
 HTML·CSS·JavaScript의 지원 범위와 브라우저 호환성 차이는 [기능 표](docs/FEATURE_MATRIX.md)에 있습니다.
 JavaScript는 이전 판본과 ES2026 기능을 함께 검증합니다. 프로젝트의 검증 결과와 작업 계획은 [진행 기록](docs/PROGRESS.md)과 [개발 계획](AGENTS.md)에 있습니다.
@@ -115,6 +115,7 @@ Maven 없이 실행하는 애플리케이션은 **`browser/target/swingwebpanel.
 | `image/target/swingwebpanel-image.jar` | 선택형 APNG 애니메이션, 외부 SVG, ICO/CUR, WebP, AVIF, JPEG XL, JPEG XR |
 | `audio/target/swingwebpanel-audio.jar` | 선택형 MP3, FLAC, Vorbis, Opus와 WAV·AIFF-C·AU 확장 형식 |
 | `video/target/swingwebpanel-video.jar` | 선택형 WebM VP8, VP9, AV1 재생 |
+| `nativebridge/target/swingwebpanel-nativebridge.jar` | [별도 빌드하는 GPU 가속과 시스템 비디오](#선택형-gpu-가속과-시스템-비디오) |
 
 예제는 `examples/target/`에 별도로 빌드됩니다. SwingWebPanel 로 만든 웹 브라우저 앱(탭, 북마크, 설정, 찾기, 인쇄 등)은 `desktopapp/target/swingwebpanel-desktopapp.jar`로 빌드되며 `java -jar`로 실행합니다([desktopapp/README.md](desktopapp/README.md)). Maven 플러그인은 빌드에만 쓰이며 제품에 외부 런타임 라이브러리가 추가되지 않습니다.
 
@@ -288,6 +289,28 @@ panel.setPage("https://example.com/");
 같은 오리진의 `blob:` 링크는 DOM에 붙이지 않은 앵커의 `click()`으로도 저장할 수 있습니다. 헤드리스 환경에서는 다운로드를 취소하고 상태 메시지로 알립니다. 호스트가 직접 UI 를 만들려면 `protected DownloadHandle createDownloadPopup(DownloadRequest, DownloadControl)` 을,
 저장 위치를 정하려면 `protected File getDownloadDirectory()` 를 재정의합니다(예: [DownloadPopupExample](examples/src/main/java/org/duckdns/hjow/swingwebpanel/examples/DownloadPopupExample.java)).
 
+### 선택형 GPU 가속과 시스템 비디오
+
+루트 Maven 빌드에는 `nativebridge`가 포함되지 않습니다. 루트에서 브라우저와 시험용 JAR를 먼저 설치한 후 모듈을 별도로 빌드합니다.
+
+```sh
+mvn -B -pl browser -am -DskipTests install
+cd nativebridge
+mvn -B clean install
+```
+
+`nativebridge/target/swingwebpanel-nativebridge.jar`를 실행 클래스패스에 추가합니다. Windows와 Linux의 x64·ARM64용 JNI 라이브러리 네 개가 들어 있습니다. 패널은 기본적으로 브리지 사용을 허용합니다. 사용하지 않으려면 페이지를 열기 전에 `panel.setNativeBridgeEnabled(false)`를 호출합니다. 새 패널에서 재생 공급자가 있을 때만 비디오를 켜려면 다음과 같이 설정합니다.
+
+```java
+if (SwingWebPanel.isVideoModuleAvailable(panel.isNativeBridgeEnabled())) {
+    panel.setVideoModuleEnabled(true);
+}
+```
+
+- **캔버스**에서 `getContext("webgl2")` 또는 `getContext("webgl")`의 반환값을 확인합니다. 두 버전 모두 부분 구현이며 하드웨어 가속이 확인된 GPU가 필요합니다. 사용할 수 없는 모드는 `null`을 반환합니다. 2D 캔버스는 독립적으로 동작합니다.
+- **비디오**는 Windows의 Media Foundation, Linux의 GStreamer를 사용합니다. H.264와 HEVC 재생 여부는 설치된 시스템 디코더와 스트림에 따라 달라집니다. JAR에 코덱은 포함하지 않습니다. 두 공급자가 있으면 시스템이 지원하는 영상을 먼저 담당하고, 시스템이 지원하지 않는 WebM은 Java 비디오 모듈로 재생을 시도합니다.
+- **실기 검증**은 Windows x64와 WSLg의 Linux x64에서 WebGL 화소를, Windows x64에서 H.264 재생을 확인했습니다. HEVC 재생, Linux H.264 재생 및 ARM64 실기는 미확인입니다. [모듈 빌드](nativebridge/README.md) · [장치별 결과와 제약](docs/progress/nativebridge.md)
+
 ### 오디오와 비디오
 
 오디오나 비디오 주소를 직접 열면 페이지, 프레임 또는 팝업에 표시됩니다. 지원 형식의 조작부에는 재생·일시정지, 탐색 막대와 다운로드 단추가 있습니다. 미지원 비디오 표시를 포함해 미디어 영역의 우클릭 메뉴에서도 내려받을 수 있습니다. 미지원 오디오 형식은 다운로드 대화 상자가 열립니다. 평문·CSV·JSON·XML·로그의 소스 보기에서는 수신한 텍스트를 확인할 수 있습니다.
@@ -298,7 +321,7 @@ JPEG XL(`image/jxl`)은 HTML 이미지, CSS 배경, 직접 연 이미지 문서�
 출력을 바꿀 수 있고, 장치가 없으면 `error` 이벤트가 됩니다).
 기본 브라우저는 AAC를 지원하지 않습니다. 기존 AAC-LC 소스는 Maven 빌드와 분리된 [commercialCodecs](commercialCodecs/README.md)에 보관합니다.
 
-WebM을 재생하려면 `video/target/swingwebpanel-video.jar`를 브라우저 클래스패스에 추가하고 페이지를 열기 전에 `panel.setVideoModuleEnabled(true)`를 호출합니다. Java 6에서 지원 범위의 VP8, AV1 Main과 VP9 Profile 0·2 SDR을 CPU로 복호하며 인터 프레임 재생과 탐색을 지원합니다. 기능을 끄거나 지원하지 않는 소스이면 영상 자리에 미지원 문구가 나옵니다. [모듈 사용법과 제약](video/README.md)
+CPU로 WebM을 재생하려면 `video/target/swingwebpanel-video.jar`를 브라우저 클래스패스에 추가하고 페이지를 열기 전에 `panel.setVideoModuleEnabled(true)`를 호출합니다. Java 6에서 지원 범위의 VP8, AV1 Main과 VP9 Profile 0·2 SDR을 CPU로 복호하며 인터 프레임 재생과 탐색을 지원합니다. 기능을 끄거나 지원하지 않는 소스이면 영상 자리에 미지원 문구가 나옵니다. [모듈 사용법과 제약](video/README.md)
 이미지/오디오 주소에 접근하지 못하면 그 자리에 미지원 URL 과 `alt` 가 표시됩니다.
 
 Tab으로 `<audio controls>`에 포커스를 옮깁니다. Space나 Enter로 재생과 일시정지를 전환하고, 왼쪽과 오른쪽 화살표로 5초씩 탐색합니다. 위와 아래 화살표로 음량을 10%씩 조절하고 M으로 음소거를 전환합니다.
@@ -460,7 +483,7 @@ Invocable inv = (Invocable) engine;                  // Compilable 도 구현
 
 ### 지원하지 않는 것(명시적 예외)
 
-- **3D 가속**, **WebGL/WebGPU**. `canvas.getContext('webgl' 등)`은 `null`을 반환하고 관련 전역 객체는 노출하지 않습니다. 2D 캔버스는 지원 대상입니다.
+- **WebGPU**는 지원하지 않습니다. WebGL은 [선택형 GPU 가속](#선택형-gpu-가속과-시스템-비디오)에서 일부 지원합니다.
 - `mailto:`, `javascript:`, `data:`, `jar:` 등 허용 목록에 없는 스킴, 외부 플러그인이 필요한 Flash·Java 애플릿 등의 기능, CSS 3D 변환, 이모지 렌더링 및 이모지 전용 정규식 속성은 지원하지 않습니다.
 
 ## 문서

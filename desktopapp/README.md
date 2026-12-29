@@ -40,6 +40,28 @@ Windows에서 `*-windows.zip`을 풀고 `swingwebpanel.bat`를, Linux에서 `*-l
 
 `mvn -B -Pdesktop-image,desktop-audio -pl desktopapp -am -Dmaven.test.skip=true package`로 두 모듈을 `swingwebpanel-desktopapp.jar`에 포함합니다. 각 프로필은 따로 지정할 수 있습니다. 영상과 음성이 함께 있는 WebM에는 `desktop-video,desktop-audio`가 필요합니다.
 
+### 선택형 nativebridge 배포
+
+[별도 빌드 안내](../nativebridge/README.md)에 따라 브라우저와 같은 버전의 `nativebridge`를 Maven 로컬 저장소에 설치합니다. 저장소 루트에서 아래와 같이 배포 스크립트를 실행하면 `lib/`에 브리지 JAR가 추가됩니다. 기본 배포에는 이 JAR가 빠집니다.
+
+Windows 명령 프롬프트에서 실행합니다.
+
+```bat
+set "SWP_NATIVEBRIDGE=1"
+desktopapp\dist.bat
+set "SWP_NATIVEBRIDGE="
+```
+
+Linux 셸에서 실행합니다.
+
+```sh
+SWP_NATIVEBRIDGE=1 sh desktopapp/dist.sh
+```
+
+**도구 → 설정 → 콘텐츠**에서 **WebGL과 시스템 비디오에 nativebridge 사용**과 **비디오 재생 사용**을 따로 설정합니다. 두 항목의 초기값은 켜짐입니다. 브리지 사용을 끄면 새 문맥과 새 미디어를 열 때부터 적용됩니다. 이미 열린 문맥과 재생 중인 미디어에도 적용하려면 설정 저장 뒤 페이지를 다시 여십시오. 비디오 항목이 비활성 상태라면 브리지 사용을 저장한 뒤 설정을 다시 열어 공급자를 확인하십시오.
+
+WebGL 1·2는 GPU 가속이 확인된 환경에서 일부 지원합니다. 시스템 비디오는 Windows의 Media Foundation 또는 Linux의 GStreamer에 설치된 디코더를 사용합니다. 지원하는 영상은 시스템에서 먼저 열고, 지원하지 않는 WebM은 선택 비디오 모듈에서 시도합니다. [장치별 실기 결과와 제약](../docs/progress/nativebridge.md)을 확인하십시오.
+
 ### 선택 비디오 빌드
 
 ```sh
@@ -47,7 +69,7 @@ mvn -B -Pdesktop-video -pl desktopapp -am -Dmaven.test.skip=true package
 java -jar desktopapp/target/swingwebpanel-desktopapp-video.jar [시작 주소]
 ```
 
-이 실행 JAR에는 VP8, VP9, AV1 WebM 재생을 제공하는 선택 비디오 모듈이 포함됩니다. `desktop-audio`를 같이 지정하면 Opus·Vorbis 트랙의 음성도 재생합니다. 재생은 기본으로 켜져 있으며 **도구 → 설정 → 콘텐츠 → 비디오 재생 사용**의 변경은 이후 선택하는 미디어에 적용됩니다. 기존 설정 파일에 저장된 값은 유지됩니다. 모듈이 없는 앱에서는 재생이 꺼지고 체크 상자가 비활성화됩니다.
+이 실행 JAR에는 VP8, VP9, AV1 WebM 재생을 제공하는 선택 비디오 모듈이 포함됩니다. `desktop-audio`를 같이 지정하면 Opus·Vorbis 트랙의 음성도 재생합니다. 재생은 기본으로 켜져 있으며 **도구 → 설정 → 콘텐츠 → 비디오 재생 사용**의 변경은 이후 선택하는 미디어에 적용됩니다. 기존 설정 파일에 저장된 값은 유지됩니다. 사용 가능한 재생 공급자가 없으면 재생이 꺼지고 체크 상자가 비활성화됩니다.
 
 ### 선택 PDF 빌드
 
@@ -135,7 +157,7 @@ Java 8 이상에서는 JRE의 TLS를 사용합니다. TLS 1.3이 없는 8u261 �
 - 일반: 홈 페이지, 시작할 때 열 페이지(홈/빈 페이지/지난번의 창과 탭), 검색 주소, 다운로드 폴더, 기본 확대 비율.
 - 탭과 창: 새 탭 페이지, 새 탭으로 바로 전환할지, 창을 닫을 때 확인할지, 팝업 차단, 팝업을 열 위치(팝업 창/새 창/새 탭), 새 창을 요청하는 링크를 열 위치(새 탭/새 창).
 - 글꼴: 표준·serif·sans-serif·고정폭 글꼴과 크기(미리보기 포함). 페이지가 글꼴을 정하지 않은 글에 쓰입니다.
-- 콘텐츠: JavaScript, 비디오 재생, 스크립트가 탭을 닫는 것을 허용할지, User-Agent 추가값, 룩앤필. 저장한 User-Agent 글은 앱 이름과 운영체제 정보 뒤에 붙습니다.
+- 콘텐츠: JavaScript, nativebridge 사용, 비디오 재생, 스크립트가 탭을 닫는 것을 허용할지, User-Agent 추가값, 룩앤필. 저장한 User-Agent 글은 앱 이름과 운영체제 정보 뒤에 붙습니다.
 - 인쇄: 배경 인쇄, 머리글·바닥글.
 - 보안: 다음 이동이나 새로고침 때 적용할 추가 CSP와 JavaScript 실행 모드. 허용 목록 모드에서는 도메인이나 IP 주소를 한 줄에 하나씩 등록합니다. 하위 도메인도 허용하려면 각각 등록합니다.
 
@@ -165,7 +187,7 @@ JVM 옵션 `-Dswingwebpanel.desktopapp.home=폴더` 로 위치를 바꿀 수 있
 ## 하지 않는 것
 
 - 확장 프로그램, 동기화, 프로필, 시크릿 창, 암호 저장, 개발자 도구(콘솔 보기는 있습니다), 주소 자동 완성은 없습니다.
-- WebGL과 WebGPU는 지원 범위에 포함되지 않습니다. 비디오 재생은 선택 비디오 빌드의 WebM 코덱을 지원합니다.
+- WebGPU는 지원하지 않습니다. WebGL과 시스템 비디오는 [선택형 nativebridge 배포](#선택형-nativebridge-배포)를 참고하십시오.
 - 인쇄에서 `@page` 의 여백 상자(`@top-center` 등)와 쪽 번호 카운터는 그리지 않습니다. 머리글·바닥글은 브라우저가 직접 그립니다.
 
 ## 점검용 옵션

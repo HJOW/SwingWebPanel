@@ -3550,6 +3550,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [x] P74-01-b2b. WebGLContext·WebGLUniforms·surface.c에 uniform[1-4]ui[v]와 부호 없는 값 조회를 연결한다. 최댓값·벡터·타 문맥과 화면 출력을 검증한다.
       - [x] P74-01-b2c. 같은 경로에서 직사각 행렬 여섯 가지와 전치를 처리한다. 원소 수·열 순서·형식 오류와 실제 화소를 비교한다.
     - [ ] P74-01-b3. 장치의 ES 3 한도와 WebGL 2 셰이더 내장 상수 및 활성 입출력 이름·위치를 조회하고 원본 결과와 대조한다.
+      - [ ] P74-01-b3c. WebGLPreprocessor·WebGLPrograms·WebGLUniforms와 surface.c에서 WebGL 2의 1024자 이름과 1025자 초과 경계를 WebGL 1의 256자 경계와 구분한다. 두 버전의 attrib-location 및 uniform-location-length-limits 원본을 확인한다.
       - [x] P74-01-b3a. WebGLPrograms·WebGLContext·surface.c에서 getFragDataLocation과 활성 정점 입력을 확인한다. 명시적 위치, 미사용 출력과 링크 전 오류를 WebGLPageTest와 대조한다.
       - [ ] P74-01-b3b. WebGLPreprocessor·WebGLContext와 surface.c에서 출력·입력 성분, uniform과 텍셀 오프셋 한도를 확인한다. 셰이더 결과와 getParameter 및 원본 셰이더 시험을 대조한다.
   - [ ] P74-01-c. WebGL 2 전용 상수와 각 객체의 식별·삭제·손실 후 재생성, 기존 확장의 코어 승격을 시험하고 원본 context·glsl 및 1.0의 texture-srgb-upload를 대조한다.
@@ -3576,6 +3577,8 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
 - [ ] P75-05. 기본·선택 구성의 Maven 전체 회귀, `tools/sourcecheck`, 예제 smoke와 실제 Swing 창 검증을 마친다. README 두 언어, 구조·계약·기능 표, 배포 안내와 진행 기록에 지원 조합, 제한, 설정 방법과 재현 명령을 남긴다. 네 대상의 필수 실기 결과와 P68~P75 미완료 항목을 대조한 뒤 전체 완료 여부를 판정한다.
   - [x] P75-05-a. 기본 구성의 JRE 6 회귀에서 중단된 `CombiningMarks.advance`와 `isLost`의 결합 문자 너비 판정을 보완한다. Windows 6u45에서 결합 문자열을 배치 엔진에 전달하지 않고 너비와 화소를 유지하는지 `CombiningMarksTest`로 확인한다.
   - [ ] P75-05-b. 기본 및 선택 모듈 전체 회귀·예제와 검사 결과를 대조하고 실제 지원 범위와 설정을 양쪽 안내서에 반영한다.
+    - [x] P75-05-b1. README.md·README.ko.md와 desktopapp 안내에 독립 빌드·설정·선택 배포와 네 대상의 확인 범위를 명시하고 실제 API·스크립트와 대조한다.
+    - [ ] P75-05-b2. 기본 Maven 전체 회귀와 별도 nativebridge 빌드, 예제 실행·선택 설치와 미설치 동작, sourcecheck 및 Swing 창 결과를 변경 뒤 재검증해 기록한다.
 
 ## 중간 실행 목표와 다음 작업 선택
 

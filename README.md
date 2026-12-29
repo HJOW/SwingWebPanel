@@ -55,7 +55,7 @@ Use of the component is subject to its open-source license. The project recommen
 
 ## Implementation and compatibility
 
-The project implements HTML parsing, CSS, layout and rendering, the DOM, the JavaScript engine, media decoding and network requests. Runtime dependencies are limited to Java. The implementation runs without Rhino, JavaFX WebView, JNI or an installed browser.
+The project implements HTML parsing, CSS, layout and rendering, the DOM, the JavaScript engine, media decoding and network requests. The default build needs only Java at runtime. The optional `nativebridge` module uses JNI for GPU rendering and system video.
 
 The JavaScript target is ECMA-262, 17th edition (ECMAScript 2026), with earlier editions covered by compatibility tests. The feature matrix lists tested behavior and remaining differences in HTML, CSS, JavaScript and browser APIs. [Feature matrix](docs/FEATURE_MATRIX.md) · [Development plan](AGENTS.md)
 
@@ -97,6 +97,7 @@ Open `index.html` in `docs/javadoc/engine/`, `docs/javadoc/tls13/`, `docs/javado
 | `image/target/swingwebpanel-image.jar` | Optional APNG animation, external SVG, ICO/CUR, WebP, AVIF, JPEG XL and JPEG XR |
 | `audio/target/swingwebpanel-audio.jar` | Optional MP3, FLAC, Vorbis, Opus, and extended WAV, AIFF-C and AU formats |
 | `video/target/swingwebpanel-video.jar` | Optional WebM VP8, VP9 and AV1 playback |
+| `nativebridge/target/swingwebpanel-nativebridge.jar` | [Separately built GPU and system video support](#optional-gpu-and-system-video-support) |
 | `pdf/target/swingwebpanel-pdf.jar` | Optional PDF viewer and browser provider. [PDF status and design](docs/progress/pdf.md) |
 | `wasm/target/swingwebpanel-wasm.jar` | Optional WebAssembly Core 2.0, JavaScript Interface 2.0 and Web API 2.0 in pure Java. [WebAssembly status](docs/progress/webassembly.md) |
 
@@ -255,6 +256,28 @@ An attachment, an undisplayable MIME type or a same-origin `<a download>` opens 
 
 Override `protected DownloadHandle createDownloadPopup(DownloadRequest, DownloadControl)` to supply a UI, or `protected File getDownloadDirectory()` to choose the default destination. [Download popup example](examples/src/main/java/org/duckdns/hjow/swingwebpanel/examples/DownloadPopupExample.java)
 
+### Optional GPU and system video support
+
+The root Maven build excludes `nativebridge`. From the repository root, install the browser and its test dependencies, then build the bridge separately.
+
+```sh
+mvn -B -pl browser -am -DskipTests install
+cd nativebridge
+mvn -B clean install
+```
+
+Add `nativebridge/target/swingwebpanel-nativebridge.jar` to the runtime classpath. It contains JNI libraries for Windows and Linux, each targeting x64 and ARM64. The panel allows the bridge by default. To disable it, call `panel.setNativeBridgeEnabled(false)` before opening a page. To enable video on a new panel when a provider is available, use the following code.
+
+```java
+if (SwingWebPanel.isVideoModuleAvailable(panel.isNativeBridgeEnabled())) {
+    panel.setVideoModuleEnabled(true);
+}
+```
+
+- **Canvas.** Check the result of `getContext("webgl2")` or `getContext("webgl")`. Both are partial implementations and require a verified hardware GPU. Unsupported requests return `null`. The 2D canvas works independently.
+- **Video.** Windows uses Media Foundation and Linux uses GStreamer. H.264 and HEVC availability depends on the installed system decoders and the stream. The JAR includes no codecs. When both providers are available, the system handles supported video first. The Java video module can handle unsupported WebM streams.
+- **Test coverage.** WebGL pixels were tested on Windows x64 and Linux x64 under WSLg. H.264 playback was verified on Windows x64. HEVC playback, H.264 on Linux and ARM64 hardware remain unverified. [Native build instructions](nativebridge/README.md) · [Device results and limitations](docs/progress/nativebridge.md)
+
 ### Audio, video and Canvas
 
 Direct audio and video addresses display in the page, frame or popup. For supported media, the controls offer play, pause, seeking and download. The right-click menu also offers Download, including for the unsupported-video display. An unsupported audio format opens the download dialog. For plain text, CSV, JSON, XML and log files, View Source shows the received text.
@@ -263,7 +286,7 @@ JPEG XL (`image/jxl`) images display in HTML, CSS backgrounds, and image documen
 
 The `<audio>` element decodes PCM/WAV, AIFF, AU, MP3, FLAC and Ogg Vorbis/Opus, including Vorbis or Opus in WebM. It outputs through Java Sound and reports an error if no usable device is available. An inaccessible image or audio address is shown in its place with alternative text when available. AAC is unsupported in the distributed browser. The separate [commercialCodecs](commercialCodecs/README.md) source project sits outside the Maven build.
 
-For WebM playback, add `video/target/swingwebpanel-video.jar` to the browser classpath and call `panel.setVideoModuleEnabled(true)` before loading the page. The Java 6 module decodes supported VP8, AV1 Main and VP9 Profile 0/2 SDR streams on the CPU, including inter frames and seeking. Disabled or unsupported video displays a placeholder. [Module setup and limits](video/README.md)
+For CPU-based WebM playback, add `video/target/swingwebpanel-video.jar` to the browser classpath and call `panel.setVideoModuleEnabled(true)` before loading the page. The Java 6 module decodes supported VP8, AV1 Main and VP9 Profile 0/2 SDR streams on the CPU, including inter frames and seeking. Disabled or unsupported video displays a placeholder. [Module setup and limits](video/README.md)
 
 Tab to focus `<audio controls>`. Use Space or Enter to play or pause, Left and Right to seek by five seconds, Up and Down to adjust volume in 10% steps, and M to mute or unmute.
 
@@ -271,7 +294,7 @@ To embed a player without a browser document, add an `org.duckdns.hjow.swingwebp
 
 Web Audio includes `AudioContext`, `OfflineAudioContext`, media element sources for same-origin audio, node graphs, decoding and `AudioWorkletNode`. A real-time context advances silently if Java Sound cannot open an output. Override `createAudioOutputFactory()` for media elements or `createWebAudioOutputFactory()` for Web Audio. Automated tests verify PCM and playback state with a test output. Physical-device playback depends on the environment. [Media and Web Audio coverage](docs/FEATURE_MATRIX.md)
 
-2D Canvas includes drawing, image data and exports through `toDataURL()` and `toBlob()`. Animation frames run about 16 ms apart. Drawing is fastest for opaque solid rectangles and unscaled `drawImage` calls at whole-pixel positions. 3D acceleration, CSS 3D transforms, WebGL, WebGPU, emoji rendering and emoji-specific regular expression properties are unsupported. `getContext()` returns `null` for unsupported graphics contexts. External plugins such as Flash and Java applets display fallback content. [Feature coverage and exceptions](docs/FEATURE_MATRIX.md)
+2D Canvas includes drawing, image data and exports through `toDataURL()` and `toBlob()`. Animation frames run about 16 ms apart. Drawing is fastest for opaque solid rectangles and unscaled `drawImage` calls at whole-pixel positions. CSS 3D transforms, WebGPU, emoji rendering and emoji-specific regular expression properties are unsupported. `getContext()` returns `null` for unsupported graphics contexts. External plugins such as Flash and Java applets display fallback content. [Feature coverage and exceptions](docs/FEATURE_MATRIX.md)
 
 ### Receiving console output
 
