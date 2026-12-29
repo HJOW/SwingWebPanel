@@ -313,6 +313,8 @@ final class WebGLPreprocessor {
                 // ES 3.00은 첫 물리 줄의 명시적 버전과 es 프로파일을 요구한다.
                 if (!allow300 || lineNumber != 1 || !rest.matches("300\\s+es")) return false;
                 es300 = true;
+                // ES 3에는 이 이름이 없으며 단계별 입력과 출력 한도로 나뉜다.
+                limits.remove("gl_MaxVaryingVectors");
                 values.put("__VERSION__", "300");
                 return true;
             }

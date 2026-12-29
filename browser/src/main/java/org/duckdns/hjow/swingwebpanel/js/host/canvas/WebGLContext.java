@@ -515,7 +515,11 @@ final class WebGLContext {
                 "NEAREST:2600", "LINEAR:2601", "NEAREST_MIPMAP_NEAREST:2700", "LINEAR_MIPMAP_NEAREST:2701",
                 "NEAREST_MIPMAP_LINEAR:2702", "LINEAR_MIPMAP_LINEAR:2703", "REPEAT:2901", "CLAMP_TO_EDGE:812f",
                 "MIRRORED_REPEAT:8370", "UNSIGNED_SHORT_4_4_4_4:8033", "UNSIGNED_SHORT_5_5_5_1:8034", "UNSIGNED_SHORT_5_6_5:8363" },
-                new String[] { "UNSIGNED_INT_VEC2:8dc6", "UNSIGNED_INT_VEC3:8dc7", "UNSIGNED_INT_VEC4:8dc8",
+                new String[] { "MAX_DRAW_BUFFERS:8824", "MAX_COLOR_ATTACHMENTS:8cdf",
+                "MAX_VERTEX_OUTPUT_COMPONENTS:9122", "MAX_FRAGMENT_INPUT_COMPONENTS:9125",
+                "MAX_VERTEX_UNIFORM_COMPONENTS:8b4a", "MAX_FRAGMENT_UNIFORM_COMPONENTS:8b49",
+                "MAX_VARYING_COMPONENTS:8b4b", "MIN_PROGRAM_TEXEL_OFFSET:8904", "MAX_PROGRAM_TEXEL_OFFSET:8905",
+                "UNSIGNED_INT_VEC2:8dc6", "UNSIGNED_INT_VEC3:8dc7", "UNSIGNED_INT_VEC4:8dc8",
                 "FLOAT_MAT2x3:8b65", "FLOAT_MAT2x4:8b66", "FLOAT_MAT3x2:8b67", "FLOAT_MAT3x4:8b68", "FLOAT_MAT4x2:8b69", "FLOAT_MAT4x3:8b6a" })) {
             String key = pair.substring(0, pair.indexOf(':'));
             JsValue value = Js.num(Integer.parseInt(pair.substring(key.length() + 1), 16));
@@ -591,6 +595,18 @@ final class WebGLContext {
      * @param key supported resource enum / 지원하는 자원 열거 값
      * @return script-visible maximum / 스크립트에 노출하는 상한 */
     int shaderLimit(int key) {
+        if (second) {
+            switch (key) {
+                case 0x8b49: case 0x8b4a:
+                    // 스크립트와 셰이더의 성분 수를 같은 벡터 예산으로 제한한다.
+                    return Math.min(object(101, key, 0, null), 4 * WebGLUniforms.vectorLimit(this, key == 0x8b49 ? 0x8dfd : 0x8dfb));
+                case 0x8824: case 0x8cdf:
+                    return Math.min(16, object(101, key, 0, null));
+                case 0x8b4b: case 0x9122: case 0x9125: case 0x8904: case 0x8905:
+                    return object(101, key, 0, null);
+                default: break;
+            }
+        }
         if (key == 0x8824) return 1;
         if (key == 0x8dfb || key == 0x8dfd) return WebGLUniforms.vectorLimit(this, key);
         if (key == 0x8dfc) return object(101, key, 0, null);
@@ -759,6 +775,8 @@ final class WebGLContext {
             if ("getParameter".equals(name)) {
                 int key = Ops.toInt32(args[0]);
                 if (key == 0x8b8d) return programs.current();
+                if (second && (key == 0x8824 || key == 0x8cdf || key == 0x9122 || key == 0x9125
+                        || key == 0x8904 || key == 0x8905 || key >= 0x8b49 && key <= 0x8b4b)) return Js.num(shaderLimit(key));
                 // 장치 식별 문자열은 직접 노출하지 않는다.
                 if (key == 0x1f00) return Js.str("SwingWebPanel");
                 if (key == 0x1f01) return Js.str("WebGL hardware renderer");

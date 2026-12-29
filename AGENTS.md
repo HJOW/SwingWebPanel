@@ -3542,17 +3542,17 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [x] P74-01-a. WebGLContext와 CanvasBindings·OffscreenBindings에서 ES 3 장치 탐지와 분리한 인터페이스를 연결한다. 창과 Worker에서 WebGL 1/2의 독점, 메서드 수신자, 크기·버전·초기화·복원과 각각의 화소를 확인한다.
     - [x] P74-01-a1. ES 3 생성과 복원, 인터페이스별 식별과 기본 색 버퍼를 WebGLPageTest의 창과 OffscreenCanvas에서 대조한다.
     - [x] P74-01-a2. Worker 전송과 장치 부재·ES 2 전용 상황에서 실패한 2.0 요청이 캔버스를 점유하지 않는지 확인한다.
-  - [ ] P74-01-b. WebGLPrograms·WebGLPreprocessor의 GLSL ES 3.00 선언과 입출력, 버전 혼합, 금지 구문, 새 정수·행렬 uniform과 한도 조회를 두 버전의 링크 결과·화소로 대조한다.
+  - [x] P74-01-b. WebGLPrograms·WebGLPreprocessor의 GLSL ES 3.00 선언과 입출력, 버전 혼합, 금지 구문, 새 정수·행렬 uniform과 한도 조회를 두 버전의 링크 결과·화소로 대조한다.
     - [x] P74-01-b1a. WebGLDeclarations에서 ES 1.00 변수명으로 쓰이는 uint·mat2x3 등의 토큰과 ES 3.00 형식 초기화를 구분한다. SDK non-reserved-words 8개와 두 버전의 화소를 재검증한다.
     - [x] P74-01-b1. WebGLPreprocessor·WebGLPrograms·WebGLNames·WebGLDeclarations에 ES 3.00 버전, 예약어, 입출력과 uint 등을 분리한다. 1.00과 3.00 컴파일·혼합 링크 오류와 실제 그리기 결과를 검사한다.
     - [x] P74-01-b2. WebGLUniforms·surface.c의 부호 없는 정수와 직사각 행렬 설정·조회·범위 검사를 추가한다. 전치와 배열 오프셋, 비호환 위치, 잘못된 크기의 오류와 화소를 비교한다.
       - [x] P74-01-b2a. WebGLUniforms에서 WebGL 2의 배열 입력 범위를 검사하고 0 길이·오버플로·배열 뷰·이전 버전의 여분 인수 무시를 WebGLPageTest로 대조한다.
       - [x] P74-01-b2b. WebGLContext·WebGLUniforms·surface.c에 uniform[1-4]ui[v]와 부호 없는 값 조회를 연결한다. 최댓값·벡터·타 문맥과 화면 출력을 검증한다.
       - [x] P74-01-b2c. 같은 경로에서 직사각 행렬 여섯 가지와 전치를 처리한다. 원소 수·열 순서·형식 오류와 실제 화소를 비교한다.
-    - [ ] P74-01-b3. 장치의 ES 3 한도와 WebGL 2 셰이더 내장 상수 및 활성 입출력 이름·위치를 조회하고 원본 결과와 대조한다.
+    - [x] P74-01-b3. 장치의 ES 3 한도와 WebGL 2 셰이더 내장 상수 및 활성 입출력 이름·위치를 조회하고 원본 결과와 대조한다.
       - [x] P74-01-b3c. WebGLPreprocessor·WebGLPrograms·WebGLUniforms와 surface.c에서 WebGL 2의 1024자 이름과 1025자 초과 경계를 WebGL 1의 256자 경계와 구분한다. 두 버전의 attrib-location 및 uniform-location-length-limits 원본을 확인한다.
       - [x] P74-01-b3a. WebGLPrograms·WebGLContext·surface.c에서 getFragDataLocation과 활성 정점 입력을 확인한다. 명시적 위치, 미사용 출력과 링크 전 오류를 WebGLPageTest와 대조한다.
-      - [ ] P74-01-b3b. WebGLPreprocessor·WebGLContext와 surface.c에서 출력·입력 성분, uniform과 텍셀 오프셋 한도를 확인한다. 셰이더 결과와 getParameter 및 원본 셰이더 시험을 대조한다.
+      - [x] P74-01-b3b. WebGLPreprocessor·WebGLContext와 surface.c에서 출력·입력 성분, uniform과 텍셀 오프셋 한도를 확인한다. 셰이더 결과와 getParameter 및 원본 셰이더 시험을 대조한다.
   - [ ] P74-01-c. WebGL 2 전용 상수와 각 객체의 식별·삭제·손실 후 재생성, 기존 확장의 코어 승격을 시험하고 원본 context·glsl 및 1.0의 texture-srgb-upload를 대조한다.
 - [ ] P74-02. 정점 배열, 인스턴스 그리기, uniform 블록, 정수 속성, 버퍼 복사와 변환 피드백을 구현한다. 복수 인스턴스의 화소와 되읽은 버퍼, 정렬 오류, 잘못된 상태 전이를 비교한다.
 - [ ] P74-03. 3D·배열 텍스처, 저장 형식과 샘플러, 다중 출력, 멀티샘플, 프레임버퍼 복사, 질의와 동기화 객체를 구현한다. 층별 화소, 복사 범위, 완료 상태 조회와 폐기 도중 대기 해제를 확인한다.

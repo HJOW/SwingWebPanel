@@ -829,7 +829,16 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             int limits[2] = { 0, 0 };
             // MAX_VIEWPORT_DIMS 두 값과 단일 정수 한도만 허용한다.
             if (object != 0x0d3a && object != 0x0d50 && object != 0x8dfb
-                    && object != 0x8dfc && object != 0x8dfd) return 0x500;
+                    && object != 0x8dfc && object != 0x8dfd) {
+                if (!s->GetFragDataLocation) return 0x500;
+                // ES 3에서도 스칼라로 반환하는 정수 한도만 허용한다.
+                switch (object) {
+                    case 0x8824: case 0x8cdf: case 0x9122: case 0x9125:
+                    case 0x8904: case 0x8905: case 0x8b4b: case 0x8b49: case 0x8b4a:
+                        break;
+                    default: return 0x500;
+                }
+            }
             s->GetIntegerv(object, limits);
             v[0] = limits[0];
             v[1] = limits[1];

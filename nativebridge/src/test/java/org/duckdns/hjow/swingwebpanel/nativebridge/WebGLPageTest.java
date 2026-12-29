@@ -1158,6 +1158,35 @@ public final class WebGLPageTest {
 
 
 
+    /** Compares ES 3 resource constants with their public values.
+     * ES 3 자원 상수와 공개 조회값을 비교한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Limits() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "function get(key){return g.getParameter(g[key])}var expr=['gl_MaxVertexOutputVectors=='+get('MAX_VERTEX_OUTPUT_COMPONENTS')/4,"
+                    + "'gl_MaxFragmentInputVectors=='+get('MAX_FRAGMENT_INPUT_COMPONENTS')/4,'gl_MaxDrawBuffers=='+get('MAX_DRAW_BUFFERS'),"
+                    + "'gl_MaxVertexUniformVectors=='+get('MAX_VERTEX_UNIFORM_COMPONENTS')/4,"
+                    + "'gl_MaxFragmentUniformVectors=='+get('MAX_FRAGMENT_UNIFORM_COMPONENTS')/4,"
+                    + "'gl_MinProgramTexelOffset=='+get('MIN_PROGRAM_TEXEL_OFFSET'),'gl_MaxProgramTexelOffset=='+get('MAX_PROGRAM_TEXEL_OFFSET')];"
+                    + "program(g,'void main(){color=('+expr.join('&&')+')?vec4(1.):vec4(0.);}');"
+                    + "var r=[pixel(),get('MAX_DRAW_BUFFERS')>=4,get('MAX_COLOR_ATTACHMENTS')>=4,get('MAX_VARYING_COMPONENTS')>=60,"
+                    + "get('MAX_VERTEX_OUTPUT_COMPONENTS')>=64,get('MAX_FRAGMENT_INPUT_COMPONENTS')>=60,g.getError()];"
+                    + "var h=new OffscreenCanvas(1,1).getContext('webgl');r.push(h.getParameter(g.MAX_DRAW_BUFFERS)===null,h.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("255.255.255.255,true,true,true,true,true,0,true,1280", result, "Limits");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
