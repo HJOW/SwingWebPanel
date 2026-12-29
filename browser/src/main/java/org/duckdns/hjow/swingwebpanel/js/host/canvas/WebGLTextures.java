@@ -57,6 +57,8 @@ final class WebGLTextures {
         int base;
         /** Last permitted level. / 허용하는 마지막 단계다. */
         int max = 1000;
+        /** Depth comparison mode. / 깊이 비교 모드다. */
+        int compare;
         /** Thirteen levels per face. / 면마다 열세 단계다. */
         final Level[] levels = new Level[78];
         /** Checks all cube base faces without requiring a sampling mip chain.
@@ -200,7 +202,7 @@ final class WebGLTextures {
         Level base = t.levels[t.base];
         if (base == null || base.width == 0 || base.height == 0) return false;
         if (((gl.second ? WebGLFormats.fullFloat(base.storage) : base.type == 0x1406) && linear == null
-                || WebGLFormats.integer(base.storage) != 0)
+                || WebGLFormats.integer(base.storage) != 0 || WebGLFormats.depth(base.storage) && t.compare == 0)
                 && (t.mag != 0x2600 || t.min != 0x2600 && t.min != 0x2700)) return false;
         boolean mips = t.min != 0x2600 && t.min != 0x2601;
         if (!gl.second && (Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
@@ -245,7 +247,9 @@ final class WebGLTextures {
             // 정수 샘플러와 실제 저장소의 부호는 기본 단계에서 판정한다.
             if (t != null && t.base <= 12 && t.levels[t.base] != null && complete(t)) {
                 int kind = type >= 0x8dd2 ? 2 : type >= 0x8dca ? 1 : 0;
-                if (WebGLFormats.integer(t.levels[t.base].storage) != kind) {
+                int storage = t.levels[t.base].storage;
+                boolean shadow = type == 0x8b62 || type == 0x8dc4 || type == 0x8dc5;
+                if (WebGLFormats.integer(storage) != kind || shadow != (WebGLFormats.depth(storage) && t.compare != 0)) {
                     gl.fail(0x502);
                     return false;
                 }
@@ -334,7 +338,8 @@ final class WebGLTextures {
             int start = i * 13 + texture.base;
             Level base = next[start];
             // WebGL 1의 EXT_sRGB 형식에서는 ES 3 드라이버가 허용해도 자동 밉맵을 생성하지 않는다.
-            if (base == null || WebGLFormats.integer(base.storage) != 0 || base.storage == 0x8c3a || base.storage == 0x8c3d || base.type == 0x1406 || base.type == 0x140b || base.type == 0x1400
+            if (base == null || WebGLFormats.integer(base.storage) != 0 || WebGLFormats.depth(base.storage)
+                    || base.storage == 0x8c3a || base.storage == 0x8c3d || base.type == 0x1406 || base.type == 0x140b || base.type == 0x1400
                     || base.width == 0 || base.height == 0 || base.storage == 0x8c41
                     || !gl.second && (base.format == 0x8c40 || base.format == 0x8c42
                     || Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
@@ -447,6 +452,10 @@ final class WebGLTextures {
             gl.fail(0x501);
             return null;
         } else {
+            if (type == 0x8dad) {
+                gl.fail(sub ? 0x500 : 0x502);
+                return null;
+            }
             if (!(input instanceof TypedArrayObject)) throw JsException.typeError("Expected texture array");
             TypedArrayObject view = (TypedArrayObject) input;
             boolean compatible = type == 0x1401 ? view.getType() == ElementType.UINT8 || view.getType() == ElementType.UINT8_CLAMPED
@@ -907,6 +916,15 @@ final class WebGLTextures {
                 if (key == 0x813c) texture.base = value;
                 else texture.max = value;
             }
+            return Js.UNDEFINED;
+        }
+        if (gl.second && (key == 0x884c || key == 0x884d || key == 0x8072)) {
+            if (query) return Js.num(gl.object(59, target, key, null));
+            boolean legal = key == 0x884c ? value == 0 || value == 0x884e
+                    : key == 0x884d ? value >= 0x200 && value <= 0x207
+                    : value == 0x2901 || value == 0x812f || value == 0x8370;
+            if (!legal) gl.fail(0x500);
+            else if (gl.vertex(54, new int[] { target, key, value }, null) && key == 0x884c) texture.compare = value;
             return Js.UNDEFINED;
         }
         if (key < 0x2800 || key > 0x2803) {

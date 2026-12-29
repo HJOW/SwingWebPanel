@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-03-a3d1 (2026-12-29) ===
+
+현재 작업 번호: P74-03-a3d1
+
+완료한 내용: 깊이·깊이 스텐실 5종의 저장·입력 조합을 확인하고 그림자 샘플러와 비교 모드·함수, WRAP_R 설정을 연결했다.
+
+변경 파일: WebGLFormats·WebGLTextures, surface.c, DLL·SO 4종, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: 양쪽 x64 GPU BridgeWebGL2DepthSample 통과. 네 대상 빌드 및 sourcecheck 3개 통과. SDK 2.0.1 depth151 2/4 통과, incompatible-texture-type-for-sampler는 2D 설정 60건 통과 뒤 texImage3D 누락으로 중단, angle-stuck-depth-textures는 연결 오류.
+
+미해결 사항: depth-stencil-feedback-loop의 통과만으로는 실제 깊이 연결이 성립했다고 볼 수 없어 d2에서 재검사한다.
+
+다음 작업 번호: P74-03-a3d2.
+
 === P74-03-a3c2 (2026-12-29) ===
 
 현재 작업 번호: P74-03-a3c2
@@ -13096,6 +13110,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-03-a3d1 | 깊이·깊이 스텐실 5종의 저장·입력 조합을 확인하고 그림자 샘플러와 비교 모드·함수, WRAP_R 설정을 연결했다.
 
 - 2026-12-29 | P74-03-a3c2 | 정수 샘플러의 부호·필터와 다른 형식의 단위 충돌을 확인하고 기본·최대 밉맵 단계를 적용한다. ES 3 반복문을 펼치기 전 샘플러 배열 첨자를 검사한다.
 

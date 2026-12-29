@@ -8,6 +8,9 @@ final class WebGLFormats {
     /** Storage, format, transfer type and component count.
      * 저장 형식, 외부 형식, 전송 형식, 성분 수 순서다. */
     private static final int[][] FORMATS = {
+        { 0x81a5, 0x1902, 0x1403, 1 }, { 0x81a6, 0x1902, 0x1405, 1 },
+        { 0x8cac, 0x1902, 0x1406, 1 }, { 0x88f0, 0x84f9, 0x84fa, 1 },
+        { 0x8cad, 0x84f9, 0x8dad, 2 },
         { 0x8231, 0x8d94, 0x1400, 1 }, { 0x8232, 0x8d94, 0x1401, 1 },
         { 0x8233, 0x8d94, 0x1402, 1 }, { 0x8234, 0x8d94, 0x1403, 1 },
         { 0x8235, 0x8d94, 0x1404, 1 }, { 0x8236, 0x8d94, 0x1405, 1 },
@@ -59,7 +62,7 @@ final class WebGLFormats {
             case 0x1404: return ElementType.INT32;
             case 0x1405: return ElementType.UINT32;
             case 0x1406: return ElementType.FLOAT32;
-            case 0x8368: case 0x8c3b: case 0x8c3e: return ElementType.UINT32;
+            case 0x84fa: case 0x8dad: case 0x8368: case 0x8c3b: case 0x8c3e: return ElementType.UINT32;
             default: return ElementType.UINT16;
         }
     }
@@ -75,6 +78,8 @@ final class WebGLFormats {
         int[] row = find(storage);
         if (row == null) return -1;
         if (row[1] != format || dom && (type == 0x1400 || integer(storage) != 0 && type != 0x1401)) return 0;
+        if (dom && depth(storage)) return 0;
+        if (storage == 0x81a5 && type == 0x1405) return 4;
         // 일부 압축 저장 형식은 성분을 펼친 바이트나 실수 입력도 받는다.
         if (storage == 0x8d62 && type == 0x1401) return 3;
         if ((storage == 0x8056 || storage == 0x8057) && type == 0x1401) return 4;
@@ -86,6 +91,13 @@ final class WebGLFormats {
         }
         if (row[2] != type && !(row[2] == 0x140b && type == 0x1406)) return 0;
         return row[3] * element(type).getSize();
+    }
+
+    /** Tests for a depth or depth-stencil storage format. / 깊이 또는 깊이·스텐실 저장 형식인지 검사한다.
+     * @param storage internal format / 내부 형식
+     * @return true for depth data / 깊이 자료면 참 */
+    static boolean depth(int storage) {
+        return storage == 0x81a5 || storage == 0x81a6 || storage == 0x8cac || storage == 0x88f0 || storage == 0x8cad;
     }
 
     /** Maps GLSL sampler types to binding slots plus one.

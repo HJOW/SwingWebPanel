@@ -1975,6 +1975,34 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks depth samples and shadow comparisons.
+     * 깊이 표본과 그림자 비교를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2DepthSample() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],p=program(g,'uniform highp sampler2D s;void main(){color=vec4(texture(s,vec2(.5)).r,0.,0.,1.);}');"
+                    + "var t=g.TEXTURE_2D;g.bindTexture(t,g.createTexture());g.texParameteri(t,g.TEXTURE_MIN_FILTER,g.NEAREST);"
+                    + "g.texParameteri(t,g.TEXTURE_MAG_FILTER,g.NEAREST);g.texImage2D(t,0,g.DEPTH_COMPONENT16,1,1,0,g.DEPTH_COMPONENT,g.UNSIGNED_SHORT,new Uint16Array([65535]));"
+                    + "r.push(pixel(),g.getError());g.texParameteri(t,g.TEXTURE_COMPARE_MODE,g.COMPARE_REF_TO_TEXTURE);g.drawArrays(4,0,3);r.push(g.getError());"
+                    + "p=program(g,'uniform highp sampler2DShadow s;void main(){color=vec4(0.,texture(s,vec3(.5)),0.,1.);}');"
+                    + "r.push(pixel(),g.getError());g.texParameteri(t,g.TEXTURE_COMPARE_FUNC,g.GREATER);r.push(pixel(),g.getError());"
+                    + "g.texImage2D(t,0,g.DEPTH32F_STENCIL8,1,1,0,g.DEPTH_STENCIL,g.FLOAT_32_UNSIGNED_INT_24_8_REV,null);r.push(g.getError());"
+                    + "g.texImage2D(t,0,g.DEPTH32F_STENCIL8,1,1,0,g.DEPTH_STENCIL,g.FLOAT_32_UNSIGNED_INT_24_8_REV,new Uint32Array(2));r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("255.0.0.255,0,1282,0.255.0.255,0,0.0.0.255,0,0,1282", result, "DepthSample");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

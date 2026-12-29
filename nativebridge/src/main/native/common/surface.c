@@ -613,6 +613,7 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
             case 0x822d: case 0x822e: case 0x822f: case 0x8230:
             case 0x8814: case 0x8815: case 0x881a: case 0x881b:
             case 0x8056: case 0x8057: case 0x8d62: case 0x8059: case 0x8c3a: case 0x8c3d:
+            case 0x81a5: case 0x81a6: case 0x8cac: case 0x88f0: case 0x8cad:
                 storage = sized;
                 break;
             default: return 0x502;
@@ -626,7 +627,15 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
     int size = format == RGBA ? 4 : format == 0x1907 ? 3 : format == 0x190a ? 2
             : (format == 0x1906 || format == 0x1909) ? 1 : 0;
     if (s->GetInteger64v && (format == 0x1903 || format == 0x8227)) size = format == 0x1903 ? 1 : 2;
-    if (s->GetInteger64v && (format == 0x8d94 || format == 0x8228 || format == 0x8d98 || format == 0x8d99)) {
+    if (s->GetInteger64v && format == 0x1902) {
+        if (type == 0x1403) size = 2;
+        else if (type == 0x1405 || type == 0x1406) size = 4;
+        else return 0x502;
+    } else if (s->GetInteger64v && format == 0x84f9) {
+        if (type == 0x84fa) size = 4;
+        else if (type == 0x8dad) size = 8;
+        else return 0x502;
+    } else if (s->GetInteger64v && (format == 0x8d94 || format == 0x8228 || format == 0x8d98 || format == 0x8d99)) {
         size = format == 0x8d94 ? 1 : format == 0x8228 ? 2 : format == 0x8d98 ? 3 : 4;
         if (type >= 0x1400 && type <= 0x1405) size *= 1 << ((type - 0x1400) / 2);
         else if (type != 0x8368 || format != 0x8d99) return 0x502;
@@ -1020,7 +1029,8 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             s->GetIntegerv(object, &result);
             break;
         case 59:
-            if (param != 0x2800 && param != 0x2801 && param != 0x2802 && param != 0x2803) return 0x0500;
+            if (param != 0x2800 && param != 0x2801 && param != 0x2802 && param != 0x2803
+                    && !(s->GetInteger64v && (param == 0x8072 || param == 0x884c || param == 0x884d))) return 0x0500;
             s->GetTexParameteriv(object, param, &result);
             break;
         case 60:
