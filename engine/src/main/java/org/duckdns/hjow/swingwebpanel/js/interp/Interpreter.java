@@ -617,12 +617,22 @@ public final class Interpreter {
      * @return previous scope for {@link #leave(ScriptScope)} / {@link #leave(ScriptScope)}에서 복원할 이전 범위
      */
     ScriptScope enter(ScriptReference reference) {
-        limits.tick();
-        if (depth >= limits.getMaxCallDepth()) {
-            throw JsException.rangeError("Maximum call stack size exceeded");
+        // 다른 realm이나 호스트가 휴지 중인 함수를 부르면 이전 작업의 시각과 단계 수를 물려받지 않는다.
+        // 실행 중인 작업으로 재진입할 때에는 beginTask가 기존 한도를 유지한다.
+        limits.beginTask();
+        boolean entered = false;
+        try {
+            limits.tick();
+            if (depth >= limits.getMaxCallDepth()) {
+                throw JsException.rangeError("Maximum call stack size exceeded");
+            }
+            ScriptScope previous = RealmExecution.enterScriptRecord(realm, reference);
+            depth++;
+            entered = true;
+            return previous;
+        } finally {
+            if (!entered) limits.endTask();
         }
-        depth++;
-        return RealmExecution.enterScriptRecord(realm, reference);
     }
 
     /**
@@ -634,7 +644,11 @@ public final class Interpreter {
      */
     void leave(ScriptScope previous) {
         depth--;
-        RealmExecution.restoreScript(previous);
+        try {
+            RealmExecution.restoreScript(previous);
+        } finally {
+            limits.endTask();
+        }
     }
 
     /**

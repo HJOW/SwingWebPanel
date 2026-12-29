@@ -306,3 +306,11 @@ Windows JRE 6u45에서 SDK 1.0.4의 `invarian|precision-mismatch|uniform-structs
 ES 1.00 식별자가 후속 판과 드라이버의 예약어에 걸리면 컴파일·속성 지정·위치 조회에서 같은 이름으로 치환하고 활성 변수 경로는 원래 이름으로 복원한다. 외부의 이름 길이 제한은 256자를 유지한다. Windows와 WSLg의 BridgeWebGL 35/35에서 구조체 필드 X__Xu와 uint 속성, buffer uniform, length 내장 함수 및 내부 이름 조회 차단을 확인했다. 네 대상 라이브러리를 다시 빌드했다.
 
 SDK의 shader-with-non-reserved-words 8페이지 2,472건 통과. shader-with-double-underscore의 정점 셰이더는 통과했다. 같은 페이지의 프래그먼트 셰이더는 정점 전용 `attribute vec4 foo__bar;`를 선언하며 컴파일 성공을 요구한다. 현재 드라이버가 단계 오류로 거부하여 원본 결과는 FAIL이다. 원본이나 단계 검사를 완화하지 않았다.
+
+### P73-05-b5d7d3a·b1·b2 프레임 통지와 실행 제한
+
+원본 시험 페이지의 `window.parent.webglTestHarness` 호출이 부모의 마지막 스크립트 작업 시각과 누적 단계 수를 물려받았다. 10초를 넘긴 후 첫 제한 확인에서 중단됐다. 진단용 ExecutionLimits 사본에서 함수 본문의 tick이 taskDepth=0 상태인 것을 확인했다. Interpreter.enter·leave가 호출의 양쪽에서 한도를 관리하도록 수정했다. 이미 실행 중인 작업은 중첩 호출에서도 한도가 초기화되지 않는다. Windows JDK 6u45에서 새 LimitsTest는 변경 전 256단계 초과, 변경 뒤 취소·중첩 호출까지 통과했다. Maven engine 시험 1,008건 모두 통과했다.
+
+SDK 1.0.4의 기본 출력과 스크립트 한도 그대로 재실행했다. conversions_vector_combine 31,957건, functions 13,045건 모두 통과해 앞서 functions에서 관측한 실패는 재현되지 않았다. preprocessor 7,139건 통과·190건 실패, shader-with-reserved-words 753건 통과·8건 실패로 네 페이지 모두 종료했다. 실행 시 `-Dswp.khronos.quiet=true`로 원본의 quiet=1을 선택할 수 있다. 중단 시 마지막 진행 수와 진단을 기록한다.
+
+[고정한 WebGL 1.0 본문](https://github.com/KhronosGroup/WebGL/blob/2b9666b8a8d14939e0f3133b6b1e74f0e41b8d4b/specs/latest/1.0/index.html#DOUBLE_UNDERSCORE_IN_SHADER_IDENTIFIERS)의 Double-Underscore in Shader Identifiers는 연속 밑줄을 허용한다(2026-12-29 원본 ZIP 대조). 기존 shader-with-reserved-words는 __foo와 foo__bar를 네 종류의 위치마다 금지한다. 본문을 따르고 8건을 실패로 유지한다. 후속 shader-with-double-underscore의 프래그먼트 단계 오류도 별도로 남겨 둔다.

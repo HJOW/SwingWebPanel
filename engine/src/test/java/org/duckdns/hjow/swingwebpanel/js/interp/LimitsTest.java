@@ -280,6 +280,30 @@ public class LimitsTest {
     }
 
     /**
+     * Calls into a dormant realm get separate budgets while nested calls retain the active budget.
+     * <p>
+     * 휴지 중인 다른 realm을 호출할 때마다 독립 한도를 적용하고 중첩 호출은 기존 한도를 유지한다.
+     */
+    public void testCrossRealmCallBudgets() {
+        JsRealm owner = limited(256L);
+        JsRealm caller = limited(50000L);
+        owner.evaluateScript("function report(x){return x+1} function Item(v){this.n=report(v)}"
+                + "function run(){for(var i=0;i<500;i++)report(i)}", "owner.js");
+        caller.getGlobalObject().defineBuiltin("report", owner.getGlobalObject().get("report"));
+        caller.getGlobalObject().defineBuiltin("Item", owner.getGlobalObject().get("Item"));
+        caller.getGlobalObject().defineBuiltin("run", owner.getGlobalObject().get("run"));
+        // 이전 호출들의 합이 소유자 한도를 넘어도 각 독립 콜백은 성공해야 한다.
+        Check.equal("101", Ops.toString(caller.evaluateScript("var n;for(var i=0;i<100;i++)n=report(new Item(i).n);n", "frame.js")),
+                "foreign function and constructor");
+        Check.equal(ScriptAbortedException.Reason.STEP_LIMIT, abortOf(caller, "run()"), "nested calls share limits");
+        Check.equal("4", Ops.toString(caller.evaluateScript("report(3)", "after.js")), "abort unwinds foreign task");
+        owner.getLimits().cancel();
+        Check.equal(ScriptAbortedException.Reason.CANCELLED, abortOf(caller, "report(1)"), "cancel during entry");
+        owner.getLimits().reset();
+        Check.equal("5", Ops.toString(caller.evaluateScript("report(4)", "again.js")), "entry can recover");
+    }
+
+    /**
      * The step counter of one evaluation does not leak into the next: many small evaluations never hit the limit.
      * <p>
      * 한 실행의 단계 수가 다음 실행으로 넘어가지 않는다: 작은 실행을 여러 번 해도 제한에 걸리지 않는다.

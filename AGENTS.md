@@ -3498,9 +3498,12 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
             - [ ] P73-05-b5d7d3. `WebGLConformanceTest`에서 장시간 dEQP와 OGLES를 분리해 실행한다. 수신한 실패 원인과 중단 위치를 대조하고 미완료 조합을 재검증한다.
               - [x] P73-05-b5d7d3a. WebGLConformanceTest의 진행 중 보고에 최근 검사와 누적 오류를 포함해 예약어·dEQP의 중단 위치와 재현 조건을 기록한다.
               - [ ] P73-05-b5d7d3b. 원본 dEQP의 functions·preprocessor·conversions_vector_combine 등의 중단과 실패를 보완하고 OGLES 및 dEQP 전체를 재검증한다.
-                - [ ] P73-05-b5d7d3b1. Interpreter.enter·leave에서 다른 realm의 함수·생성자 호출이 이미 끝난 작업의 시간과 단계 수를 이어 쓰는 오류를 수정한다. LimitsTest와 원본 프레임 콜백으로 독립 실행, 중첩·예외와 제한을 확인한다.
-                - [ ] P73-05-b5d7d3b2. 시간 한도 수정 뒤 원본 functions의 남은 함수 선언·인수 오류를 구분해 WebGLDeclarations와 링크 결과를 확인한다.
+                - [x] P73-05-b5d7d3b1. Interpreter.enter·leave에서 다른 realm의 함수·생성자 호출이 이미 끝난 작업의 시간과 단계 수를 이어 쓰는 오류를 수정한다. LimitsTest와 원본 프레임 콜백으로 독립 실행, 중첩·예외와 제한을 확인한다.
+                - [x] P73-05-b5d7d3b2. 시간 한도 수정 뒤 원본 functions의 남은 함수 선언·인수 오류를 구분해 WebGLDeclarations와 링크 결과를 확인한다.
                 - [ ] P73-05-b5d7d3b3. dEQP의 매크로 재정의·여러 줄 주석·조건식·지시문을 WebGLPreprocessor에서 확인하고 올바른 컴파일 성공·실패를 대조한다.
+                  - [ ] P73-05-b5d7d3b3a. WebGLPrograms·WebGLPreprocessor에서 주석의 줄 경계와 매크로 재정의, 객체 치환의 순서와 자기 참조를 검사한다. dEQP의 유효·무효 재정의를 대조한다.
+                  - [ ] P73-05-b5d7d3b3b. WebGLPreprocessor의 #if·#elif에 제한된 정수식 계산을 적용한다. dEQP 단항·이항 우선순위, 단락 평가, 정의되지 않은 이름과 잘못된 지시문을 검사한다.
+                  - [ ] P73-05-b5d7d3b3c. 남은 지시문과 원본 전처리기 전체를 재실행하고 실패한 입력과 잔여 제약을 기록한다.
                 - [ ] P73-05-b5d7d3b4. 원본 OGLES와 dEQP 전 범위에서 종료 통지와 실패·건너뜀·시간 초과를 재집계해 기록한다.
         - [ ] P73-05-b5d8. `WebGLTextures`, `WebGLPixels`에서 textures·reading 영역의 DOM 입력, 자료형과 복사·되읽기를 검증한다. 소스별 원본 화소와 대조한다.
         - [ ] P73-05-b5d9. `WebGLState`, `WebGLContext`와 실행기에서 extensions·rendering·misc·more 등 나머지 페이지의 실패와 미완료를 대조한다. 전체 재실행 표를 보존하고 검증 범위를 갱신한다.
