@@ -2830,6 +2830,32 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks array, structure and void operands and legal scalar expressions.
+     * 배열·구조체·void 피연산자와 허용되는 스칼라 식을 대조한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2OperatorTypes() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[];function compile(expr){var s=g.createShader(g.VERTEX_SHADER);"
+                    + "g.shaderSource(s,'#version 300 es\\nstruct A{int v[2];};struct B{A inner;};void f(){}void main(){'"
+                    + "+expr+'gl_Position=vec4(1.);}');g.compileShader(s);r.push(g.getShaderParameter(s,g.COMPILE_STATUS))}"
+                    + "compile('float a[2];float b[2]=true?a:a;');compile('B a;B b=(1,a);');compile('true?f():f();');"
+                    + "compile('const int n=(0,1);');compile('float a[(1,2)];');"
+                    + "compile('float a[2];float f1=true?a[0]:a[1];');compile('const vec2 c=vec2(0.,1.);float t=(c.x,c.y);');"
+                    + "compile('B b;int a=true?b.inner.v[0]:b.inner.v[1];');r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("false,false,false,false,false,true,true,true,0", result, "OperatorTypes");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
