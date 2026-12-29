@@ -83,6 +83,8 @@ final class WebGLPrograms {
         int generation;
         /** Active sampler locations and types in pairs. / 활성 샘플러 위치와 형식 쌍이다. */
         int[] samplers = new int[0];
+        /** Linked vertex slots, including matrix columns. / 행렬 열을 포함한 링크된 정점 위치다. */
+        int attributes;
         /** Creates a program. / 프로그램을 만든다.
          * @param owner context state / 문맥 상태
          * @param proto prototype / 프로토타입
@@ -308,6 +310,12 @@ final class WebGLPrograms {
         p.linked = gl.object(8, p.id, 0, null) == 1;
         p.log = gl.log(true, p.id);
         if (p.linked) {
+            p.attributes = uniforms.attributes(bridge, p);
+            if (p.attributes < 0) {
+                p.linked = false;
+                p.log = "Active attributes overlap or exceed available slots";
+                return;
+            }
             p.samplers = uniforms.samplers(bridge, p);
             if (p.samplers == null) {
                 p.linked = false;

@@ -89,6 +89,29 @@ final class WebGLUniforms {
         return new Active(bridge.getInterface("WebGLActiveInfo").getPrototype(), name.toString(), values[0], values[1]);
     }
 
+    /** Checks actual attribute slots, counting each matrix column.
+     * 행렬의 열을 개별 위치로 세어 실제 활성 정점 속성 위치를 검사한다.
+     * @param bridge script bridge / 스크립트 브리지
+     * @param p linked program / 링크한 프로그램
+     * @return used attribute mask, or minus one on a conflict / 사용 위치 마스크 또는 충돌 시 -1 */
+    int attributes(DomBridge bridge, WebGLPrograms.Program p) {
+        int count = gl.object(11, p.id, 0x8b89, null);
+        int limit = gl.object(25, 0, 0, null);
+        int used = 0;
+        // 드라이버에서 중복 위치를 허용해도 WebGL은 활성 속성의 위치 중복을 금지한다.
+        for (int i = 0; i < count; i++) {
+            Active a = active(bridge, p, i, false);
+            if (a == null) return -1;
+            int first = gl.object(15, p.id, 0, a.name);
+            int width = a.type >= 0x8b5a && a.type <= 0x8b5c ? a.type - 0x8b58 : 1;
+            if (first < 0 || first > limit - width) return -1;
+            int mask = ((1 << width) - 1) << first;
+            if ((mask & used) != 0) return -1;
+            used |= mask;
+        }
+        return used;
+    }
+
     /** Records the actual sampler locations, including each active array element.
      * 활성 배열 원소를 포함하여 실제 샘플러 위치를 기록한다.
      * @param bridge realm bridge / 영역 브리지
