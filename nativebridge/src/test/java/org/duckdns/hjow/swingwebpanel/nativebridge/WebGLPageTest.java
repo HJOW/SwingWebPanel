@@ -1440,6 +1440,31 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks typed subviews, byte views and untouched destinations after an error.
+     * 형식 배열과 바이트 뷰 구간 및 오류 뒤 대상 보존을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2SubData() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var a=g.ARRAY_BUFFER,r=[],b=g.createBuffer();g.bindBuffer(a,b);var v=new Uint16Array([7,9,20,30,40,50]);"
+                    + "g.bufferData(a,v.subarray(1),g.STREAM_COPY,1,3);var x=new Uint16Array(6);x.fill(5);"
+                    + "g.getBufferSubData(a,0,x.subarray(1,5),1,3);r.push(x.join('.'),g.getError());"
+                    + "var view=new DataView(v.buffer,2,8);g.bufferSubData(a,2,view,6,0);g.getBufferSubData(a,0,new DataView(x.buffer,2,8),2,6);"
+                    + "r.push(x.join('.'),g.getError());g.bufferData(a,v,g.STATIC_DRAW,4,3);r.push(g.getError(),g.getBufferParameter(a,g.BUFFER_SIZE));"
+                    + "g.getBufferSubData(a,2,x,3,3);r.push(g.getError(),x.join('.'));g.bufferSubData(a,6,v,6);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("5.5.20.30.40.5,0,5.5.20.40.40.5,0,1281,6,1281,5.5.20.40.40.5,0", result, "SubData");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

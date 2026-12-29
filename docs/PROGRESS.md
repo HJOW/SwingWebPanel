@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-02-d2 (2026-12-29) ===
+
+현재 작업 번호: P74-02-d2
+
+완료한 내용: WebGL 2에서 버퍼의 구간 쓰기와 getBufferSubData를 제공한다. 뷰 시작 위치, 원소 폭, 길이 0과 범위 오류를 검사한다.
+
+변경 파일: WebGLBuffers, WebGLContext, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: Windows JRE 6·WSLg 17 BridgeWebGL2SubData 각 1/1. SDK sub136 5/6. 복사 내용 1249, 제한 71, 구간 지정 178, 읽기 69, 공유 쓰기 65개 통과. sourcecheck 위반 0.
+
+미해결 사항: get-buffer-sub-data-validity는 transformFeedbackVaryings 미구현으로 중단됐다. P74-02-f와 동기화 구현 뒤 재검증한다.
+
+다음 작업 번호: P74-02-d3.
+
 === P74-02-d1 (2026-12-29) ===
 
 현재 작업 번호: P74-02-d1
@@ -12886,6 +12900,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-02-d2 | WebGL 2에서 버퍼의 구간 쓰기와 getBufferSubData를 제공한다. 뷰 시작 위치, 원소 폭, 길이 0과 범위 오류를 검사한다.
 
 - 2026-12-29 | P74-02-d1 | 추가 버퍼 대상과 용도, 인덱스 자료 구분을 유지하는 복사와 변경 버전 갱신을 구현했다.
 

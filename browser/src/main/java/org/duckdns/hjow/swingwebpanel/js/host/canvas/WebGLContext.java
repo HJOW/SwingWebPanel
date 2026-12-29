@@ -636,7 +636,7 @@ final class WebGLContext {
                 "createTexture0", "bindTexture2", "activeTexture1", "deleteTexture1", "isTexture1", "texParameteri3", "texParameterf3",
                 "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" },
-                new String[] { "copyBufferSubData5", "vertexAttribDivisor2", "drawArraysInstanced4", "drawElementsInstanced5", "drawRangeElements6",
+                new String[] { "getBufferSubData3", "copyBufferSubData5", "vertexAttribDivisor2", "drawArraysInstanced4", "drawElementsInstanced5", "drawRangeElements6",
                 "vertexAttribI4i5", "vertexAttribI4ui5", "vertexAttribI4iv2", "vertexAttribI4uiv2",
                 "vertexAttribIPointer5", "createVertexArray0", "deleteVertexArray1", "isVertexArray1", "bindVertexArray1",
                 "getFragDataLocation2", "uniform1ui2", "uniform2ui3", "uniform3ui4", "uniform4ui5",

@@ -280,30 +280,80 @@ final class WebGLBuffers {
         return n >= 0x1p63 ? n - 0x1p64 : n < -0x1p63 ? n + 0x1p64 : n;
     }
 
-    /** Copies an ArrayBuffer or a view's exact byte range. / 버퍼 또는 뷰의 정확한 바이트 범위를 복사한다.
-     * @param value source / 원본
-     * @param sized whether size-only allocation is accepted / 크기만 지정해도 되는지 여부
-     * @return independent bytes or null / 독립 바이트 또는 null */
-    private byte[] bytes(JsValue value, boolean sized) {
-        ArrayBufferObject raw = null;
-        int start = 0;
-        int length;
+    /** Captures a validated segment of a script buffer. / 검증한 스크립트 버퍼 구간을 보관한다. */
+    private static final class Span {
+        /** Underlying script storage. / 스크립트 저장소다. */
+        final byte[] bytes;
+        /** First byte to transfer. / 전송할 첫 바이트다. */
+        final int start;
+        /** Transfer size in bytes. / 바이트 단위 전송 크기다. */
+        final int length;
+
+        /** Saves the absolute byte range. / 절대 바이트 구간을 저장한다.
+         * @param bytes source or destination / 원본 또는 대상
+         * @param start first byte / 첫 바이트
+         * @param length number of bytes / 바이트 개수 */
+        Span(byte[] bytes, int start, int length) {
+            this.bytes = bytes;
+            this.start = start;
+            this.length = length;
+        }
+    }
+
+    /** Resolves element ranges after the optional arguments have been converted.
+     * 선택 인수 변환 뒤 원소 범위를 계산해 뷰의 상대 위치를 반영한다.
+     * @param value input or output buffer / 입력 또는 출력 버퍼
+     * @param args full argument list / 전체 인수 목록
+     * @param readback require a writable view / 쓰기 가능한 뷰 필요 여부
+     * @return byte segment or null on error / 바이트 구간 또는 오류 시 null */
+    private Span span(JsValue value, JsValue[] args, boolean readback) {
+        boolean range = gl.second && args.length > 3;
+        long first = range ? Ops.toUint32(args[3]) : 0;
+        long count = range && args.length > 4 ? Ops.toUint32(args[4]) : 0;
+        ArrayBufferObject raw;
+        int start = 0, length, unit = 1;
         if (value instanceof TypedArrayObject) {
             TypedArrayObject array = (TypedArrayObject) value;
             if (array.isOutOfBounds()) throw JsException.typeError("Invalid typed array");
             raw = array.getBuffer();
             start = array.getByteOffset();
             length = array.getByteLength();
+            unit = array.getType().getSize();
         } else if (value instanceof DataViewObject) {
             DataViewObject view = (DataViewObject) value;
             if (view.isOutOfBounds()) throw JsException.typeError("Invalid DataView");
             raw = view.getBuffer();
             start = view.getByteOffset();
             length = view.getByteLength();
-        } else if (value instanceof ArrayBufferObject) {
+        } else if (value instanceof ArrayBufferObject && !readback && !range) {
             raw = (ArrayBufferObject) value;
             length = raw.getByteLength();
-        } else if (!sized) throw JsException.typeError("Expected buffer data");
+        } else throw JsException.typeError("Expected buffer view");
+        if (raw.isDetached() || start < 0 || length < 0 || start > raw.getByteLength() - length) {
+            throw JsException.typeError("Invalid buffer");
+        }
+        long remaining = length / unit - first;
+        if (remaining < 0 || count > remaining) {
+            gl.fail(0x501);
+            return null;
+        }
+        if (count == 0) count = remaining;
+        return new Span(raw.getData(), start + (int) (first * unit), (int) (count * unit));
+    }
+
+    /** Copies a view or allocates explicitly zeroed storage. / 뷰를 복사하거나 0으로 초기화한 영역을 할당한다.
+     * @param args full argument list / 전체 인수
+     * @param sized whether size-only allocation is accepted / 크기만 지정할 수 있는지 여부
+     * @return independent bytes or null / 독립 바이트 또는 null */
+    private byte[] bytes(JsValue[] args, boolean sized) {
+        JsValue value = args[sized ? 1 : 2];
+        Span data = null;
+        int length;
+        if (value instanceof TypedArrayObject || value instanceof DataViewObject || value instanceof ArrayBufferObject) {
+            data = span(value, args, false);
+            if (data == null) return null;
+            length = data.length;
+        } else if (!sized || gl.second && args.length > 3) throw JsException.typeError("Expected buffer data");
         else if (!value.isNullOrUndefined()) length = offset(value);
         else {
             gl.fail(0x501);
@@ -314,10 +364,7 @@ final class WebGLBuffers {
             return null;
         }
         byte[] result = new byte[length];
-        if (raw != null) {
-            if (raw.isDetached() || start < 0 || start > raw.getByteLength() - length) throw JsException.typeError("Invalid buffer");
-            System.arraycopy(raw.getData(), start, result, 0, length);
-        }
+        if (data != null) System.arraycopy(data.bytes, data.start, result, 0, length);
         return result;
     }
 
@@ -411,7 +458,9 @@ final class WebGLBuffers {
         boolean query = "getBufferParameter".equals(name);
         boolean full = "bufferData".equals(name);
         int param = query ? Ops.toInt32(args[1]) : full ? Ops.toInt32(args[2]) : offset(args[1]);
-        byte[] data = query ? null : bytes(args[full ? 1 : 2], full);
+        boolean readback = "getBufferSubData".equals(name);
+        Span dest = readback ? span(args[2], args, true) : null;
+        byte[] data = query || readback ? null : bytes(args, full);
         Buffer b = bound(target);
         if (!valid(target)) gl.fail(0x500);
         else if (b == null) gl.fail(0x502);
@@ -419,6 +468,11 @@ final class WebGLBuffers {
             if (param == 0x8764) return Js.num(b.bytes.length);
             if (param == 0x8765) return Js.num(b.usage);
             gl.fail(0x500);
+        } else if (readback) {
+            if (dest != null) {
+                if (param < 0 || param > b.bytes.length - dest.length) gl.fail(0x501);
+                else System.arraycopy(b.bytes, param, dest.bytes, dest.start, dest.length);
+            }
         } else if (data != null && full) {
             if (param != 0x88e4 && param != 0x88e0 && param != 0x88e8
                     && !(gl.second && param >= 0x88e0 && param <= 0x88ea && (param & 3) != 3)) gl.fail(0x500);
