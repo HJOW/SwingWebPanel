@@ -81,6 +81,8 @@ final class WebGLPrograms {
         boolean linked;
         /** Link generation for uniform locations. / uniform 위치를 위한 링크 세대다. */
         int generation;
+        /** Active sampler locations and types in pairs. / 활성 샘플러 위치와 형식 쌍이다. */
+        int[] samplers = new int[0];
         /** Creates a program. / 프로그램을 만든다.
          * @param owner context state / 문맥 상태
          * @param proto prototype / 프로토타입
@@ -255,14 +257,22 @@ final class WebGLPrograms {
     }
 
     /** Links only successfully compiled pairs. / 컴파일에 성공한 쌍만 링크한다.
+     * @param bridge realm bridge / 영역 브리지
      * @param p program / 프로그램 */
-    private void link(Program p) {
+    private void link(DomBridge bridge, Program p) {
         p.generation++;
         p.linked = false;
         p.log = "A compiled vertex and fragment shader are required";
         if (p.shaders.size() != 2 || !p.shaders.get(0).compiled || !p.shaders.get(1).compiled) return;
         p.linked = gl.object(8, p.id, 0, null) == 1;
         p.log = gl.log(true, p.id);
+        if (p.linked) {
+            p.samplers = uniforms.samplers(bridge, p);
+            if (p.samplers == null) {
+                p.linked = false;
+                p.log = "Cannot validate active samplers";
+            }
+        }
     }
 
     /** Reads the current program. / 현재 프로그램을 읽는다.
@@ -343,7 +353,7 @@ final class WebGLPrograms {
         } else if ("attachShader".equals(name) || "detachShader".equals(name)) {
             attach(p, (Shader) handle(args[1], false, false), name.equals("attachShader"));
         } else if ("getAttachedShaders".equals(name)) return bridge.getRealm().newArray(p.shaders);
-        else if ("linkProgram".equals(name)) link(p);
+        else if ("linkProgram".equals(name)) link(bridge, p);
         else if ("getProgramInfoLog".equals(name)) return Js.str(p.log);
         else if ("validateProgram".equals(name)) gl.object(10, p.id, 0, null);
         else if ("useProgram".equals(name)) {

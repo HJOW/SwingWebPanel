@@ -722,6 +722,41 @@ public final class WebGLPageTest {
             + "function sample(){g.drawArrays(g.TRIANGLES,0,3);var px=new Uint8Array(4);g.readPixels(60,40,1,1,rgba,byteType,px);"
             + "return px.join('.')}";
 
+    /** Compares incomplete textures, active sampler feedback and restored bindings.
+     * 미완성 텍스처, 활성 샘플러 피드백과 바인딩 복구를 비교한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLSampler() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + SAMPLER
+                    + "var a=new Uint8Array(36);for(var i=0;i<36;i+=4){a[i]=255;a[i+3]=255}"
+                    + "g.texImage2D(t,0,rgba,3,3,0,rgba,byteType,a);var v=[sample()];"
+                    + "g.texParameteri(t,g.TEXTURE_WRAP_T,g.REPEAT);g.activeTexture(g.TEXTURE1);v.push(sample(),"
+                    + "g.getParameter(g.ACTIVE_TEXTURE)==g.TEXTURE1);g.activeTexture(g.TEXTURE0);"
+                    + "v.push(g.getParameter(g.TEXTURE_BINDING_2D)===k);g.texParameteri(t,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);v.push(sample());"
+                    + "g.texImage2D(t,0,rgba,2,2,0,rgba,byteType,a);g.texParameteri(t,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);"
+                    + "v.push(sample());g.generateMipmap(t);v.push(sample(),g.getError());"
+                    + "var loc=g.getUniformLocation(p,'tex');g.uniform1i(loc,g.getParameter(g.MAX_COMBINED_TEXTURE_IMAGE_UNITS));"
+                    + "v.push(g.getError(),g.getUniform(p,loc));var f=g.createFramebuffer();g.bindFramebuffer(g.FRAMEBUFFER,f);"
+                    + "g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,t,k,0);g.viewport(0,0,2,2);g.drawArrays(g.TRIANGLES,0,3);"
+                    + "v.push(g.getError());var px=new Uint8Array(4);g.readPixels(0,0,1,1,rgba,byteType,px);v.push(px.join('.'));"
+                    + "g.uniform1i(loc,1);g.drawArrays(g.TRIANGLES,0,3);v.push(g.getError());"
+                    + "g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,120,80);g.uniform1i(loc,0);"
+                    + "v.push(sample(),g.getError());document.title=v.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No accelerated device");
+            }
+            Check.equal("255.0.0.255,0.0.0.255,true,true,255.0.0.255,0.0.0.255,255.0.0.255,0,1281,0,1282,255.0.0.255,0,0.0.0.255,0",
+                    result, "sampler checks");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Checks null stores, partial rows, 2D and cube mipmaps, and DOM source conversion.
      * 빈 저장소, 부분 행, 2D와 큐브 밉맵, DOM 원본 변환을 확인한다.
      * @throws Exception on failure / 실패 시 */

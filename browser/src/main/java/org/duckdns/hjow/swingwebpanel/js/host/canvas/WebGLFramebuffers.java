@@ -94,6 +94,11 @@ final class WebGLFramebuffers {
      * @return true for user targets / 사용자 대상이면 참 */
     boolean custom() { return frame != null; }
 
+    /** Checks for simultaneous use as color output. / 색상 출력으로도 쓰는지 확인한다.
+     * @param texture sampled texture / 읽을 텍스처
+     * @return true on overlap / 겹치면 참 */
+    boolean writes(Texture texture) { return frame != null && frame.slots[0] == texture; }
+
     /** Resolves a slot against current storage after redefinition.
      * 저장 공간을 재정의한 뒤 현재 슬롯의 정보를 구한다.
      * @param slot attachment index / 연결 인덱스

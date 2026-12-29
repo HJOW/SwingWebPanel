@@ -152,3 +152,7 @@ Windows JRE 6과 WSLg JRE 17에서 BridgeWebGL 15건씩 통과했다. 깊이 비
 ## P73-04-a 손실과 복원 (2026-12-29)
 
 고정한 [WEBGL_lose_context 명세](https://raw.githubusercontent.com/KhronosGroup/WebGL/2b9666b8a8d14939e0f3133b6b1e74f0e41b8d4b/extensions/WEBGL_lose_context/extension.xml)와 WebGL 1.0의 손실 이벤트 절차를 tools/webfetch로 확인했다. Windows 6u45와 WSLg 17에서 같은 컨텍스트와 확장 객체가 복원 뒤에도 유지되며 프로그램, 버퍼와 텍스처의 이전 핸들은 사용할 수 없었다. 오류는 한 번만 보고한다. 창에서는 확장 호출, 전용 Worker에서는 과도한 크기로 변경한 OffscreenCanvas를 다시 줄여 복원된 파랑을 확인했다. 이벤트 전달 중이거나 취소하지 않은 경우 복원이 거부됐다. 실제 장치 제거와 드라이버 재시작은 미검증이다.
+
+## P73-04-c 셰이더·샘플러 검증 (2026-12-29)
+
+선언 범위를 벗어난 상수 인덱스는 두 ES 컴파일러에서 거부됐다. 동적 인덱스는 현재 제한한다. 활성 샘플러의 위치는 프로그램 링크 후 조회하고 현재 단위와 읽기·쓰기 충돌은 그리기 전에 확인한다. Windows 6u45와 WSLg 17에서 비거듭제곱 반복과 미완성 밉맵은 불투명한 검정으로 읽혔고 설정 복구 및 밉맵 생성 후 빨강이 돌아왔다. 같은 텍스처에 출력하는 요청은 INVALID_OPERATION과 원래 빨강을 유지했다. 별도 단위로 전환하면 정상 동작했다. 두 환경의 BridgeWebGL 21건씩 통과 결과는 이 제한된 입력의 시험이며 전체 적합성 판정은 아니다.

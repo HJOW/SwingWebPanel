@@ -53,7 +53,7 @@ final class WebGLContext {
     /** Pixel transfer settings. / 화소 전송 설정이다. */
     private WebGLPixels pixels;
     /** Textures and texture units. / 텍스처와 텍스처 단위다. */
-    private WebGLTextures textures;
+    WebGLTextures textures;
     /** User drawing targets. / 사용자 그리기 대상이다. */
     WebGLFramebuffers frames;
     /** Rasterization state. / 래스터화 상태다. */
@@ -478,8 +478,14 @@ final class WebGLContext {
      * @return true on success / 성공 시 참 */
     boolean vertex(int op, int[] values, byte[] data) {
         if ((op == 22 || op == 23 || op == 72) && !frames.ready(false)) return false;
-        if ((op == 22 || op == 23) && !state.canDraw()) return false;
-        int status = graphics.command(op, values, data, null);
+        boolean draw = op == 22 || op == 23;
+        if (draw && (!state.canDraw() || !textures.prepare(programs.selected()))) return false;
+        int status;
+        try {
+            status = graphics.command(op, values, data, null);
+        } finally {
+            if (draw) textures.restore();
+        }
         if (status > 0) fail(status);
         return status == 0;
     }

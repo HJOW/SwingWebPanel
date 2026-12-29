@@ -89,6 +89,38 @@ final class WebGLUniforms {
         return new Active(bridge.getInterface("WebGLActiveInfo").getPrototype(), name.toString(), values[0], values[1]);
     }
 
+    /** Records the actual sampler locations, including each active array element.
+     * 활성 배열 원소를 포함하여 실제 샘플러 위치를 기록한다.
+     * @param bridge realm bridge / 영역 브리지
+     * @param p linked program / 링크한 프로그램
+     * @return pairs of location and type, or null if unresolved / 위치와 형식 쌍 또는 미확인 시 null */
+    int[] samplers(DomBridge bridge, WebGLPrograms.Program p) {
+        int count = gl.object(11, p.id, 0x8b86, null);
+        int[] slots = new int[64];
+        int next = 0;
+        // 링크가 바뀌면 활성 변수 목록을 새로 만든다.
+        for (int i = 0; i < count; i++) {
+            Active a = active(bridge, p, i, true);
+            if (a == null) return null;
+            if (a.type != 0x8b5e && a.type != 0x8b60) continue;
+            int length = Ops.toInt32(a.get("size"));
+            if (length < 1 || length > (slots.length - next) / 2) return null;
+            int pos = a.name.indexOf("[0]");
+            // 배열 위치가 연속이라는 가정 없이 개별 조회한다.
+            for (int j = 0; j < length; j++) {
+                String key = j == 0 ? a.name : pos < 0 ? a.name + "[" + j + "]"
+                        : a.name.substring(0, pos) + "[" + j + "]" + a.name.substring(pos + 3);
+                int location = gl.object(16, p.id, 0, key);
+                if (location < 0) return null;
+                slots[next++] = location;
+                slots[next++] = a.type;
+            }
+        }
+        int[] result = new int[next];
+        System.arraycopy(slots, 0, result, 0, next);
+        return result;
+    }
+
     /** Verifies the location after all script coercions. / 스크립트 변환을 마친 뒤 위치를 확인한다.
      * @param value input / 입력
      * @param p expected program / 기대 프로그램
@@ -200,6 +232,21 @@ final class WebGLUniforms {
         }
         if (args[0].isNullOrUndefined()) return;
         Location loc = check(args[0], programs.selected());
-        if (loc != null) gl.vertex(matrix ? 36 : integer ? 35 : 34, new int[] { loc.slot, width }, data.array());
+        if (loc == null) return;
+        if (loc.type == 0x8b5e || loc.type == 0x8b60) {
+            if (!integer || width != 1) {
+                gl.fail(0x502);
+                return;
+            }
+            // 장치에서 받아들이더라도 노출한 텍스처 단위 범위를 벗어나면 거부한다.
+            for (int i = 0; i < count; i++) {
+                int unit = data.getInt(4 * i);
+                if (unit < 0 || unit >= gl.textures.unitCount()) {
+                    gl.fail(0x501);
+                    return;
+                }
+            }
+        }
+        gl.vertex(matrix ? 36 : integer ? 35 : 34, new int[] { loc.slot, width }, data.array());
     }
 }

@@ -25,6 +25,10 @@ final class WebGLTextures {
     private final Texture[][] units;
     /** Active unit index. / 활성 단위 인덱스다. */
     private int active;
+    /** Temporary bindings for incomplete textures. / 미완성 텍스처의 임시 바인딩이다. */
+    private final int[] hidden = new int[32];
+    /** Number of temporary replacements. / 임시 교체 수다. */
+    private int changed;
     /** Bytes reserved by all levels. / 모든 단계에서 예약한 바이트다. */
     private int reserved;
     /** Live texture count. / 살아 있는 텍스처 수다. */
@@ -40,6 +44,12 @@ final class WebGLTextures {
         int target;
         /** Retained attachment count. / 연결 참조 수다. */
         int refs;
+        /** Minification filter. / 축소 필터다. */
+        int min = 0x2702;
+        /** Wrapping along S. / S축 반복 방식이다. */
+        int wrapS = 0x2901;
+        /** Wrapping along T. / T축 반복 방식이다. */
+        int wrapT = 0x2901;
         /** Thirteen levels per face. / 면마다 열세 단계다. */
         final Level[] levels = new Level[78];
         /** Creates the script handle. / 스크립트 핸들을 만든다.
@@ -85,6 +95,90 @@ final class WebGLTextures {
         this.pixels = pixels;
         this.bindings = bindings;
         units = new Texture[Math.max(1, Math.min(32, gl.object(58, 0x8b4d, 0, null)))][2];
+    }
+
+    /** Returns the exposed unit limit. / 노출한 텍스처 단위 한도를 반환한다.
+     * @return available slots / 사용 가능한 슬롯 수 */
+    int unitCount() { return units.length; }
+
+    /** Checks the full cube and mip chain, including WebGL 1 NPOT restrictions.
+     * WebGL 1의 비거듭제곱 제한을 포함해 큐브와 밉 체인 전체를 검사한다.
+     * @param t bound texture / 바인딩한 텍스처
+     * @return whether sampling is valid / 표본 읽기 가능 여부 */
+    private boolean complete(Texture t) {
+        Level base = t.levels[0];
+        if (base == null || base.width == 0 || base.height == 0) return false;
+        boolean mips = t.min != 0x2600 && t.min != 0x2601;
+        if ((Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
+                && (mips || t.wrapS != 0x812f || t.wrapT != 0x812f)) return false;
+        // 모든 면에서 축소 필터가 읽을 수 있는 단계를 확인한다.
+        for (int i = 0; i < (t.target == 0xde1 ? 1 : 6); i++) {
+            int w = base.width, h = base.height;
+            // 두 축이 모두 1인 마지막 단계까지 누락되면 안 된다.
+            for (int j = 0; ; j++) {
+                Level l = t.levels[i * 13 + j];
+                if (l == null || l.width != w || l.height != h || l.format != base.format || l.type != base.type) return false;
+                if (!mips || w == 1 && h == 1) break;
+                w = Math.max(1, w / 2);
+                h = Math.max(1, h / 2);
+            }
+        }
+        return true;
+    }
+
+    /** Validates sampler aliases and temporarily unbinds incomplete textures.
+     * 샘플러 중복을 검사하고 미완성 텍스처를 일시 해제한다.
+     * @param p current program / 현재 프로그램
+     * @return whether the draw may proceed / 그릴 수 있는지 여부 */
+    boolean prepare(WebGLPrograms.Program p) {
+        if (p == null || !p.linked) return false;
+        if (p.samplers.length == 0) return true;
+        int[] targets = new int[units.length];
+        byte[] data = new byte[64];
+        java.nio.ByteBuffer value = java.nio.ByteBuffer.wrap(data).order(java.nio.ByteOrder.nativeOrder());
+        // 활성 샘플러만 확인하여 사용하지 않는 바인딩은 간섭하지 않게 한다.
+        for (int i = 0; i < p.samplers.length; i += 2) {
+            if (!gl.vertex(33, new int[] { p.id, p.samplers[i] }, data)) return false;
+            int unit = value.getInt(0);
+            int target = p.samplers[i + 1] == 0x8b5e ? 1 : 2;
+            if (unit < 0 || unit >= units.length || targets[unit] != 0 && targets[unit] != target) {
+                gl.fail(0x502);
+                return false;
+            }
+            targets[unit] = target;
+            Texture t = units[unit][target - 1];
+            if (t != null && gl.frames.writes(t)) {
+                gl.fail(0x502);
+                return false;
+            }
+        }
+        // 불완전한 텍스처는 장치가 임의 크기 텍스처를 지원하더라도 검정만 읽게 한다.
+        for (int i = 0; i < targets.length; i++) {
+            if (targets[i] == 0) continue;
+            Texture t = units[i][targets[i] - 1];
+            if (t != null && !complete(t)) {
+                hidden[changed++] = 2 * i + targets[i] - 1;
+                if (!gl.vertex(53, new int[] { 0x84c0 + i, 0 }, null)
+                        || !gl.vertex(52, new int[] { t.target, 0 }, null)) {
+                    restore();
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Restores the caller's bindings even if drawing failed. / 그리기 실패 시에도 호출자 바인딩을 복원한다. */
+    void restore() {
+        if (changed == 0) return;
+        // 원래 활성 단위는 마지막에 복구한다.
+        while (changed > 0) {
+            int pair = hidden[--changed];
+            Texture t = units[pair / 2][pair % 2];
+            gl.object(53, 0x84c0 + pair / 2, 0, null);
+            gl.object(52, t.target, t.id, null);
+        }
+        gl.object(53, 0x84c0 + active, 0, null);
     }
 
     /** Reads texture state. / 텍스처 상태를 읽는다.
@@ -402,13 +496,22 @@ final class WebGLTextures {
         int key = Ops.toInt32(args[1]);
         boolean query = "getTexParameter".equals(name);
         int value = query ? 0 : Ops.toInt32(args[2]);
-        if (binding(target) == null) return query ? Js.NULL : Js.UNDEFINED;
+        Texture texture = binding(target);
+        if (texture == null) return query ? Js.NULL : Js.UNDEFINED;
         if (key < 0x2800 || key > 0x2803) {
             gl.fail(0x500);
             return query ? Js.NULL : Js.UNDEFINED;
         }
         if (query) return Js.num(gl.object(59, target, key, null));
-        gl.vertex(54, new int[] { target, key, value }, null);
+        boolean valid = key == 0x2800 || key == 0x2801
+                ? value == 0x2600 || value == 0x2601 || key == 0x2801 && value >= 0x2700 && value <= 0x2703
+                : value == 0x2901 || value == 0x812f || value == 0x8370;
+        if (!valid) gl.fail(0x500);
+        else if (gl.vertex(54, new int[] { target, key, value }, null)) {
+            if (key == 0x2801) texture.min = value;
+            if (key == 0x2802) texture.wrapS = value;
+            if (key == 0x2803) texture.wrapT = value;
+        }
         return Js.UNDEFINED;
     }
 }
