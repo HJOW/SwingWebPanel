@@ -3543,6 +3543,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P74-01-a1. ES 3 생성과 복원, 인터페이스별 식별과 기본 색 버퍼를 WebGLPageTest의 창과 OffscreenCanvas에서 대조한다.
     - [x] P74-01-a2. Worker 전송과 장치 부재·ES 2 전용 상황에서 실패한 2.0 요청이 캔버스를 점유하지 않는지 확인한다.
   - [ ] P74-01-b. WebGLPrograms·WebGLPreprocessor의 GLSL ES 3.00 선언과 입출력, 버전 혼합, 금지 구문, 새 정수·행렬 uniform과 한도 조회를 두 버전의 링크 결과·화소로 대조한다.
+    - [x] P74-01-b1a. WebGLDeclarations에서 ES 1.00 변수명으로 쓰이는 uint·mat2x3 등의 토큰과 ES 3.00 형식 초기화를 구분한다. SDK non-reserved-words 8개와 두 버전의 화소를 재검증한다.
     - [x] P74-01-b1. WebGLPreprocessor·WebGLPrograms·WebGLNames·WebGLDeclarations에 ES 3.00 버전, 예약어, 입출력과 uint 등을 분리한다. 1.00과 3.00 컴파일·혼합 링크 오류와 실제 그리기 결과를 검사한다.
     - [ ] P74-01-b2. WebGLUniforms·surface.c의 부호 없는 정수와 직사각 행렬 설정·조회·범위 검사를 추가한다. 전치와 배열 오프셋, 비호환 위치, 잘못된 크기의 오류와 화소를 비교한다.
     - [ ] P74-01-b3. 장치의 ES 3 한도와 WebGL 2 셰이더 내장 상수 및 활성 입출력 이름·위치를 조회하고 원본 결과와 대조한다.

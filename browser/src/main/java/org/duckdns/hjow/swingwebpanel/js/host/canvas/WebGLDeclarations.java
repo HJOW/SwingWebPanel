@@ -11,7 +11,9 @@ import java.util.regex.Pattern;
  * 장치에 셰이더를 넘기기 전에 WebGL 전용 변수를 초기화한다. */
 final class WebGLDeclarations {
     /** Scalar, vector and matrix types. / 스칼라, 벡터 및 행렬 형식이다. */
-    private static final Pattern BASIC = Pattern.compile("u?int|float|bool|[iub]?vec[234]|mat[234](?:x[234])?");
+    private static final Pattern BASIC = Pattern.compile("int|float|bool|[ib]?vec[234]|mat[234]");
+    /** ES 3.00 also reserves these numeric types. / ES 3.00에서 추가된 수치 형식을 포함한다. */
+    private static final Pattern EXTENDED = Pattern.compile("u?int|float|bool|[iub]?vec[234]|mat[234](?:x[234])?");
     /** Declaration prefix excluding interface variables. / 인터페이스 변수를 제외한 선언 접두부다. */
     private static final Pattern TYPE = Pattern.compile("(?:(?:lowp|mediump|highp)\\s+)?([A-Za-z_]\\w*)\\s+");
     /** Variable with optional constant size. / 상수 길이를 선택적으로 갖는 변수다. */
@@ -51,7 +53,10 @@ final class WebGLDeclarations {
     private int allowance = 2048;
 
     /** Creates one stage-local pass. / 셰이더 단계 하나의 처리기를 만든다. */
-    private WebGLDeclarations() { }
+    private WebGLDeclarations(boolean es300) { basic = es300 ? EXTENDED : BASIC; }
+
+    /** Types in this source version. / 현재 소스 버전에서 사용할 형식이다. */
+    private final Pattern basic;
 
     /** Registers the depth of a structure before a uniform can use it.
      * uniform에서 쓰기 전에 구조체의 중첩 깊이를 등록한다.
@@ -102,7 +107,7 @@ final class WebGLDeclarations {
             // 호출인지 값 참조인지 확인한다.
             while (i < expr.length() && expr.charAt(i) <= ' ') i++;
             if (i < expr.length() && expr.charAt(i) == '(') {
-                if (!BASIC.matcher(name).matches() && !MATH.matcher(name).matches() && !structs.containsKey(name)) return false;
+                if (!basic.matcher(name).matches() && !MATH.matcher(name).matches() && !structs.containsKey(name)) return false;
             } else if (!"true".equals(name) && !"false".equals(name) && !available.contains(name)) return false;
         }
         return true;
@@ -123,7 +128,7 @@ final class WebGLDeclarations {
             for (int i = 0; i < count; i++) {
                 if (!zero(target, type, name + "[" + i + "]", 0, depth)) return false;
             }
-        } else if (BASIC.matcher(type).matches()) {
+        } else if (basic.matcher(type).matches()) {
             target.append(name).append('=').append(type).append("(0);");
         } else {
             String fields = structs.get(type);
@@ -163,7 +168,7 @@ final class WebGLDeclarations {
             }
         }
         Matcher spec = TYPE.matcher(content);
-        if (inline == null && (!spec.lookingAt() || !BASIC.matcher(spec.group(1)).matches() && !structs.containsKey(spec.group(1)))) {
+        if (inline == null && (!spec.lookingAt() || !basic.matcher(spec.group(1)).matches() && !structs.containsKey(spec.group(1)))) {
             out.append(statement).append(';');
             return true;
         }
@@ -215,9 +220,10 @@ final class WebGLDeclarations {
     /** Rewrites private declarations in a prevalidated shader.
      * 구분자를 검증한 셰이더의 전용 변수 선언을 변환한다.
      * @param source bounded source / 제한된 소스
+     * @param es300 true for version 300 es / 버전 300 es이면 참
      * @return transformed shader, or null for unsupported declarations / 변환한 소스 또는 미지원 선언이면 null */
-    static String initialize(String source) {
-        WebGLDeclarations pass = new WebGLDeclarations();
+    static String initialize(String source, boolean es300) {
+        WebGLDeclarations pass = new WebGLDeclarations(es300);
         int from = 0, level = 0, parens = 0, entry = -1;
         String inline = null;
         // 괄호 안의 for 헤더와 함수 인수를 일반 선언으로 오인하지 않는다.

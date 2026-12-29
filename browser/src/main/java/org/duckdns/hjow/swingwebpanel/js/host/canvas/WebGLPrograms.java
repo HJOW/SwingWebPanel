@@ -228,7 +228,7 @@ final class WebGLPrograms {
                 && java.util.regex.Pattern.compile("\\bgl_FragData\\s*\\[(?!\\s*0\\s*\\])").matcher(clean).find()) return;
         shader.declarations = WebGLStage.read(clean, shader.stage == 0x8b31, preprocessor.invariantAll);
         if (shader.declarations == null) return;
-        clean = WebGLDeclarations.initialize(clean);
+        clean = WebGLDeclarations.initialize(clean, shader.es300);
         if (clean == null || !bounded(clean)) return;
 
         String prefix = shader.es300 ? "#version 300 es\n" : "#version 100\n";
