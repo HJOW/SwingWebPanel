@@ -1209,6 +1209,33 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks discard, derivative quality, blend equations and large device limits.
+     * 래스터 폐기와 미분 품질, 혼합식 및 큰 장치 한도를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2State() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var p=program(g,'void main(){color=vec4(0.,1.,1.,1.);}');g.clearColor(1,0,0,1);g.clear(g.COLOR_BUFFER_BIT);"
+                    + "var d=g.RASTERIZER_DISCARD,h=g.FRAGMENT_SHADER_DERIVATIVE_HINT,r=[g.isEnabled(d),g.getParameter(h)];"
+                    + "g.enable(d);r.push(g.getParameter(d),pixel());g.disable(d);r.push(pixel());"
+                    + "g.hint(h,g.NICEST);g.blendEquationSeparate(g.MIN,g.MAX);r.push(g.getParameter(h),g.getParameter(g.BLEND_EQUATION_RGB),"
+                    + "g.getParameter(g.BLEND_EQUATION_ALPHA),g.getParameter(g.MAX_ELEMENT_INDEX)>=16777215,g.getParameter(g.MAX_UNIFORM_BLOCK_SIZE)>=16384,"
+                    + "g.getParameter(g.MAX_TEXTURE_LOD_BIAS)>=2,g.getError());var f=new OffscreenCanvas(1,1).getContext('webgl');"
+                    + "f.enable(d);r.push(f.getError());f.hint(h,g.FASTEST);r.push(f.getError());f.blendEquation(g.MAX);r.push(f.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("false,4352,true,255.0.0.255,0.255.255.255,4354,32775,32776,true,true,true,0,1280,1280,1280", result, "State");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

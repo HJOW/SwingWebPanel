@@ -14,9 +14,9 @@ final class WebGLState {
     /** Owning context. / 소유 컨텍스트다. */
     private final WebGLContext gl;
     /** Supported switch keys. / 활성화 가능한 키다. */
-    private static final int[] CAPS = { 0xb44, 0xb71, 0xb90, 0xbd0, 0xbe2, 0x8037, 0x809e, 0x80a0 };
+    private static final int[] CAPS = { 0xb44, 0xb71, 0xb90, 0xbd0, 0xbe2, 0x8037, 0x809e, 0x80a0, 0x8c89 };
     /** Only dithering starts enabled. / 초기에는 디더링만 활성화된다. */
-    private final boolean[] enabled = { false, false, false, true, false, false, false, false };
+    private final boolean[] enabled = { false, false, false, true, false, false, false, false, false };
     /** Current channel masks. / 현재 채널 마스크다. */
     private int[] channels = { 1, 1, 1, 1 };
     /** Depth clear value. / 깊이 초기화 값이다. */
@@ -53,6 +53,8 @@ final class WebGLState {
     private float width = 1;
     /** Mipmap generation hint. / 밉맵 생성 힌트다. */
     private int hint = 0x1100;
+    /** ES 3 derivative accuracy hint. / ES 3 미분 정밀도 힌트다. */
+    private int derivative = 0x1100;
     /** Function, reference, comparison mask, write mask, and three operations per face.
      * 면별 비교 연산, 기준, 비교 마스크, 쓰기 마스크, 세 결과 연산이다. */
     private final int[][] faces = { { 0x207, 0, -1, -1, 0x1e00, 0x1e00, 0x1e00 },
@@ -83,6 +85,7 @@ final class WebGLState {
      * @param cap capability / 항목
      * @return index or minus one / 인덱스 또는 -1 */
     private int index(int cap) {
+        if (cap == 0x8c89 && !gl.second) return -1;
         // 허용된 열거값만 장치에 전달한다.
         for (int i = 0; i < CAPS.length; i++) if (cap == CAPS[i]) return i;
         return -1;
@@ -124,6 +127,24 @@ final class WebGLState {
     JsValue get(JsRealm r, int key) {
         int cap = index(key);
         if (cap >= 0) return Js.bool(enabled[cap]);
+        if (gl.second) {
+            switch (key) {
+            case 0x8b8b: return Js.num(derivative);
+            case 0x9247: return Js.num(0); // 호출자는 대기 없이 동기화 상태를 확인한다.
+            case 0x8073: case 0x88ff: case 0x8a2e: case 0x8a2d: case 0x8a2b:
+            case 0x8d57: case 0x8c8a: case 0x8c8b: case 0x8c80: case 0x8a2f:
+            case 0x8a34: case 0x80e8: case 0x80e9:
+                return Js.num(gl.object(101, key, 0, null));
+            case 0x84fd:
+                return Js.num(Float.intBitsToFloat(gl.object(99, key, 0, null)));
+            case 0x8d6b: case 0x9111: case 0x8a30: case 0x8a31: case 0x8a33:
+                int[] words = { key, 0 };
+                if (!gl.vertex(107, words, null)) return Js.NULL;
+                // 큰 무부호 인덱스도 음수로 바뀌지 않도록 하위 워드를 마스킹한다.
+                return Js.num(words[0] * 4294967296.0 + (words[1] & 0xffffffffL));
+            default: break;
+            }
+        }
         switch (key) {
         case 0xc23:
             JsValue[] bits = new JsValue[4];
@@ -207,7 +228,8 @@ final class WebGLState {
     /** Checks a core blending equation. / 기본 혼합 식인지 확인한다.
      * @param value equation / 식
      * @return legal equation / 허용 여부 */
-    private boolean equation(int value) { return value == 0x8006 || value == 0x800a || value == 0x800b; }
+    private boolean equation(int value) { return value == 0x8006 || value == 0x800a || value == 0x800b
+            || gl.second && (value == 0x8007 || value == 0x8008); }
 
     /** Applies color factors after validating WebGL restrictions.
      * WebGL 제약을 확인한 뒤 색상 혼합 계수를 적용한다.
@@ -271,8 +293,11 @@ final class WebGLState {
             else if (send(97, Float.floatToIntBits(x), 0)) width = x;
         } else if ("hint".equals(name)) {
             int key = Ops.toInt32(a[0]), mode = Ops.toInt32(a[1]);
-            if (key != 0x8192 || mode < 0x1100 || mode > 0x1102) gl.fail(0x500);
-            else if (send(98, key, mode)) hint = mode;
+            if (key != 0x8192 && !(gl.second && key == 0x8b8b) || mode < 0x1100 || mode > 0x1102) gl.fail(0x500);
+            else if (send(98, key, mode)) {
+                if (key == 0x8192) hint = mode;
+                else derivative = mode;
+            }
         } else if ("finish".equals(name) || "flush".equals(name)) send(100, "finish".equals(name) ? 1 : 0, 0);
         else return false;
         return true;

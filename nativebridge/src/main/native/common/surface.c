@@ -68,6 +68,7 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void, GetInteger64v, (unsigned, int64_t *)) \
     X(int, GetFragDataLocation, (unsigned, const char *)) \
     X(void, GetUniformuiv, (unsigned, int, unsigned *)) \
     X(void, Uniform1uiv, (int, int, const unsigned *)) X(void, Uniform2uiv, (int, int, const unsigned *)) \
@@ -767,7 +768,8 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 80:
             switch (object) {
                 case 0x0b44: case 0x0b71: case 0x0b90: case 0x0bd0: case 0x0be2:
-                case 0x8037: case 0x809e: case 0x80a0:
+                case 0x8037: case 0x809e: case 0x80a0: case 0x8c89:
+                    if (object == 0x8c89 && !s->GetInteger64v) return 0x500;
                     if (param) s->Enable(object);
                     else s->Disable(object);
                     break;
@@ -812,9 +814,12 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 95: s->SampleCoverage(realValue(v[0]), (unsigned char)(param != 0)); break;
         case 96: s->PolygonOffset(realValue(v[0]), realValue(v[1])); break;
         case 97: s->LineWidth(realValue(v[0])); break;
-        case 98: s->Hint(object, param); break;
+        case 98:
+            if (object != 0x8192 && (object != 0x8b8b || !s->GetInteger64v)) return 0x500;
+            s->Hint(object, param);
+            break;
         case 99: {
-            if (object != 0x846d && object != 0x846e) return 0x500;
+            if (object != 0x846d && object != 0x846e && !(object == 0x84fd && s->GetInteger64v)) return 0x500;
             float bounds[2] = { 0, 0 };
             s->GetFloatv(object, bounds);
             memcpy(v, bounds, sizeof(bounds));
@@ -833,6 +838,9 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
                 if (!s->GetFragDataLocation) return 0x500;
                 // ES 3에서도 스칼라로 반환하는 정수 한도만 허용한다.
                 switch (object) {
+                    case 0x8073: case 0x88ff: case 0x8a2e: case 0x8a2d: case 0x8a2b:
+                    case 0x8d57: case 0x8c8a: case 0x8c8b: case 0x8c80: case 0x8a2f:
+                    case 0x8a34: case 0x80e8: case 0x80e9:
                     case 0x8824: case 0x8cdf: case 0x9122: case 0x9125:
                     case 0x8904: case 0x8905: case 0x8b4b: case 0x8b49: case 0x8b4a:
                         break;
@@ -859,6 +867,17 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             if (object >= (unsigned)s->attributes) return 0x501;
             s->VertexAttrib4f(object, realValue(v[1]), realValue(v[2]), realValue(v[3]), realValue(v[4]));
             break;
+        case 107: {
+            // 단일 64비트 정수만 허용하고 상하위 워드를 분리해 반환한다.
+            if (!s->GetInteger64v || (object != 0x8d6b && object != 0x9111 && object != 0x8a30
+                    && object != 0x8a31 && object != 0x8a33)) return 0x500;
+            int64_t limit = 0;
+            s->GetInteger64v(object, &limit);
+            v[0] = (jint)((uint64_t)limit >> 32);
+            v[1] = (jint)((uint64_t)limit & 0xffffffffu);
+            (*env)->SetIntArrayRegion(env, values, 0, 2, v);
+            return (jint)s->GetError();
+        }
         case 106:
             result = s->textureCaps;
             break;
