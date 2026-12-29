@@ -2609,6 +2609,33 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks implicit array dimensions, constructor reads and oversized arrays.
+     * 암시적 배열 길이와 생성자 읽기, 한도 초과 배열 거부를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2ArraySizes() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],p=program(g,'uniform ivec2 u;void main(){float[] x=float[](1.,0.);float[] y=x;"
+                    + "float[1+1+1] a;float[a.length()] b;float v=float[](0.,1.,0.)[u.x+1];color=vec4(y[1],v,b[2],1.);}');"
+                    + "g.uniform2i(g.getUniformLocation(p,'u'),0,0);r.push(pixel(),g.getError());"
+                    + "function check(a){var s=g.createShader(g.VERTEX_SHADER);g.shaderSource(s,'#version 300 es\\nvoid main(){'+a+'gl_Position=vec4(1.);}');"
+                    + "g.compileShader(s);r.push(g.getShaderParameter(s,g.COMPILE_STATUS))}"
+                    + "check('int[] a=int[]('+new Array(258).join('1,').slice(0,-1)+');');check('float[255+2] a;');"
+                    + "check('float[] y;');check('int x=int[](1,2)[3];');"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0.255.0.255,0,false,false,false,false", result, "ArraySizes");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

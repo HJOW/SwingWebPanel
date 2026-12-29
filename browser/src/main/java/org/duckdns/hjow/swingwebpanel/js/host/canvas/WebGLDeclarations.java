@@ -16,6 +16,9 @@ final class WebGLDeclarations {
     private static final Pattern EXTENDED = Pattern.compile("u?int|float|bool|[iub]?vec[234]|mat[234](?:x[234])?");
     /** Declaration prefix excluding interface variables. / 인터페이스 변수를 제외한 선언 접두부다. */
     private static final Pattern TYPE = Pattern.compile("(?:(?:lowp|mediump|highp)\\s+)?([A-Za-z_]\\w*)\\s+");
+    /** Sized arrays declared on a type in ES 3.00. / ES 3.00에서 형식에 크기를 붙인 배열이다. */
+    private static final Pattern ARRAY_TYPE = Pattern.compile("(?:(?:lowp|mediump|highp)\\s+)?([A-Za-z_]\\w*)\\s*"
+            + "\\[\\s*([0-9]{1,3})\\s*\\]\\s*(?=[A-Za-z_])");
     /** Variable with optional constant size. / 상수 길이를 선택적으로 갖는 변수다. */
     private static final Pattern VARIABLE = Pattern.compile("([A-Za-z_]\\w*)(?:\\s*\\[\\s*([0-9]{1,3})\\s*\\])?");
     /** Struct introduction. / 구조체 도입부다. */
@@ -204,6 +207,14 @@ final class WebGLDeclarations {
             }
         }
         Matcher spec = TYPE.matcher(content);
+        int declaredLength = 0;
+        if (inline == null && basic == EXTENDED) {
+            Matcher array = ARRAY_TYPE.matcher(content);
+            if (array.lookingAt()) {
+                spec = array;
+                declaredLength = Integer.parseInt(array.group(2));
+            }
+        }
         if (inline == null && (!spec.lookingAt() || !basic.matcher(spec.group(1)).matches() && !structs.containsKey(spec.group(1)))) {
             out.append(statement).append(';');
             return true;
@@ -238,7 +249,8 @@ final class WebGLDeclarations {
             out.append(prefix);
             if (assign < 0) {
                 out.append(key).append(';');
-                int length = var.group(2) == null ? 0 : Integer.parseInt(var.group(2));
+                if (declaredLength != 0 && var.group(2) != null) return false;
+                int length = var.group(2) == null ? declaredLength : Integer.parseInt(var.group(2));
                 if (!zero(global ? start : out, type, name, length, 0)) return false;
             } else if (global && movable(item.substring(assign + 1))) {
                 // 전역 변수의 런타임 초기화는 모든 지역 변수보다 먼저 실행한다.

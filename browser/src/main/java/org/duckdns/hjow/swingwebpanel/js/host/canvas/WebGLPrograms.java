@@ -156,8 +156,9 @@ final class WebGLPrograms {
      * dynamic range analysis is available. The ES compiler also checks the actual declared bounds.
      * 동적 범위 분석 전까지 배열 선언과 인덱스를 작은 십진 상수로 제한한다. ES 컴파일러도 선언 범위를 검사한다.
      * @param source comment-free source / 주석을 지운 소스
+     * @param es300 whether initialized implicit arrays are permitted / 초기화한 암시적 크기 배열 허용 여부
      * @return accepted delimiters and indices / 구분자와 인덱스 허용 여부 */
-    private boolean bounded(String source) {
+    private boolean bounded(String source, boolean es300) {
         char[] stack = new char[64];
         int depth = 0;
         int indices = 0;
@@ -171,6 +172,13 @@ final class WebGLPrograms {
                 if (depth == 0 || stack[--depth] != ch) return false;
             } else if (ch == '[') {
                 if (++indices > 512) return false;
+                if (es300) {
+                    int end = WebGLArraySizes.checkedEnd(source, i);
+                    if (end >= 0) {
+                        i = end;
+                        continue;
+                    }
+                }
                 i++;
                 // 숫자 앞뒤의 공백만 허용한다.
                 while (i < source.length() && source.charAt(i) <= ' ') i++;
@@ -181,6 +189,9 @@ final class WebGLPrograms {
                     number = number * 10 + source.charAt(i++) - '0';
                     if (number > WebGLUniforms.MAX_ARRAY) return false;
                 }
+                // ES 3의 초기화된 선언은 생성자 또는 원본 배열에서 크기를 추론한다.
+                if (es300 && start == i && i < source.length() && source.charAt(i) == ']'
+                        && java.util.regex.Pattern.compile("\\]\\s*(?:[a-zA-Z_]\\w*\\s*)?=(?!=)").matcher(source).region(i, source.length()).lookingAt()) continue;
                 if (start == i || i - start > 1 && source.charAt(start) == '0') return false;
                 // 닫는 괄호까지 식이 이어지면 거부한다.
                 while (i < source.length() && source.charAt(i) <= ' ') i++;
@@ -270,7 +281,7 @@ final class WebGLPrograms {
         // 전처리로 선택된 본문만 대상으로 정수 반복문과 배열 인덱스를 검사한다.
         if (clean != null) clean = WebGLShaderLoops.validate(clean, shader.es300);
         if (clean != null && !shader.es300 && shader.stage == 0x8b31) clean = WebGLUniforms.vertexIndices(clean);
-        if (clean == null || clean.indexOf('#') >= 0 || !bounded(clean)
+        if (clean == null || clean.indexOf('#') >= 0 || !bounded(clean, shader.es300)
                 || java.util.regex.Pattern.compile("\\b(while|do)\\b|\\b_?webgl_").matcher(clean).find()) return;
         // 다중 그리기 버퍼 확장을 제공하지 않으므로 출력은 첫 위치만 허용한다.
         if (clean.indexOf("gl_FragData") >= 0
@@ -278,7 +289,7 @@ final class WebGLPrograms {
         shader.declarations = WebGLStage.read(clean, shader.stage == 0x8b31, preprocessor.invariantAll);
         if (shader.declarations == null) return;
         clean = WebGLDeclarations.initialize(clean, shader.es300);
-        if (clean == null || !bounded(clean)) return;
+        if (clean == null || !bounded(clean, shader.es300)) return;
 
         String prefix = shader.es300 ? "#version 300 es\n" : "#version 100\n";
         if (preprocessor.invariantAll) prefix += "#pragma STDGL invariant(all)\n";

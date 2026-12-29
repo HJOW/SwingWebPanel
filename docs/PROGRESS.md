@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-04-b2b1 (2026-12-29) ===
+
+현재 작업 번호: P74-04-b2b1
+
+완료한 내용: GLSL ES 3의 초기화된 배열과 생성자 원소 수, 정수식·길이, 임시 배열의 제한된 첨자를 처리하고 형식에 크기를 쓴 배열도 명시적으로 영 초기화한다.
+
+변경 파일: WebGLPrograms, WebGLShaderLoops, WebGLDeclarations, WebGLArraySizes, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: BridgeWebGL2ArraySizes에서 Windows 초기화 전 청색 129 재현, 수정 후 Windows JRE 6과 Linux JRE 17 x64 모두 0 및 1/1 통과. Windows SDK 2.0.0 arrays178c 11/11, arrays 5241건·constant_expressions 1599건 포함. sourcecheck 5개 및 diff 검사 통과.
+
+미해결 사항: 동적 첨자는 임시 배열의 제한된 식만 지원. 벡터 등 별도 검증 필요.
+
+다음 작업 번호: P74-04-b2b2.
+
 === P74-04-b2a (2026-12-29) ===
 
 현재 작업 번호: P74-04-b2a
@@ -13474,6 +13488,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-04-b2b1 | GLSL ES 3의 초기화된 배열과 생성자 원소 수, 정수식·길이, 임시 배열의 제한된 첨자를 처리하고 형식에 크기를 쓴 배열도 명시적으로 영 초기화한다.
 
 - 2026-12-29 | P74-04-b2a | GLSL ES 3.00에서 주석 처리 전 물리 줄 연결, 미사용 정의와 확장 지시문의 위치를 검증했다.
 

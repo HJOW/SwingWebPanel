@@ -21,7 +21,7 @@ final class WebGLShaderLoops {
     /** One literal or name and an optional small offset. / 리터럴이나 이름 하나와 선택적인 작은 차이다. */
     private static final Pattern EXPR = Pattern.compile("(-?[0-9A-Za-z_.]+)(?:\\s*([+-])\\s*([0-9A-Za-z_.]+))?");
     /** Single bracket with a possible constant expression. / 상수식 후보를 담은 첨자 한 쌍이다. */
-    private static final Pattern INDEX = Pattern.compile("\\[([a-zA-Z_0-9\\s.,()+-]{1,160})\\]");
+    private static final Pattern INDEX = Pattern.compile("\\[([a-zA-Z_0-9\\s.,()+*/%-]{1,160})\\]");
     /** Break and continue must retain their parent loop. / break와 continue에는 소속 반복문이 필요하다. */
     private static final Pattern CONTROL = Pattern.compile("\\b(break|continue)\\b");
     /** Total iteration budget across sibling and nested loops.
@@ -146,10 +146,12 @@ final class WebGLShaderLoops {
         // 확정할 수 없는 식은 뒤의 배열·동적 인덱스 검사에 맡긴다.
         while (index.find()) {
             Integer value = checker.operand(index.group(1), false, 0);
+            if (value == null && es300) value = WebGLArraySizes.constant(index.group(1));
             if (value != null) index.appendReplacement(out, "[" + value + "]");
         }
         index.appendTail(out);
-        return out.length() > 65523 ? null : out.toString();
+        if (out.length() > 65523) return null;
+        return es300 ? WebGLArraySizes.resolve(out.toString()) : out.toString();
     }
 
     /** Reads the end of a compound statement or one simple statement.
