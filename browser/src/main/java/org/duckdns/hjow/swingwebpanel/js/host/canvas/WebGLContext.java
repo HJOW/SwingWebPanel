@@ -636,7 +636,8 @@ final class WebGLContext {
                 "createTexture0", "bindTexture2", "activeTexture1", "deleteTexture1", "isTexture1", "texParameteri3", "texParameterf3",
                 "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" },
-                new String[] { "vertexAttribI4i5", "vertexAttribI4ui5", "vertexAttribI4iv2", "vertexAttribI4uiv2",
+                new String[] { "vertexAttribDivisor2", "drawArraysInstanced4", "drawElementsInstanced5",
+                "vertexAttribI4i5", "vertexAttribI4ui5", "vertexAttribI4iv2", "vertexAttribI4uiv2",
                 "vertexAttribIPointer5", "createVertexArray0", "deleteVertexArray1", "isVertexArray1", "bindVertexArray1",
                 "getFragDataLocation2", "uniform1ui2", "uniform2ui3", "uniform3ui4", "uniform4ui5",
                 "uniform1uiv2", "uniform2uiv2", "uniform3uiv2", "uniform4uiv2",
@@ -723,8 +724,8 @@ final class WebGLContext {
      * @param data bytes / 바이트
      * @return true on success / 성공 시 참 */
     boolean vertex(int op, int[] values, byte[] data) {
-        if ((op == 22 || op == 23 || op == 72) && !frames.ready(false)) return false;
-        boolean draw = op == 22 || op == 23;
+        boolean draw = op == 22 || op == 23 || op == 110 || op == 111;
+        if ((draw || op == 72) && !frames.ready(false)) return false;
         if (draw && (!state.canDraw() || !textures.prepare(programs.selected()))) return false;
         int status;
         try {

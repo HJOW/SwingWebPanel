@@ -113,7 +113,7 @@ public final class CanvasGraphics {
             if (device == null) return -1;
             int status = device.command(operation, values, data, text);
             if (status < 0 || status == 0x507) release();
-            else if (status == 0 && (operation == 22 || operation == 23 || operation == 72)
+            else if (status == 0 && (operation == 22 || operation == 23 || operation == 110 || operation == 111 || operation == 72)
                     && (canvas.webgl == null || !canvas.webgl.frames.custom())) changed();
             return status;
         }

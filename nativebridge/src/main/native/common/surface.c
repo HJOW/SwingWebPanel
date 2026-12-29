@@ -68,6 +68,9 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void, VertexAttribDivisor, (unsigned, unsigned)) \
+    X(void, DrawArraysInstanced, (unsigned, int, int, int)) \
+    X(void, DrawElementsInstanced, (unsigned, int, unsigned, const void *, int)) \
     X(void, VertexAttribI4i, (unsigned, int, int, int, int)) \
     X(void, VertexAttribI4ui, (unsigned, unsigned, unsigned, unsigned, unsigned)) \
     X(void, VertexAttribIPointer, (unsigned, int, unsigned, int, const void *)) \
@@ -95,6 +98,7 @@ typedef struct {
     int clearStencil;
     unsigned vertex[16], indices;
     int capacity[16], attributes;
+    unsigned divisor[16];
     int width, height, clipped;
     float color[4];
     unsigned char *rgba;
@@ -398,11 +402,13 @@ static int vertexInput(JNIEnv *env, Surface *s, const jint *v, jbyteArray data) 
 }
 
 /* 마지막으로 읽을 정점이 각 버퍼의 유효 범위 안에 있는지 다시 확인한다. */
-static int drawVertices(JNIEnv *env, Surface *s, int indexed, const jint *v, jbyteArray data) {
+static int drawVertices(JNIEnv *env, Surface *s, int indexed, const jint *v, jbyteArray data, int instanced) {
+    int instances = instanced ? v[4] : 1;
+    if (instanced && !s->DrawArraysInstanced) return 0x0502;
     int mode = v[0], count = v[1], first = v[2], type = v[3];
     if (mode < 0 || mode > 6) return 0x0500;
-    if (count < 0 || first < 0 || count > 4194304) return 0x0501;
-    if (!count) return 0;
+    if (count < 0 || instances < 0 || first < 0 || count > 4194304 || (int64_t)count * instances > 16777216) return 0x0501;
+    if (!count || !instances) return 0;
     int64_t last = (int64_t)first + count - 1;
     if (!indexed && last > INT32_MAX) return 0x0501;
     if (indexed) {
@@ -428,9 +434,12 @@ static int drawVertices(JNIEnv *env, Surface *s, int indexed, const jint *v, jby
     }
     // 웹 페이지가 선언한 개수와 무관하게 실제 올린 속성별 용량을 기준으로 한다.
     for (int i = 0; i < s->attributes; ++i) {
-        if (s->capacity[i] && last >= s->capacity[i]) return 0x0502;
+        int64_t end = s->divisor[i] ? (unsigned)(instances - 1) / s->divisor[i] : last;
+        if (s->capacity[i] && end >= s->capacity[i]) return 0x0502;
     }
-    if (indexed) s->DrawElements((unsigned)mode, count, (unsigned)type, NULL);
+    if (instanced && indexed) s->DrawElementsInstanced((unsigned)mode, count, (unsigned)type, NULL, instances);
+    else if (instanced) s->DrawArraysInstanced((unsigned)mode, first, count, instances);
+    else if (indexed) s->DrawElements((unsigned)mode, count, (unsigned)type, NULL);
     else s->DrawArrays((unsigned)mode, first, count);
     return (int)s->GetError();
 }
@@ -607,7 +616,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 54: case 60: case 67: case 69: case 102: arity = 3; break;
         case 22: case 23: case 24: case 40: case 83: case 90: case 91:
         case 92: case 94: arity = 4; break;
-        case 72: case 103: case 108: case 109: arity = 5; break;
+        case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
         case 20: arity = 6; break;
         case 55: case 56: case 104: arity = 8; break;
         default: break;
@@ -659,7 +668,13 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             s->DisableVertexAttribArray(object);
             s->capacity[object] = 0;
             break;
-        case 22: case 23: return count == 4 ? drawVertices(env, s, op == 23, v, data) : 0x0501;
+        case 22: case 23: return drawVertices(env, s, op == 23, v, data, 0);
+        case 110: case 111: return drawVertices(env, s, op == 111, v, data, 1);
+        case 112:
+            if (object >= (unsigned)s->attributes || !s->VertexAttribDivisor) return 0x501;
+            s->VertexAttribDivisor(object, param);
+            s->divisor[object] = param;
+            break;
         case 24:
             if (count != 4 || v[2] < 0 || v[3] < 0) return 0x0501;
             s->Viewport(v[0], v[1], v[2], v[3]);

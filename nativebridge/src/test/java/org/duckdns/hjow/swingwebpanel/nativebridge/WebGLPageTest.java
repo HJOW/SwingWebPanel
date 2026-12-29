@@ -1352,6 +1352,38 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks array-local divisors and bounds for both instanced calls.
+     * 두 인스턴스 그리기 호출에서 배열별 제수와 범위를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Instances() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2.replace("in vec2 pos;", "in vec2 pos;layout(location=1) in float delta;flat out int id;")
+                            .replace("gl_Position=vec4(pos,", "id=gl_InstanceID;gl_Position=vec4(pos.x*.5+delta,pos.y,")
+                    + "var p=program(g,'flat in int id;void main(){color=id==0?vec4(1,0,0,1):vec4(0,1,0,1);}');"
+                    + "g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-.5,.5]),g.STATIC_DRAW);"
+                    + "g.vertexAttribPointer(1,1,g.FLOAT,false,0,0);g.enableVertexAttribArray(1);g.vertexAttribDivisor(1,1);"
+                    + "function read(x){var v=new Uint8Array(4);g.readPixels(x,40,1,1,g.RGBA,g.UNSIGNED_BYTE,v);return v.join('.')}"
+                    + "g.drawArraysInstanced(g.TRIANGLES,0,3,2);var r=[g.getError(),read(30),read(90)];"
+                    + "g.bindVertexArray(g.createVertexArray());r.push(g.getVertexAttrib(1,g.VERTEX_ATTRIB_ARRAY_DIVISOR));"
+                    + "g.vertexAttribDivisor(1,-1);r.push(g.getVertexAttrib(1,g.VERTEX_ATTRIB_ARRAY_DIVISOR));g.bindVertexArray(null);"
+                    + "g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ELEMENT_ARRAY_BUFFER,new Uint8Array([0,1,2]),g.STATIC_DRAW);"
+                    + "g.clear(g.COLOR_BUFFER_BIT);g.drawElementsInstanced(g.TRIANGLES,3,g.UNSIGNED_BYTE,0,2);r.push(g.getError(),read(30),read(90));"
+                    + "g.drawArraysInstanced(4,0,3,3);r.push(g.getError());g.vertexAttribDivisor(1,2);g.drawArraysInstanced(4,0,3,3);"
+                    + "r.push(g.getError());g.drawArraysInstanced(4,0,999,0);r.push(g.getError());g.drawArraysInstanced(4,0,3,-1);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0,255.0.0.255,0.255.0.255,0,4294967295,0,255.0.0.255,0.255.0.255,1282,0,0,1281", result, "Instances");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

@@ -84,6 +84,9 @@ final class WebGLBuffers {
         boolean normalized;
         /** Preserves integer components. / 정수 성분을 그대로 보존한다. */
         boolean integer;
+        /** Number of instances per element, zero for per-vertex inputs.
+         * 원소별 인스턴스 수이며 정점별 입력에서는 0이다. */
+        long divisor;
         /** Array enabled. / 배열 활성 여부다. */
         boolean enabled;
         /** Last uploaded revision. / 마지막으로 올린 변경 번호다. */
@@ -387,9 +390,10 @@ final class WebGLBuffers {
 
     /** Checks every active layout and uploads modified data. / 활성 배치를 모두 확인하고 바뀐 자료를 올린다.
      * @param last maximum vertex index / 최대 정점 인덱스
+     * @param instances number of repeated draws / 반복 그리기 개수
      * @param program currently linked inputs / 현재 링크된 입력
      * @return true when safe to draw / 그려도 되면 참 */
-    private boolean prepare(long last, WebGLPrograms.Program program) {
+    private boolean prepare(long last, int instances, WebGLPrograms.Program program) {
         int active = program.attributes;
         // 크기 계산은 오버플로를 피하도록 long으로 한다.
         for (int i = 0; i < attributes.length; i++) {
@@ -417,13 +421,15 @@ final class WebGLBuffers {
             // 2/10/10/10 형식은 네 성분을 한 워드로 읽는다.
             int bytes = a.type == 0x8368 || a.type == 0x8d9f ? 4 : unit(a.type) * a.size;
             int stride = a.stride == 0 ? bytes : a.stride;
-            if (a.offset + stride * last + bytes > a.buffer.bytes.length) {
+            long end = a.divisor == 0 ? last : (instances - 1) / a.divisor;
+            if (a.offset + stride * end + bytes > a.buffer.bytes.length) {
                 gl.fail(0x502);
                 return false;
             }
             if (a.uploaded != a.buffer.version) {
                 int[] layout = { i, a.size, a.type, a.integer ? 2 : a.normalized ? 1 : 0, a.stride, a.offset };
                 if (!gl.vertex(20, layout, a.buffer.bytes)) return false;
+                if (gl.second && !gl.vertex(112, new int[] { i, (int) a.divisor }, null)) return false;
                 a.uploaded = a.buffer.version;
             }
         }
@@ -432,21 +438,23 @@ final class WebGLBuffers {
 
     /** Validates index bytes and the maximum referenced vertex.
      * 인덱스 자료와 참조한 최대 정점을 검증한다.
+     * @param instanced use a per-instance count / 인스턴스별 개수 사용
      * @param indexed use element array / 인덱스 배열 사용
      * @param args parameters / 인수
      * @param programs program table / 프로그램 표 */
-    private void draw(boolean indexed, JsValue[] args, WebGLPrograms programs) {
+    private void draw(boolean instanced, boolean indexed, JsValue[] args, WebGLPrograms programs) {
         int mode = Ops.toInt32(args[0]);
         int first = indexed ? 0 : Ops.toInt32(args[1]);
         int count = Ops.toInt32(args[indexed ? 1 : 2]);
         int type = indexed ? Ops.toInt32(args[2]) : 0;
         double start = indexed ? pointer(args[3]) : first;
+        int instances = instanced ? Ops.toInt32(args[indexed ? 4 : 3]) : 1;
         if (indexed) first = (int) start;
         if (mode < 0 || mode > 6 || indexed && type != 0x1401 && type != 0x1403) {
             gl.fail(0x500);
             return;
         }
-        if (first < 0 || count < 0 || !indexed && count > 4194304) {
+        if (first < 0 || count < 0 || instances < 0 || !indexed && count > 4194304 || instanced && (long) count * instances > 16777216L) {
             gl.fail(0x501);
             return;
         }
@@ -456,7 +464,7 @@ final class WebGLBuffers {
             gl.fail(0x502);
             return;
         }
-        if (count == 0) return;
+        if (count == 0 || instances == 0) return;
         long last = (long) first + count - 1;
         if (!indexed && last > Integer.MAX_VALUE) {
             gl.fail(0x501);
@@ -478,7 +486,9 @@ final class WebGLBuffers {
                 if (index > last) last = index;
             }
         }
-        if (prepare(last, programs.selected())) gl.vertex(indexed ? 23 : 22, new int[] { mode, count, first, type }, data);
+        if (!prepare(last, instances, programs.selected())) return;
+        if (instanced) gl.vertex(indexed ? 111 : 110, new int[] { mode, count, first, type, instances }, data);
+        else gl.vertex(indexed ? 23 : 22, new int[] { mode, count, first, type }, data);
     }
 
     /** Sets a constant vertex attribute without altering its captured buffer.
@@ -539,7 +549,7 @@ final class WebGLBuffers {
         if (name.endsWith("VertexArray")) return array(bridge, name.substring(0, name.length() - 11), args);
         if (name.indexOf("Buffer") >= 0 || name.startsWith("buffer")) return buffer(bridge, name, args);
         if (name.startsWith("draw")) {
-            draw("drawElements".equals(name), args, programs);
+            draw(name.endsWith("Instanced"), name.startsWith("drawElements"), args, programs);
             return Js.UNDEFINED;
         }
         if ("viewport".equals(name)) {
@@ -562,6 +572,7 @@ final class WebGLBuffers {
                 return Js.num(0);
             }
             if (key == 0x889f) return a.buffer == null ? Js.NULL : a.buffer;
+            if (key == 0x88fe && gl.second) return Js.num(a.divisor);
             if (key == 0x88fd && gl.second) return Js.bool(a.integer);
             if (key == 0x8626) {
                 JsRealm r = bridge.getRealm();
@@ -579,6 +590,11 @@ final class WebGLBuffers {
             if (key == 0x886a) return Js.bool(a.normalized);
             gl.fail(0x500);
             return Js.NULL;
+        }
+        if ("vertexAttribDivisor".equals(name)) {
+            a.divisor = Ops.toUint32(args[1]);
+            a.uploaded = -1;
+            return Js.UNDEFINED;
         }
         boolean integer = "vertexAttribIPointer".equals(name);
         if (integer || "vertexAttribPointer".equals(name)) {
