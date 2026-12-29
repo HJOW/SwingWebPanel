@@ -77,3 +77,9 @@ Windows x64 JRE 6u45에서 MFTEnumEx로 두 번 열거한 비트 값은 893이�
 - Windows의 영상 트랙 변경은 기존 출력 형식 재설정을 피하고, Linux는 같은 입력에서 해당 영상 패드로 영상 파이프라인만 재구성한다. 두 OS x64에서 같은 0.31초에 빨강→파랑→빨강 및 트랙 해제를 확인했다.
 - Windows에서 AV1 Main 10의 시스템 RGB32와 기존 참조 화소가 달랐다. [시스템 출력 형식 선택](https://learn.microsoft.com/en-us/windows/win32/api/mfreadwrite/nf-mfreadwrite-imfsourcereader-setcurrentmediatype)과 [P010 표본 배치](https://learn.microsoft.com/en-us/windows/win32/medfound/10-bit-and-16-bit-yuv-video-formats) 문서를 확인하고 시스템이 복호한 10비트 표본에 기존 SDR 표시 규칙의 색차 보간과 범위·행렬 변환을 적용했다. 제한 범위 12프레임, 전체 범위 5프레임의 전체 RGB가 기존 참조와 일치했다. HDR 출력은 광고하지 않는다.
 - 기본 `mvn -B -o verify` 재실행은 12분 36초 후 성공했다. 브라우저 4991건 통과 56건 생략, 데스크톱 앱 smoke 성공이다. 별도 WebAssembly WPT 보고는 통과 2291, 기존 예상 실패 16, 예상 밖 실패 0, 생략 90이다.
+
+## P71 구성 대조 (2026-12-29)
+
+- Windows JDK 6u45에서 `-Dswp.test.filter=BridgeVideoMatrix`와 `-Dswp.test.modules=`의 값으로 빈 문자열, video, native, nativevideo를 각각 지정했다. browser 디렉터리에서 브라우저 JAR와 engine 시험 JAR 및 browser 시험 클래스에 각 구성 JAR를 추가하고 TestRunner로 검사했다. 네 프로세스가 모두 통과했다. WebM VP8은 두 모듈이 지원할 때 시스템 공급자를 선택했다.
+- `AdaptiveFormat`과 `AdaptiveStream`은 선언을 WebM으로 대조한다. MP4 파일 지원이 DASH의 MP4 세그먼트 지원을 뜻하지 않는다. VP8 DASH, MediaSource의 트랙 전환, VP9·AV1 영상 및 녹화 재생을 두 모듈의 WebmSwingTest로 확인했다. 직접 영상과 생성 문서의 요청 대조는 SystemDocumentsTest에 있다.
+- `video`가 있는 두 구성에서 실제 VP8 인코더와 디코더로 32×24 빨간 화면을 왕복했고 없는 두 구성은 LiveVideoProvider와 LiveVideoEncoder를 노출하지 않았다. 선택 tls13 JAR도 함께 둔 두 구성에서 RtcVp8PlaybackTest의 협상된 송수신과 Swing 실시간 표시가 각각 두 건 통과했다.

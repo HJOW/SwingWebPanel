@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P71-03 (2026-12-29) ===
+
+현재 작업 번호: P71-03
+
+완료한 내용: 네 가지 선택 JAR 구성을 새 JVM에서 대조하고 실제 VP8 부호화·복호, DASH·MSE·WebRTC 동작을 검증했다.
+
+변경 파일: browser의 BridgeVideoMatrixTest, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: Windows -Pnativebridge -pl nativebridge -am -Dtest.filter=Bridge verify 성공. 4구성 Matrix 모두 통과, 두 모듈 WebmSwingTest 24건, tls13 추가 뒤 RtcVp8PlaybackTest 두 구성 각 2건 통과.
+
+미해결 사항: P71-01-b의 비디오 구성 검증은 완료했다. GPU와 미디어 초기화 독립성은 P68-06-b 및 P72에서 대조한다.
+
+다음 작업 번호: P72-01-a.
+
 === P71-02-c2 (2026-12-29) ===
 
 현재 작업 번호: P71-02-c2
@@ -11360,6 +11374,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P71-03 | 네 가지 선택 JAR 구성을 새 JVM에서 대조하고 실제 VP8 부호화·복호, DASH·MSE·WebRTC 동작을 검증했다.
 
 - 2026-12-29 | P71-02-c2 | 비디오 문서의 다운로드 버튼을 실제 마우스 입력으로 눌러 저장 바이트와 주소 유지, 손상 영상의 대체 화소를 확인했다.
 
