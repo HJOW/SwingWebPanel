@@ -47,8 +47,39 @@ final class WebGLBuffers {
 
     /** Uniform block indexed bindings. / 균일 블록의 색인 바인딩이다. */
     private Binding[] blocks;
-    /** Current transform feedback output ranges. / 현재 변환 피드백의 출력 구간이다. */
-    private Binding[] feedback;
+    /** Default capture when no script object is bound. / 객체가 연결되지 않았을 때의 기본 기록 상태다. */
+    private final Feedback base = new Feedback(null, this);
+    /** Currently bound capture. / 현재 바인딩한 기록 상태다. */
+    private Feedback capture = base;
+
+    /** Per-object capture state including bindings while paused.
+     * 일시정지 중의 바인딩을 포함한 객체별 기록 상태다. */
+    static final class Feedback extends JsObject {
+        /** Owner of this object. / 객체의 소유자다. */
+        final WebGLBuffers owner;
+        /** Indexed output ranges. / 색인별 출력 구간이다. */
+        Binding[] slots;
+        /** Program used on begin. / 시작할 때 사용한 프로그램이다. */
+        WebGLPrograms.Program program;
+        /** Primitive mode for the capture. / 기록할 기본 도형 형식이다. */
+        int mode;
+        /** Vertices written since begin. / 시작한 뒤 기록한 정점 수다. */
+        int written;
+        /** Whether capture is suspended. / 기록을 일시정지했는지 여부다. */
+        boolean paused;
+        /** Previously bound to the context. / 컨텍스트에 연결한 적이 있는지 여부다. */
+        boolean bound;
+        /** Deleted by the application. / 응용 프로그램이 삭제했는지 여부다. */
+        boolean deleted;
+
+        /** Creates a capture without allocating GPU storage. / GPU 저장소 할당 없이 기록 객체를 만든다.
+         * @param proto script prototype / 스크립트 프로토타입
+         * @param owner buffer table / 버퍼 표 */
+        Feedback(JsObject proto, WebGLBuffers owner) {
+            super(proto);
+            this.owner = owner;
+        }
+    }
 
     /** One indexed range; a zero length represents the whole buffer.
      * 색인 구간 하나이며 길이 0은 버퍼 전체를 뜻한다. */
@@ -88,6 +119,8 @@ final class WebGLBuffers {
         long version;
         /** Vertex and index references in array objects. / 배열 객체의 정점과 인덱스 참조 수다. */
         int refs;
+        /** Active indexed capture references. / 활성 기록 객체에 연결한 횟수다. */
+        int captures;
         /** Deletion requested. / 삭제 요청 여부다. */
         boolean deleted;
         /** Creates an unbound buffer. / 바인딩 전 버퍼를 만든다.
@@ -268,6 +301,9 @@ final class WebGLBuffers {
     JsValue parameter(JsRealm r, int key) {
         if (key == 0x85b5 && (gl.second || arrays != null)) return current == defaults ? Js.NULL : current;
         if (gl.second) {
+            if (key == 0x8e25) return capture == base ? Js.NULL : capture;
+            if (key == 0x8e24) return Js.bool(capture.program != null);
+            if (key == 0x8e23) return Js.bool(capture.paused);
             int target = key == 0x88ed ? 0x88eb : key == 0x88ef ? 0x88ec : key == 0x8a28 ? 0x8a11
                     : key == 0x8c8f ? 0x8c8e : key == 0x8f36 || key == 0x8f37 ? key : 0;
             if (target != 0) {
@@ -432,7 +468,7 @@ final class WebGLBuffers {
         int from = offset(args[2]), to = offset(args[3]), size = offset(args[4]);
         Buffer a = bound(read), b = bound(write);
         if (!valid(read) || !valid(write)) gl.fail(0x500);
-        else if (a == null || b == null || (a.target == 0x8893) != (b.target == 0x8893)) gl.fail(0x502);
+        else if (a == null || b == null || busy(a) || busy(b) || (a.target == 0x8893) != (b.target == 0x8893)) gl.fail(0x502);
         else if (from < 0 || to < 0 || size < 0 || from > a.bytes.length - size || to > b.bytes.length - size
                 || a == b && Math.abs(from - to) < size) gl.fail(0x501);
         else if (size > 0) {
@@ -440,6 +476,140 @@ final class WebGLBuffers {
             b.version++;
         }
     }
+
+    /** Tests for running capture on the bound object. / 바인딩한 객체가 기록 중인지 확인한다.
+     * @return true when recording / 기록 중이면 참 */
+    boolean recording() { return capture.program != null && !capture.paused; }
+
+    /** Tests indexed bindings for a buffer. / 색인 바인딩에 버퍼가 있는지 확인한다.
+     * @param slots bindings / 바인딩
+     * @param b buffer / 버퍼
+     * @return true for a matching slot / 일치하면 참 */
+    private static boolean contains(Binding[] slots, Buffer b) {
+        if (slots == null || b == null) return false;
+        // 일반 바인딩은 색인에 포함하지 않는다.
+        for (Binding slot : slots) if (slot != null && slot.buffer == b) return true;
+        return false;
+    }
+
+    /** Detects conflicting non-feedback uses of one output.
+     * 출력 버퍼를 다른 용도로 동시에 사용하는지 확인한다.
+     * @param b output / 출력
+     * @return true if another target references the buffer / 다른 대상이 참조하면 참 */
+    private boolean conflict(Buffer b) {
+        if (vertices == b || indices == b || contains(blocks, b)) return true;
+        // 피드백 일반 슬롯 자체는 충돌하지 않는다.
+        for (Integer key : extra.keySet()) if (key.intValue() != 0x8c8e && extra.get(key) == b) return true;
+        // 현재 정점 배열에서 참조하는 속성만 확인한다.
+        for (Attribute a : attributes) if (a.buffer == b) return true;
+        return false;
+    }
+
+    /** Protects captured buffers even when an active object is paused and unbound.
+     * 일시정지한 활성 객체의 바인딩이 풀려 있어도 기록 버퍼를 보호한다.
+     * @param b buffer / 버퍼
+     * @return true if data access must fail / 자료 접근을 거부해야 하면 참 */
+    private boolean busy(Buffer b) {
+        return b.captures > 0 || contains(capture.slots, b) && conflict(b);
+    }
+
+    /** Checks conflicts at draw time, including indexed but inactive outputs.
+     * 그리기 직전에 사용하지 않는 색인 출력까지 충돌을 확인한다.
+     * @return true for safe input and output separation / 입출력이 분리되어 있으면 참 */
+    private boolean distinct() {
+        if (capture.slots == null) return true;
+        // 일반 그리기에서도 실제로 사용하는 입력은 출력 슬롯과 겹칠 수 없다.
+        for (int i = 0; i < capture.slots.length; i++) {
+            Binding slot = capture.slots[i];
+            if (slot == null) continue;
+            Buffer b = slot.buffer;
+            if (recording()) {
+                if (conflict(b)) return false;
+            } else {
+                if (contains(blocks, b)) return false;
+                // 사용 중인 정점 입력을 검사한다.
+                for (Attribute a : attributes) if (a.buffer == b && a.enabled) return false;
+            }
+        }
+        return true;
+    }
+
+    /** Processes capture object lifetime and transitions. / 기록 객체의 수명과 상태 전이를 처리한다.
+     * @param bridge script bridge / 스크립트 브리지
+     * @param name method / 메서드
+     * @param args parameters / 인수
+     * @param p current program / 현재 프로그램
+     * @return script result / 스크립트 결과 */
+    private JsValue feedback(DomBridge bridge, String name, JsValue[] args, WebGLPrograms.Program p) {
+        if (name.startsWith("create")) return new Feedback(bridge.getInterface("WebGLTransformFeedback").getPrototype(), this);
+        boolean bind = name.startsWith("bind");
+        if (bind || name.startsWith("delete") || name.startsWith("is")) {
+            int target = bind ? Ops.toInt32(args[0]) : 0;
+            JsValue value = args[bind ? 1 : 0];
+            if (!value.isNullOrUndefined() && !(value instanceof Feedback)) throw JsException.typeError("Expected WebGLTransformFeedback");
+            Feedback f = value instanceof Feedback ? (Feedback)value : base;
+            if (name.startsWith("is")) return Js.bool(f != base && f.owner == this && f.bound && !f.deleted);
+            if (bind && target != 0x8e22) gl.fail(0x500);
+            else if (f.owner != this || bind && (recording() || f.deleted)) gl.fail(0x502);
+            else if (bind) {
+                capture = f;
+                f.bound = true;
+            } else if (f != base && !f.deleted) {
+                if (f.program != null) gl.fail(0x502);
+                else {
+                    if (capture == f) capture = base;
+                    f.deleted = true;
+                    // 삭제 때 객체가 붙들던 저장소 참조를 돌려준다.
+                    if (f.slots != null) {
+                        for (Binding slot : f.slots) if (slot != null) reference(slot.buffer, null);
+                        f.slots = null;
+                    }
+                }
+            }
+        } else if (name.startsWith("begin")) {
+            int mode = Ops.toInt32(args[0]);
+            if (mode != 0 && mode != 1 && mode != 4) gl.fail(0x500);
+            else if (capture.program != null || p == null || !p.linked || p.strides.length == 0
+                    || capture.slots == null || capture.slots.length < p.strides.length) gl.fail(0x502);
+            else {
+                // 출력에 필요한 슬롯 하나라도 빠지면 시작하지 않는다.
+                for (int i = 0; i < p.strides.length; i++) {
+                    if (capture.slots[i] == null) {
+                        gl.fail(0x502);
+                        return Js.UNDEFINED;
+                    }
+                }
+                java.util.HashSet<Buffer> outputs = new java.util.HashSet<Buffer>();
+                // 출력 변수가 없는 슬롯도 같은 버퍼의 서로 다른 구간을 중복으로 지정할 수 없다.
+                for (Binding slot : capture.slots) {
+                    if (slot != null && !outputs.add(slot.buffer)) {
+                        gl.fail(0x502);
+                        return Js.UNDEFINED;
+                    }
+                }
+                capture.program = p;
+                capture.mode = mode;
+                capture.written = 0;
+                p.captures++;
+                // 일시정지하거나 바인딩을 바꿔도 참조를 유지한다.
+                for (Binding slot : capture.slots) if (slot != null) slot.buffer.captures++;
+            }
+        } else if (capture.program == null) gl.fail(0x502);
+        else if (name.startsWith("end")) {
+            capture.program.captures--;
+            capture.program = null;
+            capture.paused = false;
+            // 시작할 때 보존한 참조를 반환한다.
+            for (Binding slot : capture.slots) if (slot != null) slot.buffer.captures--;
+        } else if (name.startsWith("pause")) {
+            if (capture.paused) gl.fail(0x502);
+            else capture.paused = true;
+        } else if (!capture.paused || capture.program != p) gl.fail(0x502);
+        else capture.paused = false;
+        return Js.UNDEFINED;
+    }
+
+
 
     /** Updates or queries a uniform or feedback slot. / 균일 또는 피드백 슬롯을 변경하거나 조회한다.
      * @param name operation / 연산
@@ -457,8 +627,8 @@ final class WebGLBuffers {
         }
         boolean uniform = target == 0x8a11;
         if (uniform && blocks == null) blocks = new Binding[Math.min(256, gl.object(101, 0x8a2f, 0, null))];
-        if (!uniform && feedback == null) feedback = new Binding[gl.object(101, 0x8c8b, 0, null)];
-        Binding[] slots = uniform ? blocks : feedback;
+        if (!uniform && capture.slots == null) capture.slots = new Binding[gl.object(101, 0x8c8b, 0, null)];
+        Binding[] slots = uniform ? blocks : capture.slots;
         if (index < 0 || index >= slots.length) {
             gl.fail(0x501);
             return query ? Js.NULL : Js.UNDEFINED;
@@ -471,12 +641,13 @@ final class WebGLBuffers {
         if (!args[2].isNullOrUndefined() && !(args[2] instanceof Buffer)) throw JsException.typeError("Expected WebGLBuffer");
         Buffer b = args[2] instanceof Buffer ? (Buffer) args[2] : null;
         //  바인딩 뒤 저장소를 할당할 수 있으므로 실제 길이는 소비 시점에 확인한다.
-        if (!accepts(target, b)) gl.fail(0x502);
+        if (!accepts(target, b) || !uniform && capture.program != null) gl.fail(0x502);
         else if (b != null && range && (start < 0 || size <= 0 || (uniform
                 ? start % Math.max(1, gl.object(101, 0x8a34, 0, null)) != 0 : ((start | size) & 3) != 0))) gl.fail(0x501);
         else {
             if (b != null && b.target == 0) b.target = target;
             extra.put(Integer.valueOf(target), b);
+            if (!uniform) reference(slots[index] == null ? null : slots[index].buffer, b);
             slots[index] = b == null ? null : new Binding(b, start, size);
         }
         return Js.UNDEFINED;
@@ -516,7 +687,16 @@ final class WebGLBuffers {
                 if (b == null || b.deleted) return Js.UNDEFINED;
                 if (vertices == b) vertices = null;
                 release(blocks, b);
-                release(feedback, b);
+                if (capture.slots != null && capture.program == null) {
+                    // 현재 객체의 참조를 해제하고 전환해 둔 객체의 구간은 보존한다.
+                    for (int i = 0; i < capture.slots.length; i++) {
+                        Binding slot = capture.slots[i];
+                        if (slot != null && slot.buffer == b) {
+                            reference(b, null);
+                            capture.slots[i] = null;
+                        }
+                    }
+                }
                 // 한 저장소를 읽기·쓰기 등 여러 대상에 연결할 수 있다.
                 while (extra.values().remove(b)) { }
                 if (indices == b) indices = reference(indices, null);
@@ -544,7 +724,7 @@ final class WebGLBuffers {
         byte[] data = query || readback ? null : bytes(args, full);
         Buffer b = bound(target);
         if (!valid(target)) gl.fail(0x500);
-        else if (b == null) gl.fail(0x502);
+        else if (b == null || !query && busy(b)) gl.fail(0x502);
         else if (query) {
             if (param == 0x8764) return Js.num(b.bytes.length);
             if (param == 0x8765) return Js.num(b.usage);
@@ -690,6 +870,10 @@ final class WebGLBuffers {
             gl.fail(0x502);
             return;
         }
+        if (!distinct() || recording() && (indexed || mode != capture.mode)) {
+            gl.fail(0x502);
+            return;
+        }
         if (count == 0 || instances == 0) return;
         long last = (long) first + count - 1;
         if (!indexed && last > Integer.MAX_VALUE) {
@@ -775,6 +959,7 @@ final class WebGLBuffers {
      * @param programs program table / 프로그램 표
      * @return script result / 스크립트 결과 */
     JsValue call(DomBridge bridge, String name, JsValue[] args, WebGLPrograms programs) {
+        if (name.endsWith("TransformFeedback")) return feedback(bridge, name, args, programs.selected());
         if ("getIndexedParameter".equals(name) || "bindBufferRange".equals(name) || "bindBufferBase".equals(name)) {
             return indexed(name, args);
         }

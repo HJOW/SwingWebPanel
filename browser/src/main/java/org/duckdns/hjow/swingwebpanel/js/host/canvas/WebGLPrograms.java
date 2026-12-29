@@ -95,6 +95,8 @@ final class WebGLPrograms {
         int[] blockSizes = new int[0];
         /** Output bytes per vertex at each capture slot. / 각 기록 슬롯의 정점당 바이트 수다. */
         int[] strides = new int[0];
+        /** Active capture count, including paused objects. / 일시정지한 객체를 포함한 활성 기록 수다. */
+        int captures;
         /** Linked vertex slots, including matrix columns. / 행렬 열을 포함한 링크된 정점 위치다. */
         int attributes;
         /** Signed integer vertex inputs of the linked program. / 링크한 프로그램의 부호 있는 정수 입력이다. */
@@ -514,6 +516,10 @@ final class WebGLPrograms {
         }
         if (name.startsWith("getShader") || "shaderSource".equals(name) || "compileShader".equals(name)
                 || "deleteShader".equals(name)) return shader(name, args);
+        if ("useProgram".equals(name) && gl.buffers.recording()) {
+            gl.fail(0x502);
+            return Js.UNDEFINED;
+        }
         if ("useProgram".equals(name) && args[0].isNullOrUndefined()) {
             gl.object(9, 0, 0, null);
             if (current != null && current.deleted) current.release();
@@ -549,7 +555,10 @@ final class WebGLPrograms {
         } else if ("attachShader".equals(name) || "detachShader".equals(name)) {
             attach(p, (Shader) handle(args[1], false, false), name.equals("attachShader"));
         } else if ("getAttachedShaders".equals(name)) return bridge.getRealm().newArray(p.shaders);
-        else if ("linkProgram".equals(name)) link(bridge, p);
+        else if ("linkProgram".equals(name)) {
+            if (p.captures > 0) gl.fail(0x502);
+            else link(bridge, p);
+        }
         else if ("getProgramInfoLog".equals(name)) return Js.str(p.log);
         else if ("validateProgram".equals(name)) gl.object(10, p.id, 0, null);
         else if ("useProgram".equals(name)) {

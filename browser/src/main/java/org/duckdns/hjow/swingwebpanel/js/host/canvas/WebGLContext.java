@@ -75,7 +75,7 @@ final class WebGLContext {
     /** Program and shader state. / 프로그램과 셰이더 상태다. */
     private WebGLPrograms programs;
     /** Vertex and index state. / 정점과 인덱스 상태다. */
-    private WebGLBuffers buffers;
+    WebGLBuffers buffers;
     /** Pixel transfer settings. / 화소 전송 설정이다. */
     private WebGLPixels pixels;
     /** Textures and texture units. / 텍스처와 텍스처 단위다. */
@@ -428,6 +428,7 @@ final class WebGLContext {
         bridge.defineInterface("WebGLProgram", null, WebGLPrograms.Program.class, new String[0]);
         installVersion(bridge, realm, false);
         if (supported(3)) {
+            bridge.defineInterface("WebGLTransformFeedback", null, WebGLBuffers.Feedback.class, new String[0]);
             bridge.defineInterface("WebGLVertexArrayObject", null, WebGLBuffers.VertexArray.class, new String[0]);
             installVersion(bridge, realm, true);
         }
@@ -636,7 +637,9 @@ final class WebGLContext {
                 "createTexture0", "bindTexture2", "activeTexture1", "deleteTexture1", "isTexture1", "texParameteri3", "texParameterf3",
                 "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" },
-                new String[] { "transformFeedbackVaryings3", "getTransformFeedbackVarying2",
+                new String[] { "createTransformFeedback0", "bindTransformFeedback2", "deleteTransformFeedback1", "isTransformFeedback1",
+                "beginTransformFeedback1", "pauseTransformFeedback0", "resumeTransformFeedback0", "endTransformFeedback0",
+                "transformFeedbackVaryings3", "getTransformFeedbackVarying2",
                 "uniformBlockBinding3", "getUniformBlockIndex2", "getUniformIndices2", "getActiveUniforms3",
                 "getActiveUniformBlockParameter3", "getActiveUniformBlockName2", "bindBufferBase3", "bindBufferRange5", "getIndexedParameter2",
                 "getBufferSubData3", "copyBufferSubData5", "vertexAttribDivisor2", "drawArraysInstanced4", "drawElementsInstanced5", "drawRangeElements6",
@@ -761,6 +764,7 @@ final class WebGLContext {
         }
         JsObject proto = bridge.getInterface("WebGL" + name.substring(6)).getPrototype();
         // 복원하면 소유자 객체를 교체하므로 이 핸들은 영구적으로 바인딩할 수 없다.
+        if ("createTransformFeedback".equals(name)) return new WebGLBuffers.Feedback(proto, buffers);
         if ("createBuffer".equals(name)) return new WebGLBuffers.Buffer(proto, buffers);
         if ("createTexture".equals(name)) return new WebGLTextures.Texture(textures, proto, 0);
         if ("createFramebuffer".equals(name)) return new WebGLFramebuffers.Frame(frames, proto, 0);
@@ -887,7 +891,7 @@ final class WebGLContext {
                 return buffers.parameter(r, key);
             }
             if (name.indexOf("ramebuffer") >= 0 || name.indexOf("enderbuffer") >= 0) return frames.call(bridge, name, args);
-            if ("getIndexedParameter".equals(name) || name.indexOf("Buffer") >= 0 || name.startsWith("buffer") || name.indexOf("VertexAttrib") >= 0
+            if (name.endsWith("TransformFeedback") || "getIndexedParameter".equals(name) || name.indexOf("Buffer") >= 0 || name.startsWith("buffer") || name.indexOf("VertexAttrib") >= 0
                     || name.endsWith("VertexArray") || name.startsWith("vertexAttrib") || name.startsWith("draw") || "viewport".equals(name)) {
                 return buffers.call(bridge, name, args, programs);
             }

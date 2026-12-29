@@ -1614,6 +1614,37 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks paused object bindings, program locks and deletion.
+     * 일시정지한 객체의 바인딩과 프로그램 변경 제한, 삭제를 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2FeedbackState() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + CAPTURE
+                    + "var p=build(['unit'],g.SEPARATE_ATTRIBS),f=g.createTransformFeedback(),t=g.TRANSFORM_FEEDBACK,"
+                    + "u=g.TRANSFORM_FEEDBACK_BUFFER,b=g.createBuffer();g.useProgram(p);r.push(f instanceof WebGLTransformFeedback,g.isTransformFeedback(f));"
+                    + "g.bindTransformFeedback(t,f);g.bindBufferBase(u,0,b);g.bufferData(u,64,g.DYNAMIC_DRAW);g.beginTransformFeedback(0);"
+                    + "r.push(g.isTransformFeedback(f),g.getParameter(g.TRANSFORM_FEEDBACK_ACTIVE),g.getError());"
+                    + "g.useProgram(null);r.push(g.getError());g.deleteTransformFeedback(f);r.push(g.getError());"
+                    + "g.pauseTransformFeedback();r.push(g.getParameter(g.TRANSFORM_FEEDBACK_PAUSED));g.bindTransformFeedback(t,null);"
+                    + "r.push(g.getIndexedParameter(g.TRANSFORM_FEEDBACK_BUFFER_BINDING,0)===null,g.getError());"
+                    + "g.bufferData(u,8,g.DYNAMIC_DRAW);r.push(g.getError());g.linkProgram(p);r.push(g.getError());"
+                    + "g.bindTransformFeedback(t,f);g.resumeTransformFeedback();g.endTransformFeedback();g.bindTransformFeedback(t,null);"
+                    + "g.deleteBuffer(b);g.bindTransformFeedback(t,f);r.push(g.getIndexedParameter(g.TRANSFORM_FEEDBACK_BUFFER_BINDING,0)===b);"
+                    + "g.deleteTransformFeedback(f);r.push(g.isTransformFeedback(f),g.getParameter(g.TRANSFORM_FEEDBACK_BINDING)===null,g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,false,true,true,0,1282,1282,true,true,0,1282,1282,true,false,true,0", result, "FeedbackState");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
