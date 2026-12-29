@@ -385,6 +385,7 @@ final class WebGLPrograms {
         int param = "getProgramParameter".equals(name) || "bindAttribLocation".equals(name) ? Ops.toInt32(args[1]) : 0;
         String key = name.endsWith("AttribLocation") ? Ops.toString(args[name.startsWith("bind") ? 2 : 1]) : null;
         Program p = (Program) handle(args[0], true, "deleteProgram".equals(name));
+        if (p == null && "getAttribLocation".equals(name)) return Js.num(-1);
         if (p == null) return name.startsWith("get") ? Js.NULL : Js.UNDEFINED;
         if (key != null) {
             if (key.length() > 256 || !key.matches("[a-zA-Z_0-9.\\[\\]]*")) gl.fail(0x501);

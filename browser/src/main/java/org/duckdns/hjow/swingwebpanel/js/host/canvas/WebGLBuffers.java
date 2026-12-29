@@ -133,7 +133,8 @@ final class WebGLBuffers {
         } else if (value instanceof ArrayBufferObject) {
             raw = (ArrayBufferObject) value;
             length = raw.getByteLength();
-        } else if (sized && !value.isNullOrUndefined()) length = offset(value);
+        } else if (!sized) throw JsException.typeError("Expected buffer data");
+        else if (!value.isNullOrUndefined()) length = offset(value);
         else {
             gl.fail(0x501);
             return null;
@@ -227,15 +228,26 @@ final class WebGLBuffers {
 
     /** Checks every active layout and uploads modified data. / 활성 배치를 모두 확인하고 바뀐 자료를 올린다.
      * @param last maximum vertex index / 최대 정점 인덱스
+     * @param active linked attribute mask / 링크된 속성 마스크
      * @return true when safe to draw / 그려도 되면 참 */
-    private boolean prepare(long last) {
+    private boolean prepare(long last, int active) {
         // 크기 계산은 오버플로를 피하도록 long으로 한다.
         for (int i = 0; i < attributes.length; i++) {
             Attribute a = attributes[i];
             if (!a.enabled) continue;
+            if (a.buffer == null || a.buffer.bytes == null) {
+                gl.fail(0x502);
+                return false;
+            }
+            // 셰이더가 소비하지 않는 배열은 장치에서 비활성화하여 짧은 버퍼를 읽지 않게 한다.
+            if ((active & (1 << i)) == 0) {
+                if (!gl.vertex(21, new int[] { i, 0 }, null)) return false;
+                a.uploaded = -1;
+                continue;
+            }
             int bytes = unit(a.type) * a.size;
             int stride = a.stride == 0 ? bytes : a.stride;
-            if (a.buffer == null || a.buffer.bytes == null || a.offset + stride * last + bytes > a.buffer.bytes.length) {
+            if (a.offset + stride * last + bytes > a.buffer.bytes.length) {
                 gl.fail(0x502);
                 return false;
             }
@@ -293,7 +305,7 @@ final class WebGLBuffers {
                 if (index > last) last = index;
             }
         }
-        if (prepare(last)) gl.vertex(indexed ? 23 : 22, new int[] { mode, count, first, type }, data);
+        if (prepare(last, programs.selected().attributes)) gl.vertex(indexed ? 23 : 22, new int[] { mode, count, first, type }, data);
     }
 
     /** Sets a constant vertex attribute without altering its captured buffer.
@@ -369,7 +381,7 @@ final class WebGLBuffers {
             int unit = unit(type);
             if (unit == 0) gl.fail(0x500);
             else if (size < 1 || size > 4 || stride < 0 || stride > 255 || start < 0) gl.fail(0x501);
-            else if (vertices == null || start % unit != 0 || stride % unit != 0) gl.fail(0x502);
+            else if (vertices == null && start != 0 || start % unit != 0 || stride % unit != 0) gl.fail(0x502);
             else {
                 a.size = size;
                 a.type = type;
