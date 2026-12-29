@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P75-05-b2a (2026-12-29) ===
+
+현재 작업 번호: P75-05-b2a
+
+완료한 내용: 루트 전 모듈과 별도 nativebridge를 각각 JDK 6 빌드 및 JRE 6 회귀 후 로컬 저장소에 설치했다.
+
+변경 파일: 검증 기록만 변경, AGENTS.md, 이 문서.
+
+검증 결과: 20261229-124 기준 mvn -B -o install 11분 54초 성공. 엔진 1008, TLS 134, browser 5003, video 96, PDF 449, desktopapp 78 통과. desktopapp smoke 성공. wasm WPT 2292 통과, 예상 실패 15, 예상 밖 실패 0. 131까지 반영 후 mvn -B -o -pl browser -am -DskipTests install, nativebridge에서 mvn -B -o clean install 24초 성공. 독립 JAR 78 통과·8 건너뜀. 로그 target/nb-default124.log, nb-refresh131.log, nb-standalone131.log.
+
+미해결 사항: 기본 시험 67건과 wasm WPT 90건 건너뜀. 독립 빌드에서 동시 설치·창·Linux·별도 SDK 시험은 선택 사항이다. 이후 변경은 최종 재검증 대상이다.
+
+다음 작업 번호: P74-02-c1.
+
 === P74-02-b4 (2026-12-29) ===
 
 현재 작업 번호: P74-02-b4
@@ -12830,6 +12844,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P75-05-b2a | 루트 전 모듈과 별도 nativebridge를 각각 JDK 6 빌드 및 JRE 6 회귀 후 로컬 저장소에 설치했다.
 
 - 2026-12-29 | P74-02-b4 | 장치가 활성 속성으로 보고하는 내장 정점 ID에는 사용자 정점 배열 위치를 배정하지 않는다.
 

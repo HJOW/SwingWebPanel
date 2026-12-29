@@ -3565,6 +3565,8 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P74-02-b1. WebGLBuffers·WebGLUniforms·WebGLPrograms와 surface.c에서 정수 상수와 정수 포인터를 제공한다. 정수 부호·활성 입력 불일치, 배열 전환 및 읽은 화소와 typed array 형식을 대조한다.
     - [x] P74-02-b2. WebGLBuffers와 surface.c에서 half float 및 압축 2/10/10/10 정점과 정규화, 크기·정렬 오류를 원본 및 자체 시험과 대조한다.
   - [ ] P74-02-c. WebGLBuffers와 surface.c에 정점 제수와 인스턴스 그리기 및 범위 그리기를 추가한다. 인덱스·재시작·복수 인스턴스와 초과 접근을 시험한다.
+    - [ ] P74-02-c1. WebGLBuffers·WebGLContext·CanvasGraphics와 surface.c에서 인스턴스 명령·제수를 연결한다. 정점 배열별 전환, 인스턴스별 화소, 제수를 적용한 용량 검사와 0개 호출을 확인한다.
+    - [ ] P74-02-c2. WebGLBuffers와 surface.c에서 32비트 인덱스와 고정 재시작, drawRangeElements를 검증한다. 상한·역순·잘린 범위와 실제 출력 및 WebGL 1 회귀를 대조한다.
   - [ ] P74-02-d. WebGLBuffers에서 추가 대상과 배열 구간, 버퍼 복사·조회·바인딩 제한을 처리한다. 복사 전후 바이트, 겹침, 정렬 및 삭제를 대조한다.
   - [ ] P74-02-e. WebGLPrograms·WebGLUniforms와 장치에 uniform 블록, 색인 바인딩과 조회를 연결하고 범위 정렬·부족한 버퍼·출력을 검사한다.
   - [ ] P74-02-f. WebGLPrograms·WebGLBuffers와 장치에서 변환 피드백 객체와 출력 변수를 연결한다. 시작·일시정지·재개·종료, 충돌과 기록된 값을 검증한다.
@@ -3592,6 +3594,8 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [ ] P75-05-b. 기본 및 선택 모듈 전체 회귀·예제와 검사 결과를 대조하고 실제 지원 범위와 설정을 양쪽 안내서에 반영한다.
     - [x] P75-05-b1. README.md·README.ko.md와 desktopapp 안내에 독립 빌드·설정·선택 배포와 네 대상의 확인 범위를 명시하고 실제 API·스크립트와 대조한다.
     - [ ] P75-05-b2. 기본 Maven 전체 회귀와 별도 nativebridge 빌드, 예제 실행·선택 설치와 미설치 동작, sourcecheck 및 Swing 창 결과를 변경 뒤 재검증해 기록한다.
+      - [x] P75-05-b2a. 루트 mvn install 전 모듈과 독립 nativebridge clean install을 대조한다. JRE 6 회귀와 생성 JAR의 검사 결과를 기록한다.
+      - [ ] P75-05-b2b. 나머지 제품 변경 뒤 전체 회귀와 패키징, 창과 예제 smoke, 선택 조합과 sourcecheck를 재검증한다.
 
 ## 중간 실행 목표와 다음 작업 선택
 
