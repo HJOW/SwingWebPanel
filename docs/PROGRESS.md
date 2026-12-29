@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-04-b2e3b (2026-12-29) ===
+
+현재 작업 번호: P74-04-b2e3b
+
+완료한 내용: 출력 위치와 잘못된 버퍼 열거값을 구분하고 무효화 범위와 기본 연결 속성 질의 오류를 수정했다.
+
+변경 파일: WebGLFramebuffers, WebGLPageTest, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: BridgeWebGL2AttachmentErrors Windows JRE 6과 Linux JRE 17 각 1/1. SDK negative192 7/10 중 negativebufferapi 29개, negativestateapi 175개와 공통 4개 페이지 통과. sourcecheck 두 파일 및 diff 통과.
+
+미해결 사항: negativefragmentapi의 플래그 기대는 고정 규격과 달라 실패를 유지한다. 텍스처와 정점 배열 두 페이지의 오류는 다음 항목에서 수정한다.
+
+다음 작업 번호: P74-04-b2e3c.
+
 === P74-04-b2e3a (2026-12-29) ===
 
 현재 작업 번호: P74-04-b2e3a
@@ -13670,6 +13684,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-04-b2e3b | 출력 위치와 잘못된 버퍼 열거값을 구분하고 무효화 범위와 기본 연결 속성 질의 오류를 수정했다.
 
 - 2026-12-29 | P74-04-b2e3a | WebGL 2 목적지 알파 포화 혼합과 비트 폭을 생략한 RGB·RGBA의 표본 수 조회를 보완했다.
 

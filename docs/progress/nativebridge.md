@@ -436,3 +436,7 @@ Windows x64 6u45에서 many-draw-calls, multisample-corruption, out-of-bounds-un
 기본 WebGLConformanceTest는 원본을 프레임에 띄우고 SDK 행으로 기록한다. 진단용 `-Dswp.khronos.diagnosticTaskMs=120000`을 별도로 지정하면 해당 루프백 주소를 최상위 문서로 열고 첫 스크립트 바로 앞에 결과 수신 스크립트를 삽입한다. 원본 ZIP과 시험 스크립트 본문은 변경하지 않는다. 이 변형은 문서 구조와 실행 제한이 다르므로 DIAGNOSTIC 행으로 분리하고 기본 결과에 합산하지 않는다. 지정 가능 범위는 1~600000ms다.
 
 2.0.0 task189b에서 vector-dynamic-indexing 15개와 fbocolorbuffer/tex2d_04 1,877,641개가 진단 조건으로 통과했다. uninitialized-test-2는 state184 프레임에서 44개 뒤 시간 초과, finaldata189 원본과 task189b·task189d 진단에서 47개 뒤 2억 단계 한도에 도달했다. 스크립트가 끝나지 않아 successfullyParsed 검사가 실패했으며 나머지 초기화 결과를 추정하지 않는다.
+
+### P74-04-b2e3b 잘못된 대기 플래그 (2026-12-29)
+
+고정 리비전 specs/latest/2.0/index.html의 CLIENT_WAIT_SYNC 절은 SYNC_FLUSH_COMMANDS_BIT 외 비트에 INVALID_OPERATION을 요구한다. 같은 리비전의 sdk/tests/deqp/functional/gles3/es3fNegativeFragmentApiTests.js 중 client_wait_sync는 0x04에 INVALID_VALUE를 기대한다. WebGLQueries와 Windows·Linux BridgeWebGL2AttachmentErrors는 규격의 WAIT_FAILED와 INVALID_OPERATION을 유지한다. SDK 2.0.0 negative192의 negativefragmentapi 20개 통과·1개 실패는 원본 그대로 기록한다.

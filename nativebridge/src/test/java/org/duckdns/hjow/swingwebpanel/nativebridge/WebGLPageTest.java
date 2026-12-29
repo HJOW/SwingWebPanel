@@ -2935,6 +2935,32 @@ public final class WebGLPageTest {
 
 
 
+    /** Tests invalid default names, attachment ranges, and reserved wait flags.
+     * 기본 연결 이름, 장치 한도 밖의 연결과 대기 플래그 오류를 대조한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2AttachmentErrors() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],f=g.FRAMEBUFFER,k=g.COLOR_ATTACHMENT0,s=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);"
+                    + "g.getFramebufferAttachmentParameter(f,g.BACK,g.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);r.push(g.getError());"
+                    + "g.bindFramebuffer(f,g.createFramebuffer());g.drawBuffers([k,g.DEPTH_ATTACHMENT]);r.push(g.getError());"
+                    + "g.drawBuffers([g.BACK]);r.push(g.getError());var a=k+g.getParameter(g.MAX_COLOR_ATTACHMENTS);"
+                    + "g.invalidateFramebuffer(f,[a]);r.push(g.getError());g.invalidateSubFramebuffer(f,[a],0,0,3,3);"
+                    + "r.push(g.getError());g.invalidateFramebuffer(f,[g.BACK]);r.push(g.getError());"
+                    + "r.push(g.clientWaitSync(s,4,0)==g.WAIT_FAILED,g.getError());g.deleteSync(s);"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("1280,1280,1282,1282,1282,1280,true,1282", result, "AttachmentErrors");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

@@ -555,7 +555,8 @@ final class WebGLFramebuffers {
             if (point != 0x405 && point != 0x1801 && point != 0x1802) gl.fail(0x500);
             else if (key == 0x8cd0) return Js.num(gl.hasPlane(point) ? 0x8218 : 0);
             else if (!gl.hasPlane(point) && key == 0x8cd1) return Js.NULL;
-            else if (key < 0x8210 || key > 0x8217 || !gl.hasPlane(point)) gl.fail(0x502);
+            else if (!gl.hasPlane(point)) gl.fail(0x502);
+            else if (key < 0x8210 || key > 0x8217) gl.fail(0x500);
             else return component(read, point == 0x405 ? 0x8ce0 : point == 0x1801 ? 0x8d00 : 0x8d20, key);
             return Js.NULL;
         }
@@ -806,6 +807,11 @@ final class WebGLFramebuffers {
         // 위치가 같은 색상 연결만 지정할 수 있으며 NONE은 그 위치를 끈다.
         for (int i = 0; i < values.length; i++) {
             if (values[i] == 0) continue;
+            // 버퍼 열거값 자체가 잘못된 경우와 올바른 이름을 다른 위치에 사용한 경우를 구별한다.
+            if (values[i] != 0x405 && (values[i] < 0x8ce0 || values[i] >= 0x8ce0 + 32)) {
+                gl.fail(0x500);
+                return;
+            }
             if (values[i] != (frame == null ? 0x405 : 0x8ce0 + i)) {
                 gl.fail(0x502);
                 return;
@@ -830,12 +836,13 @@ final class WebGLFramebuffers {
         JsObject list = (JsObject)args[1];
         double count = Ops.toLength(list.get("length"));
         if (count > 1048576) throw JsException.rangeError("Too many attachments");
-        boolean validDefault = true, validUser = true;
+        boolean validDefault = true, validUser = true, beyond = false;
         // 요소 접근 중의 바인딩 변경을 반영하기 위해 두 대상별로 유효성을 모은다.
         for (int i = 0; i < count; i++) {
             int p = Ops.toInt32(list.get(Integer.toString(i)));
             validDefault &= p >= 0x1800 && p <= 0x1802;
-            validUser &= p == 0x8d00 || p == 0x8d20 || p == 0x821a || p >= 0x8ce0 && p < 0x8ce0 + colors;
+            validUser &= p == 0x8d00 || p == 0x8d20 || p == 0x821a || p >= 0x8ce0 && p < 0x8ce0 + 32;
+            beyond |= p >= 0x8ce0 + colors && p < 0x8ce0 + 32;
         }
         boolean negative = false;
         if (sub) {
@@ -848,6 +855,7 @@ final class WebGLFramebuffers {
         if (target != 0x8d40 && target != 0x8ca8 && target != 0x8ca9) gl.fail(0x500);
         else if (negative) gl.fail(0x501);
         else if (f == null ? !validDefault : !validUser) gl.fail(0x500);
+        else if (f != null && beyond) gl.fail(0x502);
     }
 
     /** Dispatches framebuffer and renderbuffer operations. / 프레임버퍼와 렌더버퍼 연산을 처리한다.
