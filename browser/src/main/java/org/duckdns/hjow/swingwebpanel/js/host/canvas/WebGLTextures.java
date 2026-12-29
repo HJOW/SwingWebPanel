@@ -22,7 +22,7 @@ final class WebGLTextures {
     private final WebGLPixels pixels;
     /** Image source lookup. / 이미지 원본 조회 담당이다. */
     private final CanvasBindings bindings;
-    /** Per-unit bindings for 2D and cube targets. / 단위별 2D와 큐브 바인딩이다. */
+    /** Bindings by unit and target. / 단위와 대상별 바인딩이다. */
     private final Texture[][] units;
     /** Active unit index. / 활성 단위 인덱스다. */
     private int active;
@@ -115,6 +115,21 @@ final class WebGLTextures {
          * @param type transfer type / 전송 종류
          * @param storage internal format / 내부 형식 */
         Level(int w, int h, int format, int type, int storage) {
+            this(w, h, format, type, storage, 1);
+        }
+
+        /** Slice count. / 층 수다. */
+        final int depth;
+
+        /** Records a texture volume or array. / 입체 또는 배열 텍스처를 기록한다.
+         * @param w width / 너비
+         * @param h height / 높이
+         * @param format transfer format / 전송 형식
+         * @param type transfer type / 전송 종류
+         * @param storage internal format / 내부 형식
+         * @param depth slice count / 층 수 */
+        Level(int w, int h, int format, int type, int storage, int depth) {
+            this.depth = depth;
             this.storage = storage;
             width = w;
             height = h;
@@ -132,7 +147,7 @@ final class WebGLTextures {
         this.pixels = pixels;
         floatCaps = gl.object(106, 0, 0, null);
         this.bindings = bindings;
-        units = new Texture[Math.max(1, Math.min(32, gl.object(58, 0x8b4d, 0, null)))][2];
+        units = new Texture[Math.max(1, Math.min(32, gl.object(58, 0x8b4d, 0, null)))][gl.second ? 4 : 2];
     }
 
     /** Device support for float storage and linear filtering. / 장치의 실수 저장·선형 필터 지원 표시다. */
@@ -200,7 +215,7 @@ final class WebGLTextures {
     private boolean complete(Texture t) {
         if (t.base > 12 || t.base > t.max) return false;
         Level base = t.levels[t.base];
-        if (base == null || base.width == 0 || base.height == 0) return false;
+        if (base == null || base.width == 0 || base.height == 0 || base.depth == 0) return false;
         if (((gl.second ? WebGLFormats.fullFloat(base.storage) : base.type == 0x1406) && linear == null
                 || WebGLFormats.integer(base.storage) != 0 || WebGLFormats.depth(base.storage) && t.compare == 0)
                 && (t.mag != 0x2600 || t.min != 0x2600 && t.min != 0x2700)) return false;
@@ -208,13 +223,14 @@ final class WebGLTextures {
         if (!gl.second && (Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
                 && (mips || t.wrapS != 0x812f || t.wrapT != 0x812f)) return false;
         // 모든 면에서 축소 필터가 읽을 수 있는 단계를 확인한다.
-        for (int i = 0; i < (t.target == 0xde1 ? 1 : 6); i++) {
-            int w = base.width, h = base.height;
-            // 두 축이 모두 1인 마지막 단계까지 누락되면 안 된다.
+        for (int i = 0; i < (t.target == 0x8513 ? 6 : 1); i++) {
+            int w = base.width, h = base.height, d = base.depth;
+            // 배열의 층 수는 유지하고 입체 텍스처의 깊이는 매 단계에서 줄인다.
             for (int j = t.base; ; j++) {
                 Level l = t.levels[i * 13 + j];
-                if (l == null || l.width != w || l.height != h || l.storage != base.storage || l.type != base.type) return false;
-                if (!mips || j == t.max || w == 1 && h == 1) break;
+                if (l == null || l.width != w || l.height != h || l.depth != d || l.storage != base.storage || l.type != base.type) return false;
+                if (!mips || j == t.max || w == 1 && h == 1 && (t.target != 0x806f || d == 1)) break;
+                if (t.target == 0x806f) d = Math.max(1, d / 2);
                 w = Math.max(1, w / 2);
                 h = Math.max(1, h / 2);
             }
@@ -265,7 +281,7 @@ final class WebGLTextures {
             if (targets[i] == 0) continue;
             Texture t = units[i][targets[i] - 1];
             if (t != null && !complete(t)) {
-                hidden[changed++] = 2 * i + targets[i] - 1;
+                hidden[changed++] = 4 * i + targets[i] - 1;
                 if (!gl.vertex(53, new int[] { 0x84c0 + i, 0 }, null)
                         || !gl.vertex(52, new int[] { t.target, 0 }, null)) {
                     restore();
@@ -282,8 +298,8 @@ final class WebGLTextures {
         // 원래 활성 단위는 마지막에 복구한다.
         while (changed > 0) {
             int pair = hidden[--changed];
-            Texture t = units[pair / 2][pair % 2];
-            gl.object(53, 0x84c0 + pair / 2, 0, null);
+            Texture t = units[pair / 4][pair % 4];
+            gl.object(53, 0x84c0 + pair / 4, 0, null);
             gl.object(52, t.target, t.id, null);
         }
         gl.object(53, 0x84c0 + active, 0, null);
@@ -295,8 +311,8 @@ final class WebGLTextures {
     JsValue get(int key) {
         if (key == 0x84e0) return Js.num(0x84c0 + active);
 
-        if (key == 0x8069 || key == 0x8514) {
-            Texture t = units[active][key == 0x8069 ? 0 : 1];
+        if (key == 0x8069 || key == 0x8514 || gl.second && (key == 0x806a || key == 0x8c1d)) {
+            Texture t = units[active][key == 0x8069 ? 0 : key == 0x8514 ? 1 : key == 0x806a ? 2 : 3];
             return t == null ? Js.NULL : t;
         }
         if (key == 0x8b4d) return Js.num(units.length);
@@ -305,15 +321,25 @@ final class WebGLTextures {
         return null;
     }
 
+    /** Maps each legal binding point to its own slot. / 연결 대상별 슬롯을 찾는다.
+     * @param target binding point / 연결 대상
+     * @return slot or minus one / 슬롯 또는 -1 */
+    private int point(int target) {
+        if (target == 0x0de1) return 0;
+        if (target == 0x8513) return 1;
+        if (gl.second && target == 0x806f) return 2;
+        return gl.second && target == 0x8c1a ? 3 : -1;
+    }
+
     /** Resolves the bound target. / 연결한 대상을 확인한다.
      * @param target binding target / 대상
      * @return bound object or null / 연결 객체 또는 null */
     private Texture binding(int target) {
-        if (target != 0x0de1 && target != 0x8513) {
+        if (point(target) < 0) {
             gl.fail(0x500);
             return null;
         }
-        Texture texture = units[active][target == 0x0de1 ? 0 : 1];
+        Texture texture = units[active][point(target)];
         if (texture == null) gl.fail(0x502);
         return texture;
     }
@@ -321,7 +347,11 @@ final class WebGLTextures {
     /** Accounts for one level. / 한 단계의 크기를 계산한다.
      * @param level existing level or null / 이전 단계 또는 null
      * @return byte charge / 예약량 */
-    private int charge(Level level) { return level == null ? 0 : level.width * level.height * (level.type == 0x1406 ? 16 : WebGLFormats.reserve(level.storage)); }
+    private int charge(Level level) {
+        if (level == null) return 0;
+        long bytes = (long)level.width * level.height * level.depth * (level.type == 0x1406 ? 16 : WebGLFormats.reserve(level.storage));
+        return (int)Math.min(BUDGET + 1, bytes);
+    }
 
     /** Generates and accounts for the complete mip chain. / 전체 밉 체인을 만들고 크기를 반영한다.
      * @param texture bound texture / 연결한 텍스처 */
@@ -330,7 +360,7 @@ final class WebGLTextures {
             gl.fail(0x502);
             return;
         }
-        int faces = texture.target == 0x0de1 ? 1 : 6;
+        int faces = texture.target == 0x8513 ? 6 : 1;
         Level[] next = texture.levels.clone();
         int total = reserved;
         // 큐브의 모든 면이 같은 기본 크기와 형식을 가져야 한다.
@@ -340,7 +370,7 @@ final class WebGLTextures {
             // WebGL 1의 EXT_sRGB 형식에서는 ES 3 드라이버가 허용해도 자동 밉맵을 생성하지 않는다.
             if (base == null || WebGLFormats.integer(base.storage) != 0 || WebGLFormats.depth(base.storage)
                     || base.storage == 0x8c3a || base.storage == 0x8c3d || base.type == 0x1406 || base.type == 0x140b || base.type == 0x1400
-                    || base.width == 0 || base.height == 0 || base.storage == 0x8c41
+                    || base.width == 0 || base.height == 0 || base.depth == 0 || base.storage == 0x8c41
                     || !gl.second && (base.format == 0x8c40 || base.format == 0x8c42
                     || Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
                     || base.width != next[texture.base].width || base.height != next[texture.base].height
@@ -350,8 +380,10 @@ final class WebGLTextures {
             }
             // 각 축이 1이 될 때까지 반씩 줄인다.
             for (int level = 1; texture.base + level <= Math.min(12, texture.max)
-                    && ((base.width >> (level - 1)) > 1 || (base.height >> (level - 1)) > 1); level++) {
-                Level mip = new Level(Math.max(1, base.width >> level), Math.max(1, base.height >> level), base.format, base.type, base.storage);
+                    && ((base.width >> (level - 1)) > 1 || (base.height >> (level - 1)) > 1
+                    || texture.target == 0x806f && (base.depth >> (level - 1)) > 1); level++) {
+                Level mip = new Level(Math.max(1, base.width >> level), Math.max(1, base.height >> level), base.format, base.type, base.storage,
+                        texture.target == 0x806f ? Math.max(1, base.depth >> level) : base.depth);
                 total += charge(mip) - charge(next[start + level]);
                 next[start + level] = mip;
             }
@@ -427,9 +459,15 @@ final class WebGLTextures {
      * @param bpp bytes per pixel / 화소당 바이트
      * @param type element type / 원소 형식
      * @param sub partial update / 부분 갱신 여부
+     * @param depth slice count or minus one for 2D / 층 수 또는 2D의 경우 -1
      * @param offset starting element or buffer byte / 시작 원소 또는 버퍼 바이트
      * @return initialized bytes or null / 초기화한 자료 또는 null */
-    private byte[] typed(JsValue input, int format, int w, int h, int bpp, int type, boolean sub, long offset) {
+    private byte[] typed(JsValue input, int format, int w, int h, int bpp, int type, boolean sub, long offset, int depth) {
+        int slices = depth < 0 ? 1 : depth;
+        if (depth >= 0 && !input.isNullOrUndefined() && (pixels.flip || pixels.multiply)) {
+            gl.fail(0x502);
+            return null;
+        }
         WebGLBuffers.Buffer pbo = gl.second ? gl.buffers.bound(0x88ec) : null;
         int row = w * bpp, start, length;
         byte[] data;
@@ -448,7 +486,7 @@ final class WebGLTextures {
             data = pbo.bytes;
             length = data.length - start;
         } else if (input.isNullOrUndefined()) {
-            if (!sub) return new byte[row * h];
+            if (!sub) return new byte[row * h * slices];
             gl.fail(0x501);
             return null;
         } else {
@@ -469,13 +507,18 @@ final class WebGLTextures {
             start = view.getByteOffset() + (int)skip;
             length = view.getByteLength() - (int)skip;
         }
-        int[] rows = pixels.rows(false, w, h, bpp, length);
+        int[] rows = pixels.rows(false, w, h, bpp, length, depth);
         if (rows == null) return null;
-        byte[] result = new byte[row * h];
-        // 마지막 행 뒤의 패딩은 필요하지 않다.
-        for (int i = 0; i < h; i++) {
-            int pos = (pixels.flip ? h - i - 1 : i) * row;
-            System.arraycopy(data, start + rows[0] + rows[1] * i, result, pos, row);
+        byte[] result = new byte[row * h * slices];
+        if (result.length == 0) return result;
+        // 층 사이의 패딩은 전송할 자료에서 제외한다.
+        for (int z = 0; z < slices; z++) {
+            int origin = start + rows[0] + z * rows[2];
+            // 마지막 행 뒤의 패딩은 필요하지 않다.
+            for (int i = 0; i < h; i++) {
+                int pos = (z * h + (pixels.flip ? h - i - 1 : i)) * row;
+                System.arraycopy(data, origin + rows[1] * i, result, pos, row);
+            }
         }
         boolean hasAlpha = format == 0x1908 || format == 0x190a || format == 0x8c42 || format == 0x8d99;
         if (pixels.multiply && hasAlpha && type == 0x140b) {
@@ -617,25 +660,29 @@ final class WebGLTextures {
     /** Checks the selected subresource before uploading. / 업로드 전에 선택한 하위 자원을 확인한다.
      * @param bridge realm / 영역
      * @param sub partial upload / 부분 업로드
+     * @param volume uses a slice count / 층 수 사용 여부
      * @param args script arguments / 스크립트 인수 */
-    private void upload(DomBridge bridge, boolean sub, JsValue[] args) {
-        boolean dom = args.length == (sub ? 7 : 6);
+    private void upload(DomBridge bridge, boolean sub, JsValue[] args, boolean volume) {
+        boolean dom = !volume && args.length == (sub ? 7 : 6);
         if (!dom && args.length < 9) throw JsException.typeError("Invalid texture overload");
         int face = Ops.toInt32(args[0]), level = Ops.toInt32(args[1]);
         int internal = sub ? 0 : Ops.toInt32(args[2]);
         int x = sub ? Ops.toInt32(args[2]) : 0, y = sub ? Ops.toInt32(args[3]) : 0;
-        int w = dom ? 0 : Ops.toInt32(args[sub ? 4 : 3]), h = dom ? 0 : Ops.toInt32(args[sub ? 5 : 4]);
-        int border = dom || sub ? 0 : Ops.toInt32(args[5]);
-        int at = dom ? (sub ? 4 : 3) : 6;
+        int z = volume && sub ? Ops.toInt32(args[4]) : 0;
+        int index = sub ? (volume ? 5 : 4) : 3;
+        int w = dom ? 0 : Ops.toInt32(args[index]), h = dom ? 0 : Ops.toInt32(args[index + 1]);
+        int depth = volume ? Ops.toInt32(args[index + 2]) : 1;
+        int border = dom || sub ? 0 : Ops.toInt32(args[volume ? 6 : 5]);
+        int at = dom ? (sub ? 4 : 3) : volume ? (sub ? 8 : 7) : 6;
         int format = Ops.toInt32(args[at]), type = Ops.toInt32(args[at + 1]);
         JsValue source = args[at + 2];
         boolean explicit = !dom && gl.second && source instanceof JsObject && !(source instanceof TypedArrayObject)
                 && !(source instanceof org.duckdns.hjow.swingwebpanel.js.builtins.typed.DataViewObject);
-        long offset = !gl.second || dom ? 0 : source instanceof TypedArrayObject && args.length > 9 ? Ops.toUint32(args[9])
+        long offset = !gl.second || dom ? 0 : source instanceof TypedArrayObject && args.length > at + 3 ? Ops.toUint32(args[at + 3])
                 : !(source instanceof JsObject) && !source.isNullOrUndefined() ? WebGLBuffers.offset(source) : 0;
         CanvasImage image = null;
         if (dom || explicit) {
-            if (gl.second && gl.buffers.bound(0x88ec) != null) {
+            if (volume || gl.second && gl.buffers.bound(0x88ec) != null) {
                 gl.fail(0x502);
                 return;
             }
@@ -665,7 +712,7 @@ final class WebGLTextures {
             }
         }
         boolean cube = face >= 0x8515 && face <= 0x851a;
-        if (!cube && face != 0x0de1) {
+        if (volume ? point(face) < 2 : !cube && face != 0x0de1) {
             gl.fail(0x500);
             return;
         }
@@ -678,13 +725,16 @@ final class WebGLTextures {
                 return;
             }
         }
-        if (level < 0 || level > 12 || border != 0 || w < 0 || h < 0 || w > (4096 >> level) || h > (4096 >> level)
+        int limit = face == 0x806f ? Math.min(4096, gl.object(101, 0x8073, 0, null)) : 4096;
+        int layers = face == 0x8c1a ? Math.min(4096, gl.object(101, 0x88ff, 0, null)) : limit >> level;
+        if (level < 0 || level > 12 || border != 0 || w < 0 || h < 0 || w > (limit >> level) || h > (limit >> level)
+                || volume && ((limit >> level) == 0 || z < 0 || depth < 0 || depth > layers)
                 || x < 0 || y < 0 || !sub && cube && w != h
                 || !gl.second && !sub && level > 0 && (Integer.bitCount(w) > 1 || Integer.bitCount(h) > 1)) {
             gl.fail(0x501);
             return;
         }
-        Texture texture = binding(cube ? 0x8513 : 0x0de1);
+        Texture texture = binding(cube ? 0x8513 : face);
         if (texture == null) return;
         int slot = (cube ? (face - 0x8515) * 13 : 0) + level;
         Level old = texture.levels[slot];
@@ -692,7 +742,7 @@ final class WebGLTextures {
             int storage = sub && old != null ? old.storage : internal;
             bpp = WebGLFormats.bytes(storage, format, type, image != null);
             if (bpp < 0 && storage == format) bpp = size(format, type);
-            if (bpp <= 0) {
+            if (bpp <= 0 || face == 0x806f && WebGLFormats.depth(storage)) {
                 gl.fail(0x502);
                 return;
             }
@@ -701,13 +751,13 @@ final class WebGLTextures {
             gl.fail(0x502);
             return;
         }
-        if (sub && (x > old.width - w || y > old.height - h)) {
+        if (sub && (x > old.width - w || y > old.height - h || z > old.depth - depth)) {
             gl.fail(0x501);
             return;
         }
-        Level next = sub ? old : new Level(w, h, format, type, internal);
+        Level next = sub ? old : new Level(w, h, format, type, internal, depth);
         int total = reserved - charge(old) + charge(next);
-        if (total > BUDGET) {
+        if (total > BUDGET || (long)w * h * depth * bpp > BUDGET) {
             gl.fail(0x505);
             return;
         }
@@ -724,7 +774,7 @@ final class WebGLTextures {
         else if (channels == 0x8d98) channels = 0x1907;
         else if (channels == 0x8d99) channels = 0x1908;
         byte[] bytes = image != null ? convert(image, channels, type, bpp, w, h, DomBridge.targetOf(source, ImageBitmapValue.class) != null)
-                : typed(source, format, w, h, bpp, type, sub, offset);
+                : typed(source, format, w, h, bpp, type, sub, offset, volume ? depth : -1);
         // 일부 ES 장치가 ALPHA 실수 저장을 거부하므로 실제 저장은 동일한 (0,0,0,A) 표본을 갖는 RGBA로 한다.
         if (bytes != null && format == 0x1906 && type == 0x1406) {
             byte[] expanded = new byte[bytes.length * 4];
@@ -738,7 +788,10 @@ final class WebGLTextures {
         // 기존 크기와 형식이 일치하는 전체 면일 때만 같은 저장 형식으로 다시 정의한다.
         boolean replaceFace = sub && cube && x == 0 && y == 0 && w == old.width && h == old.height;
         int op = sub && !replaceFace ? 56 : 55;
-        if (op == 55 && next.storage != next.format) {
+        if (volume) {
+            op = sub ? 132 : 131;
+            command = new int[] { face, level, x, y, w, h, format, type, sub || next.storage == next.format ? 0 : next.storage, z, depth };
+        } else if (op == 55 && next.storage != next.format) {
             op = 113;
             command = new int[] { face, level, x, y, w, h, format, type, next.storage };
         }
@@ -860,8 +913,8 @@ final class WebGLTextures {
             count++;
             return new Texture(this, bridge.getInterface("WebGLTexture").getPrototype(), id);
         }
-        if ("texImage2D".equals(name) || "texSubImage2D".equals(name)) {
-            upload(bridge, "texSubImage2D".equals(name), args);
+        if (name.startsWith("texImage") || name.startsWith("texSubImage")) {
+            upload(bridge, name.startsWith("texSub"), args, name.endsWith("3D"));
             return Js.UNDEFINED;
         }
         if ("activeTexture".equals(name)) {
@@ -879,11 +932,11 @@ final class WebGLTextures {
             if ("isTexture".equals(name)) return Js.bool(t != null && t.owner == this && t.id != 0 && t.target != 0);
             if (t != null && t.owner != this) gl.fail(0x502);
             else if (bind) {
-                if (target != 0x0de1 && target != 0x8513) gl.fail(0x500);
+                if (point(target) < 0) gl.fail(0x500);
                 else if (t != null && (t.id == 0 || t.target != 0 && t.target != target)) gl.fail(0x502);
                 else if (gl.vertex(52, new int[] { target, t == null ? 0 : t.id }, null)) {
                     if (t != null) t.target = target;
-                    units[active][target == 0x0de1 ? 0 : 1] = t;
+                    units[active][point(target)] = t;
                 }
             } else if (t != null && t.id != 0) {
                 gl.object(51, t.id, 0, null);
@@ -892,8 +945,7 @@ final class WebGLTextures {
                 reference(t, 0);
                 // 모든 단위에서 삭제한 텍스처를 해제한다.
                 for (Texture[] pair : units) {
-                    if (pair[0] == t) pair[0] = null;
-                    if (pair[1] == t) pair[1] = null;
+                    if (t.target != 0 && pair[point(t.target)] == t) pair[point(t.target)] = null;
                 }
             }
             return Js.UNDEFINED;

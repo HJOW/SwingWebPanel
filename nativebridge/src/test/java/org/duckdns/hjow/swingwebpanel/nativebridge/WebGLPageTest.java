@@ -2034,6 +2034,42 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks slice strides, subimage bounds, mip levels and buffer offsets.
+     * 층 간격과 부분 영역, 밉 단계와 버퍼 위치를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Volume() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],u=g.UNSIGNED_BYTE,f=g.RGBA,b=g.PIXEL_UNPACK_BUFFER;"
+                    + "function check(t,s,z,k){var a=g.createTexture(),v=new Uint8Array(49);g.bindTexture(t,a);"
+                    + "program(g,'uniform highp '+s+' tex;void main(){color=texture(tex,vec3(.5,.5,'+z+'));}');"
+                    + "g.texParameteri(t,g.TEXTURE_MAG_FILTER,g.NEAREST);g.texParameteri(t,g.TEXTURE_MIN_FILTER,g.NEAREST);"
+                    + "v.set([255,0,0,255],29);v.set([0,255,0,255],45);r.push(g.getParameter(k)===a);"
+                    + "function skip(n){g.pixelStorei(g.UNPACK_ROW_LENGTH,n*2);g.pixelStorei(g.UNPACK_IMAGE_HEIGHT,n*2);"
+                    + "g.pixelStorei(g.UNPACK_SKIP_ROWS,n);g.pixelStorei(g.UNPACK_SKIP_IMAGES,n);g.pixelStorei(g.UNPACK_SKIP_PIXELS,n)}"
+                    + "skip(1);g.texImage3D(t,0,g.RGBA8,1,1,2,0,f,u,v,1);r.push(g.getError(),pixel());"
+                    + "g.texImage3D(t,0,g.RGBA8,1,1,2,0,f,u,v,2);r.push(g.getError());"
+                    + "g.pixelStorei(g.UNPACK_IMAGE_HEIGHT,2147483647);g.pixelStorei(g.UNPACK_SKIP_IMAGES,2147483647);"
+                    + "g.texImage3D(t,0,g.RGBA8,1,1,2,0,f,u,v);r.push(g.getError());skip(0);"
+                    + "g.bindBuffer(b,g.createBuffer());g.bufferData(b,v,g.STATIC_DRAW);g.texSubImage3D(t,0,0,0,1,1,1,1,f,u,29);"
+                    + "g.bindBuffer(b,null);g.generateMipmap(t);g.texParameteri(t,g.TEXTURE_MIN_FILTER,g.NEAREST_MIPMAP_NEAREST);"
+                    + "r.push(pixel(),g.getError());g.texSubImage3D(t,0,0,0,2,1,1,1,f,u,v);r.push(g.getError());"
+                    + "g.deleteTexture(a);r.push(g.getParameter(k)===null)}check(g.TEXTURE_3D,'sampler3D','.75',g.TEXTURE_BINDING_3D);"
+                    + "check(g.TEXTURE_2D_ARRAY,'sampler2DArray','1.',g.TEXTURE_BINDING_2D_ARRAY);"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,0,0.255.0.255,1282,1282,255.0.0.255,0,1281,true,true,0,0.255.0.255,1282,1282,255.0.0.255,0,1281,true", result, "Volume");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

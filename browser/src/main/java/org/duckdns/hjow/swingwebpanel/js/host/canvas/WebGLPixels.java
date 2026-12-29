@@ -56,17 +56,34 @@ final class WebGLPixels {
      * @param available accessible bytes / 사용할 수 있는 바이트
      * @return byte offset and pitch, or null on failure / 시작 위치와 행 간격 또는 실패 시 null */
     int[] rows(boolean reading, int w, int h, int unit, int available) {
+        return rows(reading, w, h, unit, available, -1);
+    }
+
+    /** Validates the last row of the last slice before computing byte strides.
+     * 바이트 간격 계산 전에 마지막 층의 마지막 행까지 확인한다.
+     * @param reading pack direction / 읽기 여부
+     * @param w width / 너비
+     * @param h height / 높이
+     * @param unit bytes per pixel / 화소당 바이트
+     * @param available accessible bytes / 사용 가능 바이트
+     * @param depth slices or minus one for 2D / 층 수 또는 2D의 경우 -1
+     * @return offset and row and slice strides / 시작 위치와 행 및 층 간격 */
+    int[] rows(boolean reading, int w, int h, int unit, int available, int depth) {
         int i = reading ? 0 : 3, alignment = reading ? pack : unpack;
         long width = layout[i] == 0 ? w : layout[i];
         long row = (long) w * unit, pitch = (width * unit + alignment - 1) / alignment * alignment;
         long count = (long) layout[i + 1] + h - 1, skip = (long) layout[i + 2] * unit;
-        if (available < 0 || width < (long)layout[i + 2] + w
-                || w > 0 && h > 0 && (skip + row > available || count > (available - skip - row) / pitch)) {
+        long image = layout[7] == 0 ? h : layout[7];
+        long first = depth < 0 ? 0 : layout[6] * image;
+        if (depth > 0) count += first + (depth - 1L) * image;
+        if (available < 0 || width < (long)layout[i + 2] + w || depth >= 0 && image < (long)layout[4] + h
+                || depth != 0 && w > 0 && h > 0 && (skip + row > available || count > (available - skip - row) / pitch)) {
             gl.fail(0x502);
             return null;
         }
-        if (w == 0 || h == 0) return new int[2];
-        return new int[] { (int)(layout[i + 1] * pitch + skip), h == 1 ? 0 : (int)pitch };
+        if (w == 0 || h == 0 || depth == 0) return new int[3];
+        return new int[] { (int)((first + layout[i + 1]) * pitch + skip), h == 1 ? 0 : (int)pitch,
+                depth <= 1 ? 0 : (int)(image * pitch) };
     }
 
     /** Queries a pixel parameter. / 화소 매개변수를 조회한다.

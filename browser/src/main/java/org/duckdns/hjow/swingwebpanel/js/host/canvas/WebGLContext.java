@@ -637,7 +637,7 @@ final class WebGLContext {
                 "createTexture0", "bindTexture2", "activeTexture1", "deleteTexture1", "isTexture1", "texParameteri3", "texParameterf3",
                 "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" },
-                new String[] { "clearBufferiv3", "clearBufferuiv3", "clearBufferfv3", "clearBufferfi4",
+                new String[] { "texImage3Da", "texSubImage3Db", "clearBufferiv3", "clearBufferuiv3", "clearBufferfv3", "clearBufferfi4",
                 "createTransformFeedback0", "bindTransformFeedback2", "deleteTransformFeedback1", "isTransformFeedback1",
                 "beginTransformFeedback1", "pauseTransformFeedback0", "resumeTransformFeedback0", "endTransformFeedback0",
                 "transformFeedbackVaryings3", "getTransformFeedbackVarying2",
@@ -649,7 +649,7 @@ final class WebGLContext {
                 "getFragDataLocation2", "uniform1ui2", "uniform2ui3", "uniform3ui4", "uniform4ui5",
                 "uniform1uiv2", "uniform2uiv2", "uniform3uiv2", "uniform4uiv2",
                 "uniformMatrix2x3fv3", "uniformMatrix2x4fv3", "uniformMatrix3x2fv3", "uniformMatrix3x4fv3", "uniformMatrix4x2fv3", "uniformMatrix4x3fv3" })) {
-            final int count = entry.charAt(entry.length() - 1) - '0';
+            final int count = Character.digit(entry.charAt(entry.length() - 1), 16);
             final String name = entry.substring(0, entry.length() - 1);
             proto.defineData(name, realm.newFunction(name, count, new NativeFunction.Call() {
                 /** Validates the receiver and dispatches. / 수신자를 확인한 뒤 실행한다. */

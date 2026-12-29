@@ -3601,7 +3601,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
         - [x] P74-03-a3d2. WebGLFramebuffers·surface.c에서 깊이·스텐실 연결, 삭제·수명과 렌더버퍼 형식을 대조한다. 깊이 검사 및 그리기 중 피드백을 확인한다.
   - [ ] P74-03-b. 3D·배열 및 불변 텍스처와 샘플러의 생성·전송·복사·질의를 검증한다.
     - [ ] P74-03-b1. WebGLTextures·WebGLPixels·surface.c에 3D와 2D 배열 대상, texImage3D·texSubImage3D, 행·이미지 건너뜀과 층 선택을 구현한다. tex-unpack-params 원본 3개와 층별 표본을 대조한다.
-      - [ ] P74-03-b1i. WebGLTextures·WebGLPixels·WebGLContext와 surface.c에서 TEXTURE_3D 및 TEXTURE_2D_ARRAY의 형식 배열·픽셀 버퍼 업로드와 층별 밉맵 검사를 연결한다. 층별 표본 및 건너뛰기, 초과 위치를 확인한다.
+      - [x] P74-03-b1i. WebGLTextures·WebGLPixels·WebGLContext와 surface.c에서 TEXTURE_3D 및 TEXTURE_2D_ARRAY의 형식 배열·픽셀 버퍼 업로드와 층별 밉맵 검사를 연결한다. 층별 표본 및 건너뛰기, 초과 위치를 확인한다.
       - [ ] P74-03-b1ii. WebGLTextures의 DOM 이미지 층별 잘라내기와 WebGLFramebuffers의 framebufferTextureLayer를 연결한다. 각 층의 실제 화소와 원본 tex-unpack-params 세 페이지를 비교한다.
     - [ ] P74-03-b2. WebGLTextures와 장치에 texStorage2D·3D와 불변 단계 질의, 부분 갱신·복사 제한을 구현한다. 재할당 실패와 밉맵·층별 결과를 확인한다.
     - [ ] P74-03-b3. WebGLContext·WebGLTextures와 장치에 샘플러의 생성·바인딩·설정·삭제를 구현하고 단위별 표본, 필터 제한, 문맥 복원 후 무효화를 확인한다.
