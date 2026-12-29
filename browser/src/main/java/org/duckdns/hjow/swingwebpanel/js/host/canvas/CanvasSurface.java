@@ -601,6 +601,8 @@ public final class CanvasSurface {
      * @return the image, or null if the bitmap is empty / 이미지. 비트맵이 비었으면 null
      */
     public synchronized CanvasImage image(boolean copy) {
+        // drawImage·인코딩·비트맵 전송은 합성 작업이 오기 전이라도 현재의 장치 화소를 읽어야 한다.
+        if (graphics != null) graphics.resolve();
         // 전달된 화소 배열은 스크립트의 그리기 연산으로 바뀌지 않는다.
         if (transferredImage != null) {
             return transferredImage;

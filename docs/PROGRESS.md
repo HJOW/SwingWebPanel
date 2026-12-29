@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d8d2·c3 (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d8d2·c3
+
+완료한 내용: 기본 프레임버퍼의 연속 draw를 합쳐 게시하고 동기 이미지 접근과 사용자 프레임버퍼 전환 전에는 먼저 반영한다.
+
+변경 파일: CanvasGraphics, CanvasSurface, WebGLContext, AGENTS.md, 이 문서.
+
+검증 결과: JDK 6 Canvas Maven install 성공, sourcecheck 4파일 위반 0. Windows JRE 6·WSLg JRE 17 BridgeWebGL 각 38/38, 실제 창 각각 1/1. SDK 1.0.4 draw099b에서 reading 3건·보존 3건·many-draw-calls·WebGL Canvas 2건 통과. svg100에서 Canvas 및 WebGL Canvas RGB·RGBA 4건 통과.
+
+미해결 사항: draw099b의 별도 bufferSubDataBadArgs 1건 실패. svg100은 14건 중 크기 미지정 SVG 1건 실패. multisample-corruption 장시간 검사 필요.
+
+다음 작업 번호: P73-05-b5d8c1·c2.
+
 === P73-05-b5d8d1 (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d8d1
@@ -12368,6 +12382,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d8d2·c3 | 기본 프레임버퍼의 연속 draw를 합쳐 게시하고 동기 이미지 접근과 사용자 프레임버퍼 전환 전에는 먼저 반영한다.
 
 - 2026-12-29 | P73-05-b5d8d1 | 고정한 WebGL 1.0의 READS_OUTSIDE_FRAMEBUFFER 규칙에 따라 readPixels는 교차 영역만 쓰고 원래 배열의 나머지 값과 패딩은 유지한다.
 

@@ -11,6 +11,9 @@ public final class CanvasGraphics {
     private volatile Surface device;
     /** Whether colors have already been multiplied by alpha. / 색에 알파를 미리 곱했는지 여부다. */
     private final boolean premultiplied;
+    /** True until the next script-side copy of the drawing buffer.
+     * 다음 스크립트 쪽 그리기 버퍼 복사 전까지 참이다. */
+    private boolean dirty;
 
     /** Attaches a device of the canvas dimensions. / 캔버스 크기의 장치를 연결한다.
      * @param canvas target canvas / 대상 캔버스
@@ -48,6 +51,7 @@ public final class CanvasGraphics {
     /** Releases the device without waiting for the driver. / 드라이버를 기다리지 않고 장치를 해제한다. */
     void release() {
         if (device == null) return;
+        dirty = false;
         device.close();
         device = null;
         if (!canvas.isDisposed() && canvas.webgl != null) canvas.webgl.lost();
@@ -62,6 +66,7 @@ public final class CanvasGraphics {
 
     /** Clears and replaces the target on a dimension change. / 크기가 바뀌면 대상을 교체하고 지운다. */
     void reset() {
+        dirty = false;
         // 크기가 0인 축에는 최소 버퍼만 두고 문서에는 빈 캔버스를 노출한다.
         if (device != null && (!canvas.scalable()
                 || !device.resize(canvas.drawingWidth(), canvas.drawingHeight()))) release();
@@ -91,7 +96,7 @@ public final class CanvasGraphics {
                 release();
                 return;
             }
-            publish();
+            changed();
         }
     }
 
@@ -103,11 +108,13 @@ public final class CanvasGraphics {
      * @return error code or zero / 오류 또는 0 */
     int command(int operation, int[] values, byte[] data, String text) {
         synchronized (canvas) {
+            // 사용자 프레임버퍼를 연결하기 전에 읽을 수 있는 기본 버퍼의 변경분을 저장한다.
+            if (operation == 62 && values[0] != 0) resolve();
             if (device == null) return -1;
             int status = device.command(operation, values, data, text);
             if (status < 0 || status == 0x507) release();
             else if (status == 0 && (operation == 22 || operation == 23 || operation == 72)
-                    && (canvas.webgl == null || !canvas.webgl.frames.custom())) publish();
+                    && (canvas.webgl == null || !canvas.webgl.frames.custom())) changed();
             return status;
         }
     }
@@ -122,9 +129,19 @@ public final class CanvasGraphics {
         }
     }
 
-    /** Reads on the script side so Swing painting needs no GPU calls.
-     * Swing 그리기에서 GPU를 호출하지 않도록 스크립트 쪽에서 읽는다. */
-    private void publish() {
+    /** Queues one publication per turn, preserving standalone surface behavior.
+     * 작업마다 한 번 게시를 예약하고 독립 표면은 바로 갱신한다. */
+    private void changed() {
+        dirty = true;
+        if (canvas.webgl == null) resolve();
+        else canvas.webgl.requestComposite();
+    }
+
+    /** Resolves the latest drawing buffer on the script thread under the surface lock.
+     * 표면 잠금 안에서 스크립트 스레드가 최신 그리기 버퍼를 읽는다. */
+    void resolve() {
+        if (!dirty || device == null) return;
+        dirty = false;
         CanvasBitmap bitmap = canvas.bitmap();
         if (bitmap.isEmpty()) return;
         int[] pixels = bitmap.pixels();
@@ -146,7 +163,6 @@ public final class CanvasGraphics {
             }
         }
         canvas.markChanged();
-        if (canvas.webgl != null) canvas.webgl.published();
     }
 
     /** Converts a premultiplied channel. / 알파를 곱한 색 성분을 변환한다.

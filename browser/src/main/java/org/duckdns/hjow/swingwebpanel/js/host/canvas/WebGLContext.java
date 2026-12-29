@@ -207,8 +207,8 @@ final class WebGLContext {
 
     /** Preserves the published image while clearing only the next drawing buffer.
      * 게시한 그림은 보존하고 다음 그리기 버퍼만 초기화한다. */
-    void published() {
-        if (attributes.preserve || composite != null || host.isDisposed()) return;
+    void requestComposite() {
+        if (composite != null || host.isDisposed()) return;
         composite = new Runnable() {
             /** Clears attached canvases after synchronous reads. / 동기 읽기 후 연결된 캔버스를 비운다. */
             public void run() {
@@ -216,6 +216,9 @@ final class WebGLContext {
                     if (composite != this) return;
                     composite = null;
                     if (host.isDisposed() || canvas.isDisposed() || graphics.isLost()) return;
+                    // 여러 번 그려도 화면에 내보낼 최종 화소는 한 번만 읽는다.
+                    graphics.resolve();
+                    if (graphics.isLost() || attributes.preserve) return;
                     Object owner = canvas.getOwner();
                     if (owner instanceof OffscreenCanvasValue) owner = ((OffscreenCanvasValue) owner).placeholder();
                     // 문서에 연결되지 않은 캔버스는 화면에 합성하지 않는다.
