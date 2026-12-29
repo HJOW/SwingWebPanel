@@ -123,7 +123,8 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
         String url = "/" + path.replace("&", "&amp;").replace("'", "&#39;").replace(" ", "%20");
         return "<!doctype html><script>var passed=0,failed=0,skipped=0,first='',done=false;"
                 + "window.webglTestHarness={reportResults:function(path,ok,msg,skip){"
-                + "if(skip)skipped++;else if(ok)passed++;else{failed++;if(first.length<3500)first+=(first?' | ':'')+String(msg).slice(0,260)}},"
+                + "if(skip)skipped++;else if(ok)passed++;else{failed++;if(first.length<3500)first+=(first?' | ':'')+String(msg).slice(0,260)}"
+                + "var n=passed+failed+skipped;if(!done&&(n<32||n%100==0))document.title='RUN '+passed+' '+failed+' '+skipped},"
                 + "notifyFinished:function(){if(done)failed++;done=true;"
                 + "document.title=(failed?'FAIL':skipped?'SKIP':passed?'PASS':'EMPTY')+' '+passed+' '+failed+' '+skipped+' '+first}};"
                 + "</script><iframe width='640' height='480' src='" + url + "'></iframe>";
@@ -158,10 +159,10 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
             // 제목은 부모의 완료 콜백에서만 기록한다.
             while (System.nanoTime() < end) {
                 String title = panel.getTitle();
-                if (title.length() > 0) return title.startsWith("PASS ") ? title : title + " " + error;
+                if (title.length() > 0 && !title.startsWith("RUN ")) return title.startsWith("PASS ") ? title : title + " " + error;
                 Thread.sleep(25);
             }
-            return "TIMEOUT " + panel.getStatusText() + " " + error;
+            return "TIMEOUT " + panel.getTitle() + " " + panel.getStatusText() + " " + error;
         } finally {
             panel.disposeKeepingStorage();
         }
