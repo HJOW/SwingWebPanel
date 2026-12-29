@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P69-02-b1 (2026-12-29) ===
+
+현재 작업 번호: P69-02-b1
+
+완료한 내용: Windows의 별도 음성 판독기로 PCM 시간축, 공백·무음, 탐색과 배열 경계 검사를 구현했다.
+
+변경 파일: nativebridge의 windows/media.cpp, Windows DLL 2개, NativeBridgeLoader, WindowsVideoTest, AGENTS.md, 이 문서.
+
+검증 결과: nativebridge/build.bat 성공. JDK 6u45 javac와 TestRunner --scan target/test-classes 8건 통과. 48kHz 스테레오 표본에서 1초 간격의 펄스와 역방향 탐색 후 시각을 4프레임 오차 안에서 확인했다. sourcecheck nativebridge 위반 0.
+
+미해결 사항: 실제 스피커 출력은 검사하지 않았다. 장치 재생과 별개로 시스템에서 디코딩한 PCM 값을 검사했다.
+
+다음 작업 번호: P69-02-b2.
+
 === P69-02-a (2026-12-29) ===
 
 현재 작업 번호: P69-02-a
@@ -11192,6 +11206,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P69-02-b1 | Windows의 별도 음성 판독기로 PCM 시간축, 공백·무음, 탐색과 배열 경계 검사를 구현했다.
 
 - 2026-12-29 | P69-02-a | Windows Source Reader가 브라우저의 메모리 또는 로컬 스풀에서 영상 크기·길이와 시각별 RGB32 화소를 읽는다. 판독기는 스레드에 귀속하며 포인터를 Java에 노출하지 않는다.
 

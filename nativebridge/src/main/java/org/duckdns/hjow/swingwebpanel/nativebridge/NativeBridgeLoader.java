@@ -203,6 +203,14 @@ class NativeBridgeLoader {
      * @return system status / 시스템 상태 */
     static native int windowsFrame(long time, int[] pixels);
 
+    /** Reads interleaved PCM at the given audio frame. / 지정한 프레임부터 채널 교차 PCM을 읽는다.
+     * @param position first sample frame / 첫 샘플 프레임
+     * @param output destination bytes / 대상 바이트
+     * @param offset byte offset / 바이트 시작점
+     * @param length aligned byte count / 프레임 정렬한 바이트 수
+     * @return system status / 시스템 상태 */
+    static native int windowsAudio(long position, byte[] output, int offset, int length);
+
     /** Releases the reader on the owning thread. / 소유 스레드에서 판독기를 해제한다. */
     static native void windowsClose();
 }

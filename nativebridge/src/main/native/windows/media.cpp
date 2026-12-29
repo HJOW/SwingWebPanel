@@ -109,6 +109,11 @@ namespace {
 class Movie {
     MediaPlatform media;
     ComPtr<IMFSourceReader> video;
+    ComPtr<IMFSourceReader> audio;
+    ComPtr<IMFMediaBuffer> block;
+    LONGLONG audioStart = 0;
+    LONGLONG nextFrame = 0;
+    bool audioDone = false;
     ComPtr<IMFSample> current;
     LONGLONG start = -1;
     LONGLONG end = -1;
@@ -136,6 +141,52 @@ class Movie {
         *out = SHCreateMemStream(reinterpret_cast<const BYTE *>(data), length);
         env->ReleaseByteArrayElements(bytes, data, JNI_ABORT);
         return *out ? S_OK : E_OUTOFMEMORY;
+    }
+
+    /** Opens a separate audio cursor for independent video sampling.
+     * 프레임 조회와 독립된 오디오 위치를 유지하기 위해 별도 판독기를 연다. */
+    HRESULT configureAudio(JNIEnv *env, jbyteArray bytes, jstring file) {
+        const DWORD id = static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM);
+        ComPtr<IMFMediaType> coded;
+        CHECK_MEDIA(video->GetNativeMediaType(id, 0, &coded));
+        ComPtr<IStream> source;
+        ComPtr<IMFByteStream> stream;
+        CHECK_MEDIA(input(env, bytes, file, &source));
+        CHECK_MEDIA(media.stream(source.Get(), &stream));
+        CHECK_MEDIA(media.open(stream.Get(), nullptr, &audio));
+        CHECK_MEDIA(audio->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS), FALSE));
+        CHECK_MEDIA(audio->SetStreamSelection(id, TRUE));
+        ComPtr<IMFMediaType> pcm, actual;
+        CHECK_MEDIA(media.type(&pcm));
+        CHECK_MEDIA(pcm->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio));
+        CHECK_MEDIA(pcm->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM));
+        CHECK_MEDIA(pcm->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16));
+        CHECK_MEDIA(audio->SetCurrentMediaType(id, nullptr, pcm.Get()));
+        CHECK_MEDIA(audio->GetCurrentMediaType(id, &actual));
+        UINT32 bits = 0;
+        CHECK_MEDIA(actual->GetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, &bits));
+        CHECK_MEDIA(actual->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &rate));
+        CHECK_MEDIA(actual->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &channels));
+        if (bits != 16 || !rate || rate > 384000 || !channels || channels > 8) return MF_E_INVALIDMEDIATYPE;
+        return S_OK;
+    }
+
+    /** Obtains a timestamped PCM block and keeps unconsumed frames for the next read.
+     * PCM 블록 시각을 구하고 아직 읽지 않은 프레임은 다음 호출을 위해 보관한다. */
+    HRESULT nextBlock() {
+        DWORD flags = 0;
+        LONGLONG time = 0;
+        ComPtr<IMFSample> sample;
+        CHECK_MEDIA(audio->ReadSample(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM),
+                0, nullptr, &flags, &time, &sample));
+        if (flags & (MF_SOURCE_READERF_ERROR | MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED)) return MF_E_INVALIDMEDIATYPE;
+        if (flags & MF_SOURCE_READERF_ENDOFSTREAM) audioDone = true;
+        if (sample) {
+            if (time < -100000000LL || time > duration + 100000000LL) return MF_E_INVALID_FILE_FORMAT;
+            audioStart = (time * rate + (time < 0 ? -5000000 : 5000000)) / 10000000;
+            CHECK_MEDIA(sample->ConvertToContiguousBuffer(&block));
+        }
+        return S_OK;
     }
 
     /** Selects just the video stream and obtains the actual RGB output dimensions.
@@ -201,6 +252,8 @@ public:
     UINT32 width = 0;
     UINT32 height = 0;
     LONGLONG duration = 0;
+    UINT32 rate = 0;
+    UINT32 channels = 0;
 
     /** Creates the byte stream, decoder and format converter. / 바이트 스트림과 디코더, 형식 변환기를 만든다. */
     HRESULT load(JNIEnv *env, jbyteArray bytes, jstring file) {
@@ -217,8 +270,77 @@ public:
         CHECK_MEDIA(video->GetPresentationAttribute(static_cast<DWORD>(MF_SOURCE_READER_MEDIASOURCE), MF_PD_DURATION, &value));
         if (value.vt == VT_UI8 && value.uhVal.QuadPart <= LLONG_MAX) duration = value.uhVal.QuadPart;
         PropVariantClear(&value);
-        if (duration <= 0) return MF_E_INVALID_FILE_FORMAT;
-        return configure();
+        // 시각과 샘플레이트의 곱셈이 범위를 벗어나는 잘못된 길이를 거부한다.
+        if (duration <= 0 || duration > LLONG_MAX / 384000 - 100000001LL) return MF_E_INVALID_FILE_FORMAT;
+        CHECK_MEDIA(configure());
+        HRESULT hr = configureAudio(env, bytes, file);
+        if (FAILED(hr)) {
+            // 음성 트랙이 없거나 시스템에 맞는 디코더가 없으면 영상 시간축을 유지한다.
+            if (hr != MF_E_INVALIDSTREAMNUMBER && hr != MF_E_INVALIDMEDIATYPE
+                    && hr != MF_E_TOPO_CODEC_NOT_FOUND && hr != MF_E_NO_MORE_TYPES) return hr;
+            audio.Reset();
+            rate = channels = 0;
+        }
+        return S_OK;
+    }
+
+    /** Reads aligned signed PCM, padding gaps and the silent tail.
+     * 샘플 위치에 맞춰 부호 있는 PCM을 읽고 중간과 끝의 공백을 무음으로 채운다. */
+    HRESULT read(JNIEnv *env, LONGLONG position, jbyteArray out, jint offset, jint length) {
+        if (!audio || !out || position < 0 || position > (duration * rate + 9999999) / 10000000
+                || offset < 0 || length < 0 || length > env->GetArrayLength(out) - offset) return E_INVALIDARG;
+        const jint align = jint(channels) * 2;
+        if (length % align) return E_INVALIDARG;
+        if (nextFrame != position) {
+            // 탐색 직전 구간도 읽어 오디오 코덱의 시작 지연을 보정한다.
+            PROPVARIANT seek = {};
+            seek.vt = VT_I8;
+            seek.hVal.QuadPart = position > rate ? (position - rate) * 10000000 / rate : 0;
+            CHECK_MEDIA(audio->SetCurrentPosition(GUID_NULL, seek));
+            block.Reset();
+            audioDone = false;
+            nextFrame = position;
+        }
+        int empty = 0;
+        // 앞서 읽은 블록의 남은 프레임을 우선 소비한다.
+        while (length > 0) {
+            if (!block && !audioDone) {
+                if (++empty > 4096) return MF_E_INVALID_FILE_FORMAT;
+                CHECK_MEDIA(nextBlock());
+                if (!block) continue;
+            }
+            if (!block || audioStart > nextFrame) {
+                jbyte zero[4096] = {};
+                jint gap = (length < 4096 ? length : 4096) / align;
+                if (block && audioStart - nextFrame < gap) gap = jint(audioStart - nextFrame);
+                env->SetByteArrayRegion(out, offset, gap * align, zero);
+                if (env->ExceptionCheck()) return E_FAIL;
+                length -= gap * align;
+                offset += gap * align;
+                nextFrame += gap;
+                continue;
+            }
+            BYTE *base = nullptr;
+            DWORD size = 0;
+            CHECK_MEDIA(block->Lock(&base, nullptr, &size));
+            LONGLONG skip = (nextFrame - audioStart) * align;
+            jint take = 0;
+            if (skip < size) {
+                DWORD available = size - DWORD(skip);
+                take = available < DWORD(length) ? jint(available) : length;
+                take -= take % align;
+                env->SetByteArrayRegion(out, offset, take, reinterpret_cast<jbyte *>(base + skip));
+            }
+            block->Unlock();
+            if (env->ExceptionCheck()) return E_FAIL;
+            if (size % align) return MF_E_INVALID_FILE_FORMAT;
+            if (skip + take >= size) block.Reset();
+            if (take > 0) empty = 0;
+            nextFrame += take / align;
+            offset += take;
+            length -= take;
+        }
+        return S_OK;
     }
 
     /** Copies one frame as packed BGRX rows for TYPE_INT_RGB.
@@ -259,7 +381,7 @@ thread_local Movie *active = nullptr;
 extern "C" JNIEXPORT jint JNICALL
 Java_org_duckdns_hjow_swingwebpanel_nativebridge_NativeBridgeLoader_windowsOpen(
         JNIEnv *env, jclass, jbyteArray bytes, jstring file, jlongArray meta) {
-    if (active || !meta || env->GetArrayLength(meta) < 3 || (!!file == !!bytes)) return E_INVALIDARG;
+    if (active || !meta || env->GetArrayLength(meta) < 5 || (!!file == !!bytes)) return E_INVALIDARG;
     Movie *movie = new (std::nothrow) Movie();
     if (!movie) return E_OUTOFMEMORY;
     HRESULT hr = movie->load(env, bytes, file);
@@ -267,8 +389,8 @@ Java_org_duckdns_hjow_swingwebpanel_nativebridge_NativeBridgeLoader_windowsOpen(
         delete movie;
         return hr;
     }
-    jlong values[] = { movie->width, movie->height, movie->duration };
-    env->SetLongArrayRegion(meta, 0, 3, values);
+    jlong values[] = { movie->width, movie->height, movie->duration, movie->rate, movie->channels };
+    env->SetLongArrayRegion(meta, 0, 5, values);
     active = movie;
     return S_OK;
 }
@@ -278,6 +400,13 @@ extern "C" JNIEXPORT jint JNICALL
 Java_org_duckdns_hjow_swingwebpanel_nativebridge_NativeBridgeLoader_windowsFrame(
         JNIEnv *env, jclass, jlong target, jintArray pixels) {
     return active ? active->frame(env, target, pixels) : E_UNEXPECTED;
+}
+
+/** Copies interleaved PCM on the media thread. / 미디어 스레드에서 채널 교차 PCM을 복사한다. */
+extern "C" JNIEXPORT jint JNICALL
+Java_org_duckdns_hjow_swingwebpanel_nativebridge_NativeBridgeLoader_windowsAudio(
+        JNIEnv *env, jclass, jlong position, jbyteArray output, jint offset, jint length) {
+    return active ? active->read(env, position, output, offset, length) : E_UNEXPECTED;
 }
 
 /** Releases the reader before shutting down its media platform. / 플랫폼보다 판독기를 먼저 해제한다. */
