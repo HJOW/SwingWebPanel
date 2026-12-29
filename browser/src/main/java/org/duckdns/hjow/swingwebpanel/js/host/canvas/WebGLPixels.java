@@ -91,7 +91,7 @@ final class WebGLPixels {
             gl.fail(0x502);
             return;
         }
-        if (w == 0 || h == 0) return;
+        if (!gl.frames.ready(true) || w == 0 || h == 0) return;
         long row = (long) w * 4;
         long stride = (row + pack - 1) / pack * pack;
         int length = array.getByteLength();
@@ -101,8 +101,9 @@ final class WebGLPixels {
             return;
         }
         int left = Math.max(0, x), bottom = Math.max(0, y);
-        int right = (int) Math.min(Math.max(1, canvas.getWidth()), (long)x + w);
-        int top = (int) Math.min(Math.max(1, canvas.getHeight()), (long)y + h);
+        WebGLTextures.Level color = gl.frames.custom() ? gl.frames.level(0) : null;
+        int right = (int) Math.min(color == null ? Math.max(1, canvas.getWidth()) : color.width, (long)x + w);
+        int top = (int) Math.min(color == null ? Math.max(1, canvas.getHeight()) : color.height, (long)y + h);
         int width = Math.max(0, right - left), height = Math.max(0, top - bottom);
         byte[] data = null;
         if (width > 0 && height > 0) {
@@ -112,7 +113,7 @@ final class WebGLPixels {
             }
             data = new byte[width * height * 4];
             if (!gl.vertex(40, new int[] { left, bottom, width, height }, data)) return;
-            if (canvas.isOpaque()) {
+            if (color == null && canvas.isOpaque()) {
                 // 불투명 기본 버퍼의 알파는 영역 안에서만 255다.
                 for (int i = 3; i < data.length; i += 4) data[i] = (byte)255;
             }

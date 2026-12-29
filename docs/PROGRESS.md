@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-03-c2 (2026-12-29) ===
+
+현재 작업 번호: P73-03-c2
+
+완료한 내용: 사용자 프레임버퍼와 렌더버퍼의 할당·연결·삭제, 크기·완전성 검사와 대상별 화소 읽기를 구현했다.
+
+변경 파일: WebGLFramebuffers, WebGLContext, WebGLTextures, WebGLPixels, CanvasGraphics, surface.c, 4종 바이너리, WebGLPageTest, docs/FEATURE_MATRIX.md, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: Windows JRE 6과 WSLg JRE 17에서 BridgeWebGLFramebuffer 통과. Maven Canvas 112건 통과, sourcecheck 38개 위반 0건.
+
+미해결 사항: 텍스처 읽기와 쓰기가 겹치는 그리기 및 전체 조합은 후속 검증이 필요하다.
+
+다음 작업 번호: P73-03-d.
+
 === P73-03-c1 (2026-12-29) ===
 
 현재 작업 번호: P73-03-c1
@@ -11584,6 +11598,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-03-c2 | 사용자 프레임버퍼와 렌더버퍼의 할당·연결·삭제, 크기·완전성 검사와 대상별 화소 읽기를 구현했다.
 
 - 2026-12-29 | P73-03-c1 | 기본 프레임버퍼에 깊이·스텐실 선택과 불투명 알파 처리, 크기 변경 시 전체 초기화를 구현했다.
 

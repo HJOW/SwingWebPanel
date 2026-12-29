@@ -1,0 +1,337 @@
+package org.duckdns.hjow.swingwebpanel.js.host.canvas;
+
+import org.duckdns.hjow.swingwebpanel.js.Js;
+import org.duckdns.hjow.swingwebpanel.js.JsException;
+import org.duckdns.hjow.swingwebpanel.js.JsObject;
+import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.Ops;
+import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
+import org.duckdns.hjow.swingwebpanel.js.host.canvas.WebGLTextures.Texture;
+import org.duckdns.hjow.swingwebpanel.js.host.canvas.WebGLTextures.Level;
+
+/** Tracks WebGL 1 attachments and validates the current framebuffer before use.
+ * WebGL 1 연결 상태를 추적하고 사용 전 현재 프레임버퍼를 검사한다. */
+final class WebGLFramebuffers {
+    /** Owning context. / 소유 컨텍스트다. */
+    private final WebGLContext gl;
+    /** Texture namespace. / 텍스처 이름 공간이다. */
+    private final WebGLTextures textures;
+    /** Current user framebuffer. / 현재 사용자 프레임버퍼다. */
+    private Frame frame;
+    /** Bound renderbuffer. / 바인딩한 렌더버퍼다. */
+    private Render render;
+    /** Combined live object count. / 전체 활성 객체 수다. */
+    private int count;
+    /** Reserved renderbuffer bytes. / 렌더버퍼 예약량이다. */
+    private int bytes;
+
+    /** Shared bookkeeping for two distinct script interfaces. / 두 스크립트 인터페이스의 공통 기록이다. */
+    private static class Handle extends JsObject {
+        /** Owning framebuffer namespace. / 프레임버퍼 이름 공간의 소유자다. */
+        final WebGLFramebuffers owner;
+        /** Device name. / 장치 이름이다. */
+        final int id;
+        /** First bind occurred. / 최초 바인딩 여부다. */
+        boolean bound;
+        /** Deletion requested. / 삭제 요청 여부다. */
+        boolean deleted;
+        /** Stores a new handle. / 새 핸들을 저장한다.
+         * @param owner owner / 소유자
+         * @param proto prototype / 프로토타입
+         * @param id device name / 장치 이름 */
+        Handle(WebGLFramebuffers owner, JsObject proto, int id) {
+            super(proto);
+            this.owner = owner;
+            this.id = id;
+        }
+    }
+
+    /** Framebuffer attachments. / 프레임버퍼 연결 목록이다. */
+    static final class Frame extends Handle {
+        /** Color, depth, stencil and combined slots. / 색, 깊이, 스텐실, 결합 슬롯이다. */
+        final JsObject[] slots = new JsObject[4];
+        /** Target for the color texture. / 색상 텍스처 대상이다. */
+        int face;
+        /** Starts with empty attachments. / 빈 연결 목록으로 시작한다.
+         * @param owner owner / 소유자
+         * @param proto prototype / 프로토타입
+         * @param id name / 이름 */
+        Frame(WebGLFramebuffers owner, JsObject proto, int id) { super(owner, proto, id); }
+    }
+
+    /** Renderbuffer storage metadata. / 렌더버퍼 저장 정보다. */
+    static final class Render extends Handle {
+        /** Allocated storage. / 할당된 저장 공간이다. */
+        Level level = new Level(0, 0, 0x8056, 0);
+        /** References from framebuffers. / 프레임버퍼에서 참조하는 수다. */
+        int refs;
+        /** Starts without storage. / 저장 공간 없이 시작한다.
+         * @param owner owner / 소유자
+         * @param proto prototype / 프로토타입
+         * @param id name / 이름 */
+        Render(WebGLFramebuffers owner, JsObject proto, int id) { super(owner, proto, id); }
+    }
+
+    /** Starts on the default target. / 기본 대상에서 시작한다.
+     * @param gl owner / 소유자
+     * @param textures texture owner / 텍스처 소유자 */
+    WebGLFramebuffers(WebGLContext gl, WebGLTextures textures) {
+        this.gl = gl;
+        this.textures = textures;
+    }
+
+    /** Reads global bindings. / 전역 바인딩을 읽는다.
+     * @param key parameter / 항목
+     * @return value or Java null / 값 또는 Java null */
+    JsValue get(int key) {
+        if (key == 0x8ca6) return frame == null ? Js.NULL : frame;
+        if (key == 0x8ca7) return render == null ? Js.NULL : render;
+        if (key == 0x84e8) return Js.num(Math.min(4096, gl.object(73, key, 0, null)));
+        return null;
+    }
+
+    /** Tests the current binding. / 현재 바인딩을 확인한다.
+     * @return true for user targets / 사용자 대상이면 참 */
+    boolean custom() { return frame != null; }
+
+    /** Resolves a slot against current storage after redefinition.
+     * 저장 공간을 재정의한 뒤 현재 슬롯의 정보를 구한다.
+     * @param slot attachment index / 연결 인덱스
+     * @return current level / 현재 단계 */
+    Level level(int slot) {
+        JsObject item = frame.slots[slot];
+        if (item instanceof Texture) {
+            return ((Texture)item).levels[frame.face == 0xde1 ? 0 : (frame.face - 0x8515) * 13];
+        }
+        return item == null ? null : ((Render)item).level;
+    }
+
+    /** Applies WebGL restrictions before checking the device. / 장치 조회 전에 WebGL 제한을 적용한다.
+     * @return framebuffer status / 프레임버퍼 상태 */
+    private int status() {
+        if (frame == null) return 0x8cd5;
+        Level base = null;
+        int auxiliary = 0;
+        // 서로 다른 깊이·스텐실 연결은 장치 지원과 무관하게 금지된다.
+        for (int i = 0; i < 4; i++) {
+            if (frame.slots[i] == null) continue;
+            Level l = level(i);
+            if (l == null || l.width == 0 || l.height == 0) return 0x8cd6;
+            int f = l.format;
+            if (i == 0 && f != 0x1908 && f != 0x1907 && f != 0x8056 && f != 0x8057 && f != 0x8d62) return 0x8cd6;
+            if (i != 0 && (++auxiliary > 1 || f != (i == 1 ? 0x81a5 : i == 2 ? 0x8d48 : 0x84f9))) return 0x8cdd;
+            if (base != null && (base.width != l.width || base.height != l.height)) return 0x8cd9;
+            base = l;
+        }
+        return base == null ? 0x8cd7 : gl.object(70, 0, 0, null);
+    }
+
+    /** Prevents read or draw on an incomplete target. / 미완성 대상의 읽기와 그리기를 차단한다.
+     * @param read true for color readback / 색상 읽기이면 참
+     * @return whether usable / 사용 가능 여부 */
+    boolean ready(boolean read) {
+        if (status() != 0x8cd5) gl.fail(0x506);
+        else if (read && frame != null && frame.slots[0] == null) gl.fail(0x502);
+        else return true;
+        return false;
+    }
+
+    /** Releases deferred storage once all other targets let go.
+     * 다른 대상이 모두 해제된 뒤 지연한 저장 공간을 반환한다.
+     * @param r renderbuffer / 렌더버퍼 */
+    private void release(Render r) {
+        if (r.deleted && r.refs == 0) {
+            gl.object(66, r.id, 0, null);
+            bytes -= 4 * r.level.width * r.level.height;
+            count--;
+        }
+    }
+
+    /** Replaces a retained attachment. / 참조한 연결 하나를 교체한다.
+     * @param f framebuffer / 프레임버퍼
+     * @param index slot / 슬롯
+     * @param value new attachment / 새 연결 */
+    private void replace(Frame f, int index, JsObject value) {
+        JsObject old = f.slots[index];
+        if (old == value) return;
+        f.slots[index] = value;
+        if (old instanceof Texture) textures.reference((Texture)old, -1);
+        if (old instanceof Render) {
+            Render r = (Render)old;
+            r.refs--;
+            release(r);
+        }
+        if (value instanceof Texture) textures.reference((Texture)value, 1);
+        if (value instanceof Render) ((Render)value).refs++;
+    }
+
+    /** Detaches a deleted texture from the current target. / 현재 대상에서 삭제한 텍스처를 분리한다.
+     * @param t texture / 텍스처 */
+    void detach(Texture t) {
+        if (frame != null && frame.slots[0] == t) replace(frame, 0, null);
+    }
+
+    /** Synchronizes separate WebGL slots with two physical attachment points.
+     * 논리 슬롯을 물리 깊이·스텐실 연결 두 개와 동기화한다. */
+    private void auxiliary() {
+        Render both = (Render)frame.slots[3];
+        Render d = both != null ? both : (Render)frame.slots[1];
+        Render s = both != null ? both : (Render)frame.slots[2];
+        gl.object(68, 0x8d00, d == null ? 0 : d.id, null);
+        gl.object(68, 0x8d20, s == null ? 0 : s.id, null);
+    }
+
+    /** Deletes an object and restores the default binding if necessary.
+     * 객체를 삭제하고 필요한 경우 기본 바인딩을 복구한다.
+     * @param h live object / 활성 객체 */
+    private void remove(Handle h) {
+        h.deleted = true;
+        if (h instanceof Frame) {
+            if (frame == h) {
+                gl.object(62, 0, 0, null);
+                frame = null;
+            }
+            gl.object(63, h.id, 0, null);
+            // 각 슬롯은 독립적으로 참조한다.
+            for (int i = 0; i < 4; i++) replace((Frame)h, i, null);
+            count--;
+        } else {
+            if (render == h) {
+                gl.object(65, 0, 0, null);
+                render = null;
+            }
+            Render r = (Render)h;
+            // 분리 중간에 마지막 참조가 사라지지 않도록 임시 참조를 잡는다.
+            r.refs++;
+            if (frame != null) {
+                // 현재 프레임버퍼에서만 자동으로 분리한다.
+                for (int i = 0; i < 4; i++) {
+                    if (frame.slots[i] == h) {
+                        replace(frame, i, null);
+                        if (i == 0) gl.object(68, 0x8ce0, 0, null);
+                        else auxiliary();
+                    }
+                }
+            }
+            r.refs--;
+            release(r);
+        }
+    }
+
+    /** Allocates initialized storage with a per-context limit. / 컨텍스트 한도 내에서 초기화한 공간을 할당한다.
+     * @param args storage arguments / 저장 인수 */
+    private void storage(JsValue[] args) {
+        int format = Ops.toInt32(args[1]), w = Ops.toInt32(args[2]), h = Ops.toInt32(args[3]);
+        int limit = Math.min(4096, gl.object(73, 0x84e8, 0, null));
+        if (render == null) gl.fail(0x502);
+        else if (w < 0 || h < 0 || w > limit || h > limit) gl.fail(0x501);
+        else {
+            int total = bytes + 4 * (w * h - render.level.width * render.level.height);
+            if (total > 67108864) gl.fail(0x505);
+            else if (gl.vertex(67, new int[] { format, w, h }, null)) {
+                render.level = new Level(w, h, format, 0);
+                bytes = total;
+            }
+        }
+    }
+
+    /** Queries or replaces an attachment. / 연결 하나를 조회하거나 교체한다.
+     * @param name method / 메소드
+     * @param args arguments / 인수
+     * @return query result / 조회 결과 */
+    private JsValue attach(String name, JsValue[] args) {
+        int point = Ops.toInt32(args[1]), key = Ops.toInt32(args[2]);
+        int slot = point == 0x8ce0 ? 0 : point == 0x8d00 ? 1 : point == 0x8d20 ? 2 : point == 0x821a ? 3 : -1;
+        boolean texture = name.endsWith("Texture2D");
+        int index = texture ? Ops.toInt32(args[4]) : 0;
+        if (frame == null) gl.fail(0x502);
+        else if (slot < 0) gl.fail(0x500);
+        else if (name.startsWith("get")) {
+            JsObject o = frame.slots[slot];
+            if (key == 0x8cd0) return Js.num(o == null ? 0 : o instanceof Texture ? 0x1702 : 0x8d41);
+            if (o == null) gl.fail(0x500);
+            else if (key == 0x8cd1) return o;
+            else if (o instanceof Texture && key == 0x8cd2) return Js.num(0);
+            else if (o instanceof Texture && key == 0x8cd3) return Js.num(frame.face == 0xde1 ? 0 : frame.face);
+            else gl.fail(0x500);
+        } else if (texture) {
+            if (!args[3].isNullOrUndefined() && !(args[3] instanceof Texture)) throw JsException.typeError("Expected WebGLTexture");
+            Texture t = args[3] instanceof Texture ? (Texture)args[3] : null;
+            if (index != 0) gl.fail(0x501);
+            else if (key != 0xde1 && (key < 0x8515 || key > 0x851a)) gl.fail(0x500);
+            else if (slot != 0 || t != null && (t.owner != textures || t.id == 0
+                    || t.target != (key == 0xde1 ? key : 0x8513))) gl.fail(0x502);
+            else if (gl.vertex(69, new int[] { point, t == null ? 0 : t.id, key }, null)) {
+                replace(frame, 0, t);
+                frame.face = key;
+            }
+        } else {
+            if (!args[3].isNullOrUndefined() && !(args[3] instanceof Render)) throw JsException.typeError("Expected WebGLRenderbuffer");
+            Render r = args[3] instanceof Render ? (Render)args[3] : null;
+            if (key != 0x8d41) gl.fail(0x500);
+            else if (r != null && (r.owner != this || r.deleted || !r.bound)) gl.fail(0x502);
+            else {
+                replace(frame, slot, r);
+                if (slot == 0) gl.object(68, point, r == null ? 0 : r.id, null);
+                else auxiliary();
+            }
+        }
+        return name.startsWith("get") ? Js.NULL : Js.UNDEFINED;
+    }
+
+    /** Dispatches framebuffer and renderbuffer operations. / 프레임버퍼와 렌더버퍼 연산을 처리한다.
+     * @param bridge script realm / 스크립트 영역
+     * @param name operation / 연산
+     * @param args arguments / 인수
+     * @return result / 결과 */
+    JsValue call(DomBridge bridge, String name, JsValue[] args) {
+        boolean fb = name.indexOf("Framebuffer") >= 0 || name.startsWith("framebuffer");
+        if (name.startsWith("create")) {
+            if (count >= 4096) {
+                gl.fail(0x505);
+                return Js.NULL;
+            }
+            int id = gl.object(fb ? 61 : 64, 0, 0, null);
+            if (id == 0) return Js.NULL;
+            count++;
+            if (fb) return new Frame(this, bridge.getInterface("WebGLFramebuffer").getPrototype(), id);
+            return new Render(this, bridge.getInterface("WebGLRenderbuffer").getPrototype(), id);
+        }
+        boolean test = name.startsWith("is"), delete = name.startsWith("delete");
+        if (!test && !delete && Ops.toInt32(args[0]) != (fb ? 0x8d40 : 0x8d41)) {
+            gl.fail(0x500);
+            if (name.startsWith("check")) return Js.num(0);
+            return name.startsWith("get") ? Js.NULL : Js.UNDEFINED;
+        }
+        if (name.startsWith("check")) return Js.num(status());
+        if (name.startsWith("framebuffer") || name.startsWith("getFramebuffer")) return attach(name, args);
+        if (name.startsWith("renderbuffer")) {
+            storage(args);
+            return Js.UNDEFINED;
+        }
+        if (name.startsWith("getRenderbuffer")) {
+            int key = Ops.toInt32(args[1]);
+            if (render == null) gl.fail(0x502);
+            else if (key == 0x8d42) return Js.num(render.level.width);
+            else if (key == 0x8d43) return Js.num(render.level.height);
+            else if (key == 0x8d44) return Js.num(render.level.format);
+            else if (key >= 0x8d50 && key <= 0x8d55) return Js.num(gl.object(71, key, 0, null));
+            else gl.fail(0x500);
+            return Js.NULL;
+        }
+        JsValue v = args[test || delete ? 0 : 1];
+        if (!v.isNullOrUndefined() && !(fb ? v instanceof Frame : v instanceof Render)) throw JsException.typeError("Wrong WebGL object");
+        Handle h = v instanceof Handle ? (Handle)v : null;
+        if (test) return Js.bool(h != null && h.owner == this && h.bound && !h.deleted);
+        if (h != null && h.owner != this) gl.fail(0x502);
+        else if (delete) {
+            if (h != null && !h.deleted) remove(h);
+        } else if (h != null && h.deleted) gl.fail(0x502);
+        else if (gl.vertex(fb ? 62 : 65, new int[] { h == null ? 0 : h.id, 0 }, null)) {
+            if (h != null) h.bound = true;
+            if (fb) frame = (Frame)h;
+            else render = (Render)h;
+        }
+        return Js.UNDEFINED;
+    }
+}

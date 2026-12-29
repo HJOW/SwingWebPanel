@@ -38,6 +38,8 @@ final class WebGLTextures {
         int id;
         /** Initial binding target. / 처음 연결한 대상이다. */
         int target;
+        /** Retained attachment count. / 연결 참조 수다. */
+        int refs;
         /** Thirteen levels per face. / 면마다 열세 단계다. */
         final Level[] levels = new Level[78];
         /** Creates the script handle. / 스크립트 핸들을 만든다.
@@ -324,6 +326,19 @@ final class WebGLTextures {
         }
     }
 
+    /** Accounts for deleted storage retained by unbound framebuffers.
+     * 바인딩하지 않은 프레임버퍼가 보관한 삭제 텍스처의 예약을 관리한다.
+     * @param t texture / 텍스처
+     * @param delta attachment change / 참조 변화량 */
+    void reference(Texture t, int delta) {
+        t.refs += delta;
+        if (t.id == 0 && t.refs == 0) {
+            count--;
+            // 마지막 참조가 해제된 시점에만 각 단계의 예약량을 차감한다.
+            for (Level level : t.levels) reserved -= charge(level);
+        }
+    }
+
     /** Dispatches texture commands. / 텍스처 명령을 처리한다.
      * @param bridge realm bridge / 영역 브리지
      * @param name operation / 연산
@@ -367,15 +382,14 @@ final class WebGLTextures {
                 }
             } else if (t != null && t.id != 0) {
                 gl.object(51, t.id, 0, null);
+                gl.frames.detach(t);
                 t.id = 0;
-                count--;
+                reference(t, 0);
                 // 모든 단위에서 삭제한 텍스처를 해제한다.
                 for (Texture[] pair : units) {
                     if (pair[0] == t) pair[0] = null;
                     if (pair[1] == t) pair[1] = null;
                 }
-                // 각 면과 밉 단계의 예약을 반환한다.
-                for (Level level : t.levels) reserved -= charge(level);
             }
             return Js.UNDEFINED;
         }

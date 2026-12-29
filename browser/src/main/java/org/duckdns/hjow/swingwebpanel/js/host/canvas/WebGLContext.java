@@ -41,6 +41,8 @@ final class WebGLContext {
     private final WebGLPixels pixels;
     /** Textures and texture units. / 텍스처와 텍스처 단위다. */
     private final WebGLTextures textures;
+    /** User drawing targets. / 사용자 그리기 대상이다. */
+    final WebGLFramebuffers frames;
 
     /** Converted Web IDL settings. / 변환한 Web IDL 설정이다. */
     private static final class Attributes {
@@ -133,6 +135,7 @@ final class WebGLContext {
         this.buffers = new WebGLBuffers(this, canvas);
         this.pixels = new WebGLPixels(this, canvas);
         this.textures = new WebGLTextures(this, pixels, bindings);
+        this.frames = new WebGLFramebuffers(this, textures);
         box = new int[] { 0, 0, Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()) };
     }
 
@@ -198,6 +201,8 @@ final class WebGLContext {
         bridge.defineInterface("WebGLUniformLocation", null, WebGLUniforms.Location.class, new String[0]);
         bridge.defineInterface("WebGLActiveInfo", null, WebGLUniforms.Active.class, new String[0]);
         bridge.defineInterface("WebGLTexture", null, WebGLTextures.Texture.class, new String[0]);
+        bridge.defineInterface("WebGLFramebuffer", null, WebGLFramebuffers.Frame.class, new String[0]);
+        bridge.defineInterface("WebGLRenderbuffer", null, WebGLFramebuffers.Render.class, new String[0]);
         bridge.defineInterface("WebGLBuffer", null, WebGLBuffers.Buffer.class, new String[0]);
         // 각 텍스처 단위의 열거값은 장치 한도와 별도로 정의한다.
         for (int i = 0; i < 32; i++) {
@@ -209,6 +214,16 @@ final class WebGLContext {
         // 생성자와 프로토타입에 동일한 상수를 설치한다.
         for (String pair : new String[] { "COLOR_BUFFER_BIT:4000", "DEPTH_BUFFER_BIT:100", "STENCIL_BUFFER_BIT:400",
                 "RED_BITS:d52", "GREEN_BITS:d53", "BLUE_BITS:d54", "ALPHA_BITS:d55", "DEPTH_BITS:d56", "STENCIL_BITS:d57",
+                "FRAMEBUFFER:8d40", "RENDERBUFFER:8d41", "FRAMEBUFFER_BINDING:8ca6", "RENDERBUFFER_BINDING:8ca7",
+                "TEXTURE:1702", "COLOR_ATTACHMENT0:8ce0", "DEPTH_ATTACHMENT:8d00", "STENCIL_ATTACHMENT:8d20",
+                "DEPTH_STENCIL_ATTACHMENT:821a", "FRAMEBUFFER_COMPLETE:8cd5", "FRAMEBUFFER_INCOMPLETE_ATTACHMENT:8cd6",
+                "FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT:8cd7", "FRAMEBUFFER_INCOMPLETE_DIMENSIONS:8cd9",
+                "FRAMEBUFFER_UNSUPPORTED:8cdd", "FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE:8cd0", "FRAMEBUFFER_ATTACHMENT_OBJECT_NAME:8cd1",
+                "FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL:8cd2", "FRAMEBUFFER_ATTACHMENT_TEXTURE_CUBE_MAP_FACE:8cd3",
+                "MAX_RENDERBUFFER_SIZE:84e8", "RENDERBUFFER_WIDTH:8d42", "RENDERBUFFER_HEIGHT:8d43", "RENDERBUFFER_INTERNAL_FORMAT:8d44",
+                "RENDERBUFFER_RED_SIZE:8d50", "RENDERBUFFER_GREEN_SIZE:8d51", "RENDERBUFFER_BLUE_SIZE:8d52",
+                "RENDERBUFFER_ALPHA_SIZE:8d53", "RENDERBUFFER_DEPTH_SIZE:8d54", "RENDERBUFFER_STENCIL_SIZE:8d55",
+                "RGBA4:8056", "RGB5_A1:8057", "RGB565:8d62", "DEPTH_COMPONENT16:81a5", "STENCIL_INDEX8:8d48", "DEPTH_STENCIL:84f9",
                 "SCISSOR_TEST:c11", "NO_ERROR:0", "INVALID_ENUM:500", "INVALID_VALUE:501", "INVALID_OPERATION:502",
                 "OUT_OF_MEMORY:505", "INVALID_FRAMEBUFFER_OPERATION:506", "CONTEXT_LOST_WEBGL:9242",
                 "VERTEX_SHADER:8b31", "FRAGMENT_SHADER:8b30", "COMPILE_STATUS:8b81", "LINK_STATUS:8b82",
@@ -268,6 +283,9 @@ final class WebGLContext {
                 "uniform1f2", "uniform2f3", "uniform3f4", "uniform4f5", "uniform1i2", "uniform2i3", "uniform3i4", "uniform4i5",
                 "uniform1fv2", "uniform2fv2", "uniform3fv2", "uniform4fv2", "uniform1iv2", "uniform2iv2", "uniform3iv2", "uniform4iv2",
                 "uniformMatrix2fv3", "uniformMatrix3fv3", "uniformMatrix4fv3", "pixelStorei2", "readPixels7",
+                "createFramebuffer0", "bindFramebuffer2", "deleteFramebuffer1", "isFramebuffer1", "checkFramebufferStatus1",
+                "createRenderbuffer0", "bindRenderbuffer2", "deleteRenderbuffer1", "isRenderbuffer1", "renderbufferStorage4",
+                "getRenderbufferParameter2", "getFramebufferAttachmentParameter3", "framebufferRenderbuffer4", "framebufferTexture2D5",
                 "createTexture0", "bindTexture2", "activeTexture1", "deleteTexture1", "isTexture1", "texParameteri3", "texParameterf3",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" }) {
             final int count = entry.charAt(entry.length() - 1) - '0';
@@ -316,6 +334,7 @@ final class WebGLContext {
      * @param data bytes / 바이트
      * @return true on success / 성공 시 참 */
     boolean vertex(int op, int[] values, byte[] data) {
+        if ((op == 22 || op == 23 || op == 72) && !frames.ready(false)) return false;
         int status = graphics.command(op, values, data, null);
         if (status > 0) fail(status);
         return status == 0;
@@ -391,12 +410,15 @@ final class WebGLContext {
                 int key = Ops.toInt32(args[0]);
                 if (key == 0x8b8d) return programs.current();
                 if (key >= 0xd52 && key <= 0xd57) return Js.num(object(73, key, 0, null));
+                JsValue frame = frames.get(key);
+                if (frame != null) return frame;
                 JsValue pixel = pixels.get(key);
                 if (pixel != null) return pixel;
                 JsValue texture = textures.get(key);
                 if (texture != null) return texture;
                 return buffers.parameter(r, key);
             }
+            if (name.indexOf("ramebuffer") >= 0 || name.indexOf("enderbuffer") >= 0) return frames.call(bridge, name, args);
             if (name.indexOf("Buffer") >= 0 || name.startsWith("buffer") || name.indexOf("VertexAttrib") >= 0
                     || "vertexAttribPointer".equals(name) || name.startsWith("draw") || "viewport".equals(name)) {
                 return buffers.call(bridge, name, args, programs);

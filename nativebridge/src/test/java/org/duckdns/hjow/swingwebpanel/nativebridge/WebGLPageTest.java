@@ -452,6 +452,47 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Checks offscreen attachment validity, separate storage and default restoration.
+     * 화면 밖 버퍼의 연결 상태와 분리된 저장 공간, 기본 대상 복구를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLFramebuffer() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "c.width=2;c.height=2;var g=c.getContext('webgl',{alpha:false});"
+                    + "if(!g)document.title='absent';else{var F=g.FRAMEBUFFER,R=g.RENDERBUFFER,T=g.TEXTURE_2D,C=g.COLOR_ATTACHMENT0,"
+                    + "f=g.createFramebuffer(),z=g.createRenderbuffer(),t=g.createTexture(),a=new Uint8Array(64);"
+                    + "function status(){return g.checkFramebufferStatus(F)}function read(){g.readPixels(0,0,4,4,g.RGBA,g.UNSIGNED_BYTE,a);"
+                    + "return a.slice(60).join('.')}function clear(r,b){g.clearColor(r,0,b,1);g.clear(0x4500)}"
+                    + "clear(1,0);var v=[g.isFramebuffer(f)];g.bindFramebuffer(F,f);v.push(g.isFramebuffer(f),status()==g.FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT);"
+                    + "clear(0,1);a.fill(33);v.push(g.getError(),read(),g.getError());"
+                    + "g.bindTexture(T,t);g.texImage2D(T,0,g.RGBA,4,4,0,g.RGBA,g.UNSIGNED_BYTE,null);"
+                    + "g.framebufferTexture2D(F,C,T,t,0);v.push(status()==g.FRAMEBUFFER_COMPLETE,read(),"
+                    + "g.getFramebufferAttachmentParameter(F,C,g.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME)===t);"
+                    + "g.bindRenderbuffer(R,z);g.renderbufferStorage(R,g.DEPTH_STENCIL,4,3);"
+                    + "g.framebufferRenderbuffer(F,g.DEPTH_STENCIL_ATTACHMENT,R,z);v.push(status()==g.FRAMEBUFFER_INCOMPLETE_DIMENSIONS);"
+                    + "g.renderbufferStorage(R,g.DEPTH_STENCIL,4,4);v.push(status()==g.FRAMEBUFFER_COMPLETE,"
+                    + "g.getRenderbufferParameter(R,g.RENDERBUFFER_STENCIL_SIZE));clear(0,1);v.push(read());"
+                    + "var d=new OffscreenCanvas(2,2).getContext('2d');d.drawImage(c,0,0);v.push(d.getImageData(0,0,1,1).data.join('.'));"
+                    + "c.height=3;v.push(g.getParameter(g.FRAMEBUFFER_BINDING)===f,g.getParameter(g.RENDERBUFFER_BINDING)===z,read());"
+                    + "g.deleteRenderbuffer(z);g.deleteTexture(t);v.push(status()==g.FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT);"
+                    + "var b=g.createRenderbuffer();g.bindRenderbuffer(R,b);g.enable(g.SCISSOR_TEST);g.scissor(0,0,1,1);"
+                    + "g.renderbufferStorage(R,g.RGBA4,4,4);g.framebufferRenderbuffer(F,C,R,b);v.push(read());"
+                    + "g.disable(g.SCISSOR_TEST);clear(1,1);v.push(read());g.deleteFramebuffer(f);"
+                    + "g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,a);v.push(g.getParameter(g.FRAMEBUFFER_BINDING)===null,"
+                    + "a.slice(0,4).join('.'),g.isFramebuffer(f),g.getError());document.title=v.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No accelerated device");
+            }
+            Check.equal("false,true,true,1286,33.33.33.33,1286,true,0.0.0.0,true,true,true,8,0.0.255.255,255.0.0.255,"
+                    + "true,true,0.0.255.255,true,0.0.0.0,255.0.255.255,true,0.0.0.255,false,0", result, "framebuffer");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Builds a texture sampler for an interior pixel. / 내부 화소에 쓸 텍스처 샘플러를 만든다. */
     private static final String SAMPLER = "var p=g.createProgram();function stage(k,t){var s=g.createShader(k);g.shaderSource(s,t);g.compileShader(s);"
             + "if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(p,s)}"

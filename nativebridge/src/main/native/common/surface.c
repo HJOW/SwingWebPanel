@@ -469,6 +469,34 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
     return (int)s->GetError();
 }
 
+/* 저장 후 임시 대상에 붙여 초기화한다. 부분 실패한 저장 공간은 절대로 사용하지 않는다. */
+static int allocateRenderbuffer(Surface *s, unsigned format, int width, int height) {
+    unsigned point;
+    if (!s->userRb) return 0x0502;
+    if (width < 0 || height < 0 || width > 4096 || height > 4096) return 0x0501;
+    switch (format) {
+        case 0x8056: case 0x8057: case 0x8d62: point = COLOR_ATTACHMENT0; break;
+        case 0x81a5: point = DEPTH_ATTACHMENT; break;
+        case 0x8d48: point = STENCIL_ATTACHMENT; break;
+        case 0x84f9: format = 0x88f0; point = DEPTH_ATTACHMENT; break;
+        default: return 0x0500;
+    }
+    s->RenderbufferStorage(RENDERBUFFER, format, width, height);
+    if (s->GetError()) return -1;
+    if (!width || !height) return 0;
+    unsigned temp = 0;
+    s->GenFramebuffers(1, &temp);
+    if (!temp) return -1;
+    s->BindFramebuffer(FRAMEBUFFER, temp);
+    s->FramebufferRenderbuffer(FRAMEBUFFER, point, RENDERBUFFER, s->userRb);
+    if (format == 0x88f0) s->FramebufferRenderbuffer(FRAMEBUFFER, STENCIL_ATTACHMENT, RENDERBUFFER, s->userRb);
+    int valid = s->CheckFramebufferStatus(FRAMEBUFFER) == COMPLETE;
+    if (valid) initializeStorage(s, 0);
+    s->BindFramebuffer(FRAMEBUFFER, s->userFbo ? s->userFbo : s->fbo);
+    s->DeleteFramebuffers(1, &temp);
+    return valid && !s->GetError() ? 0 : -1;
+}
+
 /* WebGLContext의 명령별 인수 크기와 조회 대상을 제한한다. */
 JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jintArray values,
         jbyteArray data, jstring text) {
@@ -532,13 +560,18 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 40: {
             // 교집합만 읽어 임시 배열에 복사한다. 영역 밖과 행 패딩은 Java에서 처리한다.
             if (count != 4 || !data || v[0] < 0 || v[1] < 0 || v[2] < 1 || v[3] < 1
-                    || v[0] > s->width - v[2] || v[1] > s->height - v[3]
+                    || v[0] > (s->userFbo ? 4096 : s->width) - v[2]
+                    || v[1] > (s->userFbo ? 4096 : s->height) - v[3]
                     || (int64_t)v[2] * v[3] * 4 != (*env)->GetArrayLength(env, data)) return 0x0501;
-            s->ReadPixels(v[0], v[1], v[2], v[3], RGBA, UNSIGNED_BYTE, s->rgba);
+            // 사용자 대상이 기본 캔버스보다 클 수 있으므로 별도 영 초기화 공간을 쓴다.
+            int length = v[2] * v[3] * 4;
+            unsigned char *dest = s->userFbo ? calloc((size_t)length, 1) : s->rgba;
+            if (!dest) return 0x0505;
+            s->ReadPixels(v[0], v[1], v[2], v[3], RGBA, UNSIGNED_BYTE, dest);
             unsigned status = s->GetError();
-            if (status) return (jint)status;
-            (*env)->SetByteArrayRegion(env, data, 0, v[2] * v[3] * 4, (const jbyte *)s->rgba);
-            return 0;
+            if (!status) (*env)->SetByteArrayRegion(env, data, 0, length, (const jbyte *)dest);
+            if (s->userFbo) free(dest);
+            return (jint)status;
         }
         case 50: {
             unsigned name = 0;
@@ -576,6 +609,52 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             s->stencil = v[1];
             s->opaque = v[2];
             if (!defaultStorage(s)) return -1;
+            break;
+        case 61: case 64: {
+            unsigned name = 0;
+            if (op == 61) s->GenFramebuffers(1, &name);
+            else s->GenRenderbuffers(1, &name);
+            result = (int)name;
+            break;
+        }
+        case 62:
+            if (object == s->fbo) return 0x0502;
+            s->BindFramebuffer(FRAMEBUFFER, object ? object : s->fbo);
+            if (s->GetError()) return 0x0502;
+            s->userFbo = object;
+            restoreMasks(s);
+            break;
+        case 63:
+            if (object == s->fbo || object == s->userFbo) return 0x0502;
+            s->DeleteFramebuffers(1, &object);
+            break;
+        case 65:
+            if (object && object == s->auxiliary) return 0x0502;
+            s->BindRenderbuffer(RENDERBUFFER, object);
+            if (s->GetError()) return 0x0502;
+            s->userRb = object;
+            break;
+        case 66:
+            if (object == s->auxiliary) return 0x0502;
+            if (s->userRb == object) s->userRb = 0;
+            s->DeleteRenderbuffers(1, &object);
+            break;
+        case 67: return count == 3 ? allocateRenderbuffer(s, object, v[1], v[2]) : 0x0501;
+        case 68:
+            if (!s->userFbo || (param && param == s->auxiliary)) return 0x0502;
+            if (object == 0x821a) {
+                s->FramebufferRenderbuffer(FRAMEBUFFER, DEPTH_ATTACHMENT, RENDERBUFFER, param);
+                s->FramebufferRenderbuffer(FRAMEBUFFER, STENCIL_ATTACHMENT, RENDERBUFFER, param);
+            } else s->FramebufferRenderbuffer(FRAMEBUFFER, object, RENDERBUFFER, param);
+            break;
+        case 69:
+            if (!s->userFbo || count != 3 || param == s->texture) return 0x0502;
+            s->FramebufferTexture2D(FRAMEBUFFER, object, (unsigned)v[2], param, 0);
+            break;
+        case 70: result = (int)s->CheckFramebufferStatus(FRAMEBUFFER); break;
+        case 71:
+            if (!s->userRb || object < 0x8d50 || object > 0x8d55) return 0x0500;
+            s->GetRenderbufferParameteriv(RENDERBUFFER, object, &result);
             break;
         case 72:
             if (count != 5 || (object & ~0x4500u)) return 0x0501;
