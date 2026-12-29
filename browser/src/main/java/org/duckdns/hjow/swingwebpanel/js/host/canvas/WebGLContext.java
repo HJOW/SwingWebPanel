@@ -285,6 +285,11 @@ final class WebGLContext {
         enqueue(false);
     }
 
+    /** Checks the live vertex namespace. / 활성 정점 이름 공간을 확인한다.
+     * @param owner extension owner / 확장 소유자
+     * @return true for the current live namespace / 현재 활성 이름 공간이면 참 */
+    boolean active(WebGLBuffers owner) { return !graphics.isLost() && buffers == owner; }
+
     /** Exposes only tested extension objects. / 검증한 확장 객체만 노출한다.
      * @param r script realm / 스크립트 영역
      * @param name extension name / 확장 이름
@@ -384,6 +389,7 @@ final class WebGLContext {
         bridge.defineInterface("WebGLFramebuffer", null, WebGLFramebuffers.Frame.class, new String[0]);
         bridge.defineInterface("WebGLRenderbuffer", null, WebGLFramebuffers.Render.class, new String[0]);
         bridge.defineInterface("WebGLBuffer", null, WebGLBuffers.Buffer.class, new String[0]);
+        bridge.defineInterface("WebGLVertexArrayObjectOES", null, WebGLBuffers.VertexArray.class, new String[0]);
         // 각 텍스처 단위의 열거값은 장치 한도와 별도로 정의한다.
         for (int i = 0; i < 32; i++) {
             proto.defineData("TEXTURE" + i, Js.num(0x84c0 + i), false, true, false);
@@ -611,8 +617,13 @@ final class WebGLContext {
             if (name.startsWith("create")) return lostObject(bridge, name, args);
             return name.startsWith("get") ? Js.NULL : Js.UNDEFINED;
         }
-        if ("getSupportedExtensions".equals(name)) return r.newArray(new JsValue[] { Js.str("WEBGL_lose_context") });
-        if ("getExtension".equals(name)) return extension(r, Ops.toString(args[0]));
+        if ("getSupportedExtensions".equals(name)) return r.newArray(new JsValue[] {
+                Js.str("WEBGL_lose_context"), Js.str("OES_vertex_array_object") });
+        if ("getExtension".equals(name)) {
+            String ext = Ops.toString(args[0]);
+            if ("OES_vertex_array_object".equalsIgnoreCase(ext) && ext.matches("[a-zA-Z_]+")) return buffers.arrays(bridge);
+            return extension(r, ext);
+        }
         if ("clearColor".equals(name)) {
             float[] next = new float[4];
             // 인수 변환 중 예외가 나면 기존 색을 유지한다.

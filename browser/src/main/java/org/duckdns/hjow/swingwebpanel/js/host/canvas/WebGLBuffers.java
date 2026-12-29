@@ -7,6 +7,7 @@ import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
+import org.duckdns.hjow.swingwebpanel.js.NativeFunction;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.ArrayBufferObject;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.DataViewObject;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.ElementType;
@@ -19,7 +20,15 @@ final class WebGLBuffers {
     /** Owning context. / 소유 컨텍스트다. */
     private final WebGLContext gl;
     /** Attribute slots. / 정점 속성 슬롯이다. */
-    private final Attribute[] attributes;
+    private Attribute[] attributes;
+    /** Generic constants shared across arrays. / 모든 배열이 공유하는 상수 속성이다. */
+    private final float[][] generic;
+    /** Default array state. / 기본 배열 상태다. */
+    private final VertexArray defaults;
+    /** Active array state. / 활성 배열 상태다. */
+    private VertexArray current;
+    /** Enabled extension object. / 활성화한 확장 객체다. */
+    private JsObject arrays;
     /** Viewport in drawing buffer coordinates. / 그리기 버퍼 좌표의 뷰포트다. */
     private final int[] viewport;
     /** Current vertex binding. / 현재 정점 바인딩이다. */
@@ -41,6 +50,10 @@ final class WebGLBuffers {
         byte[] bytes = new byte[0];
         /** Revision for device uploads. / 장치 업로드를 위한 변경 번호다. */
         long version;
+        /** Vertex and index references in array objects. / 배열 객체의 정점과 인덱스 참조 수다. */
+        int refs;
+        /** Deletion requested. / 삭제 요청 여부다. */
+        boolean deleted;
         /** Creates an unbound buffer. / 바인딩 전 버퍼를 만든다.
          * @param proto prototype / 프로토타입
          * @param owner owner / 소유자 */
@@ -66,8 +79,6 @@ final class WebGLBuffers {
         boolean normalized;
         /** Array enabled. / 배열 활성 여부다. */
         boolean enabled;
-        /** Generic value when the array is disabled. / 배열을 끌 때 사용하는 기본값이다. */
-        float[] generic = { 0, 0, 0, 1 };
         /** Last uploaded revision. / 마지막으로 올린 변경 번호다. */
         long uploaded = -1;
     }
@@ -78,16 +89,129 @@ final class WebGLBuffers {
     WebGLBuffers(WebGLContext gl, CanvasSurface canvas) {
         this.gl = gl;
         viewport = new int[] { 0, 0, canvas.drawingWidth(), canvas.drawingHeight() };
-        attributes = new Attribute[Math.max(0, Math.min(16, gl.object(25, 0, 0, null)))];
-        // 장치가 지원하는 각 슬롯을 기본값으로 초기화한다.
-        for (int i = 0; i < attributes.length; i++) attributes[i] = new Attribute();
+        generic = new float[Math.max(0, Math.min(16, gl.object(25, 0, 0, null)))][4];
+        // 상수 값은 배열 바인딩과 독립적으로 유지한다.
+        for (int i = 0; i < generic.length; i++) generic[i][3] = 1;
+        defaults = current = new VertexArray(null, this);
+        attributes = current.slots;
     }
+
+    /** One set of captured vertex and element bindings. / 정점과 원소 바인딩 한 묶음이다. */
+    static final class VertexArray extends JsObject {
+        /** Owner namespace. / 소유 이름 공간이다. */
+        final WebGLBuffers owner;
+        /** Attribute pointers. / 정점 속성 포인터다. */
+        final Attribute[] slots;
+        /** Index buffer while unbound. / 바인딩 해제 시 저장한 원소 버퍼다. */
+        Buffer elements;
+        /** Has been bound. / 바인딩한 적이 있는지 여부다. */
+        boolean bound;
+        /** Was deleted. / 삭제 여부다. */
+        boolean deleted;
+
+        /** Creates an empty array. / 빈 배열을 만든다.
+         * @param proto script prototype / 스크립트 프로토타입
+         * @param owner owning context state / 소유 컨텍스트 상태 */
+        VertexArray(JsObject proto, WebGLBuffers owner) {
+            super(proto);
+            this.owner = owner;
+            slots = new Attribute[owner.generic.length];
+            // 각 배열의 포인터와 활성 여부를 독립적으로 유지한다.
+            for (int i = 0; i < slots.length; i++) slots[i] = new Attribute();
+        }
+    }
+
+    /** Frees retired storage after the last array releases it. / 마지막 배열이 분리되면 삭제했던 저장 공간을 해제한다.
+     * @param b buffer / 버퍼 */
+    private void collect(Buffer b) {
+        if (b.deleted && b.refs == 0 && b.bytes != null) {
+            allocated -= b.bytes.length;
+            b.bytes = null;
+        }
+    }
+
+    /** Replaces one retained binding. / 저장한 바인딩 하나를 교체한다.
+     * @param old former binding / 이전 바인딩
+     * @param next new binding / 새 바인딩
+     * @return new binding / 새 바인딩 */
+    private Buffer reference(Buffer old, Buffer next) {
+        if (old == next) return next;
+        if (next != null) next.refs++;
+        if (old != null) {
+            old.refs--;
+            collect(old);
+        }
+        return next;
+    }
+
+    /** Selects a new array without changing global attribute constants.
+     * 전역 속성 상수를 바꾸지 않고 배열을 전환한다.
+     * @param next new array / 새 배열 */
+    private void select(VertexArray next) {
+        if (current == next) return;
+        current.elements = indices;
+        current = next;
+        current.bound = true;
+        indices = next.elements;
+        next.elements = null;
+        // 장치의 이전 포인터를 해제하고 다음 그리기에 새 배열을 검증해 올린다.
+        for (int i = 0; i < attributes.length; i++) {
+            if (attributes[i].enabled) gl.vertex(21, new int[] { i, 0 }, null);
+            next.slots[i].uploaded = -1;
+        }
+        attributes = next.slots;
+    }
+
+    /** Installs the OES extension on first request. / 첫 요청에 OES 확장을 설치한다.
+     * @param bridge script interfaces / 스크립트 인터페이스
+     * @return stable extension / 같은 확장 객체 */
+    JsObject arrays(final DomBridge bridge) {
+        if (arrays != null) return arrays;
+        JsRealm r = bridge.getRealm();
+        arrays = r.newObject();
+        arrays.defineData("VERTEX_ARRAY_BINDING_OES", Js.num(0x85b5), false, true, false);
+        // 콜백은 복원 전의 배열 이름 공간에만 연결한다.
+        for (final String op : new String[] { "create", "is", "delete", "bind" }) {
+            String name = op + "VertexArrayOES";
+            arrays.defineData(name, r.newFunction(name, "create".equals(op) ? 0 : 1, new NativeFunction.Call() {
+                /** Performs one extension call. / 확장 호출 한 건을 실행한다. */
+                public JsValue call(JsRealm realm, JsValue self, JsValue[] args) {
+                    if (self != arrays) throw JsException.typeError("Invalid vertex array extension receiver");
+                    if ("create".equals(op)) {
+                        return new VertexArray(bridge.getInterface("WebGLVertexArrayObjectOES").getPrototype(), WebGLBuffers.this);
+                    }
+                    if (args.length == 0 || !args[0].isNullOrUndefined() && !(args[0] instanceof VertexArray)) {
+                        throw JsException.typeError("Expected WebGLVertexArrayObjectOES");
+                    }
+                    VertexArray a = args[0] instanceof VertexArray ? (VertexArray) args[0] : null;
+                    if (!gl.active(WebGLBuffers.this)) return "is".equals(op) ? Js.FALSE : Js.UNDEFINED;
+                    if ("is".equals(op)) return Js.bool(a != null && a.owner == WebGLBuffers.this && a.bound && !a.deleted);
+                    if (a != null && a.owner != WebGLBuffers.this) gl.fail(0x502);
+                    else if ("bind".equals(op)) {
+                        if (a != null && a.deleted) gl.fail(0x502);
+                        else select(a == null ? defaults : a);
+                    } else if (a != null && !a.deleted) {
+                        if (current == a) select(defaults);
+                        a.deleted = true;
+                        a.elements = reference(a.elements, null);
+                        // 쓰지 않게 된 포인터의 버퍼 참조를 반환한다.
+                        for (Attribute slot : a.slots) slot.buffer = reference(slot.buffer, null);
+                    }
+                    return Js.UNDEFINED;
+                }
+            }), true, true, true);
+        }
+        return arrays;
+    }
+
+
 
     /** Queries vertex state. / 정점 상태를 조회한다.
      * @param r realm / 영역
      * @param key parameter / 조회 항목
      * @return exposed state / 노출한 상태 */
     JsValue parameter(JsRealm r, int key) {
+        if (key == 0x85b5 && arrays != null) return current == defaults ? Js.NULL : current;
         if (key == 0x8894) return vertices == null ? Js.NULL : vertices;
         if (key == 0x8895) return indices == null ? Js.NULL : indices;
         if (key == 0x8869) return Js.num(attributes.length);
@@ -166,24 +290,24 @@ final class WebGLBuffers {
             JsValue v = args[bind ? 1 : 0];
             if (!v.isNullOrUndefined() && !(v instanceof Buffer)) throw JsException.typeError("Expected WebGLBuffer");
             Buffer b = v instanceof Buffer ? (Buffer) v : null;
-            if (inspect) return Js.bool(b != null && b.owner == this && b.bytes != null && b.target != 0);
+            if (inspect) return Js.bool(b != null && b.owner == this && !b.deleted && b.target != 0);
             if (b != null && b.owner != this) gl.fail(0x502);
             else if (delete) {
-                if (b == null || b.bytes == null) return Js.UNDEFINED;
-                allocated -= b.bytes.length;
-                b.bytes = null;
+                if (b == null || b.deleted) return Js.UNDEFINED;
                 if (vertices == b) vertices = null;
-                if (indices == b) indices = null;
-                // 삭제한 객체에 연결된 정점 포인터를 모두 무효화한다.
+                if (indices == b) indices = reference(indices, null);
+                // 현재 배열에서만 분리하고 다른 배열이 참조하는 저장 공간은 유지한다.
                 for (Attribute a : attributes) {
-                    if (a.buffer == b) a.buffer = null;
+                    if (a.buffer == b) a.buffer = reference(a.buffer, null);
                 }
+                b.deleted = true;
+                collect(b);
             } else if (target != 0x8892 && target != 0x8893) gl.fail(0x500);
-            else if (b != null && (b.bytes == null || b.target != 0 && b.target != target)) gl.fail(0x502);
+            else if (b != null && (b.deleted || b.target != 0 && b.target != target)) gl.fail(0x502);
             else {
                 if (b != null) b.target = target;
                 if (target == 0x8892) vertices = b;
-                else indices = b;
+                else indices = reference(indices, b);
             }
             return Js.UNDEFINED;
         }
@@ -333,7 +457,7 @@ final class WebGLBuffers {
             next[i] = (float)Ops.toNumber(array == null ? args[i + 1] : array.get(Integer.toString(i)));
         }
         if (gl.vertex(103, new int[] { index, Float.floatToIntBits(next[0]), Float.floatToIntBits(next[1]),
-                Float.floatToIntBits(next[2]), Float.floatToIntBits(next[3]) }, null)) attributes[index].generic = next;
+                Float.floatToIntBits(next[2]), Float.floatToIntBits(next[3]) }, null)) generic[index] = next;
     }
 
     /** Dispatches buffer and geometry calls. / 버퍼와 도형 호출을 처리한다.
@@ -368,7 +492,7 @@ final class WebGLBuffers {
                 return Js.num(0);
             }
             if (key == 0x889f) return a.buffer == null ? Js.NULL : a.buffer;
-            if (key == 0x8626) return WebGLState.vector(bridge.getRealm(), a.generic, null);
+            if (key == 0x8626) return WebGLState.vector(bridge.getRealm(), generic[index], null);
             if (key == 0x8622) return Js.bool(a.enabled);
             if (key == 0x8623) return Js.num(a.size);
             if (key == 0x8624) return Js.num(a.stride);
@@ -391,7 +515,7 @@ final class WebGLBuffers {
                 a.stride = stride;
                 a.offset = start;
                 a.normalized = normalized;
-                a.buffer = vertices;
+                a.buffer = reference(a.buffer, vertices);
                 a.uploaded = -1;
             }
         } else {

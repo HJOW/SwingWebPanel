@@ -712,6 +712,38 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks array-local pointers, shared values and extension renewal on restore.
+     * 배열별 포인터와 공유 값, 복원 뒤 확장의 갱신을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLVertexArray() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + LAYERS
+                    + "var e=g.getExtension('oes_vertex_array_object'),o=e.createVertexArrayOES(),r=[e.isVertexArrayOES(o)];"
+                    + "e.bindVertexArrayOES(o);r.push(e.isVertexArrayOES(o),g.getVertexAttrib(a,g.VERTEX_ATTRIB_ARRAY_ENABLED));"
+                    + "g.vertexAttrib1f(a,0.5);var b=g.createBuffer();g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,b);"
+                    + "e.bindVertexArrayOES(null);r.push(g.getVertexAttrib(a,g.CURRENT_VERTEX_ATTRIB)[0],"
+                    + "g.getParameter(g.ELEMENT_ARRAY_BUFFER_BINDING)===null);draw(0,1,0,0,1);r.push(pixel());"
+                    + "e.bindVertexArrayOES(o);r.push(g.getParameter(g.ELEMENT_ARRAY_BUFFER_BINDING)===b);"
+                    + "var l=g.getExtension('WEBGL_lose_context');"
+                    + "c.addEventListener('webglcontextlost',function(v){v.preventDefault();setTimeout(function(){l.restoreContext()},0)});"
+                    + "c.addEventListener('webglcontextrestored',function(){var n=g.getExtension('OES_vertex_array_object');"
+                    + "r.push(e!==n,n.isVertexArrayOES(o));n.bindVertexArrayOES(o);r.push(g.getError());"
+                    + "document.title=r.join(',')});l.loseContext()}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                Check.skip("No accelerated device");
+            }
+            Check.equal("false,true,false,0.5,true,255.0.0.255,true,true,false,1282", result, "vertex array state");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Checks depth comparison, winding, stencil and resize with masks.
      * 깊이 판정, 면 방향, 스텐실과 쓰기 제한 중 크기 변경을 검사한다.
      * @throws Exception on failure / 실패 시 */
@@ -810,7 +842,7 @@ public final class WebGLPageTest {
                 if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
                 Check.skip("No accelerated device");
             }
-            Check.equal("WEBGL_lose_context,true,true,ok,true,37442,0,0,true,true,true,true,true,true,true,true,1282,true,"
+            Check.equal("WEBGL_lose_context.OES_vertex_array_object,true,true,ok,true,37442,0,0,true,true,true,true,true,true,true,true,1282,true,"
                     + "true,true,true,true,false,false,false,false,1282,1282,1282,1282,0.255.0.255,0", result, "loss");
         } finally {
             panel.disposeKeepingStorage();

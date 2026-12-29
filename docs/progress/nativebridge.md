@@ -239,3 +239,8 @@ Windows JRE 6의 WebRequestApiTest.testXhrSynchronousNavigation에서 두 출처
 
 같은 크기를 다시 지정한 WebGL의 색·깊이·스텐실을 유지한다. 2D의 기존 초기화 규칙은 유지한다. WebGL 장치의 긴 축은 4,096으로 제한하고 나머지 축은 같은 배율로 줄여 최소 1로 할당한다. HTML/OffscreenCanvas의 요청 크기는 보존하며 viewport 초기값, scissor, readPixels와 복사의 범위에는 실제 그리기 버퍼 크기를 사용한다. 포화된 정수 크기는 여전히 거부한다.
 이전 20,000 입력은 비례 축소 대상으로 바뀌어 별도로 정상 동작을 시험한다. 이전 강제 손실 시험은 정수 포화 입력 4,294,967,296을 사용한다. 1.0.4 SDK drawingbuffer 3개, render-after-resize, zero-sized-canvas에서 123개 검사 통과. WSLg에서 제목 갱신 직후 마지막 화상이 아직 그려지지 않은 경우가 있어 화면 반영을 최대 3초 확인하도록 했다.
+
+### P73-05-b5d6b3c1 정점 배열 확장
+
+[OES_vertex_array_object](https://github.com/KhronosGroup/WebGL/blob/2b9666b8a8d14939e0f3133b6b1e74f0e41b8d4b/extensions/OES_vertex_array_object/extension.xml)를 고정 ZIP에서 대조했다. 배열별 속성 포인터·활성 여부·인덱스 버퍼를 관리하고 상수 속성은 공유한다. 바인딩하지 않은 배열의 버퍼 참조는 버퍼 삭제 후에도 마지막 참조가 분리될 때까지 유지한다.
+Windows SDK 1.0.4 oes-vertex-array-object 및 bufferData 100개 검사, context의 손실·복원 242개, OffscreenCanvas 손실 7개 검사 통과. 별도 OffscreenCanvas 손실 후 복원 시험 2개는 canvas-tests-utils.js의 testOESTextureFloat가 미지원 장치에서 참을 반환하지 않아 실패했다. Windows와 WSLg에서 WebGLPageTest.testBridgeWebGLVertexArray의 복원 격리와 실제 그리기를 확인했다.

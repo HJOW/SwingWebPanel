@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d6b3c1 (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d6b3c1
+
+완료한 내용: 정점 배열 확장에서 배열별 버퍼와 전역 상수, 참조 중인 삭제 버퍼 및 복원 후 이름 공간을 구분했다.
+
+변경 파일: WebGLBuffers, WebGLContext, WebGLPageTest, docs/FEATURE_MATRIX.md, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: 원본 8개 중 6개 349개 검사 통과. Windows JRE 6·WSLg 17 BridgeWebGL 각 29/29 통과. sourcecheck 위반 0.
+
+미해결 사항: OffscreenCanvas 복원 2개는 OES_texture_float에서 실패한다.
+
+다음 작업 번호: P73-05-b5d6b3c2a.
+
 === P73-05-b5d6b3b (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d6b3b
@@ -11962,6 +11976,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d6b3c1 | 정점 배열 확장에서 배열별 버퍼와 전역 상수, 참조 중인 삭제 버퍼 및 복원 후 이름 공간을 구분했다.
 
 - 2026-12-29 | P73-05-b5d6b3b | 논리 캔버스 크기를 유지하고 WebGL 할당 크기·읽기·뷰포트의 적용 범위를 구분했다.
 

@@ -885,4 +885,4 @@ SwingWebPanel 의 공개 API 만으로 만든 Swing 웹 브라우저 응용 프�
 | NB-GL1-SDK | WebGL 1.0.3 및 1.0.4 추가 적합성 시험 | WebGLConformanceTest, [시험별 결과](progress/webgl1-20261229.tsv), [실행 조건과 한계](progress/nativebridge.md) | 부분 구현. Windows 6u45 최초 586/971 통과, 217 실패, 168 시간 초과. 196개 선택 재시험 반영 시 726 통과, 182 실패, 63 시간 초과. 전수 재검증 필요 |
 
 
-| NB-GL1-LOSS | 손실과 복원, 확장 및 적합성 | WebGLContextEvent, WebGLContext, WebGLPageTest | 부분 구현. WEBGL_lose_context 및 크기 초과 시 창·워커의 이벤트와 복원 검사. 물리 장치 리셋 미검증 |
+| NB-GL1-LOSS | 손실과 복원, 확장 및 적합성 | WebGLContextEvent, WebGLContext, WebGLPageTest | 부분 구현. OES_vertex_array_object의 정점·인덱스 바인딩, WEBGL_lose_context 및 정수 포화 시 창·워커의 이벤트와 복원 검사. 물리 장치 리셋 미검증 |
