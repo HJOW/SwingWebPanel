@@ -3459,8 +3459,10 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
         - [x] P73-05-b5d2. `WebGLPageTest`와 캔버스 화면 게시 경로에서 preserveDrawingBuffer가 꺼진 경우 다음 프레임의 비우기 동작을 복구한다. 화면 스냅샷과 읽기 대상의 수명을 구분해 buffer-preserve·buffer-offscreen 원본으로 검사한다.
         - [x] P73-05-b5d3. 전체 실행표에서 최초 실패·건너뜀·시간 초과를 영역별로 분리해 나머지 보완 작업을 추가한다.
         - [x] P73-05-b5d4. 동기 자료 읽기 후 드러난 객체 삭제 대기·예약 속성명·인덱스 범위 판정을 `WebGLPrograms`, `WebGLBuffers`와 원본 object-deletion-behaviour, webgl-specific, draw-elements-out-of-bounds에서 검증한다.
-        - [ ] P73-05-b5d5. `WebGLFramebuffers`에서 불완전한 색·스텐실·깊이 부착의 상태 코드를 판정한다. webgl-specific-stencil-settings, framebuffer 및 renderbuffers 원본을 다시 실행한다.
+        - [x] P73-05-b5d5. `WebGLFramebuffers`에서 불완전한 색·스텐실·깊이 부착의 상태 코드를 판정한다. webgl-specific-stencil-settings, framebuffer 및 renderbuffers 원본을 다시 실행한다.
         - [ ] P73-05-b5d6. `WebGLContext`, `CanvasSurface`와 화면 게시 경로에서 canvas·context·limits·offscreencanvas 영역의 크기 변경, 생성 한도 및 수명을 수정하고 창과 워커에서 대조한다.
+          - [ ] P73-05-b5d6a. `WebGLContext`에서 같은 문서가 연속으로 컨텍스트를 만들 때 기존 장치 한도 내에서 오래된 컨텍스트를 손실 처리한다. 다른 패널과 워커에 영향이 없는지, 생성·해제 후 장치 수를 확인한다.
+          - [ ] P73-05-b5d6b. `CanvasGraphics`와 `WebGLContext`의 크기 변경·보존·손실·복원 및 한도 관련 원본 실패를 입력별로 대조하고 보완한다.
         - [ ] P73-05-b5d7. `WebGLPrograms`, `WebGLUniforms`, `WebGLShaderLoops`에서 glsl·ogles·programs·uniforms·deqp 영역을 재실행하고 실패하는 소스와 오류 판정별로 보완한다.
         - [ ] P73-05-b5d8. `WebGLTextures`, `WebGLPixels`에서 textures·reading 영역의 DOM 입력, 자료형과 복사·되읽기를 검증한다. 소스별 원본 화소와 대조한다.
         - [ ] P73-05-b5d9. `WebGLState`, `WebGLContext`와 실행기에서 extensions·rendering·misc·more 등 나머지 페이지의 실패와 미완료를 대조한다. 전체 재실행 표를 보존하고 검증 범위를 갱신한다.

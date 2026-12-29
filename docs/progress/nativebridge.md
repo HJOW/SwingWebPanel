@@ -221,3 +221,7 @@ Windows JRE 6의 WebRequestApiTest.testXhrSynchronousNavigation에서 두 출처
 | 합계 | 182 | 63 |
 
 대표 원인은 컨텍스트 생성 한도와 크기 변경, 미지원 셰이더 전처리·배열·반복문, 객체·형식의 오류 판정, 텍스처 소스별 픽셀 차이, 미지원 확장과 워커 경로다. 확장 탐지 실패와 미지원 시 허용되는 동작을 구별해야 한다. 시간 초과와 JS 예외를 장치 자체의 실패로 단정하지 않는다. 후속 보완은 AGENTS.md P73-05-b5d5 이후에 추적한다.
+
+### P73-05-b5d5 프레임버퍼 상태
+
+-064에서 부착점의 형식 불일치(INCOMPLETE_ATTACHMENT)와 복수 보조 부착(UNSUPPORTED)을 분리했다. WebIDL의 객체 인수 검사는 바인딩 검사보다 먼저 처리한다. Windows 6u45 SDK 1.0.4의 선택식 `framebuffer|renderbuffers/|webgl-specific-stencil-settings|bad-arguments-test`로 18개 페이지 1,571개 검사 통과. 별도 BridgeWebGLFramebuffer는 Windows 6u45 및 WSLg 17에서 통과했다.

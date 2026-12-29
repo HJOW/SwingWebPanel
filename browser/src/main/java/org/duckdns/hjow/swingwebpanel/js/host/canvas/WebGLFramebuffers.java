@@ -128,7 +128,8 @@ final class WebGLFramebuffers {
             if (l == null || l.width == 0 || l.height == 0) return 0x8cd6;
             int f = l.format;
             if (i == 0 && f != 0x1908 && f != 0x1907 && f != 0x8056 && f != 0x8057 && f != 0x8d62) return 0x8cd6;
-            if (i != 0 && (++auxiliary > 1 || f != (i == 1 ? 0x81a5 : i == 2 ? 0x8d48 : 0x84f9))) return 0x8cdd;
+            if (i != 0 && f != (i == 1 ? 0x81a5 : i == 2 ? 0x8d48 : 0x84f9)) return 0x8cd6;
+            if (i != 0 && ++auxiliary > 1) return 0x8cdd;
             if (base != null && (base.width != l.width || base.height != l.height)) return 0x8cd9;
             base = l;
         }
@@ -264,7 +265,6 @@ final class WebGLFramebuffers {
             else if (o instanceof Texture && key == 0x8cd3) return Js.num(frame.face == 0xde1 ? 0 : frame.face);
             else gl.fail(0x500);
         } else if (texture) {
-            if (!args[3].isNullOrUndefined() && !(args[3] instanceof Texture)) throw JsException.typeError("Expected WebGLTexture");
             Texture t = args[3] instanceof Texture ? (Texture)args[3] : null;
             if (index != 0) gl.fail(0x501);
             else if (key != 0xde1 && (key < 0x8515 || key > 0x851a)) gl.fail(0x500);
@@ -275,7 +275,6 @@ final class WebGLFramebuffers {
                 frame.face = key;
             }
         } else {
-            if (!args[3].isNullOrUndefined() && !(args[3] instanceof Render)) throw JsException.typeError("Expected WebGLRenderbuffer");
             Render r = args[3] instanceof Render ? (Render)args[3] : null;
             if (key != 0x8d41) gl.fail(0x500);
             else if (r != null && (r.owner != this || r.deleted || !r.bound)) gl.fail(0x502);
@@ -294,6 +293,12 @@ final class WebGLFramebuffers {
      * @param args arguments / 인수
      * @return result / 결과 */
     JsValue call(DomBridge bridge, String name, JsValue[] args) {
+        // WebIDL 객체 인수의 형식은 바인딩 상태나 장치 오류보다 먼저 확인한다.
+        if (name.startsWith("framebuffer") && !args[3].isNullOrUndefined()) {
+            if ("framebufferTexture2D".equals(name)) {
+                if (!(args[3] instanceof Texture)) throw JsException.typeError("Expected WebGLTexture");
+            } else if (!(args[3] instanceof Render)) throw JsException.typeError("Expected WebGLRenderbuffer");
+        }
         boolean fb = name.indexOf("Framebuffer") >= 0 || name.startsWith("framebuffer");
         if (name.startsWith("create")) {
             if (count >= 4096) {
