@@ -3711,14 +3711,14 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
 - [ ] P75-04. Windows x64·ARM64, Linux x64·ARM64 각각에서 JVM, GPU·드라이버, 시스템 코덱과 모듈 조합을 기록한다. 실제 가속 화소, WebGL 두 버전, H.264·H.265 영상·음성, 기존 WebM, 설정 끄기, 로딩 실패와 종료를 대조한다. 교차 컴파일과 실기 결과를 구분한다. Java 코드는 JDK 6으로 빌드하고 JRE 6 회귀를 유지한다. ARM64 등에서 다른 JVM을 사용한 결과는 별도로 적고 JRE 6 미검증을 통과로 처리하지 않는다.
 - [ ] P75-05. 기본·선택 구성의 Maven 전체 회귀, `tools/sourcecheck`, 예제 smoke와 실제 Swing 창 검증을 마친다. README 두 언어, 구조·계약·기능 표, 배포 안내와 진행 기록에 지원 조합, 제한, 설정 방법과 재현 명령을 남긴다. 네 대상의 필수 실기 결과와 P68~P75 미완료 항목을 대조한 뒤 전체 완료 여부를 판정한다.
   - [x] P75-05-a. 기본 구성의 JRE 6 회귀에서 중단된 `CombiningMarks.advance`와 `isLost`의 결합 문자 너비 판정을 보완한다. Windows 6u45에서 결합 문자열을 배치 엔진에 전달하지 않고 너비와 화소를 유지하는지 `CombiningMarksTest`로 확인한다.
-  - [ ] P75-05-b. 기본 및 선택 모듈 전체 회귀·예제와 검사 결과를 대조하고 실제 지원 범위와 설정을 양쪽 안내서에 반영한다.
+  - [x] P75-05-b. 기본 및 선택 모듈 전체 회귀·예제와 검사 결과를 대조하고 실제 지원 범위와 설정을 양쪽 안내서에 반영한다.
     - [x] P75-05-b1. README.md·README.ko.md와 desktopapp 안내에 독립 빌드·설정·선택 배포와 네 대상의 확인 범위를 명시하고 실제 API·스크립트와 대조한다.
-    - [ ] P75-05-b2. 기본 Maven 전체 회귀와 별도 nativebridge 빌드, 예제 실행·선택 설치와 미설치 동작, sourcecheck 및 Swing 창 결과를 변경 뒤 재검증해 기록한다.
+    - [x] P75-05-b2. 기본 Maven 전체 회귀와 별도 nativebridge 빌드, 예제 실행·선택 설치와 미설치 동작, sourcecheck 및 Swing 창 결과를 변경 뒤 재검증해 기록한다.
       - [x] P75-05-b2a. 루트 mvn install 전 모듈과 독립 nativebridge clean install을 대조한다. JRE 6 회귀와 생성 JAR의 검사 결과를 기록한다.
-      - [ ] P75-05-b2b. 나머지 제품 변경 뒤 전체 회귀와 패키징, 창과 예제 smoke, 선택 조합과 sourcecheck를 재검증한다.
+      - [x] P75-05-b2b. 나머지 제품 변경 뒤 전체 회귀와 패키징, 창과 예제 smoke, 선택 조합과 sourcecheck를 재검증한다.
         - [x] P75-05-b2b1. 루트 Maven 전체 설치와 nativebridge 단독 clean install의 최종 회귀 수와 제외 항목을 대조한다. JAR에 들어 있는 네 장치 라이브러리의 경로·검증값을 확인한다.
         - [x] P75-05-b2b2. SwingWebPanel·WebGLPageTest와 데스크톱 설정·창에서 두 x64 환경의 GPU 사용·거부·실기 화소, 영상 및 네 모듈 조합을 재검증한다.
-        - [ ] P75-05-b2b3. desktopapp 배포 스크립트의 기본·선택 결과 및 예제와 브리지 제거 후 실행을 확인하고, tools/sourcecheck와 git diff 검사 후 docs/progress에 기록한다.
+        - [x] P75-05-b2b3. desktopapp 배포 스크립트의 기본·선택 결과 및 예제와 브리지 제거 후 실행을 확인하고, tools/sourcecheck와 git diff 검사 후 docs/progress에 기록한다.
 
 ## 중간 실행 목표와 다음 작업 선택
 

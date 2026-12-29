@@ -4,9 +4,9 @@
 
 [독립 빌드](../../nativebridge/README.md)로 같은 버전의 JAR를 로컬 Maven 저장소에 설치한다. 배포 스크립트는 모듈을 빌드하지 않는다. `SWP_NATIVEBRIDGE=1`을 지정할 때만 `desktop-nativebridge` 의존성 프로필을 추가한다. 예를 들어 Windows에서 `set SWP_NATIVEBRIDGE=1`을 실행한 뒤 `desktopapp\dist.bat`을 실행하거나, 셸에서 `SWP_NATIVEBRIDGE=1 sh desktopapp/dist.sh`를 실행한다. 두 스크립트 모두 기존 선택 미디어·PDF·WebAssembly 구성을 유지한다. 배포용 기본 실행 JAR는 `lib/swingwebpanel-nativebridge.jar`를 매니페스트로 참조하며, 연결 모듈은 독립 파일로 제공한다. 단일 앱 JAR에는 네이티브 파일을 풀어 넣지 않는다.
 
-- `desktopapp/dist.bat`와 `desktopapp/dist.sh`는 저장소 루트에서 Maven의 `desktop-dist`, `desktop-image`, `desktop-audio`, `desktop-video`, `desktop-pdf` 프로필로 `verify`를 실행한다. JDK 6 경로 검사, 컴파일, 회귀 시험과 실행 JAR smoke 시험을 거친다. Maven 자체는 JDK 8 이상에서 실행한다.
+- `desktopapp/dist.bat`와 `desktopapp/dist.sh`는 저장소 루트에서 Maven의 `desktop-dist`, `desktop-image`, `desktop-audio`, `desktop-video`, `desktop-pdf`, `desktop-wasm` 프로필로 `verify`를 실행한다. JDK 6 경로 검사, 컴파일, 회귀 시험과 실행 JAR smoke 시험을 거친다. Maven 자체는 JDK 8 이상에서 실행한다.
 - 조립 서술자는 `project.version`으로 `desktopapp/target/dist/`의 `swingwebpanel-desktopapp-<버전>-windows.zip` 및 `swingwebpanel-desktopapp-<버전>-linux.tar.gz`를 만든다. 두 압축에는 `swingwebpanel-desktopapp-<버전>/` 아래에 `swingwebpanel-desktopapp.jar`, 두 런처, 한국어 안내, `LICENSE`, 제3자 고지를 넣는다. sh는 LF와 0755, bat는 MSWIN949와 CRLF다.
-- 기본 실행 JAR에는 브라우저와 TLS 등이 들어간다. 선택 이미지·오디오·비디오·PDF 모듈은 `lib/`에 넣고 실행 JAR의 매니페스트에서 연결한다. 배포 프로필을 고르거나 압축을 푼 폴더의 JAR를 빼서 조합을 변경할 수 있다. 비디오와 PDF는 공급자가 있으면 기본 켜짐이며 앱 설정으로 제어한다. 저장한 비디오 설정은 업그레이드 후에도 유지한다(P63-02). Adobe CMap·Unicode·글리프 라이선스를 `licenses/`에 둔다.
+- 기본 실행 JAR에는 브라우저와 TLS 등이 들어간다. 선택 이미지·오디오·비디오·PDF·WebAssembly 모듈은 `lib/`에 넣고 실행 JAR의 매니페스트에서 연결한다. 배포 프로필을 고르거나 압축을 푼 폴더의 JAR를 빼서 조합을 변경할 수 있다. 비디오와 PDF는 공급자가 있으면 기본 켜짐이며 앱 설정으로 제어한다. 저장한 비디오 설정은 업그레이드 후에도 유지한다(P63-02). Adobe CMap·Unicode·글리프 라이선스를 `licenses/`에 둔다.
 - 런처는 자기 위치에서 JAR를 찾고 현재 디렉터리를 유지한다. PATH의 Java를 우선 사용하고 없으면 `JAVA_HOME`을 확인한다. 둘 다 없으면 표준 오류에 한국어와 영어 안내를 쓰고 1을 반환한다. Windows는 콘솔에서 오류와 종료 코드를 볼 수 있도록 `java.exe`를 사용한다.
 
 ## P75-03 검증 (2026-12-29)
@@ -51,3 +51,16 @@ WebP 애니메이션 합성 고지에 포함한 라이선스 원문은 2026-12-1
 - 두 압축 파일의 항목 10개와 압축을 푼 파일의 SHA-256 일치, 실제 비디오 JAR와의 일치, tar의 0755와 사용자·그룹 ID 0을 확인했다. `tools/sourcecheck`는 압축 해제한 양쪽의 bat·sh·한국어 안내 3파일씩에서 인코딩 위반 0건을 보고했다.
 - 공백·한글이 든 위치에서 두 런처의 PATH(Zulu 25)과 `JAVA_HOME`(JRE 6u45)으로 `--smoke`가 통과했다. Java가 없을 때 두 런처의 안내와 종료 1, 공백·앰퍼샌드를 포함한 두 인수와 Java 종료 코드 37 전달을 각각 확인했다.
 - 호스트 WSL은 `HCS/ERROR_NO_SYSTEM_RESOURCES`로 시작하지 못했다. sh 검증은 Git for Windows의 bash와 dash에서 수행했다. Linux 커널과 Linux JRE 실행은 확인하지 못했다.
+
+## 2026-12-29 선택형 nativebridge 재검증
+
+루트와 nativebridge를 차례대로 Maven 로컬 저장소에 설치한 뒤 0.5.0 배포판을 만들었다. 앞선 전체 회귀와 분리해 배포 스크립트에는 `-o "-Dtest.filter=Bridge"`를 전달했다.
+
+| 구성 | 명령 및 환경 | Windows ZIP 바이트 | Linux tar.gz 바이트 |
+| --- | --- | ---: | ---: |
+| 기본 | `SWP_NATIVEBRIDGE=0`, `desktopapp\dist.bat` | 21,752,985 | 21,742,975 |
+| 브리지 포함 | `SWP_NATIVEBRIDGE=1`, Git for Windows의 bash로 `desktopapp/dist.sh` | 22,053,882 | 22,043,133 |
+
+- 네 압축에서 실행 JAR의 매니페스트와 라이선스 안내를 확인했다. 실행 JAR에 브리지 클래스나 네이티브 파일이 들어 있지 않다. 기본 배포는 브리지 JAR가 없으며, 선택 배포의 `lib/swingwebpanel-nativebridge.jar`는 단독 빌드 결과와 SHA-256이 같다. JRE 6으로 내부 네 라이브러리도 재검사했다.
+- 각 OS의 기본 배포, 선택 배포, 선택 배포에서 브리지 JAR만 제외하고 압축을 푼 경우를 별도 경로에서 실행했다. Windows x64 JRE 6u45의 `swingwebpanel.bat --smoke`와 Ubuntu 26.04 WSLg x64 JRE 17의 `swingwebpanel.sh --smoke`가 각각 3/3 통과했다. Linux 선택 실행에서 DRI3 경고가 있었다. 실제 가속 화소와 장치 식별은 [별도 GPU 시험](nativebridge.md)에서 확인했다.
+- 같은 브라우저로 JRE 6u45에서 BlankPageExample 및 ConsoleExample은 창을 표시해 자동 종료까지 확인했다. DownloadPopupExample, EditingExample, EngineExample, MessageExample, script.ScriptEngineExample, StaticPageExample은 headless로 실행했다. 여덟 예제의 `--smoke`가 모두 성공했다.
