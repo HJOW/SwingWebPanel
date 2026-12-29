@@ -111,13 +111,52 @@ public final class WebGLPageTest {
      * 전용 워커로 전달한 표면의 가속 프레임을 표시한다.
      * @throws Exception on load failure / 로딩 실패 시 */
     public void testBridgeWebGLTransfer() throws Exception {
+        transfer("webgl");
+    }
+
+    /** Checks an accelerated WebGL 2 worker after transferring the canvas.
+     * 캔버스를 전송한 뒤 가속 WebGL 2 워커를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Transfer() throws Exception {
+        transfer("webgl2");
+    }
+
+    /** Checks that a failed ES 3 request leaves the canvas unclaimed.
+     * ES 3 요청 실패 후 캔버스 종류가 아직 정해지지 않았는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Fallback() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String script = "var a=c.getContext('webgl2'),b=c.getContext('webgl'),d=c.getContext('2d');"
+                    + "document.title=[!!a,!!b,!!d,typeof WebGL2RenderingContext].join(',')";
+            panel.setNativeBridgeEnabled(false);
+            Check.equal("false,false,true,undefined", run(panel, script), "disabled");
+            panel.setNativeBridgeEnabled(true);
+            String result = run(panel, "/* enabled */" + script);
+            String gpu = System.getProperty("swp.test.gpu", "");
+            if ("es2".equals(gpu)) Check.equal("false,true,false,undefined", result, "ES 2 fallback");
+            else if ("reject".equals(gpu)) Check.equal("false,false,true,undefined", result, "no acceleration");
+            else if ("hardware".equals(gpu)) Check.equal("true,false,false,function", result, "ES 3 selected");
+            else Check.isTrue("false,false,true,undefined".equals(result) || "false,true,false,undefined".equals(result)
+                    || "true,false,false,function".equals(result), "exclusive canvas mode " + result);
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+    /** Checks one transferred surface and its visible pixels. / 전송한 표면 하나와 표시 화소를 확인한다.
+     * @param id WebGL context identifier / WebGL 컨텍스트 식별자
+     * @throws Exception on failure / 실패 시 */
+    private static void transfer(String id) throws Exception {
         int initial = SystemGraphics.count();
         SwingWebPanel panel = new SwingWebPanel();
         TestHttpServer server = new TestHttpServer();
         try {
             paint(panel);
             server.routeFixed("/w.js", TestHttpServer.Response.ok("application/javascript",
-                    "var gl;onmessage=function(e){var c=e.data;gl=c.getContext('webgl');if(!gl){postMessage('absent');return}"
+                    "var gl;onmessage=function(e){var c=e.data;gl=c.getContext('" + id + "');if(!gl){postMessage('absent');return}"
                     + "gl.clearColor(0,1,0,1);gl.clear(gl.COLOR_BUFFER_BIT);"
                     + "try{postMessage(c,[c])}catch(x){postMessage([x.name,gl.canvas===c,c.width,e.ports.length].join(','))}}"));
             server.routeFixed("/page", TestHttpServer.Response.html("<canvas id=c width=120 height=80></canvas>"

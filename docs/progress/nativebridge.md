@@ -339,3 +339,7 @@ Windows JRE 6u45에서 동일 리비전 dEQP preprocessor의 실패가 매크로
 ### P73-05-b5d8d4 sRGB 텍스처
 
 고정한 WebGL ZIP의 extensions/EXT_sRGB/extension.xml을 기준으로 ES 3에 실제로 연결된 WebGL 1 컨텍스트에서만 EXT_sRGB를 노출한다. ES 3 가속이 가능하면 1.0에도 그 장치를 우선 사용하고, 열 수 없을 때는 ES 2로 다시 시도한다. Windows와 WSLg에서 회색 127이 54로 선형화되고 부분 업로드와 렌더버퍼·텍스처의 연결점 부호화가 일치했다. Windows tex111c 7페이지 전부 통과, texture-srgb-upload 7개, 투명 영상 242개, 배열 8,082개 포함. 텍스처 전환 성능 검사는 srgb111b에서 0.80배로 실패해 별도 재실행에서 통과했다. 원본 textures·reading 167건은 106 실행과 후속 보완을 합쳐 모두 한 번 이상 통과했으며 단일 전체 실행 결과와 구분한다.
+
+### P74-01-a WebGL 2 컨텍스트 (2026-12-29)
+
+창과 워커의 WebGL 2 최초 할당·버전별 독점·기존 표면 재사용·크기 변경과 손실 후 복원, 전송된 워커 버퍼의 초록 화소를 Windows JRE 6과 WSLg JRE 17 D3D12에서 확인했다. WSLg에서 Mesa에 `MESA_GLES_VERSION_OVERRIDE=2.0`을 설정한 별도 JVM은 2.0 요청 후 같은 캔버스에 WebGL 1을 만들었다. ES 2 전용 물리 장치가 아닌 버전 제한 시험이다. llvmpipe를 사용한 JVM은 둘 다 거부하고 2D 캔버스를 만들었다. 아직 2.0 전용 메서드 및 GLSL ES 3.00의 구현·검증을 마치지 않았다.
