@@ -54,6 +54,8 @@ final class WebGLFramebuffers {
         final int[] faces = new int[4];
         /** Selected mip levels. / 선택한 밉맵 단계다. */
         final int[] levels = new int[4];
+        /** Slice indices at the selected mip levels. / 선택한 밉 단계 내의 층 번호다. */
+        final int[] layers = new int[4];
         /** Starts with empty attachments. / 빈 연결 목록으로 시작한다.
          * @param owner owner / 소유자
          * @param proto prototype / 프로토타입
@@ -120,7 +122,7 @@ final class WebGLFramebuffers {
         JsObject item = frame.slots[slot];
         if (item instanceof Texture) {
             int face = frame.faces[slot];
-            return ((Texture)item).levels[(face == 0xde1 ? 0 : (face - 0x8515) * 13) + frame.levels[slot]];
+            return ((Texture)item).levels[(((Texture)item).target == 0x8513 ? (face - 0x8515) * 13 : 0) + frame.levels[slot]];
         }
         return item == null ? null : ((Render)item).level;
     }
@@ -135,10 +137,10 @@ final class WebGLFramebuffers {
         for (int i = 0; i < 4; i++) {
             if (frame.slots[i] == null) continue;
             // 큐브의 일부 면만 존재하면 특정 면을 출력 대상으로 선택해도 완성되지 않는다.
-            if (frame.slots[i] instanceof Texture && frame.faces[i] != 0x0de1
+            if (frame.slots[i] instanceof Texture && ((Texture)frame.slots[i]).target == 0x8513
                     && !((Texture) frame.slots[i]).cubeComplete()) return 0x8cd6;
             Level l = level(i);
-            if (l == null || l.width == 0 || l.height == 0) return 0x8cd6;
+            if (l == null || l.width == 0 || l.height == 0 || frame.slots[i] instanceof Texture && frame.layers[i] >= l.depth) return 0x8cd6;
             // 실수 텍스처의 색 출력 확장은 별도이며 현재는 표본 읽기만 지원한다.
             int integer = WebGLFormats.integer(l.storage);
             if (i == 0 && integer == 0 && (l.type == 0x1406 || l.type == 0x140b || l.type == 0x1400)) return 0x8cd6;
@@ -151,7 +153,9 @@ final class WebGLFramebuffers {
                 boolean combined = l.storage == 0x88f0 || l.storage == 0x8cad || l.storage == 0x84f9;
                 if (i == 1 && !combined && !WebGLFormats.depth(l.storage)) return 0x8cd6;
                 if (i == 2 && !combined && f != 0x8d48) return 0x8cd6;
-                if (i == 2 && frame.slots[1] != null && frame.slots[1] != frame.slots[2]) return 0x8cdd;
+                if (i == 2 && frame.slots[1] != null && (frame.slots[1] != frame.slots[2]
+                        || frame.slots[i] instanceof Texture && (frame.layers[1] != frame.layers[2]
+                        || frame.levels[1] != frame.levels[2] || frame.faces[1] != frame.faces[2]))) return 0x8cdd;
             } else {
                 if (i != 0 && f != (i == 1 ? 0x81a5 : i == 2 ? 0x8d48 : 0x84f9)) return 0x8cd6;
                 if (i != 0 && ++auxiliary > 1) return 0x8cdd;
@@ -329,10 +333,12 @@ final class WebGLFramebuffers {
      * @param args arguments / 인수
      * @return query result / 조회 결과 */
     private JsValue attach(String name, JsValue[] args) {
-        int point = Ops.toInt32(args[1]), key = Ops.toInt32(args[2]);
+        boolean layered = name.endsWith("TextureLayer");
+        int point = Ops.toInt32(args[1]), key = layered ? 0 : Ops.toInt32(args[2]);
         int slot = point == 0x8ce0 ? 0 : point == 0x8d00 ? 1 : point == 0x8d20 ? 2 : point == 0x821a ? 3 : -1;
-        boolean texture = name.endsWith("Texture2D");
-        int index = texture ? Ops.toInt32(args[4]) : 0;
+        boolean texture = layered || name.endsWith("Texture2D");
+        int index = texture ? Ops.toInt32(args[layered ? 3 : 4]) : 0;
+        int layer = layered ? Ops.toInt32(args[4]) : 0;
         if (frame == null) gl.fail(0x502);
         else if (slot < 0) gl.fail(0x500);
         else if (name.startsWith("get")) {
@@ -353,21 +359,28 @@ final class WebGLFramebuffers {
                 return Js.num(format == 0x8c40 || format == 0x8c42 || format == 0x8c43 ? 0x8c40 : 0x2601);
             }
             else if (o instanceof Texture && key == 0x8cd2) return Js.num(frame.levels[slot]);
-            else if (o instanceof Texture && key == 0x8cd3) return Js.num(frame.faces[slot] == 0xde1 ? 0 : frame.faces[slot]);
+            else if (o instanceof Texture && key == 0x8cd3) return Js.num(((Texture)o).target == 0x8513 ? frame.faces[slot] : 0);
+            else if (gl.second && o instanceof Texture && key == 0x8cd4) return Js.num(frame.layers[slot]);
             else gl.fail(0x500);
         } else if (texture) {
-            Texture t = args[3] instanceof Texture ? (Texture)args[3] : null;
-            if (index < 0 || index > (gl.second ? 12 : 0)) gl.fail(0x501);
-            else if (key != 0xde1 && (key < 0x8515 || key > 0x851a)) gl.fail(0x500);
+            JsValue value = args[layered ? 2 : 3];
+            Texture t = value instanceof Texture ? (Texture)value : null;
+            if (layered && t != null) key = t.target;
+            int limit = layered && key == 0x806f ? gl.object(101, 0x8073, 0, null) : 4096;
+            int layers = layered && key == 0x8c1a ? gl.object(101, 0x88ff, 0, null) : limit;
+            if (index < 0 || index > (gl.second ? 12 : 0) || (limit >> index) == 0 || layer < 0 || layer >= layers) gl.fail(0x501);
+            else if (!layered && key != 0xde1 && (key < 0x8515 || key > 0x851a)) gl.fail(0x500);
             else if (!gl.second && slot != 0 || t != null && (t.owner != textures || t.id == 0
-                    || t.target != (key == 0xde1 ? key : 0x8513))) gl.fail(0x502);
-            else if (gl.second ? gl.vertex(130, new int[] { point, t == null ? 0 : t.id, key, index }, null)
+                    || (layered ? key != 0x806f && key != 0x8c1a : t.target != (key == 0xde1 ? key : 0x8513)))) gl.fail(0x502);
+            else if (layered ? gl.vertex(133, new int[] { point, t == null ? 0 : t.id, index, layer }, null)
+                    : gl.second ? gl.vertex(130, new int[] { point, t == null ? 0 : t.id, key, index }, null)
                     : gl.vertex(69, new int[] { point, t == null ? 0 : t.id, key }, null)) {
                 // ES 3의 결합 연결은 그림자 슬롯 없이 두 연결 지점을 동시에 변경한다.
                 for (int i = slot == 3 ? 1 : slot; i <= (slot == 3 ? 2 : slot); i++) {
                     replace(frame, i, t);
                     frame.faces[i] = key;
                     frame.levels[i] = index;
+                    frame.layers[i] = layer;
                 }
             }
         } else {
@@ -395,7 +408,9 @@ final class WebGLFramebuffers {
      * @return result / 결과 */
     JsValue call(DomBridge bridge, String name, JsValue[] args) {
         // WebIDL 객체 인수의 형식은 바인딩 상태나 장치 오류보다 먼저 확인한다.
-        if (name.startsWith("framebuffer") && !args[3].isNullOrUndefined()) {
+        if ("framebufferTextureLayer".equals(name)) {
+            if (!args[2].isNullOrUndefined() && !(args[2] instanceof Texture)) throw JsException.typeError("Expected WebGLTexture");
+        } else if (name.startsWith("framebuffer") && !args[3].isNullOrUndefined()) {
             if ("framebufferTexture2D".equals(name)) {
                 if (!(args[3] instanceof Texture)) throw JsException.typeError("Expected WebGLTexture");
             } else if (!(args[3] instanceof Render)) throw JsException.typeError("Expected WebGLRenderbuffer");

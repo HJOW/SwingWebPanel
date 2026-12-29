@@ -388,6 +388,9 @@ final class WebGLTextures {
                 next[start + level] = mip;
             }
         }
+        // 1×1 배열의 층 수는 밉맵 축이 아니다. 생성할 단계가 없으면 장치 명령도 생략한다.
+        Level first = next[texture.base];
+        if (first.width == 1 && first.height == 1 && (texture.target != 0x806f || first.depth == 1)) return;
         if (total > BUDGET) gl.fail(0x505);
         else if (gl.vertex(57, new int[] { texture.target, 0 }, null)) {
             reserved = total;
@@ -587,26 +590,32 @@ final class WebGLTextures {
      * @param bpp byte width / 바이트 너비
      * @param w selected width / 선택한 너비
      * @param h selected height / 선택한 높이
+     * @param depth slice count or minus one for 2D / 층 수 또는 2D의 경우 -1
      * @param bitmap true for an ImageBitmap source / ImageBitmap 원본이면 참
      * @return packed data / 연속 자료 */
-    private byte[] convert(CanvasImage image, int format, int type, int bpp, int w, int h, boolean bitmap) {
+    private byte[] convert(CanvasImage image, int format, int type, int bpp, int w, int h, int depth, boolean bitmap) {
         // ImageBitmap에는 생성 시의 방향과 알파 정책을 사용하며 UNPACK 상태를 중복 적용하지 않는다.
         boolean flip = !bitmap && pixels.flip;
         boolean multiply = bitmap ? image.multiplyOnUpload : pixels.multiply;
         int left = pixels.layout[5], top = pixels.layout[4];
-        if (left > image.getWidth() - w || top > image.getHeight() - h) {
+        int slices = depth < 0 ? 1 : depth;
+        int pitch = pixels.layout[7] == 0 ? h : pixels.layout[7];
+        long start = top + (depth < 0 ? 0L : (long)pixels.layout[6] * pitch);
+        if (left > image.getWidth() - w || slices > 0 && start + (slices - 1L) * pitch > image.getHeight() - h) {
             gl.fail(0x502);
             return null;
         }
-        if (flip) top = image.getHeight() - h - top;
-        byte[] out = new byte[w * h * bpp];
+        byte[] out = new byte[w * h * slices * bpp];
+        if (out.length == 0) return out;
         int[] colors = !bitmap && pixels.conversion == 0 ? image.sourcePixels : image.getPixels();
         // 행 방향과 색상 변환을 원본에 영향을 주지 않는 배열에서 수행한다.
-        for (int y = 0; y < h; y++) {
-            int pos = (flip ? h - 1 - y : y) * w * bpp;
+        for (int row = 0; row < h * slices; row++) {
+            int y = (int)start + row / h * pitch + row % h;
+            if (flip) y = image.getHeight() - 1 - y;
+            int pos = row * w * bpp;
             // 각 화소를 대상 형식의 성분 순서로 변환한다.
             for (int x = 0; x < w; x++) {
-                int argb = colors[(top + y) * image.getWidth() + left + x], a = argb >>> 24;
+                int argb = colors[y * image.getWidth() + left + x], a = argb >>> 24;
                 int r = argb >> 16 & 255, g = argb >> 8 & 255, b = argb & 255;
                 if (multiply) {
                     r = (r * a + 127) / 255;
@@ -682,7 +691,7 @@ final class WebGLTextures {
                 : !(source instanceof JsObject) && !source.isNullOrUndefined() ? WebGLBuffers.offset(source) : 0;
         CanvasImage image = null;
         if (dom || explicit) {
-            if (volume || gl.second && gl.buffers.bound(0x88ec) != null) {
+            if (gl.second && gl.buffers.bound(0x88ec) != null) {
                 gl.fail(0x502);
                 return;
             }
@@ -773,7 +782,7 @@ final class WebGLTextures {
         else if (channels == 0x8228) channels = 0x8227;
         else if (channels == 0x8d98) channels = 0x1907;
         else if (channels == 0x8d99) channels = 0x1908;
-        byte[] bytes = image != null ? convert(image, channels, type, bpp, w, h, DomBridge.targetOf(source, ImageBitmapValue.class) != null)
+        byte[] bytes = image != null ? convert(image, channels, type, bpp, w, h, volume ? depth : -1, DomBridge.targetOf(source, ImageBitmapValue.class) != null)
                 : typed(source, format, w, h, bpp, type, sub, offset, volume ? depth : -1);
         // 일부 ES 장치가 ALPHA 실수 저장을 거부하므로 실제 저장은 동일한 (0,0,0,A) 표본을 갖는 RGBA로 한다.
         if (bytes != null && format == 0x1906 && type == 0x1406) {

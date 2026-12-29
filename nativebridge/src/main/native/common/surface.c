@@ -68,6 +68,7 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void, FramebufferTextureLayer, (unsigned, unsigned, unsigned, int, int)) \
     X(void, TexImage3D, (unsigned, int, int, int, int, int, int, unsigned, unsigned, const void *)) \
     X(void, TexSubImage3D, (unsigned, int, int, int, int, int, int, int, unsigned, unsigned, const void *)) \
     X(void, ClearBufferuiv, (unsigned, int, const unsigned *)) \
@@ -757,7 +758,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     int arity = 2;
     switch (op) {
         case 126: case 119: case 116: case 117: case 54: case 60: case 67: case 69: case 102: arity = 3; break;
-        case 130: case 123: case 22: case 23: case 24: case 40: case 83: case 90: case 91:
+        case 133: case 130: case 123: case 22: case 23: case 24: case 40: case 83: case 90: case 91:
         case 92: case 94: arity = 4; break;
         case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
         case 128: case 20: arity = 6; break;
@@ -1091,6 +1092,11 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
                 s->FramebufferRenderbuffer(FRAMEBUFFER, DEPTH_ATTACHMENT, RENDERBUFFER, param);
                 s->FramebufferRenderbuffer(FRAMEBUFFER, STENCIL_ATTACHMENT, RENDERBUFFER, param);
             } else s->FramebufferRenderbuffer(FRAMEBUFFER, object, RENDERBUFFER, param);
+            break;
+        case 133:
+            if (!s->FramebufferTextureLayer || !s->userFbo || param == s->texture) return 0x502;
+            if (v[2] < 0 || v[2] > 12 || v[3] < 0 || v[3] >= 4096) return 0x501;
+            s->FramebufferTextureLayer(FRAMEBUFFER, object, param, v[2], v[3]);
             break;
         case 130:
             if (!s->GetInteger64v || !s->userFbo || param == s->texture || v[3] < 0 || v[3] > 12) return 0x502;

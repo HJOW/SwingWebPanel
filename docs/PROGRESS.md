@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-03-b1ii (2026-12-29) ===
+
+현재 작업 번호: P74-03-b1ii
+
+완료한 내용: DOM 원본의 층 간격·반전과 프레임버퍼 층별 연결·읽기를 구현했다. Windows 1×1 배열의 불필요한 밉맵 생성 직후 비정상 종료가 발생해 추가 단계가 없을 때 장치 명령을 생략한다.
+
+변경 파일: WebGLTextures, WebGLContext, WebGLFramebuffers, WebGLPageTest, surface.c, DLL·SO 4종, AGENTS.md, 이 문서.
+
+검증 결과: 네 대상 빌드, Linux JRE 17 x64 2/2. Windows 6u45 BridgeWebGL2Volume 수정 전 10회 중 6회 종료 코드 0xc0000005, 수정 후 15개 프로세스 30/30. Khronos 2.0.1 vol154fix 5/5(층 연결, tex-unpack-params 3개, 3D canvas RGBA8), sourcecheck 4개·diff 통과.
+
+미해결 사항: 추가 실행한 incompatible-texture-type-for-sampler는 createSampler 미구현으로 중단. P74-03-b3b 재검증 예정. ARM64 실기 미확인.
+
+다음 작업 번호: P74-03-b2a.
+
 === P74-03-b1i (2026-12-29) ===
 
 현재 작업 번호: P74-03-b1i
@@ -13138,6 +13152,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-03-b1ii | DOM 원본의 층 간격·반전과 프레임버퍼 층별 연결·읽기를 구현했다. Windows 1×1 배열의 불필요한 밉맵 생성 직후 비정상 종료가 발생해 추가 단계가 없을 때 장치 명령을 생략한다.
 
 - 2026-12-29 | P74-03-b1i | 3D·배열 텍스처와 층별 밉맵, 형식 배열·버퍼 부분 갱신을 구현했다. 마지막 행까지 검증한 뒤에만 자료를 장치에 전달한다.
 

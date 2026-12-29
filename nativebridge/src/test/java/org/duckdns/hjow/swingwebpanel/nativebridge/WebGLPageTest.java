@@ -2070,6 +2070,36 @@ public final class WebGLPageTest {
 
 
 
+    /** Reads individual array layers from a flipped or unflipped canvas.
+     * 원본과 상하 반전 캔버스의 배열 층을 개별로 읽는다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2VolumeLayers() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],t=g.TEXTURE_2D_ARRAY,f=g.FRAMEBUFFER,k=g.COLOR_ATTACHMENT0,v=new Uint8Array(4);"
+                    + "var a=document.createElement('canvas');a.width=2;a.height=6;var q=a.getContext('2d');"
+                    + "q.fillStyle='#ff0000';q.fillRect(1,2,1,1);q.fillStyle='#00ff00';q.fillRect(1,4,1,1);"
+                    + "var b=g.createTexture();g.bindTexture(t,b);g.bindFramebuffer(f,g.createFramebuffer());"
+                    + "g.pixelStorei(g.UNPACK_SKIP_PIXELS,1);g.pixelStorei(g.UNPACK_SKIP_IMAGES,1);g.pixelStorei(g.UNPACK_IMAGE_HEIGHT,2);"
+                    + "function read(i){g.framebufferTextureLayer(f,k,b,0,i);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,v);"
+                    + "r.push(g.getFramebufferAttachmentParameter(f,k,g.FRAMEBUFFER_ATTACHMENT_TEXTURE_LAYER),v.join('.'),g.getError())}"
+                    + "g.texImage3D(t,0,g.RGBA8,1,1,2,0,g.RGBA,g.UNSIGNED_BYTE,a);read(0);read(1);"
+                    + "g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,true);g.pixelStorei(g.UNPACK_SKIP_ROWS,1);g.pixelStorei(g.UNPACK_SKIP_IMAGES,0);"
+                    + "g.texSubImage3D(t,0,0,0,0,1,1,2,g.RGBA,g.UNSIGNED_BYTE,a);read(0);read(1);"
+                    + "g.framebufferTextureLayer(f,k,b,0,2);r.push(g.checkFramebufferStatus(f)===g.FRAMEBUFFER_INCOMPLETE_ATTACHMENT);"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0,255.0.0.255,0,1,0.255.0.255,0,0,0.255.0.255,0,1,255.0.0.255,0,true", result, "VolumeLayers");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
