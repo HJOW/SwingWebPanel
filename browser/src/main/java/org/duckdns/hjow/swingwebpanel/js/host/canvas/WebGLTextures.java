@@ -300,7 +300,9 @@ final class WebGLTextures {
         for (int i = 0; i < faces; i++) {
             int start = i * 13;
             Level base = next[start];
-            if (base == null || base.type == 0x1406 || Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1
+            // WebGL 1의 EXT_sRGB 형식에서는 ES 3 드라이버가 허용해도 자동 밉맵을 생성하지 않는다.
+            if (base == null || base.type == 0x1406 || !gl.second && (base.format == 0x8c40 || base.format == 0x8c42)
+                    || Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1
                     || base.width != next[0].width || base.height != next[0].height
                     || base.format != next[0].format || base.type != next[0].type) {
                 gl.fail(0x502);

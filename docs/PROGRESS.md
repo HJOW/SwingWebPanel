@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d9d (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d9d
+
+완료한 내용: WebGL 1 EXT_sRGB 텍스처에서 자동 밉맵 생성을 INVALID_OPERATION으로 거부한다.
+
+변경 파일: WebGLTextures, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: BridgeWebGLSrgb Windows JRE 6·WSLg JRE 17 각 1/1, SDK srgb114 ext-sRGB 61 및 texture-srgb-upload 7 통과, sourcecheck 2개 위반 0.
+
+미해결 사항: srgb114 중 셰이더 4개 실패. 기존 2개 외 ES 3 키워드의 ES 1 변수명 회귀 2개가 있다.
+
+다음 작업 번호: P74-01-b1a.
+
 === P74-01-b1 (2026-12-29) ===
 
 현재 작업 번호: P74-01-b1
@@ -12578,6 +12592,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d9d | WebGL 1 EXT_sRGB 텍스처에서 자동 밉맵 생성을 INVALID_OPERATION으로 거부한다.
 
 - 2026-12-29 | P74-01-b1 | WebGL 2에서 첫 줄의 #version 300 es와 버전 매크로를 처리하고 ES 3 키워드와 정수형을 보존한다. 서로 다른 버전의 단계는 링크하지 않는다.
 

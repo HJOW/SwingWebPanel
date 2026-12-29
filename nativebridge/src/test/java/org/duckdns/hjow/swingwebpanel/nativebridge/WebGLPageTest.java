@@ -1273,7 +1273,7 @@ public final class WebGLPageTest {
                     + "g.texImage2D(t,0,0x8c42,1,1,0,0x8c42,byteType,u);r.push(g.getError());"
                     + "var e=g.getExtension('EXT_sRGB');if(!e)document.title='unsupported:'+r;else{"
                     + "r.push(e===g.getExtension('ext_srgb'));var fmt=e.SRGB_ALPHA_EXT;"
-                    + "g.texImage2D(t,0,fmt,1,1,0,fmt,byteType,u);r.push(sample());"
+                    + "g.texImage2D(t,0,fmt,1,1,0,fmt,byteType,u);r.push(sample());g.generateMipmap(t);r.push(g.getError());"
                     + "g.texSubImage2D(t,0,0,0,1,1,fmt,byteType,new Uint8Array([0,255,0,255]));r.push(sample());"
                     + "g.bindFramebuffer(f,g.createFramebuffer());g.framebufferTexture2D(f,slot,t,k,0);"
                     + "function check(){r.push(g.checkFramebufferStatus(f)===g.FRAMEBUFFER_COMPLETE,"
@@ -1282,7 +1282,7 @@ public final class WebGLPageTest {
                     + "g.framebufferRenderbuffer(f,slot,rb,b);check();r.push(g.getError());document.title=r.join(',')}}");
             if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No GPU");
             if ("unsupported:1280".equals(result)) Check.skip("No sRGB storage");
-            Check.equal("1280,true,54.54.54.255,0.255.0.255,true,true,true,true,0", result, "sRGB");
+            Check.equal("1280,true,54.54.54.255,1282,0.255.0.255,true,true,true,true,0", result, "sRGB");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);
