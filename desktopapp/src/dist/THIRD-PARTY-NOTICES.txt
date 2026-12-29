@@ -1,5 +1,8 @@
 SwingWebPanel Browser third-party notices
 
+The optional swingwebpanel-nativebridge.jar contains the project's JNI
+libraries for Windows and Linux. No video decoder is bundled in this module.
+
 See LICENSE-ccadb.txt for the CCADB CA data and LICENSE-unicode.txt for
 Unicode data. The Public Suffix List is included as public_suffix_list.dat
 under the Mozilla Public License, v. 2.0 (https://mozilla.org/MPL/2.0/).

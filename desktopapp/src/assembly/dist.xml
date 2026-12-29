@@ -86,6 +86,7 @@
         <include>org.duckdns.hjow:swingwebpanel-video</include>
         <include>org.duckdns.hjow:swingwebpanel-pdf</include>
         <include>org.duckdns.hjow:swingwebpanel-wasm</include>
+        <include>org.duckdns.hjow:swingwebpanel-nativebridge</include>
       </includes>
     </dependencySet>
   </dependencySets>

@@ -2,10 +2,18 @@
 
 ## 구성과 빌드
 
+P75-03에서 `SWP_NATIVEBRIDGE=1`을 지정할 때만 `nativebridge` 프로필을 추가한다. 예를 들어 Windows에서 `set SWP_NATIVEBRIDGE=1`을 실행한 뒤 `desktopapp\dist.bat`을 실행하거나, 셸에서 `SWP_NATIVEBRIDGE=1 sh desktopapp/dist.sh`를 실행한다. 두 스크립트 모두 기존 선택 미디어·PDF·WebAssembly 구성을 유지한다. 배포용 기본 실행 JAR는 `lib/swingwebpanel-nativebridge.jar`를 매니페스트로 참조하며, 연결 모듈은 독립 파일로 제공한다. 단일 앱 JAR에는 네이티브 파일을 풀어 넣지 않는다.
+
 - `desktopapp/dist.bat`와 `desktopapp/dist.sh`는 저장소 루트에서 Maven의 `desktop-dist`, `desktop-image`, `desktop-audio`, `desktop-video`, `desktop-pdf` 프로필로 `verify`를 실행한다. JDK 6 경로 검사, 컴파일, 회귀 시험과 실행 JAR smoke 시험을 거친다. Maven 자체는 JDK 8 이상에서 실행한다.
 - 조립 서술자는 `project.version`으로 `desktopapp/target/dist/`의 `swingwebpanel-desktopapp-<버전>-windows.zip` 및 `swingwebpanel-desktopapp-<버전>-linux.tar.gz`를 만든다. 두 압축에는 `swingwebpanel-desktopapp-<버전>/` 아래에 `swingwebpanel-desktopapp.jar`, 두 런처, 한국어 안내, `LICENSE`, 제3자 고지를 넣는다. sh는 LF와 0755, bat는 MSWIN949와 CRLF다.
 - 기본 실행 JAR에는 브라우저와 TLS 등이 들어간다. 선택 이미지·오디오·비디오·PDF 모듈은 `lib/`에 넣고 실행 JAR의 매니페스트에서 연결한다. 배포 프로필을 고르거나 압축을 푼 폴더의 JAR를 빼서 조합을 변경할 수 있다. 비디오와 PDF는 공급자가 있으면 기본 켜짐이며 앱 설정으로 제어한다. 저장한 비디오 설정은 업그레이드 후에도 유지한다(P63-02). Adobe CMap·Unicode·글리프 라이선스를 `licenses/`에 둔다.
 - 런처는 자기 위치에서 JAR를 찾고 현재 디렉터리를 유지한다. PATH의 Java를 우선 사용하고 없으면 `JAVA_HOME`을 확인한다. 둘 다 없으면 표준 오류에 한국어와 영어 안내를 쓰고 1을 반환한다. Windows는 콘솔에서 오류와 종료 코드를 볼 수 있도록 `java.exe`를 사용한다.
+
+## P75-03 검증 (2026-12-29)
+
+- Windows에서 `desktopapp\dist.bat -o -Dtest.filter=Bridge`, Git Bash에서 `SWP_NATIVEBRIDGE=1 sh desktopapp/dist.sh -o -Dtest.filter=Bridge`를 실행했다. 두 구성의 Windows zip과 Linux tar.gz 조립 및 집중 시험을 통과했다.
+- 압축을 풀고 두 기본 앱 JAR의 매니페스트 참조와 네이티브 파일 부재, 고지 파일을 확인했다. 선택 구성의 lib에만 브리지 JAR가 있고 SHA-256은 모듈 빌드 출력과 같았다. `NativeLibraryImage`로 네 대상과 해시를 다시 확인했다. 현재 브리지에 포함한 네이티브 코드는 ABI 조회뿐이며 코덱은 포함하지 않는다.
+- 기본판, 선택판, 선택판에서 브리지만 제외한 구성으로 각각 런처에 `--smoke`를 전달했다. Windows x64 JRE 6u45에서 bat 세 건, WSL Ubuntu 26.04 x64 OpenJDK 17 헤드리스에서 sh 세 건 모두 종료 0이다. 실제 미디어와 GPU는 P75-04에서 다시 검증한다.
 
 ## 검증 기준
 

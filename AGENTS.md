@@ -3350,6 +3350,8 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
 선행 작업은 P68이다. `nativebridge/src/main/native/windows`에서 Media Foundation을 사용하고 공통 Java 어댑터를 `VideoProvider`·`VideoSource`에 연결한다.
 
 - [ ] P69-01. H.264·H.265 MP4와 VP8·VP9·AV1 WebM의 컨테이너·프로파일·오디오 조합을 조회한다. 시스템 재생 기능이나 HEVC 확장이 빠진 경우를 포함해 `canPlayType`과 실제 열기 결과를 비교한다. 확장자만으로 지원을 확정하지 않고 설치 상태별 결과를 기록한다.
+  - [ ] P69-01-a. `nativebridge/src/main/native/windows/media.cpp`와 `NativeBridgeLoader`에서 설치된 Media Foundation 디코더를 조회한다. 시스템 라이브러리와 디코더 누락이 JNI와 그래픽 로딩에 영향을 주지 않아야 한다.
+  - [ ] P69-01-b. 시스템 비디오 공급자의 컨테이너·코덱·프로파일·오디오별 `canPlayType`과 실제 열기 결과를 H.264·HEVC MP4, VP8·VP9·AV1 WebM으로 대조한다. 설치 상태와 확인할 수 없는 사례를 남긴다.
 - [ ] P69-02. 브라우저가 받은 `MediaData`를 시스템 입력 스트림으로 연결한다. 영상 프레임과 PCM, 무음 시간축을 기존 플레이어에 공급한다. 색상·시각을 아는 영상, 음성 포함·무음·미지원 오디오 트랙, 잘린 파일로 화소, 동기화, 탐색, 종료 및 오류 처리를 확인한다.
 - [ ] P69-03. Windows x64와 ARM64에서 재생·일시정지·반복 탐색·중도 취소를 실측한다. COM과 미디어 자원을 해제하고 EDT가 멈추지 않아야 한다. 각 대상에서 H.264·H.265 재생 성공과 디코더 부재 시 대체 동작을 구분해 기록한다.
 
@@ -3366,6 +3368,8 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
 선행 작업은 P68, P58~P59와 P55의 기존 영상 송수신 구현이다. 실제 양쪽 시스템 재생 검증에는 P69·P70이 필요하다.
 
 - [ ] P71-01. `SwingWebPanel.loadVideoProvider`와 `MediaPlayerPanel`에서 공통 선택 정책을 적용한다. 두 모듈이 모두 지원하면 `nativebridge`, 시스템에서 지원하지 않는 형식은 가능한 경우 `video`를 선택한다. 형식 조회, 실제 열기에서 확인한 미지원, 손상·취소·접근 거부를 구분한다. 모든 JAR 조합에서 재요청·중복 재생 없이 선택 결과를 확인한다.
+  - [ ] P71-01-a. `VideoProviders`, `SwingWebPanel` 및 공통 로더를 사용하는 `MediaPlayerPanel`에서 시스템 우선과 미지원 형식 대체를 구현한다. 모의 공급자로 동일 입력 재사용, 손상·취소·접근 실패 시 재시도 금지와 트랙·VP8 기능 유지를 검증한다.
+  - [ ] P71-01-b. P69와 P70의 실제 공급자로 NB-01~06의 네 JAR 조합과 재요청 여부를 확인한다.
 - [ ] P71-02. `NetworkPageLoader`, HTML 미디어 요소, `VideoPlayer`와 재생 컨트롤을 연결한다. 같은 MP4·WebM을 `<video>`·`<source>`, 직접 탐색, iframe, 팝업, 독립 플레이어에서 연다. 브라우저가 허용해 받은 데이터만 사용하고 URL을 OS에서 다시 열지 않는다. 재생 이벤트, 트랙 선택, 탐색, 다운로드, 오류 표시와 캔버스의 교차 오리진 제한을 검증한다.
 - [ ] P71-03. `AdaptiveStream`·`AdaptiveFormat`의 WebM 전용 판정과 WebRTC의 `LiveVideoProvider`·`LiveVideoEncoder` 사용처를 대조한다. 실제 처리 가능한 스트림만 광고하고 기존 `video`가 제공하는 VP8 송수신과 트랙 기능을 보존한다. 양 모듈 동시·단독·부재 구성의 기존 회귀와 P69·P70 실기 통합을 통과해야 한다.
 
@@ -3404,9 +3408,9 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [x] P75-01-a. `Settings`, `SettingsStoreTest`에서 구버전 파일, 비디오 설정 두 값과 독립 브리지 설정을 저장·재시작해 대조한다.
   - [x] P75-01-b. `SettingsDialog`, `BrowserTab`과 설정 창 시험에서 설정 취소·저장과 탭의 독립 설정을 확인한다. 모듈 유무와 브리지 비활성 시 로딩 여부를 확인한다.
 - [ ] P75-02. 사용 중 설정 변경을 기존 탭, 새 탭, iframe과 팝업에 적용한다. 이미 재생 중인 영상과 WebGL 컨텍스트는 P68-01의 수명 계약에 따라 전환한다. 두 설정의 네 조합에서 기존 `video` 사용 여부, 3D 요청 결과, 설정 보존과 재활성화를 실제 설정 창에서 확인한다.
-- [ ] P75-03. `desktopapp/pom.xml`, `src/assembly/dist.xml`, `dist.bat`·`dist.sh`에 선택 배포를 연결한다. 기본 및 모듈 포함 Windows zip·Linux tar.gz를 풀어 JAR 내용, 라이브러리 고지, 디코더 미동봉, 런처와 모듈 제거 후 실행을 확인한다.
-  - [ ] P75-03-a. `desktopapp/pom.xml`, `dist.xml`, `dist.bat`·`dist.sh`에서 기본 및 선택 빌드를 생성한다. 선택한 경우에만 lib에 독립 JAR 한 개가 있어야 한다.
-  - [ ] P75-03-b. 두 압축 형식을 풀어 네 내장 파일, 고지, 실행 스크립트와 JAR 제거 후 smoke를 대조하고 `docs/progress/dist.md`에 실제 환경을 기록한다.
+- [x] P75-03. `desktopapp/pom.xml`, `src/assembly/dist.xml`, `dist.bat`·`dist.sh`에 선택 배포를 연결한다. 기본 및 모듈 포함 Windows zip·Linux tar.gz를 풀어 JAR 내용, 라이브러리 고지, 디코더 미동봉, 런처와 모듈 제거 후 실행을 확인한다.
+  - [x] P75-03-a. `desktopapp/pom.xml`, `dist.xml`, `dist.bat`·`dist.sh`에서 기본 및 선택 빌드를 생성한다. 선택한 경우에만 lib에 독립 JAR 한 개가 있어야 한다.
+  - [x] P75-03-b. 두 압축 형식을 풀어 네 내장 파일, 고지, 실행 스크립트와 JAR 제거 후 smoke를 대조하고 `docs/progress/dist.md`에 실제 환경을 기록한다.
 - [ ] P75-04. Windows x64·ARM64, Linux x64·ARM64 각각에서 JVM, GPU·드라이버, 시스템 코덱과 모듈 조합을 기록한다. 실제 가속 화소, WebGL 두 버전, H.264·H.265 영상·음성, 기존 WebM, 설정 끄기, 로딩 실패와 종료를 대조한다. 교차 컴파일과 실기 결과를 구분한다. Java 코드는 JDK 6으로 빌드하고 JRE 6 회귀를 유지한다. ARM64 등에서 다른 JVM을 사용한 결과는 별도로 적고 JRE 6 미검증을 통과로 처리하지 않는다.
 - [ ] P75-05. 기본·선택 구성의 Maven 전체 회귀, `tools/sourcecheck`, 예제 smoke와 실제 Swing 창 검증을 마친다. README 두 언어, 구조·계약·기능 표, 배포 안내와 진행 기록에 지원 조합, 제한, 설정 방법과 재현 명령을 남긴다. 네 대상의 필수 실기 결과와 P68~P75 미완료 항목을 대조한 뒤 전체 완료 여부를 판정한다.
 

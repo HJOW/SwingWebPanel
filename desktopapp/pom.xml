@@ -103,6 +103,17 @@
   </build>
   <profiles>
     <profile>
+      <id>nativebridge</id>
+      <dependencies>
+        <dependency>
+          <groupId>${project.groupId}</groupId>
+          <artifactId>swingwebpanel-nativebridge</artifactId>
+          <version>${project.version}</version>
+          <scope>runtime</scope>
+        </dependency>
+      </dependencies>
+    </profile>
+    <profile>
       <id>desktop-dist</id>
       <build>
         <plugins>
@@ -152,7 +163,7 @@
                       <Implementation-Title>${project.name}</Implementation-Title>
                       <Implementation-Version>${project.version}</Implementation-Version>
                       <Created-By>${swp.createdBy}</Created-By>
-                      <Class-Path>lib/swingwebpanel-image.jar lib/swingwebpanel-audio.jar lib/swingwebpanel-video.jar lib/swingwebpanel-pdf.jar lib/swingwebpanel-wasm.jar</Class-Path>
+                      <Class-Path>lib/swingwebpanel-image.jar lib/swingwebpanel-audio.jar lib/swingwebpanel-video.jar lib/swingwebpanel-pdf.jar lib/swingwebpanel-wasm.jar lib/swingwebpanel-nativebridge.jar</Class-Path>
                     </manifestEntries>
                   </archive>
                 </configuration>

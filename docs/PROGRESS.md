@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P75-03 (2026-12-29) ===
+
+현재 작업 번호: P75-03
+
+완료한 내용: SWP_NATIVEBRIDGE=1로 네 대상이 들어 있는 독립 JAR를 배포판에 포함하고 기본판에는 제외했다. P69-01·P71-01 하위 검증을 구분했다.
+
+변경 파일: desktopapp/{AGENTS.md,pom.xml,dist.bat,dist.sh,src/assembly/dist.xml,src/dist/README.ko.md,src/dist/THIRD-PARTY-NOTICES.txt}, docs/progress/dist.md, AGENTS.md, 이 문서.
+
+검증 결과: dist.bat 및 Git Bash dist.sh -o -Dtest.filter=Bridge 성공. 두 아카이브의 JAR·고지·매니페스트·무결성 확인, 기본·선택·브리지 제거 구성에서 Windows JRE 6과 WSL JRE 17의 런처 --smoke 총 6건 통과.
+
+미해결 사항: 전체 회귀와 OS별 재생·가속 실기는 미완료다. P68-06-b와 P75-02는 실제 서비스 구현 후 재검증한다.
+
+다음 작업 번호: P71-01-a(선택 정책), P69-01-a(Windows 디코더 조회).
+
 === P75-01 (2026-12-29) ===
 
 현재 작업 번호: P75-01
@@ -11122,6 +11136,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P75-03 | SWP_NATIVEBRIDGE=1로 네 대상이 들어 있는 독립 JAR를 배포판에 포함하고 기본판에는 제외했다. P69-01·P71-01 하위 검증을 구분했다.
 
 - 2026-12-29 | P75-01 | 데스크톱 콘텐츠 설정에 nativebridge 사용을 추가했다. 비디오 선호를 별도로 유지하며 꺼진 상태에서는 설정 창과 탭이 시스템 공급자를 조회하지 않는다.
 

@@ -2,5 +2,7 @@
 setlocal DisableDelayedExpansion
 rem Verify the desktop application and build both distribution archives.
 cd /d "%~dp0.." || exit /b 1
-call mvn -B -Pdesktop-dist,desktop-image,desktop-audio,desktop-video,desktop-pdf,desktop-wasm -pl desktopapp -am verify %*
+set "PROFILES=desktop-dist,desktop-image,desktop-audio,desktop-video,desktop-pdf,desktop-wasm"
+if "%SWP_NATIVEBRIDGE%"=="1" set "PROFILES=%PROFILES%,nativebridge"
+call mvn -B -P%PROFILES% -pl desktopapp -am verify %*
 exit /b %ERRORLEVEL%
