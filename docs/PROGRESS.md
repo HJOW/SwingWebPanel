@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P68-04-a (2026-12-29) ===
+
+현재 작업 번호: P68-04-a
+
+완료한 내용: 공통 JNI ABI 조회 진입점과 Windows·Linux용 두 빌드 스크립트로 네 대상 바이너리를 생성했다.
+
+변경 파일: .gitattributes, nativebridge/{build.bat,build.sh,src/main/native/common/bridge.c,src/main/resources/native/}, AGENTS.md, 이 문서.
+
+검증 결과: Windows에서 nativebridge/build.bat(MSVC 14.52, JDK 6 헤더) 후 dumpbin /headers 8664·AA64, WSL Ubuntu 26.04에서 JNI_HOME에 OpenJDK 17 헤더를 명시해 sh nativebridge/build.sh(GCC 15) 후 readelf -h x86-64·AArch64 확인. sourcecheck nativebridge 11개 위반 0.
+
+미해결 사항: 네 파일은 현재 ABI 확인만 제공한다. ARM64는 교차 빌드이고 실제 로딩과 기능은 아직 검증 전이다.
+
+다음 작업 번호: P68-04-b.
+
 === P68-03 (2026-12-29) ===
 
 현재 작업 번호: P68-03
@@ -11052,6 +11066,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P68-04-a | 공통 JNI ABI 조회 진입점과 Windows·Linux용 두 빌드 스크립트로 네 대상 바이너리를 생성했다.
 
 - 2026-12-29 | P68-03 | 선택 Maven 프로필과 브라우저의 독립 공급자 탐색, 실행 JVM에 따른 자원 선택을 구현했다.
 

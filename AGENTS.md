@@ -3336,7 +3336,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [x] P68-03-a. 기본과 `-Pnativebridge` Maven 프로젝트 목록을 비교한다. 루트와 선택 모듈 pom에서 명시한 경우만 추가하며 browser → nativebridge 의존이 없어야 한다.
   - [x] P68-03-b. `NativeBridgeProvider`, `NativeBridges`, `SystemBridge`와 로딩 시험에 공급자 부재·금지·오류·정상 입력을 준다. JRE 6 기본 페이지와 video 없는 선택 구성의 로딩을 검증한다.
 - [ ] P68-04. `nativebridge/src/main/native`와 모듈의 bat·sh에 공통 JNI 진입점 및 대상별 빌드를 둔다. Windows x64·ARM64의 DLL과 Linux x64·ARM64의 SO를 `swingwebpanel-nativebridge.jar` 안의 서로 다른 경로에 넣는다. 네 대상의 도구 체인과 재현 명령을 기록하고, 누락·중복·잘못된 기계 형식을 배포 빌드에서 거부한다.
-  - [ ] P68-04-a. `nativebridge/build.bat`, `build.sh`, `src/main/native/common/bridge.c`에서 JNI 버전과 대상 조회를 구현한다. MSVC와 GCC로 네 대상을 빌드하고 기계 형식을 확인한다.
+  - [x] P68-04-a. `nativebridge/build.bat`, `build.sh`, `src/main/native/common/bridge.c`에서 JNI 버전과 대상 조회를 구현한다. MSVC와 GCC로 네 대상을 빌드하고 기계 형식을 확인한다.
   - [ ] P68-04-b. `nativebridge/pom.xml`, `NativeLibraryImage`와 시험에서 배포 JAR의 네 라이브러리, 해시, 기계 형식을 대조한다. 누락·중복·잘못된 대상은 빌드를 실패시키고 재현 방법을 문서화한다.
 - [ ] P68-05. 모듈의 `NativeBridgeLoader`에서 OS와 **실행 JVM**의 아키텍처로 내장 자원을 선택한다. 전용 디렉터리에 안전하게 추출하고 무결성과 JNI 인터페이스 버전을 확인해 절대 경로로 로드한다. 동시 최초 사용, 손상, 권한 거부, 의존 라이브러리 누락, 32비트 JVM과 미지원 OS에서 오로딩·중복 초기화 없이 실패를 격리하고 임시 파일 정리 정책을 검증한다.
 - [ ] P68-06. `SwingWebPanel`과 모듈의 수명 관리를 검증한다. 그래픽과 미디어 초기화를 분리하고, 비활성 상태에서는 JNI 로딩을 시도하지 않는다. 두 패널의 동시 사용, 이동·취소·`clean()`·`dispose()` 반복 시 다른 패널을 유지하고 지연 콜백, 스레드, JNI 참조와 핸들이 남지 않아야 한다. 위 표의 선택 분기는 시험용 공급자로, 로딩·초기화·해제는 실제 JNI 진입점으로 확인한다.
