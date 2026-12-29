@@ -232,13 +232,13 @@ static int next_sample(Reader *r) {
     return OK;
 }
 
-static int start_reader(Reader *r, Input *input, int audio) {
+static int start_reader(Reader *r, Input *input, int audio, int index) {
     /* 사용자 문자열은 파이프라인에 넣지 않는다. 입력은 반드시 로컬 appsrc 하나다. */
     char description[512];
     snprintf(description, sizeof(description),
-            "appsrc name=src stream-type=random-access ! %s name=d d.%s_0 ! decodebin ! %s ! "
+            "appsrc name=src stream-type=random-access ! %s name=d d.%s_%d ! decodebin ! %s ! "
             "appsink name=out sync=false max-buffers=3 enable-last-sample=false",
-            input->mp4 ? "qtdemux" : "matroskademux", audio ? "audio" : "video",
+            input->mp4 ? "qtdemux" : "matroskademux", audio ? "audio" : "video", index,
             audio ? "audioconvert ! audioresample ! audio/x-raw,format=S16LE,layout=interleaved,channels=2,rate=48000"
                   : "videoconvert ! video/x-raw,format=BGRx");
     GError *error = NULL;
@@ -311,7 +311,7 @@ JNIEXPORT jint JNICALL LOADER(linuxOpen)(JNIEnv *env, jclass cls, jbyteArray dat
     if (!m) return LIMIT;
     m->input.fd = -1;
     int status = open_input(env, &m->input, data, path);
-    if (status == OK) status = start_reader(&m->video, &m->input, 0);
+    if (status == OK) status = start_reader(&m->video, &m->input, 0, 0);
     if (status != OK) {
         destroy_movie(m);
         return status;
@@ -323,7 +323,7 @@ JNIEXPORT jint JNICALL LOADER(linuxOpen)(JNIEnv *env, jclass cls, jbyteArray dat
     GstPad *pad = demux ? api.gst_element_get_static_pad(demux, "audio_0") : NULL;
     if (pad) {
         api.gst_object_unref(pad);
-        if ((registry & 992) && start_reader(&m->audio, &m->input, 1) == OK) {
+        if ((registry & 992) && start_reader(&m->audio, &m->input, 1, 0) == OK) {
             m->audio.duration = m->video.duration;
             result[3] = 48000;
             result[4] = 2;
@@ -421,5 +421,22 @@ JNIEXPORT jint JNICALL LOADER(linuxAudio)(JNIEnv *env, jclass cls, jlong positio
     }
     if (done != total) return INVALID;
     (*env)->SetByteArrayRegion(env, output, 0, size, (const jbyte *)block);
+    return OK;
+}
+
+JNIEXPORT jint JNICALL LOADER(linuxSelect)(JNIEnv *env, jclass cls, jint index, jlongArray meta) {
+    (void)cls;
+    if (!current || !meta || index < 0 || index >= 64 || (*env)->GetArrayLength(env, meta) < 2)
+        return INVALID;
+    /* 콜백의 주소는 고정하고 영상 파이프라인만 교체한다. */
+    Reader *video = &current->video;
+    shutdown_reader(video);
+    int status = start_reader(video, &current->input, 0, index);
+    if (status != OK) {
+        shutdown_reader(video);
+        return status;
+    }
+    jlong size[] = { video->width, video->height };
+    (*env)->SetLongArrayRegion(env, meta, 0, 2, size);
     return OK;
 }

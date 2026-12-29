@@ -69,3 +69,11 @@ Windows x64 JRE 6u45에서 MFTEnumEx로 두 번 열거한 비트 값은 893이�
 - [시험 자료 생성 명령](../../nativebridge/README.md)으로 만든 두 색상 표본 및 0.5~1초에 신호가 있는 스테레오 Opus를 사용했다. 앞뒤 탐색의 영상 화소, 무음·음성 구간, 끝에서의 부분 읽기, 동시에 판독기 하나를 닫을 때 다른 영상의 연속성, 스레드 종료를 확인했다. 첫 영상과 음성 트랙만 연다. 가변 해상도와 긴 영상의 동기화는 추가 검증이 필요하다.
 - WSL x64 OpenJDK 17에서 GStreamer 시험 구성을 사용했다. Windows 시험용 H.264를 열면 디코더 누락이 반환됐다. 오류 버스를 100ms마다 확인해 3초간 대기하던 경우를 줄였다. HTML과 독립 플레이어에서 VP8을 각각 1회 요청해 160×96과 탐색을 확인했다. 두 모듈 구성에서 VP8은 시스템, AV1은 CPU로 열렸다. 클래스 디렉터리를 먼저 검색한 WSL 실행은 첫 로딩이 지연돼 제한 시간을 넘겼다. 브라우저와 시험 JAR를 클래스 경로 앞에 두고 같은 시간 제한으로 재검증했다.
 - 기본 WSL의 코어 단독 구성에서는 재생할 수 없다. HEVC와 Linux H.264의 디코더 설치 환경, Linux ARM64 실기는 미검증이다.
+
+## P71-02-a WebM 트랙과 출력 (2026-12-29)
+
+- 두 모듈을 함께 둔 JDK 6u45에서 `WebmSwingTest` 24건 중 처음 7건이 실패했다. HTML·DASH·MediaSource의 트랙 목록, 전환, MediaRecorder 재생, VP9 프로파일과 AV1 색상을 보완하여 같은 24건이 모두 통과했다. CPU 전용 시험의 기대 화소를 바꾸지 않았다.
+- `SystemVideoProvider`는 `TrackPlayback.VideoTracks`를 구현한다. 64 MiB 이내 WebM은 공통 색인에서 식별자·언어와 선택 정보를 읽는다. 여러 오디오 트랙의 혼합이나 시스템에서 탐색할 수 없는 스트림은 미지원으로 분류해 가능하면 기존 공급자가 처리한다. MP4 및 공통 색인이 없는 경우에는 첫 번째 영상과 실제 출력 가능한 첫 번째 음성만 표시한다.
+- Windows의 영상 트랙 변경은 기존 출력 형식 재설정을 피하고, Linux는 같은 입력에서 해당 영상 패드로 영상 파이프라인만 재구성한다. 두 OS x64에서 같은 0.31초에 빨강→파랑→빨강 및 트랙 해제를 확인했다.
+- Windows에서 AV1 Main 10의 시스템 RGB32와 기존 참조 화소가 달랐다. [시스템 출력 형식 선택](https://learn.microsoft.com/en-us/windows/win32/api/mfreadwrite/nf-mfreadwrite-imfsourcereader-setcurrentmediatype)과 [P010 표본 배치](https://learn.microsoft.com/en-us/windows/win32/medfound/10-bit-and-16-bit-yuv-video-formats) 문서를 확인하고 시스템이 복호한 10비트 표본에 기존 SDR 표시 규칙의 색차 보간과 범위·행렬 변환을 적용했다. 제한 범위 12프레임, 전체 범위 5프레임의 전체 RGB가 기존 참조와 일치했다. HDR 출력은 광고하지 않는다.
+- 기본 `mvn -B -o verify` 재실행은 12분 36초 후 성공했다. 브라우저 4991건 통과 56건 생략, 데스크톱 앱 smoke 성공이다. 별도 WebAssembly WPT 보고는 통과 2291, 기존 예상 실패 16, 예상 밖 실패 0, 생략 90이다.

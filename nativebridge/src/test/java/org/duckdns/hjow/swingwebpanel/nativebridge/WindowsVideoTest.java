@@ -211,6 +211,48 @@ public final class WindowsVideoTest {
         }
     }
 
+    /** Compares Main 10 SDR output against the reference RGB streams.
+     * Main 10 SDR 출력을 참조 RGB 스트림과 비교한다.
+     * @throws Exception on playback failure / 재생 실패 시 */
+    public void testBridgeWindowsAv1Color() throws Exception {
+        fixture("colors.mp4");
+        if ((NativeBridgeLoader.decoderFlags() & SystemVideoProvider.AV1) == 0) Check.skip("AV1 unavailable");
+        // 제한 범위와 전체 범위 영상을 각각 확인한다.
+        for (String name : new String[] { "av1-main10", "av1-main10-full" }) {
+            File dir = new File("../video/src/test/resources/media");
+            File file = new File(dir, name + ".webm");
+            byte[] reference = NativeLibraryImage.read(new java.util.zip.GZIPInputStream(
+                    new FileInputStream(new File(dir, name + ".rgb.gz"))));
+            MediaData data = MediaData.of(NativeLibraryImage.read(new FileInputStream(file)));
+            try {
+                SystemVideoSource source = SystemVideoSource.open(data);
+                try {
+                    int offset = 0;
+                    // 10fps 전 구간에서 시스템 복호 후 변환한 RGB를 모두 대조한다.
+                    for (int i = 0; offset < reference.length; i++) {
+                        java.awt.image.BufferedImage frame = source.frameAt(i / 10.0 + 0.05);
+                        // 표시 순서대로 모든 행을 방문한다.
+                        for (int y = 0; y < frame.getHeight(); y++) {
+                            // 한 화소를 24비트 정수로 묶어 첫 차이를 찾는다.
+                            for (int x = 0; x < frame.getWidth(); x++) {
+                                int rgb = ((reference[offset] & 255) << 16) | ((reference[offset + 1] & 255) << 8)
+                                        | (reference[offset + 2] & 255);
+                                offset += 3;
+                                if ((frame.getRGB(x, y) & 0xffffff) != rgb) {
+                                    Check.equal(rgb, frame.getRGB(x, y) & 0xffffff, name + " " + i + " " + x + "," + y);
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    source.close();
+                }
+            } finally {
+                data.release();
+            }
+        }
+    }
+
     /** Compares system readers against repository WebM fixtures.
      * 저장소의 WebM 자료로 시스템 판독기의 실제 열기 결과를 확인한다.
      * @throws Exception on fixture errors / 표본 오류 시 */

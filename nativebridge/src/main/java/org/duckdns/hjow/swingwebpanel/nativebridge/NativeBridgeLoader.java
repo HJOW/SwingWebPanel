@@ -219,7 +219,8 @@ class NativeBridgeLoader {
      * 소유 스레드에서 메모리나 파일 자원을 연다.
      * @param data memory bytes or null / 메모리 바이트 또는 null
      * @param file spool path or null / 임시 파일 경로 또는 null
-     * @param metadata output dimensions and duration / 출력 크기와 길이
+     * @param metadata dimensions, duration, audio format and optional input depth at index 5
+     * / 출력 크기, 길이, 음성 형식 및 선택적인 색 깊이 입력(인덱스 5)
      * @return system status / 시스템 상태 */
     static native int windowsOpen(byte[] data, String file, long[] metadata);
 
@@ -239,4 +240,16 @@ class NativeBridgeLoader {
 
     /** Releases the reader on the owning thread. / 소유 스레드에서 판독기를 해제한다. */
     static native void windowsClose();
+
+    /** Switches Media Foundation video streams. / Media Foundation 영상 스트림을 전환한다.
+     * @param index video ordinal / 영상 순번
+     * @param metadata output dimensions / 출력 크기
+     * @return status code / 상태 코드 */
+    static native int windowsSelect(int index, long[] metadata);
+
+    /** Switches GStreamer video pads. / GStreamer 영상 패드를 전환한다.
+     * @param index video ordinal / 영상 순번
+     * @param metadata output dimensions / 출력 크기
+     * @return status code / 상태 코드 */
+    static native int linuxSelect(int index, long[] metadata);
 }

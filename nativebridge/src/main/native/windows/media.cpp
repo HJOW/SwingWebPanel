@@ -118,6 +118,10 @@ class Movie {
     LONGLONG start = -1;
     LONGLONG end = -1;
     LONG stride = 0;
+    bool tenBit = false;
+    bool bt709 = true;
+    bool full = false;
+    DWORD videoId = static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
 
     /** Wraps browser data in a local stream without invoking a URL resolver.
      * URL 해석기를 호출하지 않고 브라우저의 데이터를 지역 스트림으로 감싼다. */
@@ -189,16 +193,64 @@ class Movie {
         return S_OK;
     }
 
+    static int channel(double value) {
+        return value < 0 ? 0 : value > 1 ? 255 : int(value * 255 + 0.5);
+    }
+
+    /** Reads a centered 4:2:0 chroma component with 3:1 bilinear weights.
+     * 중심 정렬된 4:2:0 색차를 3:1 가중치로 보간한다. */
+    static double chroma(const WORD *a, const WORD *b, int x, int neighbor) {
+        return (9 * (a[x] >> 6) + 3 * (a[neighbor] >> 6) + 3 * (b[x] >> 6)
+                + (b[neighbor] >> 6)) / 16.0;
+    }
+
+    /** Converts system-decoded P010 samples using the SDR display matrix.
+     * 시스템이 복호한 P010 표본을 SDR 표시 행렬로 변환한다. */
+    HRESULT convertP010(JNIEnv *env, jintArray output, const BYTE *base, DWORD size) {
+        if (UINT64(stride) * (height + height / 2) > size) return MF_E_BUFFERTOOSMALL;
+        const BYTE *uv = base + UINT64(stride) * height;
+        const double kr = bt709 ? 0.2126 : 0.299;
+        const double kb = bt709 ? 0.0722 : 0.114;
+        jint *out = new (std::nothrow) jint[width];
+        if (!out) return E_OUTOFMEMORY;
+        // 행과 열 가장자리에서는 인접 색차 표본을 같은 칸으로 제한한다.
+        for (int y = 0; y < int(height); ++y) {
+            int cy = y / 2, fy = cy + ((y & 1) ? 1 : -1);
+            if (fy < 0 || fy >= int(height / 2)) fy = cy;
+            const WORD *luma = reinterpret_cast<const WORD *>(base + UINT64(stride) * y);
+            const WORD *a = reinterpret_cast<const WORD *>(uv + UINT64(stride) * cy);
+            const WORD *b = reinterpret_cast<const WORD *>(uv + UINT64(stride) * fy);
+            // 하위 6비트는 P010의 정렬용 비트이므로 계산에서 제거한다.
+            for (int x = 0; x < int(width); ++x) {
+                int cx = x & ~1, fx = cx + ((x & 1) ? 2 : -2);
+                if (fx < 0 || fx >= int(width)) fx = cx;
+                double yy = ((luma[x] >> 6) - (full ? 0 : 64)) / (full ? 1023.0 : 876.0);
+                double cb = (chroma(a, b, cx, fx) - 512) / (full ? 1023.0 : 896.0);
+                double cr = (chroma(a + 1, b + 1, cx, fx) - 512) / (full ? 1023.0 : 896.0);
+                double r = yy + 2 * (1 - kr) * cr;
+                double blue = yy + 2 * (1 - kb) * cb;
+                double g = (yy - kr * r - kb * blue) / (1 - kr - kb);
+                out[x] = channel(r) << 16 | channel(g) << 8 | channel(blue);
+            }
+            env->SetIntArrayRegion(output, y * width, width, out);
+            if (env->ExceptionCheck()) break;
+        }
+        delete[] out;
+        return env->ExceptionCheck() ? E_FAIL : S_OK;
+    }
+
     /** Selects just the video stream and obtains the actual RGB output dimensions.
      * 영상 스트림만 선택하고 RGB 출력의 실제 크기를 얻는다. */
     HRESULT configure() {
-        const DWORD id = static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
+        const DWORD id = videoId;
         ComPtr<IMFMediaType> rgb;
         CHECK_MEDIA(video->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS), FALSE));
         CHECK_MEDIA(video->SetStreamSelection(id, TRUE));
+        // 이전에 RGB32로 협상한 트랙을 다시 열 때 중복 형식 설정을 피한다.
+        if (SUCCEEDED(inspectOutput())) return S_OK;
         CHECK_MEDIA(media.type(&rgb));
         CHECK_MEDIA(rgb->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video));
-        CHECK_MEDIA(rgb->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32));
+        CHECK_MEDIA(rgb->SetGUID(MF_MT_SUBTYPE, tenBit ? MFVideoFormat_P010 : MFVideoFormat_RGB32));
         CHECK_MEDIA(video->SetCurrentMediaType(id, nullptr, rgb.Get()));
         return inspectOutput();
     }
@@ -207,23 +259,32 @@ class Movie {
      * 디코더가 출력 변경을 알리면 형식과 보폭을 다시 검사한다. */
     HRESULT inspectOutput() {
         ComPtr<IMFMediaType> format;
-        CHECK_MEDIA(video->GetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM), &format));
+        CHECK_MEDIA(video->GetCurrentMediaType(videoId, &format));
         GUID subtype = {};
         CHECK_MEDIA(format->GetGUID(MF_MT_SUBTYPE, &subtype));
-        if (subtype != MFVideoFormat_RGB32) return MF_E_INVALIDMEDIATYPE;
+        if (subtype != (tenBit ? MFVideoFormat_P010 : MFVideoFormat_RGB32)) return MF_E_INVALIDMEDIATYPE;
+        if (tenBit) {
+            UINT32 matrix = MFVideoTransferMatrix_BT709, range = MFNominalRange_16_235;
+            format->GetUINT32(MF_MT_YUV_MATRIX, &matrix);
+            format->GetUINT32(MF_MT_VIDEO_NOMINAL_RANGE, &range);
+            bt709 = matrix != MFVideoTransferMatrix_BT601;
+            full = range == MFNominalRange_0_255;
+        }
         CHECK_MEDIA(MFGetAttributeSize(format.Get(), MF_MT_FRAME_SIZE, &width, &height));
         // 복호 전에 곱셈 범위와 Java 배열의 크기를 제한한다.
         if (!width || !height || UINT64(width) * height > 64000000) return MF_E_INVALIDMEDIATYPE;
         UINT32 row = 0;
-        stride = SUCCEEDED(format->GetUINT32(MF_MT_DEFAULT_STRIDE, &row)) ? LONG(row) : LONG(width * 4);
-        if (stride == LONG_MIN || labs(stride) < LONG(width * 4)) return MF_E_INVALIDMEDIATYPE;
+        LONG minimum = LONG(width * (tenBit ? 2 : 4));
+        stride = SUCCEEDED(format->GetUINT32(MF_MT_DEFAULT_STRIDE, &row)) ? LONG(row) : minimum;
+        if (stride == LONG_MIN || labs(stride) < minimum) return MF_E_INVALIDMEDIATYPE;
+        if (tenBit && (stride < 0 || (width | height | stride) % 2 != 0)) return MF_E_INVALIDMEDIATYPE;
         return S_OK;
     }
 
     /** Finds the frame at a timestamp, seeking backwards to a keyframe when needed.
      * 필요한 경우 키 프레임으로 되돌아가 요청 시각의 화면을 찾는다. */
     HRESULT advance(LONGLONG target) {
-        const DWORD id = static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
+        const DWORD id = videoId;
         if (current && start <= target && target < end) return S_OK;
         // 역방향이나 긴 이동은 판독기의 탐색 기능을 사용한다.
         if (target < start || target - end > 10000000LL) {
@@ -268,8 +329,32 @@ public:
     UINT32 rate = 0;
     UINT32 channels = 0;
 
+    /** Finds a video stream by its order among video tracks. / 영상 트랙 안의 순서로 스트림을 찾는다. */
+    HRESULT selectVideo(int index) {
+        if (index < 0 || index >= 64) return MF_E_INVALIDSTREAMNUMBER;
+        // 소스 판독기의 스트림 번호에는 오디오도 포함되어 있다.
+        for (DWORD i = 0; i < 128; ++i) {
+            ComPtr<IMFMediaType> type;
+            GUID kind;
+            CHECK_MEDIA(video->GetNativeMediaType(i, 0, &type));
+            CHECK_MEDIA(type->GetMajorType(&kind));
+            if (kind != MFMediaType_Video || index-- != 0) continue;
+            CHECK_MEDIA(video->Flush(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS)));
+            videoId = i;
+            current.Reset();
+            start = end = -1;
+            CHECK_MEDIA(configure());
+            PROPVARIANT pos = {};
+            pos.vt = VT_I8;
+            CHECK_MEDIA(video->SetCurrentPosition(GUID_NULL, pos));
+            return advance(0);
+        }
+        return MF_E_INVALIDSTREAMNUMBER;
+    }
+
     /** Creates the byte stream, decoder and format converter. / 바이트 스트림과 디코더, 형식 변환기를 만든다. */
-    HRESULT load(JNIEnv *env, jbyteArray bytes, jstring file) {
+    HRESULT load(JNIEnv *env, jbyteArray bytes, jstring file, bool requestP010) {
+        tenBit = requestP010;
         if (!media.ready()) return MF_E_PLATFORM_NOT_INITIALIZED;
         ComPtr<IStream> source;
         ComPtr<IMFByteStream> stream;
@@ -280,7 +365,17 @@ public:
         CHECK_MEDIA(attrs->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE));
         CHECK_MEDIA(media.open(stream.Get(), attrs.Get(), &video));
         PROPVARIANT value = {};
-        CHECK_MEDIA(video->GetPresentationAttribute(static_cast<DWORD>(MF_SOURCE_READER_MEDIASOURCE), MF_PD_DURATION, &value));
+        // 조립 중인 부분 스트림은 첫 장이 나오더라도 이후 탐색과 트랙 전환이 불가능할 수 있다.
+        HRESULT caps = video->GetPresentationAttribute(static_cast<DWORD>(MF_SOURCE_READER_MEDIASOURCE),
+                MF_SOURCE_READER_MEDIASOURCE_CHARACTERISTICS, &value);
+        bool cannotSeek = SUCCEEDED(caps) && value.vt == VT_UI4 && !(value.ulVal & MFMEDIASOURCE_CAN_SEEK);
+        PropVariantClear(&value);
+        if (cannotSeek) return MF_E_UNSUPPORTED_BYTESTREAM_TYPE;
+        HRESULT durationResult = video->GetPresentationAttribute(
+                static_cast<DWORD>(MF_SOURCE_READER_MEDIASOURCE), MF_PD_DURATION, &value);
+        // 길이가 정해지지 않은 녹화·조립 중인 스트림은 이 판독기가 탐색할 수 없다.
+        if (durationResult == MF_E_ATTRIBUTENOTFOUND) return MF_E_UNSUPPORTED_BYTESTREAM_TYPE;
+        CHECK_MEDIA(durationResult);
         if (value.vt == VT_UI8 && value.uhVal.QuadPart <= LLONG_MAX) duration = value.uhVal.QuadPart;
         PropVariantClear(&value);
         // 시각과 샘플레이트의 곱셈이 범위를 벗어나는 잘못된 길이를 거부한다.
@@ -373,7 +468,9 @@ public:
         HRESULT hr = S_OK;
         // 음수 보폭은 아래에서 위로 저장된 영상이다. 잠금 길이 밖의 화소는 읽지 않는다.
         UINT64 row = labs(stride);
-        if (row * (height - 1) + width * 4 > length || row % 4 != 0) {
+        if (tenBit) {
+            hr = convertP010(env, pixels, base, length);
+        } else if (row * (height - 1) + width * 4 > length || row % 4 != 0) {
             hr = MF_E_BUFFERTOOSMALL;
         } else {
             // 바이트 순서가 같은 두 플랫폼에서 정수 행을 그대로 전달한다.
@@ -399,7 +496,9 @@ Java_org_duckdns_hjow_swingwebpanel_nativebridge_NativeBridgeLoader_windowsOpen(
     if (active || !meta || env->GetArrayLength(meta) < 5 || (!!file == !!bytes)) return E_INVALIDARG;
     Movie *movie = new (std::nothrow) Movie();
     if (!movie) return E_OUTOFMEMORY;
-    HRESULT hr = movie->load(env, bytes, file);
+    jlong request = 0;
+    if (env->GetArrayLength(meta) > 5) env->GetLongArrayRegion(meta, 5, 1, &request);
+    HRESULT hr = movie->load(env, bytes, file, request == 10);
     if (FAILED(hr)) {
         delete movie;
         return hr;
@@ -429,4 +528,15 @@ extern "C" JNIEXPORT void JNICALL
 Java_org_duckdns_hjow_swingwebpanel_nativebridge_NativeBridgeLoader_windowsClose(JNIEnv *, jclass) {
     delete active;
     active = nullptr;
+}
+
+/** Selects a video track without changing the audio reader. / 음성 판독기를 그대로 두고 영상만 전환한다. */
+extern "C" JNIEXPORT jint JNICALL
+Java_org_duckdns_hjow_swingwebpanel_nativebridge_NativeBridgeLoader_windowsSelect(
+        JNIEnv *env, jclass, jint index, jlongArray meta) {
+    if (!active || !meta || env->GetArrayLength(meta) < 2) return E_INVALIDARG;
+    CHECK_MEDIA(active->selectVideo(index));
+    jlong size[] = { active->width, active->height };
+    env->SetLongArrayRegion(meta, 0, 2, size);
+    return S_OK;
 }

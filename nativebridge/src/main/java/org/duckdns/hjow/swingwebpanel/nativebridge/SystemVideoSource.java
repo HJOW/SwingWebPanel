@@ -19,6 +19,8 @@ import org.duckdns.hjow.swingwebpanel.media.audio.ByteSource;
 import org.duckdns.hjow.swingwebpanel.media.audio.ByteSourceException;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoSource;
+import org.duckdns.hjow.swingwebpanel.media.playback.TrackPlayback;
+import org.duckdns.hjow.swingwebpanel.media.audio.webm.WebmFile;
 
 /** Owns the system video and audio readers on one worker until close.
  * 닫을 때까지 시스템 영상·음성 판독기를 한 작업 스레드에서 관리한다. */
@@ -37,8 +39,17 @@ final class SystemVideoSource implements VideoSource {
             return thread;
         }
     });
-    /** Width, height, ticks, audio rate and channel count. / 가로, 세로, 길이, 음성 샘플레이트와 채널 수다. */
-    private final long[] meta = new long[5];
+    /** Dimensions, ticks, rate, channels and requested output depth.
+     * 가로, 세로, 시간, 샘플레이트, 채널 수와 요청할 출력 비트 깊이다. */
+    private final long[] meta = new long[6];
+    /** Document track selection, when requested. / 요청한 경우 문서의 트랙 선택이다. */
+    private TrackPlayback selection;
+    /** Video track order in the demultiplexer. / 컨테이너 내 영상 트랙 순서다. */
+    private final java.util.List<String> ids = new java.util.ArrayList<String>();
+    /** Identifier of the system audio reader. / 시스템 음성 판독기 식별자다. */
+    private String audioId;
+    /** Video track currently open on the worker. / 작업자가 연 영상 트랙 순번이다. */
+    private int active;
     /** Prevents new calls before cleanup. / 정리 전에 새 호출을 차단한다. */
     private volatile boolean closed;
     /** Next PCM frame on the playback thread. / 재생 스레드의 다음 PCM 프레임이다. */
@@ -53,7 +64,18 @@ final class SystemVideoSource implements VideoSource {
      * @return ready source / 준비한 소스
      * @throws MediaException on invalid or unavailable input / 잘못된 입력 또는 미지원 시 */
     static SystemVideoSource open(final MediaData data) throws MediaException {
+        return open(data, null);
+    }
+
+    /** Opens the stream with optional document track selection.
+     * 문서 트랙 선택을 지정하여 스트림을 연다.
+     * @param data encoded media / 인코딩된 미디어
+     * @param tracks selection or null / 트랙 선택 또는 null
+     * @return ready source / 준비한 소스
+     * @throws MediaException on failure / 실패 시 */
+    static SystemVideoSource open(final MediaData data, TrackPlayback tracks) throws MediaException {
         final SystemVideoSource result = new SystemVideoSource();
+        result.selection = tracks;
         boolean success = false;
         try {
             result.call(new Callable<Void>() {
@@ -78,6 +100,7 @@ final class SystemVideoSource implements VideoSource {
     private void configure(MediaData data) throws MediaException {
         try {
             File file = data.getFile();
+            WebmFile catalog = null;
             byte[] bytes = null;
             ByteSource input = data.open();
             try {
@@ -88,6 +111,23 @@ final class SystemVideoSource implements VideoSource {
                         && input.get(6) == 'y' && input.get(7) == 'p';
                 if (!webm && !mp4) {
                     throw new MediaException(Kind.UNSUPPORTED_FORMAT, "Expected ISO BMFF or WebM");
+                }
+                // 일반 크기의 WebM에서만 공통 색인으로 실제 트랙 순서와 이름을 얻는다.
+                if (webm && input.length() <= 64L * 1024 * 1024) {
+                    try {
+                        catalog = WebmFile.parseVideoSource(input, 200000, selection != null);
+                        // Windows의 AV1 Main 10은 8비트 RGB 변환보다 먼저 P010 표본을 받는다.
+                        for (WebmFile.Track track : catalog.getTracks()) {
+                            if (track.getType() != 1) continue;
+                            byte[] record = track.getCodecPrivate();
+                            if (!LINUX && "V_AV1".equals(track.getCodecId()) && record != null
+                                    && record.length >= 4 && (record[2] & 0x40) != 0) meta[5] = 10;
+                            break;
+                        }
+                    } catch (MediaException failure) {
+                        // 공통 색인이 해석하지 못하는 WebM도 시스템 판독기가 열 수 있다.
+                        if (failure.getKind() != Kind.UNSUPPORTED_FORMAT) throw failure;
+                    }
                 }
                 if (file == null) {
                     if (input.length() > DecodeLimits.DEFAULT_MAX_BYTES) {
@@ -108,11 +148,64 @@ final class SystemVideoSource implements VideoSource {
             check(LINUX ? NativeBridgeLoader.linuxOpen(bytes, path == null ? null : path.getBytes("UTF-8"), meta)
                     : NativeBridgeLoader.windowsOpen(bytes, path, meta));
             DecodeLimits.DEFAULT.checkImageSize(meta[0], meta[1]);
+            if (selection != null) publish(catalog);
         } catch (IOException ex) {
             throw new MediaException(data.isReleased() ? Kind.CANCELLED : Kind.ACCESS_FAILED, "Video input unavailable", ex);
         } catch (ByteSourceException ex) {
             throw ex.toMediaException();
         }
+    }
+
+    /** Publishes track identifiers in the same order as the system demultiplexer.
+     * 시스템 디먹서와 같은 순서로 트랙 식별자를 공개한다.
+     * @param file indexed WebM or null / 색인된 WebM 또는 null
+     * @throws MediaException if the system cannot offer this selection / 선택을 지원할 수 없을 때 */
+    private void publish(WebmFile file) throws MediaException {
+        java.util.List<TrackPlayback.Track> tracks = new java.util.ArrayList<TrackPlayback.Track>();
+        WebmFile.Track audio = null;
+        int preferred = -1;
+        int first = -1;
+        if (file != null) {
+            // 컨테이너가 지정한 기본 트랙이 없으면 첫 번째 영상을 사용한다.
+            for (WebmFile.Track track : file.getTracks()) {
+                if (track.getType() == 1) {
+                    if (track.isEnabled() && !track.hasContentEncodings()) {
+                        if (first == -1) first = ids.size();
+                        if (track.isDefaultTrack() && preferred == -1) preferred = ids.size();
+                    }
+                    ids.add(Integer.toString(track.getNumber()));
+                } else if (track.getType() == 2) {
+                    if (audio != null) {
+                        throw new MediaException(Kind.UNSUPPORTED_FORMAT, "Multiple audio tracks require a mixer");
+                    }
+                    audio = track;
+                }
+            }
+        }
+        if (ids.size() > 64) throw new MediaException(Kind.TOO_LARGE, "Too many video tracks");
+        if (ids.isEmpty()) {
+            ids.add("1");
+            tracks.add(new TrackPlayback.Track("1", true, "", "", "", true));
+        } else {
+            if (first < 0) throw new MediaException(Kind.UNSUPPORTED_FORMAT, "No selectable video");
+            if (preferred < 0) preferred = first;
+            int ordinal = 0;
+            // WebM의 트랙 번호는 영상 순번과 별개다.
+            for (WebmFile.Track track : file.getTracks()) {
+                if (track.getType() != 1) continue;
+                if (track.isEnabled() && !track.hasContentEncodings()) {
+                    tracks.add(new TrackPlayback.Track(ids.get(ordinal), true, "", track.getName(),
+                            track.getLanguage(), ordinal == preferred));
+                }
+                ordinal++;
+            }
+        }
+        if (hasAudio()) {
+            audioId = audio == null ? "2" : Integer.toString(audio.getNumber());
+            tracks.add(new TrackPlayback.Track(audioId, false, "", audio == null ? "" : audio.getName(),
+                    audio == null ? "" : audio.getLanguage(), true));
+        }
+        selection.publish(tracks);
     }
 
     /** Classifies native failures so only unsupported formats allow a retry.
@@ -133,7 +226,8 @@ final class SystemVideoSource implements VideoSource {
         }
         // 지원하지 않는 스트림·미디어 형식 또는 미설치 디코더를 구분한다.
         if (status == 0xc00d36b3 || status == 0xc00d36b4 || status == 0xc00d36c4
-                || status == 0xc00d3e98 || status == 0xc00d5212) {
+                || status == 0xc00d3e98 || status == 0xc00d5212 || status == 0xc00d4654
+                || status == 0xc00d6d6d || status == 0xc00d6d6e) {
             kind = Kind.UNSUPPORTED_FORMAT;
         } else if (status == 0x80070005 || status == 0x80070002 || status == 0x80030005 || status == 0x80030002) {
             kind = Kind.ACCESS_FAILED;
@@ -215,7 +309,7 @@ final class SystemVideoSource implements VideoSource {
         if (frames == 0) return -1;
         final int count = frames * align;
         final long first = position;
-        if (hasAudio()) {
+        if (hasAudio() && (selection == null || selection.audio().contains(audioId))) {
             byte[] block = call(new Callable<byte[]>() {
                 public byte[] call() throws MediaException {
                     byte[] result = new byte[count];
@@ -237,6 +331,16 @@ final class SystemVideoSource implements VideoSource {
         final long target = Math.max(0L, Math.min(meta[2] - 1, Math.round(seconds * TICKS)));
         return call(new Callable<BufferedImage>() {
             public BufferedImage call() throws MediaException {
+                int next = selection == null ? 0 : ids.indexOf(selection.video());
+                if (next < 0) return null;
+                // 일시 정지 중에도 시각은 유지하고 선택한 영상의 판독기만 변경한다.
+                if (next != active) {
+                    active = -1;
+                    check(LINUX ? NativeBridgeLoader.linuxSelect(next, meta)
+                            : NativeBridgeLoader.windowsSelect(next, meta));
+                    DecodeLimits.DEFAULT.checkImageSize(meta[0], meta[1]);
+                    active = next;
+                }
                 BufferedImage image = new BufferedImage((int) meta[0], (int) meta[1], BufferedImage.TYPE_INT_RGB);
                 int[] data = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
                 check(LINUX ? NativeBridgeLoader.linuxFrame(target, data)

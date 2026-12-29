@@ -4,12 +4,12 @@ import java.util.Locale;
 import org.duckdns.hjow.swingwebpanel.media.MediaException;
 import org.duckdns.hjow.swingwebpanel.media.audio.AudioDecoders;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
-import org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider;
+import org.duckdns.hjow.swingwebpanel.media.playback.TrackPlayback;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoSource;
 
 /** Matches installed decoders to container and codec declarations.
  * 설치한 디코더와 컨테이너 및 코덱 선언을 대조한다. */
-final class SystemVideoProvider implements VideoProvider {
+final class SystemVideoProvider implements TrackPlayback.VideoTracks {
     /** H.264 registration bit. / H.264 등록 비트다. */
     static final int AVC = 1;
     /** H.265 registration bit. / H.265 등록 비트다. */
@@ -73,9 +73,27 @@ final class SystemVideoProvider implements VideoProvider {
             if ("vorbis".equals(value)) return VORBIS;
         }
         if ("opus".equals(value)) return OPUS;
-        if (value.matches("vp09([.]0[02][.][0-9]{2}[.](08|10|12)([.][0-9]{2}){0,5})?")) return VP9;
-        if (value.matches("av01([.]0[.][0-9]{2}[mh][.](08|10)([.][0-9]{1,3}){0,6})?")) return AV1;
+        if ("vp09".equals(value)) return VP9;
+        if ("av01".equals(value)) return AV1;
+        // RGB 출력은 SDR이다. PQ·HLG와 프로파일에 맞지 않는 비트 깊이를 광고하지 않는다.
+        if (value.matches("vp09[.](00[.][0-9]{2}[.]08|02[.][0-9]{2}[.](10|12))"
+                + "([.]0[01][.][0-9]{2}[.][0-9]{2}[.][0-9]{2}[.]0[01])?")) {
+            String[] fields = value.split("[.]");
+            return fields.length > 6 && hdr(fields[6]) ? 0 : VP9;
+        }
+        if (value.matches("av01[.]0[.][0-9]{2}[mh][.](08|10)"
+                + "([.][01][.]11[0-3][.][0-9]{2}[.][0-9]{2}[.][0-9]{2}[.][01])?")) {
+            String[] fields = value.split("[.]");
+            return fields.length > 7 && hdr(fields[7]) ? 0 : AV1;
+        }
         return 0;
+    }
+
+    /** Checks the declared transfer characteristic. / 선언한 전달 특성을 확인한다.
+     * @param transfer transfer code / 전달 특성 코드
+     * @return true for PQ and HLG / PQ·HLG인 경우 참 */
+    private static boolean hdr(String transfer) {
+        return "16".equals(transfer) || "18".equals(transfer);
     }
 
     /** Reports tentative support until the system accepts the actual source.
@@ -101,5 +119,15 @@ final class SystemVideoProvider implements VideoProvider {
     /** Opens local bytes without fetching another URL. / 주소를 다시 요청하지 않고 받은 바이트를 연다. */
     public VideoSource open(MediaData encoded) throws MediaException {
         return SystemVideoSource.open(encoded);
+    }
+
+    /** Opens a native video and publishes the selectable tracks.
+     * 시스템 영상을 열고 선택 가능한 트랙을 공개한다.
+     * @param encoded input data / 입력 자료
+     * @param tracks playback selection / 재생 선택
+     * @return native video source / 시스템 비디오 소스
+     * @throws MediaException on invalid media / 미디어 오류 시 */
+    public VideoSource openTracks(MediaData encoded, TrackPlayback tracks) throws MediaException {
+        return SystemVideoSource.open(encoded, tracks);
     }
 }

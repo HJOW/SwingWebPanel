@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P71-02-a (2026-12-29) ===
+
+현재 작업 번호: P71-02-a
+
+완료한 내용: 시스템 영상 트랙 전환, 선언 형식 검사, Windows의 탐색 불가·미지원 프로파일 처리와 P010 출력을 구현했다.
+
+변경 파일: nativebridge의 NativeBridgeLoader, SystemVideoProvider, SystemVideoSource, 양 OS media와 내장 파일, SystemBridgeTest, WindowsVideoTest, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: 기본 Maven 전체 재실행 성공. JRE 6u45 두 모듈 WebmSwingTest 17/24에서 24/24로 개선, nativebridge 두 모듈 16건 통과 5건 생략, 단독 15건 통과 6건 생략. WSL JRE 17 두 모듈 14건 통과 7건 생략, 단독 13건 통과 8건 생략. sourcecheck 24개 위반 0.
+
+미해결 사항: 시스템 다중 음성 혼합과 MP4 추가 트랙은 미지원이다. 실기와 교차 빌드의 차이는 검증 문서 참조.
+
+다음 작업 번호: P71-02-b.
+
 === P70-02-c (2026-12-29) ===
 
 현재 작업 번호: P70-02-c
@@ -11304,6 +11318,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P71-02-a | 시스템 영상 트랙 전환, 선언 형식 검사, Windows의 탐색 불가·미지원 프로파일 처리와 P010 출력을 구현했다.
 
 - 2026-12-29 | P70-02-c | Linux에서 설치된 컨테이너와 디코더 조합을 확인하고 HTML 및 독립 플레이어에 시스템 비디오 공급자를 연결했다.
 
