@@ -328,3 +328,6 @@ Windows JRE 6u45에서 동일 리비전 dEQP preprocessor의 실패가 매크로
 ### P73-05-b5d8c2c2 투명 WebM
 
 2026-12-29 `tools/webfetch/run.bat --text`로 JRE 25에서 [Matroska Element Specifications](https://www.matroska.org/technical/elements.html) 2026-07-19 수정본과 [WebM Alpha Channel](https://wiki.webmproject.org/alpha-channel) 조회일 판본 Method 1을 확인했다. VP8 영상의 AlphaMode가 1이면 같은 BlockGroup 안의 BlockAddID 1인 BlockAdditional을 별도 VP8 비트스트림으로 취급하며, 휘도 평면의 표본을 알파로 사용한다. 알파 표지가 없는 트랙과 다른 ID는 분리한다. Windows 시스템 RGB32 경로에서는 투명도 정보가 사라져 원본 texture-video-transparent에서 240개 색상 검사가 실패했다.
+
+- 재생을 활성화한 Windows SDK 실행에는 browser·image·video·nativebridge를 포함하고 `-Dswp.khronos.video=true -Dswp.khronos.quiet=true`를 지정했다. 두 시스템 출력에서 알파를 보존하지 못하는 VP8은 미지원 형식으로 반환해 video 모듈이 독립적인 색상·알파 디코더를 사용한다. 현재 64 MiB 이내의 공통 WebM 색인을 사용하며 별도 알파 VP8 재생에는 video 모듈이 필요하다. VP9의 추가 알파 평면은 검증하지 않았다.
+- Windows JRE 6, alpha106에서 texture-video-transparent 242개, video-rotation 65개, texture-corner-case-videos 16개 검사가 통과했다. WebmAlphaTest는 합성한 두 키 프레임의 서로 다른 알파와 역방향 탐색을 검사한다.

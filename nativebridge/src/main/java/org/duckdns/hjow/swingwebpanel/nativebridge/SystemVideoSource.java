@@ -139,6 +139,14 @@ final class SystemVideoSource implements VideoSource {
                         if (failure.getKind() != Kind.UNSUPPORTED_FORMAT) throw failure;
                     }
                 }
+                if (catalog != null) {
+                    // 양쪽 시스템의 현재 RGB 출력은 별도 알파 블록을 버리므로 CPU 공급자에게 넘긴다.
+                    for (WebmFile.Track track : catalog.getTracks()) {
+                        if (track.hasAlpha() && track.isEnabled()) {
+                            throw new MediaException(Kind.UNSUPPORTED_FORMAT, "Separate VP8 alpha requires the video module");
+                        }
+                    }
+                }
                 if (file == null) {
                     if (input.length() > DecodeLimits.DEFAULT_MAX_BYTES) {
                         throw new MediaException(Kind.TOO_LARGE, "Video memory input too large");

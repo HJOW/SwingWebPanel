@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d8c2c2b (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d8c2c2b
+
+완료한 내용: 별도 알파 VP8을 지원하지 않는 시스템 RGB 경로에서 video 공급자로 위임하고 두 복호기의 참조 화면과 탐색을 동기화한다.
+
+변경 파일: SystemVideoSource, WebmVideoIndex, WebmVp8Video, Vp8Display, WebmAlphaTest, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: SDK alpha106 3/3 총 323개, sourcecheck 5파일 위반 0. mvn -B -o -pl video install 최초 95/1/2, WebmSwingTest의 무스크립트 자막 아래 영역이 88화소 달랐다. 같은 명령 재실행 96/0/2, 합성 알파와 역방향 탐색 통과. TLS 모듈 없는 RTC 2건 건너뜀.
+
+미해결 사항: 간헐 자막 시험은 전체 회귀에서 재확인한다. 64 MiB 이내의 투명 VP8은 video 필요. 1.0.4 전체 실행은 104 시점, 최신 textures·reading은 별도 재실행 중.
+
+다음 작업 번호: P73-05-b5d8d3, P75-02.
+
 === P73-05-b5d8c2c2a (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d8c2c2a
@@ -12466,6 +12480,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d8c2c2b | 별도 알파 VP8을 지원하지 않는 시스템 RGB 경로에서 video 공급자로 위임하고 두 복호기의 참조 화면과 탐색을 동기화한다.
 
 - 2026-12-29 | P73-05-b5d8c2c2a | VP8 AlphaMode 표지와 BlockAddID 1인 추가 표본의 위치·길이를 해당 영상 패킷에 연결한다.
 

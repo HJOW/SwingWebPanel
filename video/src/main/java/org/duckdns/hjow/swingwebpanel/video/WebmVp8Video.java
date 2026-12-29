@@ -13,6 +13,8 @@ final class WebmVp8Video implements WebmPictures {
     private final YuvColor color;
     /** Decoder for the current key frame interval. / 현재 키 프레임 구간의 복호기. */
     private Vp8VideoFrames decoder;
+    /** Separate reference frames for additional alpha packets. / 추가 알파 패킷 전용 참조 프레임이다. */
+    private Vp8VideoFrames alphaDecoder;
     /** Packet to decode next. / 다음에 복호할 패킷. */
     private int next;
     /** Latest visible image, or null before the first shown frame. / 마지막 표시 화면. 첫 화면 전에는 null. */
@@ -59,26 +61,40 @@ final class WebmVp8Video implements WebmPictures {
             int key = index.seekPoints[packet];
             if (decoder == null || packet < next - 1 || next < key) { // 역방향 또는 다른 구간은 해당 키에서 다시 시작한다.
                 decoder = new Vp8VideoFrames(WebmVideoIndex.LIMITS);
+                alphaDecoder = null;
                 next = key;
                 picture = null;
             }
-            Vp8Frame latest = null;
+            Vp8Frame latest = null, latestAlpha = null;
             int displayWidth = 0;
             int displayHeight = 0;
             while (next <= packet) { // 숨은 참조도 순서대로 복호하고 표시할 마지막 화면만 보관한다.
-                Vp8Frame frame = decoder.decode(index.read(next++));
+                Vp8Frame frame = decoder.decode(index.read(next));
+                byte[] payload = index.readAlpha(next++);
+                Vp8Frame mask = null;
+                if (payload != null) {
+                    // 색과 알파는 참조 프레임이 독립적이며 탐색한 뒤에는 알파도 키부터 시작한다.
+                    if (alphaDecoder == null) {
+                        if ((payload[0] & 1) != 0) throw new MediaException(MediaException.Kind.CORRUPT, "Missing VP8 alpha key");
+                        alphaDecoder = new Vp8VideoFrames(WebmVideoIndex.LIMITS);
+                    }
+                    mask = alphaDecoder.decode(payload);
+                    if (frame != null && mask == null) throw new MediaException(MediaException.Kind.CORRUPT, "Hidden VP8 alpha");
+                }
                 if (frame != null) {
                     latest = frame;
+                    latestAlpha = mask;
                     displayWidth = decoder.getDisplayWidth();
                     displayHeight = decoder.getDisplayHeight();
                 }
             }
             if (latest != null) {
-                picture = Vp8Display.image(latest, displayWidth, displayHeight, color);
+                picture = Vp8Display.image(latest, displayWidth, displayHeight, color, latestAlpha);
             }
             return picture;
         } catch (MediaException error) {
             decoder = null;
+            alphaDecoder = null;
             picture = null;
             throw error;
         }

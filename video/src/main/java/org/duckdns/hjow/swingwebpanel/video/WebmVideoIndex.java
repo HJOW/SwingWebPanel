@@ -82,7 +82,7 @@ final class WebmVideoIndex {
             if (key < 0) {
                 throw new MediaException(MediaException.Kind.CORRUPT, "WebM video has no initial key frame");
             }
-            if (i - key >= MAX_SEEK_PACKETS || track.getSize(i) > MAX_PACKET_BYTES) {
+            if (i - key >= MAX_SEEK_PACKETS || track.getSize(i) > MAX_PACKET_BYTES || track.getAlphaSize(i) > MAX_PACKET_BYTES) {
                 throw new MediaException(MediaException.Kind.TOO_LARGE, "WebM video exceeds the packet or seek interval limit");
             }
             seekPoints[i] = key;
@@ -151,9 +151,28 @@ final class WebmVideoIndex {
      * @throws MediaException on a truncated packet or input failure / 패킷이 잘렸거나 읽기 실패 시
      */
     byte[] read(int i) throws MediaException {
-        byte[] packet = new byte[track.getSize(i)];
+        return readBytes(track.getOffset(i), track.getSize(i));
+    }
+
+    /** Reads the VP8 alpha payload paired with a color packet.
+     * 색상 패킷에 대응하는 VP8 알파 자료를 읽는다.
+     * @param i color packet index / 색상 패킷 번호
+     * @return alpha payload or null / 알파 자료 또는 null
+     * @throws MediaException on a truncated packet / 잘린 패킷인 경우 */
+    byte[] readAlpha(int i) throws MediaException {
+        int size = track.getAlphaSize(i);
+        return size == 0 ? null : readBytes(track.getAlphaOffset(i), size);
+    }
+
+    /** Copies one bounded packet from the shared input. / 공유 입력에서 크기를 검사한 패킷 하나를 복사한다.
+     * @param offset packet start / 패킷 시작
+     * @param size byte count / 바이트 수
+     * @return packet payload / 패킷 자료
+     * @throws MediaException on a read error / 읽기 오류인 경우 */
+    private byte[] readBytes(int offset, int size) throws MediaException {
+        byte[] packet = new byte[size];
         try {
-            if (input.read(track.getOffset(i), packet, 0, packet.length) != packet.length) {
+            if (input.read(offset, packet, 0, packet.length) != packet.length) {
                 throw new MediaException(MediaException.Kind.CORRUPT, "truncated WebM packet");
             }
             return packet;
