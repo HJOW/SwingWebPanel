@@ -1546,6 +1546,17 @@ public final class WebGLPageTest {
 
 
 
+    /** Builds a two-output vertex shader. / 두 값을 출력하는 정점 셰이더를 만든다. */
+    private static final String CAPTURE = "function build(names,mode){var p=g.createProgram();function add(k,t){var s=g.createShader(k);"
+            + "g.shaderSource(s,'#version 300 es\\n'+t);g.compileShader(s);if(!g.getShaderParameter(s,g.COMPILE_STATUS))"
+            + "throw Error(g.getShaderInfoLog(s));g.attachShader(p,s)}"
+            + "add(g.VERTEX_SHADER,'out vec2 pair;out float unit;void main(){float x=float(gl_VertexID);"
+            + "pair=vec2(x,x+1.);unit=x+2.;gl_Position=vec4(0.,0.,0.,1.);gl_PointSize=1.;}');"
+            + "add(g.FRAGMENT_SHADER,'precision highp float;out vec4 c;void main(){c=vec4(1.);}');"
+            + "g.transformFeedbackVaryings(p,names,mode);g.linkProgram(p);return p}var r=[];";
+
+
+
     /** Checks indexed storage, updates and binding reset on relink.
      * 색인 저장소와 값 변경, 재링크 시 바인딩 초기화를 검사한다.
      * @throws Exception on failure / 실패 시 */
@@ -1567,6 +1578,34 @@ public final class WebGLPageTest {
                     + "document.title=r.join(',')}");
             if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
             Check.equal("1282,1282,1282,0.255.0.255,255.0.0.255,0.0.255.255,0,0,1282,0.0.255.255,1282", result, "BlockDraw");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
+    /** Checks varying queries after relinking.
+     * 재링크 후의 출력 변수 질의를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2FeedbackOutputs() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + CAPTURE
+                    + "var p=build(['pair','unit'],g.SEPARATE_ATTRIBS),a=g.getTransformFeedbackVarying(p,0);"
+                    + "r.push(g.getProgramParameter(p,g.LINK_STATUS),g.getProgramParameter(p,g.TRANSFORM_FEEDBACK_VARYINGS),"
+                    + "g.getProgramParameter(p,g.TRANSFORM_FEEDBACK_BUFFER_MODE),a instanceof WebGLActiveInfo,a.name,a.type,a.size);"
+                    + "r.push(g.getTransformFeedbackVarying(p,2)===null,g.getError());"
+                    + "g.transformFeedbackVaryings(p,['unit'],g.INTERLEAVED_ATTRIBS);g.linkProgram(p);"
+                    + "r.push(g.getProgramParameter(p,g.TRANSFORM_FEEDBACK_BUFFER_MODE),g.getTransformFeedbackVarying(p,0).name);"
+                    + "g.transformFeedbackVaryings(p,['missing'],g.INTERLEAVED_ATTRIBS);g.linkProgram(p);"
+                    + "r.push(g.getProgramParameter(p,g.LINK_STATUS),g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,2,35981,true,pair,35664,1,true,1281,35980,unit,false,0", result, "FeedbackOutputs");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);

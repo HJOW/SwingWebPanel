@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-02-f1 (2026-12-29) ===
+
+현재 작업 번호: P74-02-f1
+
+완료한 내용: 변환 피드백 출력 이름·모드를 링크에 전달하고 활성 변수 설명과 정점당 바이트 수를 구한다.
+
+변경 파일: WebGLContext·WebGLPrograms·WebGLUniforms, surface.c, DLL·SO 4종, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: 네 대상 빌드 및 Windows JRE 6·Linux JRE 17 x64 GPU BridgeWebGL2FeedbackOutputs 통과. Khronos 2.0.1 non-existent-varying 통과, two-unreferenced-varyings는 객체 생성 미구현으로 실패. sourcecheck 4개 통과.
+
+미해결 사항: 출력 객체 및 실제 기록은 f2·f3에서 이어간다. ARM64 실기 미확인.
+
+다음 작업 번호: P74-02-f2.
+
 === P74-02-e2 (2026-12-29) ===
 
 현재 작업 번호: P74-02-e2
@@ -12942,6 +12956,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-02-f1 | 변환 피드백 출력 이름·모드를 링크에 전달하고 활성 변수 설명과 정점당 바이트 수를 구한다.
 
 - 2026-12-29 | P74-02-e2 | 블록별 최소 바이트 수와 슬롯을 링크 때 초기화하고 실제 그리기 전 바인딩과 구간을 검사한다. 바뀐 저장소만 슬롯별로 복사해 GPU에 전달한다.
 

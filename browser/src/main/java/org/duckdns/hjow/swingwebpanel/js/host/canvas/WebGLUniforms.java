@@ -216,9 +216,20 @@ final class WebGLUniforms {
      * @param uniform uniform or attribute / uniform 또는 정점 속성
      * @return descriptor or null / 설명자 또는 null */
     private Active active(DomBridge bridge, WebGLPrograms.Program p, int index, boolean uniform) {
+        return variable(bridge, p, index, uniform ? 31 : 30);
+    }
+
+    /** Reads an attribute, uniform or transform feedback descriptor.
+     * 속성, uniform 또는 변환 피드백의 설명자를 읽는다.
+     * @param bridge realm / 영역
+     * @param p program / 프로그램
+     * @param index active index / 활성 색인
+     * @param op native query / 장치 질의
+     * @return descriptor or null / 설명자 또는 null */
+    Active variable(DomBridge bridge, WebGLPrograms.Program p, int index, int op) {
         byte[] bytes = new byte[gl.second ? 4096 : 1024];
         int[] values = { p.id, index };
-        if (!gl.vertex(uniform ? 31 : 30, values, bytes)) return null;
+        if (!gl.vertex(op, values, bytes)) return null;
         StringBuilder name = new StringBuilder();
         // 이름은 ASCII 범위다. 널 문자 전까지만 읽는다.
         for (int i = 0; i < bytes.length && bytes[i] != 0; i++) name.append((char)(bytes[i] & 127));

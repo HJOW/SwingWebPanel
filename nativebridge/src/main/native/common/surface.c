@@ -68,6 +68,8 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void, TransformFeedbackVaryings, (unsigned, int, const char *const *, unsigned)) \
+    X(void, GetTransformFeedbackVarying, (unsigned, unsigned, int, int *, int *, unsigned *, char *)) \
     X(void, UniformBlockBinding, (unsigned, unsigned, unsigned)) \
     X(void, BindBufferBase, (unsigned, unsigned, unsigned)) \
     X(unsigned, GetUniformBlockIndex, (unsigned, const char *)) \
@@ -465,11 +467,12 @@ static jint queryVariable(JNIEnv *env, Surface *s, int op, unsigned program, int
         jintArray out, jbyteArray data) {
     if (index < 0 || !data) return 0x0501;
     int limit = (*env)->GetArrayLength(env, data);
-    if (op == 30 || op == 31) {
+    if (op == 30 || op == 31 || op == 122) {
         int length = 0, size = 0;
         unsigned type = 0;
         char name[4096] = { 0 };
         if (op == 30) s->GetActiveAttrib(program, (unsigned)index, (int)sizeof(name), &length, &size, &type, name);
+        else if (op == 122) s->GetTransformFeedbackVarying(program, (unsigned)index, (int)sizeof(name), &length, &size, &type, name);
         else s->GetActiveUniform(program, (unsigned)index, (int)sizeof(name), &length, &size, &type, name);
         unsigned error = s->GetError();
         if (error) return (jint)error;
@@ -650,6 +653,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     unsigned object = (unsigned)v[0], param = (unsigned)v[1];
     int result = 0;
     const char *source = NULL;
+    if ((op == 121 || op == 122) && !s->TransformFeedbackVaryings) return 0x502;
     if (op == 17 && !s->GetFragDataLocation) return 0x502;
     if (op >= 114 && op <= 118 && !s->GetUniformBlockIndex) return 0x502;
     if (op == 2 || (op >= 14 && op <= 17) || op == 114 || op == 115) {
@@ -679,9 +683,30 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 10: s->ValidateProgram(object); break;
         case 11:
             if (param != 0x8b83 && param != 0x8b86 && param != 0x8b89
-                    && !(param == 0x8a36 && s->GetUniformBlockIndex)) return 0x0500;
+                    && !((param == 0x8a36 || param == 0x8c83 || param == 0x8c7f) && s->GetUniformBlockIndex)) return 0x0500;
             s->GetProgramiv(object, param, &result);
             break;
+        case 121: {
+            if (!data || (param != 0x8c8c && param != 0x8c8d)) return 0x501;
+            int bytes = (*env)->GetArrayLength(env, data);
+            if (bytes < 0 || bytes > 65536) return 0x501;
+            const char *names[256] = { NULL };
+            char *list = bytes ? (char *)malloc((size_t)bytes) : NULL;
+            if (bytes && !list) return 0x505;
+            if (bytes) (*env)->GetByteArrayRegion(env, data, 0, bytes, (jbyte *)list);
+            int varyingCount = 0, start = 0;
+            // 모든 이름은 전송한 구간 안에서 끝나야 하며 빈 목록은 이전 지정을 지운다.
+            for (int i = 0; i < bytes; i++) {
+                if (list[i]) continue;
+                if (varyingCount >= 256 || i - start > 4095) { free(list); return 0x501; }
+                names[varyingCount++] = list + start;
+                start = i + 1;
+            }
+            if (start != bytes) { free(list); return 0x501; }
+            s->TransformFeedbackVaryings(object, varyingCount, names, param);
+            free(list);
+            break;
+        }
         case 119:
             if (!s->UniformBlockBinding || v[2] < 0 || v[2] >= 256) return 0x501;
             s->UniformBlockBinding(object, param, (unsigned)v[2]);
@@ -763,7 +788,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             s->Viewport(v[0], v[1], v[2], v[3]);
             break;
         case 25: result = s->attributes; break;
-        case 30: case 31: case 32: case 33: case 37: return queryVariable(env, s, op, object, v[1], values, data);
+        case 30: case 31: case 32: case 33: case 37: case 122: return queryVariable(env, s, op, object, v[1], values, data);
         case 34: case 35: case 36: case 38: case 39: return setVariable(env, s, op, v[0], v[1], data);
         case 40: {
             // 교집합만 읽어 임시 배열에 복사한다. 영역 밖과 행 패딩은 Java에서 처리한다.

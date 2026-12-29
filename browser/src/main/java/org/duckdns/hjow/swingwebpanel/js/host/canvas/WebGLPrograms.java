@@ -93,6 +93,8 @@ final class WebGLPrograms {
         int[] blockBindings = new int[0];
         /** Minimum byte counts at each active block. / 활성 블록별 최소 바이트 크기다. */
         int[] blockSizes = new int[0];
+        /** Output bytes per vertex at each capture slot. / 각 기록 슬롯의 정점당 바이트 수다. */
+        int[] strides = new int[0];
         /** Linked vertex slots, including matrix columns. / 행렬 열을 포함한 링크된 정점 위치다. */
         int attributes;
         /** Signed integer vertex inputs of the linked program. / 링크한 프로그램의 부호 있는 정수 입력이다. */
@@ -337,6 +339,11 @@ final class WebGLPrograms {
                 return;
             }
             if (gl.second) {
+                if (!outputs(bridge, p)) {
+                    p.linked = false;
+                    p.log = "Cannot validate transform feedback outputs";
+                    return;
+                }
                 int blocks = gl.object(11, p.id, 0x8a36, null);
                 if (blocks < 0 || blocks > 256) {
                     p.linked = false;
@@ -364,6 +371,70 @@ final class WebGLPrograms {
         }
     }
 
+    /** Computes output byte counts from the linked declarations.
+     * 링크된 선언에서 출력 바이트 수를 구한다.
+     * @param bridge realm / 영역
+     * @param p program / 프로그램
+     * @return true for supported outputs / 지원하는 출력이면 참 */
+    private boolean outputs(DomBridge bridge, Program p) {
+        int n = gl.object(11, p.id, 0x8c83, null);
+        if (n < 0 || n > 256) return false;
+        boolean separate = n > 0 && gl.object(11, p.id, 0x8c7f, null) == 0x8c8d;
+        p.strides = new int[separate ? n : Math.min(n, 1)];
+        // 행렬은 열 순서로 연속되며 배열의 모든 원소를 포함한다.
+        for (int i = 0; i < n; i++) {
+            WebGLUniforms.Active a = uniforms.variable(bridge, p, i, 122);
+            if (a == null) return false;
+            int type = a.type, size = Ops.toInt32(a.get("size")), width;
+            if (type == 0x1404 || type == 0x1405 || type == 0x1406) width = 1;
+            else if (type >= 0x8b50 && type <= 0x8b55) width = 2 + (type - 0x8b50) % 3;
+            else if (type >= 0x8dc6 && type <= 0x8dc8) width = type - 0x8dc4;
+            else if (type >= 0x8b5a && type <= 0x8b5c) width = (type - 0x8b58) * (type - 0x8b58);
+            else if (type >= 0x8b65 && type <= 0x8b6a) width = new int[] { 6, 8, 6, 12, 8, 12 }[type - 0x8b65];
+            else return false;
+            if (size < 1 || size > 16384) return false;
+            p.strides[separate ? i : 0] += 4 * size * width;
+        }
+        return true;
+    }
+
+    /** Sends a bounded sequence of output names for the next link.
+     * 다음 링크에 사용할 출력 이름 목록을 길이 제한 안에서 전달한다.
+     * @param args script arguments / 스크립트 인수 */
+    private void varyings(JsValue[] args) {
+        if (!(args[1] instanceof JsObject)) throw JsException.typeError("Expected a varying sequence");
+        JsObject list = (JsObject)args[1];
+        double count = Ops.toLength(list.get("length"));
+        int mode = Ops.toInt32(args[2]);
+        if (mode != 0x8c8c && mode != 0x8c8d) {
+            gl.fail(0x500);
+            return;
+        }
+        if (count > 256 || mode == 0x8c8d && count > gl.object(101, 0x8c8b, 0, null)) {
+            gl.fail(0x501);
+            return;
+        }
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        // 드라이버에 전달할 ASCII 이름을 각각 널 문자로 끝낸다.
+        for (int i = 0; i < count; i++) {
+            String name = Ops.toString(list.get(Integer.toString(i)));
+            if (name.length() > 1024 || !name.matches("[a-zA-Z_0-9.\\[\\]]*")) {
+                gl.fail(0x501);
+                return;
+            }
+            name = WebGLNames.driver(name);
+            if (bytes.size() + name.length() >= 65536) {
+                gl.fail(0x501);
+                return;
+            }
+            // 위에서 확인한 문자만 한 바이트씩 저장한다.
+            for (int j = 0; j < name.length(); j++) bytes.write(name.charAt(j));
+            bytes.write(0);
+        }
+        Program p = (Program)handle(args[0], true, false);
+        if (p != null) gl.vertex(121, new int[] { p.id, mode }, bytes.toByteArray());
+    }
+
     /** Reads the current program. / 현재 프로그램을 읽는다.
      * @return current script value / 현재 스크립트 값 */
     JsValue current() { return current == null ? Js.NULL : current; }
@@ -383,6 +454,21 @@ final class WebGLPrograms {
      * @param args arguments / 인수
      * @return script result / 스크립트 결과 */
     JsValue call(DomBridge bridge, String name, JsValue[] args) {
+        if ("transformFeedbackVaryings".equals(name)) {
+            varyings(args);
+            return Js.UNDEFINED;
+        }
+        if ("getTransformFeedbackVarying".equals(name)) {
+            int i = Ops.toInt32(args[1]);
+            Program p = (Program)handle(args[0], true, false);
+            if (p == null) return Js.NULL;
+            if (!p.linked || i < 0 || i >= gl.object(11, p.id, 0x8c83, null)) {
+                gl.fail(0x501);
+                return Js.NULL;
+            }
+            WebGLUniforms.Active a = uniforms.variable(bridge, p, i, 122);
+            return a == null ? Js.NULL : a;
+        }
         if ("uniformBlockBinding".equals(name)) {
             int index = Ops.toInt32(args[1]), slot = Ops.toInt32(args[2]);
             Program p = (Program) handle(args[0], true, false);
@@ -478,7 +564,7 @@ final class WebGLPrograms {
             if (param == 0x8b80) return Js.bool(p.deleted);
             if (param == 0x8b85) return Js.num(p.shaders.size());
             if (param == 0x8b83) return Js.bool(gl.object(11, p.id, param, null) != 0);
-            if (param == 0x8b86 || param == 0x8b89 || gl.second && param == 0x8a36) return Js.num(gl.object(11, p.id, param, null));
+            if (param == 0x8b86 || param == 0x8b89 || gl.second && (param == 0x8a36 || param == 0x8c83 || param == 0x8c7f)) return Js.num(gl.object(11, p.id, param, null));
             gl.fail(0x500);
             return Js.NULL;
         }
