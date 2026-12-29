@@ -3489,7 +3489,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
           - [ ] P73-05-b5d7d. `WebGLPrograms`와 링크 단계에서 활성 uniform의 단계별 용량과 한정자, 선언 및 셰이더 생성·컴파일 결과 차이를 확인한다. 나머지 glsl·ogles·deqp 입력을 분류하고 재실행한다.
             - [x] P73-05-b5d7d1. `WebGLPreprocessor`와 `WebGLPrograms`의 숫자 매크로와 단일 출력 제한을 보완한다. OGLES mat·sin·struct·build, dEQP fragdata를 다시 실행한다.
             - [ ] P73-05-b5d7d2. 남은 컴파일·링크 차이를 선언 범위와 불변성, 함수·구조체, 초기화, 예약어 및 표현식별로 나누고 `WebGLPrograms`와 셰이더 검사에서 보완한다.
-              - [ ] P73-05-b5d7d2a. `WebGLPrograms`와 셰이더 선언 처리에서 초기화하지 않은 전역·지역 변수의 기본값과 전역 비상수 초기화를 다룬다. 선언과 참조 순서 및 실제 출력 화소를 검증한다.
+              - [x] P73-05-b5d7d2a. `WebGLPrograms`와 셰이더 선언 처리에서 초기화하지 않은 전역·지역 변수의 기본값과 전역 비상수 초기화를 다룬다. 선언과 참조 순서 및 실제 출력 화소를 검증한다.
               - [ ] P73-05-b5d7d2b. 셰이더 단계 사이의 invariant와 정밀도, 함수 범위와 구조체 중첩·연산자를 `WebGLPrograms`의 컴파일·링크 경로에서 검사하고 원본을 대조한다.
               - [ ] P73-05-b5d7d2c. `WebGLPreprocessor`와 이름·표현식 처리에서 GLSL 1.00 식별자, 함수 매크로, 인수 별칭과 상수식을 보완한다. 이름 질의와 출력·링크 결과를 대조한다.
             - [ ] P73-05-b5d7d3. `WebGLConformanceTest`에서 장시간 dEQP와 OGLES를 분리해 실행한다. 수신한 실패 원인과 중단 위치를 대조하고 미완료 조합을 재검증한다.

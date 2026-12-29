@@ -754,6 +754,31 @@ public final class WebGLPageTest {
             + "function draw(d,x,y,b,t){g.uniform1f(z,d);g.uniform4f(paint,x,y,b,t);g.drawArrays(g.TRIANGLES,0,3)}"
             + "function pixel(){var bytes=new Uint8Array(4);g.readPixels(60,40,1,1,g.RGBA,g.UNSIGNED_BYTE,bytes);return bytes.join('.')}";
 
+    /** Checks zero initialization and global evaluation order on consecutive draws.
+     * 연속 그리기에서 영 초기화와 전역 변수 계산 순서를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLInitialization() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String program = LAYERS.replace("void main(){gl_FragColor=paint;}",
+                    "struct S{vec4 a[2];};S state;vec4 raw=paint;vec4 copy=raw+state.a[0];"
+                    + "void main(){vec4 values[2],first=values[1];struct {float f;} local;"
+                    + "gl_FragColor=copy+first+vec4(local.f)+state.a[1];}");
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + program + "draw(0,1,0,0,1);var v=pixel();draw(0,0,1,0,1);document.title=v+','+pixel()+','+g.getError()}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                Check.skip("No accelerated device");
+            }
+            Check.equal("255.0.0.255,0.255.0.255,0", result, "private initialization per invocation");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Moves a triangle through three animation frames and checks the displayed final frame.
      * 애니메이션 세 프레임 동안 삼각형을 움직이고 마지막 표시 화면을 확인한다.
      * @throws Exception on failure / 실패 시 */

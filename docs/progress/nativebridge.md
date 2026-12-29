@@ -292,3 +292,9 @@ Windows JRE 6u45 SDK 1.0.4의 반복문·구조체·벡터 행렬 인덱스·최
 괄호로 묶인 소수·조건식과 이전 객체 정의를 참조하는 제한된 매크로를 처리한다. 선택적 확장 지시문은 기능을 켜지 않고 소비하며 필수 요청은 거부한다. 기본 gl_FragData는 0번만 허용한다. 정점 uniform 첨자에는 작은 정수 가감도 허용한다. 45×45 중첩의 바깥 반복까지 총 2,070회를 수용하도록 합산 한도는 3,072회로 조정했다. 60×60은 계속 거부한다. 단일 반복·중첩 깊이와 최종 코드 한도는 동일하다.
 
 JRE 6u45에서 SDK 1.0.4 선택식 `ogles/GL/(array/|build/|control_flow/|mat/|sin/|struct/)|shaders/fragdata` 41페이지 550건 통과. Windows·WSLg BridgeWebGL 32/32 각각 통과.
+
+### P73-05 전역·지역 초기화 (2026-12-29)
+
+기본 자료형, 상수 길이 배열과 구조체의 일반 변수 선언을 분해해 초기화한다. 지역 변수는 선언 직후, 별도 실행이 필요한 전역 변수는 main 진입 시 파일 끝에 정의한 내부 함수에서 순서대로 초기화한다. uniform 등 외부 입력과 구조체 필드 선언 자체에는 대입을 삽입하지 않는다. 임의 전역 호출을 허용하지 않으며, 선언 형태와 생성 길이에 제한이 있다. 모든 GLSL 문법의 초기화를 지원하는 단계는 아니다.
+
+Windows SDK 1.0.4 `uniform-structs|struct-specifiers|empty-declaration|fragcolor-fragdata|uninitialized-local-global|global-variable-init|shaders/fragdata|ogles/GL/build/build_0(01|09|17)|glsl-function-texture2dprojlod` 11페이지 268건 통과. 중간에 확인된 구조체 필드·빈 선언·gl_FragData invariant와 main 뒤의 전역 선언 문제를 수정한 뒤의 결과다. BridgeWebGLInitialization에서 드로우마다 달라지는 uniform과 지역·전역 영 초기화를 실제 화소로 확인했다(Windows 6u45, WSLg 17).
