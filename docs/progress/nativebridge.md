@@ -390,3 +390,7 @@ JRE 6u45의 `-Dswp.khronos.zip=build/khronos/webgl.zip -Dswp.test.filter=Windows
 | 20261229-157 | `conformance2/samplers/\|incompatible-texture-type-for-sampler\|immutable-tex-render-feedback\|sampler-uniforms` | 6/6. 샘플러 형식과 텍스처 조합 5468건 포함 |
 
 Windows에서 1×1×2 배열은 추가 밉 단계가 없는데도 생성 명령을 보낸 직후 10회 중 6회 JVM이 종료됐다. 차원을 줄일 수 없는 경우에 입력 검증만 수행한 뒤 같은 두 시험을 15개 프로세스에서 실행해 30회 통과했다. Windows x64 및 WSLg x64의 `BridgeWebGL2`는 157 기준 각각 44개를 통과했다. ARM64와 다른 GPU는 실기 결과가 없다. 텍스처의 가변 단계를 재정의하면서 읽기 영역을 벗어나는 동일 객체 복사는 RGBA8 일부 사례만 확인했다.
+
+### 프레임버퍼와 표본 해소 (2026-12-29)
+
+Windows x64 6u45에서 166 기준 Khronos 2.0.1의 필터 `conformance2/(renderbuffers/(multisample|readbuffer)|rendering/(blitframebuffer|multisampling|framebuffer-to-texture))|context-attributes-alpha-depth-stencil-antialias`로 22개를 선택해 모두 통과했다. `-Dswp.khronos.ms=26000`을 사용했다. 기본 화면 해소에 실패하던 2건을 포함해 blitframebuffer-resolve-to-back-buffer 30건과 framebuffer-to-texture 12건을 확인했다. 색상의 비트 수와 실제 저장 형식은 기본 화면의 alpha 설정에 따르며, 멀티샘플 대상 간 형식이 맞지 않으면 거부한다. 버퍼 무효화 힌트는 영역과 연결 지점을 검증하고 초기화된 내용을 유지한다. SDK 원본 invalidate-framebuffer 41건을 165에서 확인했다.
