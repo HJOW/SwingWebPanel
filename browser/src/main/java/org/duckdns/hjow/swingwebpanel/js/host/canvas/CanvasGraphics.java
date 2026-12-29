@@ -79,7 +79,8 @@ public final class CanvasGraphics {
         synchronized (canvas) {
             if (device == null) return -1;
             int status = device.command(operation, values, data, text);
-            if (status < 0) release();
+            if (status < 0 || status == 0x507) release();
+            else if (status == 0 && (operation == 22 || operation == 23)) publish();
             return status;
         }
     }

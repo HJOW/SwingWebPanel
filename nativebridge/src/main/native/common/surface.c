@@ -28,12 +28,19 @@
     X(void, GetProgramiv, (unsigned, unsigned, int *)) X(void, GetProgramInfoLog, (unsigned, int, int *, char *)) \
     X(void, BindAttribLocation, (unsigned, unsigned, const char *)) \
     X(int, GetAttribLocation, (unsigned, const char *)) X(int, GetUniformLocation, (unsigned, const char *)) \
+    X(void, GenBuffers, (int, unsigned *)) X(void, DeleteBuffers, (int, const unsigned *)) \
+    X(void, BindBuffer, (unsigned, unsigned)) X(void, BufferData, (unsigned, intptr_t, const void *, unsigned)) \
+    X(void, EnableVertexAttribArray, (unsigned)) X(void, DisableVertexAttribArray, (unsigned)) \
+    X(void, VertexAttribPointer, (unsigned, int, unsigned, unsigned char, int, const void *)) \
+    X(void, DrawArrays, (unsigned, int, int)) X(void, DrawElements, (unsigned, int, unsigned, const void *)) \
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define FIELD(type, name, arguments) type (JNICALL *name) arguments;
 typedef struct {
     GL_API(FIELD)
     unsigned fbo, texture;
+    unsigned vertex[16], indices;
+    int capacity[16], attributes;
     int width, height, clipped;
     float color[4];
     unsigned char *rgba;
@@ -90,6 +97,9 @@ static const char *configure(Surface *s, int major, char *info, size_t count) {
     if (!swpHardware(renderer, device)) return "No verified GPU acceleration";
     if (strncmp(version, "OpenGL ES ", 10) || version[10] < '0' + major || version[10] > '9')
         return "Insufficient OpenGL ES version";
+    s->GetIntegerv(0x8869, &s->attributes);
+    if (s->attributes < 8) return "Insufficient vertex attributes";
+    if (s->attributes > 16) s->attributes = 16;
     int maxTexture = 0;
     s->GetIntegerv(0x0d33, &maxTexture);
     if (s->width > maxTexture || s->height > maxTexture) return "Texture too large";
@@ -237,6 +247,70 @@ JNIEXPORT jstring JNICALL LOADER(gpuLog)(JNIEnv *env, jclass cls, jboolean progr
     return (*env)->NewStringUTF(env, buffer);
 }
 
+/* 정점 속성은 자체 VBO에 복사하며 웹 입력을 네이티브 주소로 해석하지 않는다. */
+static int vertexInput(JNIEnv *env, Surface *s, const jint *v, jbyteArray data) {
+    int index = v[0], size = v[1], type = v[2], stride = v[4], offset = v[5];
+    if (index < 0 || index >= s->attributes || !data || size < 1 || size > 4
+            || stride < 0 || stride > 255 || offset < 0) return 0x0501;
+    int unit = type == 0x1406 ? 4 : (type == 0x1402 || type == 0x1403) ? 2
+            : (type == 0x1400 || type == 0x1401) ? 1 : 0;
+    int length = (*env)->GetArrayLength(env, data);
+    if (!unit || offset % unit || stride % unit || length > 16777216 || offset > length - unit * size)
+        return 0x0502;
+    if (!s->vertex[index]) s->GenBuffers(1, &s->vertex[index]);
+    if (!s->vertex[index]) return 0x0505;
+    s->BindBuffer(0x8892, s->vertex[index]);
+    if (s->GetError()) return 0x0502;
+    jbyte *bytes = (*env)->GetByteArrayElements(env, data, NULL);
+    if (!bytes) return -1;
+    s->BufferData(0x8892, length, bytes, 0x88e4);
+    (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
+    if (s->GetError()) return 0x0505;
+    s->VertexAttribPointer((unsigned)index, size, (unsigned)type, (unsigned char)(v[3] != 0), stride,
+            (const void *)(intptr_t)offset);
+    s->EnableVertexAttribArray((unsigned)index);
+    if (s->GetError()) return -1;
+    s->capacity[index] = 1 + (length - offset - unit * size) / (stride ? stride : unit * size);
+    return 0;
+}
+
+/* 마지막으로 읽을 정점이 각 버퍼의 유효 범위 안에 있는지 다시 확인한다. */
+static int drawVertices(JNIEnv *env, Surface *s, int indexed, const jint *v, jbyteArray data) {
+    int mode = v[0], count = v[1], first = v[2], type = v[3];
+    if (mode < 0 || mode > 6) return 0x0500;
+    if (count < 0 || first < 0 || count > 4194304) return 0x0501;
+    if (!count) return 0;
+    int64_t last = (int64_t)first + count - 1;
+    if (indexed) {
+        int unit = type == 0x1401 ? 1 : type == 0x1403 ? 2 : 0;
+        if (!unit || !data || first % unit || first > (*env)->GetArrayLength(env, data) - count * unit)
+            return 0x0502;
+        if (!s->indices) s->GenBuffers(1, &s->indices);
+        if (!s->indices) return 0x0505;
+        s->BindBuffer(0x8893, s->indices);
+        if (s->GetError()) return 0x0502;
+        jbyte *bytes = (*env)->GetByteArrayElements(env, data, NULL);
+        if (!bytes) return -1;
+        const unsigned char *start = (const unsigned char *)bytes + first;
+        last = 0;
+        // 지원하는 네 대상은 모두 리틀 엔디언이다.
+        for (int i = 0; i < count; ++i) {
+            int value = unit == 1 ? start[i] : start[2 * i] | (start[2 * i + 1] << 8);
+            if (value > last) last = value;
+        }
+        s->BufferData(0x8893, count * unit, start, 0x88e0);
+        (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
+        if (s->GetError()) return 0x0505;
+    }
+    // 웹 페이지가 선언한 개수와 무관하게 실제 올린 속성별 용량을 기준으로 한다.
+    for (int i = 0; i < s->attributes; ++i) {
+        if (s->capacity[i] && last >= s->capacity[i]) return 0x0502;
+    }
+    if (indexed) s->DrawElements((unsigned)mode, count, (unsigned)type, NULL);
+    else s->DrawArrays((unsigned)mode, first, count);
+    return (int)s->GetError();
+}
+
 /* WebGLContext의 명령별 인수 크기와 조회 대상을 제한한다. */
 JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jintArray values,
         jbyteArray data, jstring text) {
@@ -283,6 +357,18 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 14: s->BindAttribLocation(object, param, source); break;
         case 15: result = s->GetAttribLocation(object, source); break;
         case 16: result = s->GetUniformLocation(object, source); break;
+        case 20: return count == 6 ? vertexInput(env, s, v, data) : 0x0501;
+        case 21:
+            if (object >= (unsigned)s->attributes) return 0x0501;
+            s->DisableVertexAttribArray(object);
+            s->capacity[object] = 0;
+            break;
+        case 22: case 23: return count == 4 ? drawVertices(env, s, op == 23, v, data) : 0x0501;
+        case 24:
+            if (count != 4 || v[2] < 0 || v[3] < 0) return 0x0501;
+            s->Viewport(v[0], v[1], v[2], v[3]);
+            break;
+        case 25: result = s->attributes; break;
         default: return 0x0500;
     }
     if (source) (*env)->ReleaseStringUTFChars(env, text, source);

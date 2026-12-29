@@ -224,6 +224,14 @@ final class WebGLPrograms {
         p.log = gl.log(true, p.id);
     }
 
+    /** Reads the current program. / 현재 프로그램을 읽는다.
+     * @return current script value / 현재 스크립트 값 */
+    JsValue current() { return current == null ? Js.NULL : current; }
+
+    /** Checks for an executable. / 실행 가능한지 확인한다.
+     * @return true if linked / 링크 성공 시 참 */
+    boolean ready() { return current != null && current.linked; }
+
     /** Dispatches object operations after argument-count checks.
      * 인수 수 검사 후 객체 연산을 실행한다.
      * @param bridge owning realm / 소유 영역
@@ -231,11 +239,6 @@ final class WebGLPrograms {
      * @param args arguments / 인수
      * @return script result / 스크립트 결과 */
     JsValue call(DomBridge bridge, String name, JsValue[] args) {
-        if ("getParameter".equals(name)) {
-            if (Ops.toInt32(args[0]) == 0x8b8d) return current == null ? Js.NULL : current;
-            gl.fail(0x500);
-            return Js.NULL;
-        }
         if ("createShader".equals(name) || "createProgram".equals(name)) {
             boolean program = name.equals("createProgram");
             int stage = program ? 0 : Ops.toInt32(args[0]);

@@ -306,6 +306,56 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Compares two real GPU draws and invalid buffer boundaries.
+     * 실제 GPU 그리기 두 방식과 잘못된 버퍼 경계를 대조한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLDraw() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            paint(panel);
+            String result = run(panel, "var g=c.getContext('webgl',{preserveDrawingBuffer:true});if(!g)document.title='absent';else{"
+                    + "var p=g.createProgram();function stage(k,t){var s=g.createShader(k);g.shaderSource(s,t);g.compileShader(s);"
+                    + "if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(p,s)}"
+                    + "stage(g.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}');"
+                    + "stage(g.FRAGMENT_SHADER,'precision mediump float;void main(){gl_FragColor=vec4(1.,0.,1.,1.);}');"
+                    + "g.linkProgram(p);g.useProgram(p);var loc=g.getAttribLocation(p,'a'),b=g.createBuffer(),t=g.ARRAY_BUFFER;"
+                    + "g.bindBuffer(t,b);g.bufferData(t,24,g.STATIC_DRAW);"
+                    + "var data=new Float32Array([25,-.8,-.8,.8,-.8,0,.8,35]);g.bufferSubData(t,0,data.subarray(1,7));"
+                    + "g.vertexAttribPointer(loc,2,g.FLOAT,false,0,0);g.enableVertexAttribArray(loc);g.viewport(0,0,120,80);"
+                    + "var d=new OffscreenCanvas(120,80).getContext('2d');function sample(){d.clearRect(0,0,120,80);"
+                    + "d.drawImage(c,0,0);return d.getImageData(60,40,1,1).data.join('.')}"
+                    + "g.drawArrays(g.TRIANGLES,0,3);var r=[sample(),g.getError(),g.getBufferParameter(t,g.BUFFER_SIZE),"
+                    + "g.getVertexAttrib(loc,g.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING)===b];"
+                    + "g.clearColor(0,0,0,1);g.clear(g.COLOR_BUFFER_BIT);g.drawArrays(g.TRIANGLES,1,3);r.push(g.getError(),sample());"
+                    + "var e=g.createBuffer(),et=g.ELEMENT_ARRAY_BUFFER;g.bindBuffer(et,e);"
+                    + "g.bufferData(et,new Uint16Array([9,0,1,2]),g.DYNAMIC_DRAW);"
+                    + "g.drawElements(g.TRIANGLES,3,g.UNSIGNED_SHORT,0);r.push(g.getError());"
+                    + "g.drawElements(g.TRIANGLES,3,g.UNSIGNED_SHORT,1);r.push(g.getError());"
+                    + "g.drawElements(g.TRIANGLES,3,g.UNSIGNED_SHORT,4);r.push(g.getError());"
+                    + "g.drawElements(g.TRIANGLES,3,g.UNSIGNED_SHORT,2);r.push(g.getError(),sample());"
+                    + "g.bufferSubData(et,8,new Uint8Array([1]));r.push(g.getError());"
+                    + "g.deleteBuffer(b);g.drawElements(g.TRIANGLES,3,g.UNSIGNED_SHORT,2);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No accelerated device");
+            }
+            Check.equal("255.0.255.255,0,24,true,1282,0.0.0.255,1282,1282,1282,0,255.0.255.255,1281,1282", result, "triangle");
+            long until = System.currentTimeMillis() + 3000;
+            // EDT에 새 스냅샷이 게시될 때까지 기다린다.
+            while (paint(panel).getRGB(60, 40) != 0xffff00ff && System.currentTimeMillis() < until) Thread.sleep(10);
+            BufferedImage image = paint(panel);
+            Check.equal(0xffff00ff, image.getRGB(60, 40), "inside");
+            Check.equal(0xff000000, image.getRGB(5, 5), "outside");
+            Check.equal(0xff000000, image.getRGB(30, 20), "narrow top");
+            Check.equal(0xffff00ff, image.getRGB(30, 65), "wide bottom");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Exercises both canvas types, settings and script-visible pixels.
      * 두 캔버스 형식과 설정, 스크립트에서 보는 화소를 시험한다.
      * @throws Exception on failure / 실패 시 */

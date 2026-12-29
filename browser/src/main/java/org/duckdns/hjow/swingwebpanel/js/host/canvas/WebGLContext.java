@@ -35,6 +35,8 @@ final class WebGLContext {
     private int error;
     /** Program and shader state. / 프로그램과 셰이더 상태다. */
     private final WebGLPrograms programs = new WebGLPrograms(this);
+    /** Vertex and index state. / 정점과 인덱스 상태다. */
+    private final WebGLBuffers buffers;
 
     /** Converted Web IDL settings. / 변환한 Web IDL 설정이다. */
     private static final class Attributes {
@@ -116,6 +118,7 @@ final class WebGLContext {
         this.canvas = canvas;
         this.graphics = graphics;
         this.attributes = attributes;
+        this.buffers = new WebGLBuffers(this, canvas);
         box = new int[] { 0, 0, Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()) };
     }
 
@@ -170,6 +173,7 @@ final class WebGLContext {
             }
         });
         JsObject proto = info.getPrototype();
+        bridge.defineInterface("WebGLBuffer", null, WebGLBuffers.Buffer.class, new String[0]);
         bridge.defineInterface("WebGLShader", null, WebGLPrograms.Shader.class, new String[0]);
         bridge.defineInterface("WebGLProgram", null, WebGLPrograms.Program.class, new String[0]);
         // 생성자와 프로토타입에 동일한 상수를 설치한다.
@@ -178,7 +182,14 @@ final class WebGLContext {
                 "OUT_OF_MEMORY:505", "INVALID_FRAMEBUFFER_OPERATION:506", "CONTEXT_LOST_WEBGL:9242",
                 "VERTEX_SHADER:8b31", "FRAGMENT_SHADER:8b30", "COMPILE_STATUS:8b81", "LINK_STATUS:8b82",
                 "VALIDATE_STATUS:8b83", "DELETE_STATUS:8b80", "SHADER_TYPE:8b4f", "CURRENT_PROGRAM:8b8d",
-                "ATTACHED_SHADERS:8b85", "ACTIVE_ATTRIBUTES:8b89", "ACTIVE_UNIFORMS:8b86" }) {
+                "ATTACHED_SHADERS:8b85", "ACTIVE_ATTRIBUTES:8b89", "ACTIVE_UNIFORMS:8b86",
+                "ARRAY_BUFFER:8892", "ELEMENT_ARRAY_BUFFER:8893", "ARRAY_BUFFER_BINDING:8894", "ELEMENT_ARRAY_BUFFER_BINDING:8895",
+                "STATIC_DRAW:88e4", "STREAM_DRAW:88e0", "DYNAMIC_DRAW:88e8", "BUFFER_SIZE:8764", "BUFFER_USAGE:8765",
+                "FLOAT:1406", "BYTE:1400", "UNSIGNED_BYTE:1401", "SHORT:1402", "UNSIGNED_SHORT:1403",
+                "POINTS:0", "LINES:1", "LINE_LOOP:2", "LINE_STRIP:3", "TRIANGLES:4", "TRIANGLE_STRIP:5", "TRIANGLE_FAN:6",
+                "MAX_VERTEX_ATTRIBS:8869", "VERTEX_ATTRIB_ARRAY_BUFFER_BINDING:889f", "VERTEX_ATTRIB_ARRAY_ENABLED:8622",
+                "VERTEX_ATTRIB_ARRAY_SIZE:8623", "VERTEX_ATTRIB_ARRAY_STRIDE:8624", "VERTEX_ATTRIB_ARRAY_TYPE:8625",
+                "VERTEX_ATTRIB_ARRAY_NORMALIZED:886a", "VERTEX_ATTRIB_ARRAY_POINTER:8645", "VIEWPORT:ba2" }) {
             String key = pair.substring(0, pair.indexOf(':'));
             JsValue value = Js.num(Integer.parseInt(pair.substring(key.length() + 1), 16));
             proto.defineData(key, value, false, true, false);
@@ -202,7 +213,10 @@ final class WebGLContext {
                 "createShader1", "shaderSource2", "compileShader1", "getShaderInfoLog1", "getShaderSource1",
                 "isShader1", "getShaderParameter2", "deleteShader1", "createProgram0", "attachShader2", "detachShader2",
                 "deleteProgram1", "getAttachedShaders1", "getProgramInfoLog1", "isProgram1", "getProgramParameter2",
-                "linkProgram1", "validateProgram1", "useProgram1", "bindAttribLocation3", "getAttribLocation2", "getParameter1" }) {
+                "linkProgram1", "validateProgram1", "useProgram1", "bindAttribLocation3", "getAttribLocation2", "getParameter1",
+                "createBuffer0", "bindBuffer2", "bufferData3", "bufferSubData3", "isBuffer1", "deleteBuffer1",
+                "getBufferParameter2", "vertexAttribPointer6", "enableVertexAttribArray1", "disableVertexAttribArray1",
+                "getVertexAttrib2", "getVertexAttribOffset2", "drawArrays3", "drawElements4", "viewport4" }) {
             final int count = entry.charAt(entry.length() - 1) - '0';
             final String name = entry.substring(0, entry.length() - 1);
             proto.defineData(name, realm.newFunction(name, count, new NativeFunction.Call() {
@@ -240,6 +254,18 @@ final class WebGLContext {
         int status = graphics.command(operation, values, null, text);
         if (status > 0) fail(status);
         return status == 0 ? values[0] : 0;
+    }
+
+    /** Executes a vertex operation and publishes successful draws.
+     * 정점 명령을 처리하고 성공한 그리기를 게시한다.
+     * @param op operation / 명령
+     * @param values arguments / 인수
+     * @param data bytes / 바이트
+     * @return true on success / 성공 시 참 */
+    boolean vertex(int op, int[] values, byte[] data) {
+        int status = graphics.command(op, values, data, null);
+        if (status > 0) fail(status);
+        return status == 0;
     }
 
     /** Reads the driver log. / 드라이버 로그를 읽는다.
@@ -299,6 +325,15 @@ final class WebGLContext {
             }
         } else {
             if (graphics.isLost()) return name.startsWith("is") ? Js.FALSE : Js.NULL;
+            if ("getParameter".equals(name)) {
+                int key = Ops.toInt32(args[0]);
+                if (key == 0x8b8d) return programs.current();
+                return buffers.parameter(r, key);
+            }
+            if (name.indexOf("Buffer") >= 0 || name.startsWith("buffer") || name.indexOf("VertexAttrib") >= 0
+                    || "vertexAttribPointer".equals(name) || name.startsWith("draw") || "viewport".equals(name)) {
+                return buffers.call(bridge, name, args, programs);
+            }
             return programs.call(bridge, name, args);
         }
         return Js.UNDEFINED;

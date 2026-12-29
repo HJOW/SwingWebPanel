@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-02-b (2026-12-29) ===
+
+현재 작업 번호: P73-02-b
+
+완료한 내용: WebGL 버퍼와 속성 연결, 부분 갱신, 전체 및 인덱스 그리기를 구현했다. 정점 범위를 Java와 JNI에서 각각 확인한다.
+
+변경 파일: browser의 CanvasGraphics·WebGLContext·WebGLBuffers·WebGLPrograms, nativebridge의 surface.c·네 바이너리·WebGLPageTest, docs/FEATURE_MATRIX.md·progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: 기본 JRE 6 Canvas 112건, Windows WebGLDraw 1건, WSLg WebGLPageTest 7건 통과. sourcecheck 37개 위반 0.
+
+미해결 사항: 기본 정점 배열과 8·16비트 인덱스 결과다. 상수 정점 속성 및 전체 API 적합성은 미검증이다.
+
+다음 작업 번호: P73-02-c.
+
 === P73-02-a (2026-12-29) ===
 
 현재 작업 번호: P73-02-a
@@ -11514,6 +11528,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-02-b | WebGL 버퍼와 속성 연결, 부분 갱신, 전체 및 인덱스 그리기를 구현했다. 정점 범위를 Java와 JNI에서 각각 확인한다.
 
 - 2026-12-29 | P73-02-a | GPU 셰이더 컴파일과 프로그램 링크·사용·로그 및 객체 소유권 검사를 연결했다.
 
