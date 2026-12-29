@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-03-a (2026-12-29) ===
+
+현재 작업 번호: P73-03-a
+
+완료한 내용: WebGL의 readPixels에 RGBA8 원본 화소와 pack 정렬을 연결했다. 영역 밖은 0으로 채우고 출력 뷰 밖과 패딩은 유지한다.
+
+변경 파일: browser의 WebGLContext·WebGLPixels, nativebridge의 surface.c·네 바이너리와 WebGLPageTest, docs/FEATURE_MATRIX.md, AGENTS.md, 이 문서.
+
+검증 결과: Windows 6u45와 WSLg 17에서 반투명 RGBA, 홀수 행 너비·패딩, 정수 경계, 짧은 배열과 PNG 출력 확인. 기본 Canvas 회귀 통과. 독립 clean install 32통과 7생략. sourcecheck 35개 위반 0.
+
+미해결 사항: 다른 화소 형식과 텍스처, 별도 프레임버퍼는 미완료다.
+
+다음 작업 번호: P73-03-b1.
+
 === P73-02-c (2026-12-29) ===
 
 현재 작업 번호: P73-02-c
@@ -11542,6 +11556,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-03-a | WebGL의 readPixels에 RGBA8 원본 화소와 pack 정렬을 연결했다. 영역 밖은 0으로 채우고 출력 뷰 밖과 패딩은 유지한다.
 
 - 2026-12-29 | P73-02-c | 활성 정점 속성과 uniform을 조회하고 스칼라·벡터·행렬 값의 전달 및 재링크 후 위치 무효화를 구현했다.
 

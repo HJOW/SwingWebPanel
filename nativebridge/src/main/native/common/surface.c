@@ -443,6 +443,17 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 25: result = s->attributes; break;
         case 30: case 31: case 32: case 33: return queryVariable(env, s, op, object, v[1], values, data);
         case 34: case 35: case 36: return setVariable(env, s, op, v[0], v[1], data);
+        case 40: {
+            // 교집합만 읽어 임시 배열에 복사한다. 영역 밖과 행 패딩은 Java에서 처리한다.
+            if (count != 4 || !data || v[0] < 0 || v[1] < 0 || v[2] < 1 || v[3] < 1
+                    || v[0] > s->width - v[2] || v[1] > s->height - v[3]
+                    || (int64_t)v[2] * v[3] * 4 != (*env)->GetArrayLength(env, data)) return 0x0501;
+            s->ReadPixels(v[0], v[1], v[2], v[3], RGBA, UNSIGNED_BYTE, s->rgba);
+            unsigned status = s->GetError();
+            if (status) return (jint)status;
+            (*env)->SetByteArrayRegion(env, data, 0, v[2] * v[3] * 4, (const jbyte *)s->rgba);
+            return 0;
+        }
         default: return 0x0500;
     }
     if (source) (*env)->ReleaseStringUTFChars(env, text, source);

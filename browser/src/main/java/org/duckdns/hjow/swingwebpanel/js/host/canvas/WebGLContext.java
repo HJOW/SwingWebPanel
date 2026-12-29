@@ -37,6 +37,8 @@ final class WebGLContext {
     private final WebGLPrograms programs = new WebGLPrograms(this);
     /** Vertex and index state. / 정점과 인덱스 상태다. */
     private final WebGLBuffers buffers;
+    /** Pixel transfer settings. / 화소 전송 설정이다. */
+    private final WebGLPixels pixels;
 
     /** Converted Web IDL settings. / 변환한 Web IDL 설정이다. */
     private static final class Attributes {
@@ -119,6 +121,7 @@ final class WebGLContext {
         this.graphics = graphics;
         this.attributes = attributes;
         this.buffers = new WebGLBuffers(this, canvas);
+        this.pixels = new WebGLPixels(this, canvas);
         box = new int[] { 0, 0, Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()) };
     }
 
@@ -194,7 +197,11 @@ final class WebGLContext {
                 "VERTEX_ATTRIB_ARRAY_NORMALIZED:886a", "VERTEX_ATTRIB_ARRAY_POINTER:8645", "VIEWPORT:ba2",
                 "FLOAT_VEC2:8b50", "FLOAT_VEC3:8b51", "FLOAT_VEC4:8b52", "INT:1404", "INT_VEC2:8b53", "INT_VEC3:8b54",
                 "INT_VEC4:8b55", "BOOL:8b56", "BOOL_VEC2:8b57", "BOOL_VEC3:8b58", "BOOL_VEC4:8b59",
-                "FLOAT_MAT2:8b5a", "FLOAT_MAT3:8b5b", "FLOAT_MAT4:8b5c", "SAMPLER_2D:8b5e", "SAMPLER_CUBE:8b60" }) {
+                "FLOAT_MAT2:8b5a", "FLOAT_MAT3:8b5b", "FLOAT_MAT4:8b5c", "SAMPLER_2D:8b5e", "SAMPLER_CUBE:8b60",
+                "RGBA:1908", "RGB:1907", "ALPHA:1906", "LUMINANCE:1909", "LUMINANCE_ALPHA:190a", "NONE:0",
+                "PACK_ALIGNMENT:d05", "UNPACK_ALIGNMENT:cf5", "UNPACK_FLIP_Y_WEBGL:9240", "UNPACK_PREMULTIPLY_ALPHA_WEBGL:9241",
+                "UNPACK_COLORSPACE_CONVERSION_WEBGL:9243", "BROWSER_DEFAULT_WEBGL:9244",
+                "IMPLEMENTATION_COLOR_READ_TYPE:8b9a", "IMPLEMENTATION_COLOR_READ_FORMAT:8b9b" }) {
             String key = pair.substring(0, pair.indexOf(':'));
             JsValue value = Js.num(Integer.parseInt(pair.substring(key.length() + 1), 16));
             proto.defineData(key, value, false, true, false);
@@ -225,7 +232,7 @@ final class WebGLContext {
                 "getActiveAttrib2", "getActiveUniform2", "getUniformLocation2", "getUniform2",
                 "uniform1f2", "uniform2f3", "uniform3f4", "uniform4f5", "uniform1i2", "uniform2i3", "uniform3i4", "uniform4i5",
                 "uniform1fv2", "uniform2fv2", "uniform3fv2", "uniform4fv2", "uniform1iv2", "uniform2iv2", "uniform3iv2", "uniform4iv2",
-                "uniformMatrix2fv3", "uniformMatrix3fv3", "uniformMatrix4fv3" }) {
+                "uniformMatrix2fv3", "uniformMatrix3fv3", "uniformMatrix4fv3", "pixelStorei2", "readPixels7" }) {
             final int count = entry.charAt(entry.length() - 1) - '0';
             final String name = entry.substring(0, entry.length() - 1);
             proto.defineData(name, realm.newFunction(name, count, new NativeFunction.Call() {
@@ -334,9 +341,19 @@ final class WebGLContext {
             }
         } else {
             if (graphics.isLost()) return name.startsWith("is") ? Js.FALSE : Js.NULL;
+            if ("pixelStorei".equals(name)) {
+                pixels.set(Ops.toInt32(args[0]), Ops.toInt32(args[1]));
+                return Js.UNDEFINED;
+            }
+            if ("readPixels".equals(name)) {
+                pixels.read(args);
+                return Js.UNDEFINED;
+            }
             if ("getParameter".equals(name)) {
                 int key = Ops.toInt32(args[0]);
                 if (key == 0x8b8d) return programs.current();
+                JsValue pixel = pixels.get(key);
+                if (pixel != null) return pixel;
                 return buffers.parameter(r, key);
             }
             if (name.indexOf("Buffer") >= 0 || name.startsWith("buffer") || name.indexOf("VertexAttrib") >= 0

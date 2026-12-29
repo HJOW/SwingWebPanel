@@ -393,6 +393,37 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Verifies packing, clipping, original RGBA and PNG output.
+     * 행 정렬과 잘림, 원래 RGBA 및 PNG 출력을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLPixels() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "c.width=2;c.height=2;var g=c.getContext('webgl',{preserveDrawingBuffer:true});"
+                    + "if(!g)document.title='absent';else{"
+                    + "g.clearColor(1,0,0,1);g.clear(g.COLOR_BUFFER_BIT);g.enable(g.SCISSOR_TEST);"
+                    + "g.scissor(0,0,2,1);g.clearColor(0,.5,0,.5);g.clear(g.COLOR_BUFFER_BIT);"
+                    + "var out=new Uint8Array(32);out.fill(42);g.pixelStorei(g.PACK_ALIGNMENT,8);"
+                    + "g.readPixels(-1,0,3,2,g.RGBA,g.UNSIGNED_BYTE,out.subarray(2,30));"
+                    + "var r=[g.getError(),out[1],out[2],out[5],out.slice(6,10).join('.'),out[14],out[17],out[18],"
+                    + "out.slice(22,26).join('.'),out[30],c.toDataURL().indexOf('data:image/png;base64,')===0];"
+                    + "g.readPixels(0,0,3,2,g.RGBA,g.UNSIGNED_BYTE,out.subarray(2,29));r.push(g.getError(),out[6]);"
+                    + "g.pixelStorei(g.PACK_ALIGNMENT,3);r.push(g.getError(),g.getParameter(g.PACK_ALIGNMENT));"
+                    + "g.readPixels(2147483647,0,1,1,g.RGBA,g.UNSIGNED_BYTE,out);r.push(out.slice(0,4).join('.'));"
+                    + "g.readPixels(0,0,2147483647,2147483647,g.RGBA,g.UNSIGNED_BYTE,out);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No accelerated device");
+            }
+            Check.equal("0,42,0,0,0.128.0.128,42,42,0,255.0.0.255,42,true,1282,0,1281,8,0.0.0.0,1282", result, "readPixels");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Exercises both canvas types, settings and script-visible pixels.
      * 두 캔버스 형식과 설정, 스크립트에서 보는 화소를 시험한다.
      * @throws Exception on failure / 실패 시 */
