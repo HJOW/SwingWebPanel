@@ -24,6 +24,9 @@ final class WebGLShaderLoops {
     private static final Pattern INDEX = Pattern.compile("\\[\\s*([a-zA-Z_0-9]+(?:\\s*[+-]\\s*[a-zA-Z_0-9]+)?)\\s*\\]");
     /** Break and continue must retain their parent loop. / break와 continue에는 소속 반복문이 필요하다. */
     private static final Pattern CONTROL = Pattern.compile("\\b(break|continue)\\b");
+    /** Total iteration budget across sibling and nested loops.
+     * 형제와 중첩 반복문을 합한 전체 반복 한도다. */
+    private static final int MAX_TOTAL = 3072;
     /** Bounded work across all levels. / 모든 중첩 단계를 합한 제한 작업량이다. */
     private int total;
     /** Named numeric literals, excluding repeated declarations.
@@ -155,7 +158,7 @@ final class WebGLShaderLoops {
             int count = 0;
             for (int i = begin; test(i, op, end); i += step) {
                 // 잘못된 방향의 증감식과 범위를 벗어나는 마지막 갱신을 거부한다.
-                if (++count > 512 || (total += scale) > 2048 || Math.abs(i + step) > bound) return null;
+                if (++count > 512 || (total += scale) > MAX_TOTAL || Math.abs(i + step) > bound) return null;
             }
             String suffix = floating ? ".0" : "";
             Pattern word = Pattern.compile("\\b" + id + "\\b");
@@ -170,7 +173,7 @@ final class WebGLShaderLoops {
             result.append('{');
             if (expand) {
                 if ((long) count * body.length() > 65523) return null;
-                if (retain && (total += scale * count * count) > 2048) return null;
+                if (retain && (total += scale * count * count) > MAX_TOTAL) return null;
                 // 제어문이 있으면 원래 반복문에서 해당 회차의 블록만 실행한다.
                 for (int i = begin; test(i, op, end); i += step) {
                     if (retain) result.append("if(").append(id).append("==").append(i).append(')');

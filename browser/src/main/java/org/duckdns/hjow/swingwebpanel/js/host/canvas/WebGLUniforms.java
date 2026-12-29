@@ -29,7 +29,7 @@ final class WebGLUniforms {
     /** Simple vertex uniform access with a single index variable.
      * 인덱스 변수 하나를 쓰는 정점 uniform 접근이다. */
     private static final java.util.regex.Pattern INDEX = java.util.regex.Pattern.compile(
-            "\\b([A-Za-z_]\\w*)\\s*\\[\\s*([A-Za-z_]\\w*)\\s*\\]");
+            "\\b([A-Za-z_]\\w*)\\s*\\[\\s*([A-Za-z_]\\w*(?:\\s*[+-]\\s*(?:0|[1-9][0-9]{0,2}))?)\\s*\\]");
 
     /** Builds a balanced selection using constant array subscripts only.
      * 상수 첨자만 사용하는 균형 선택식을 만든다.

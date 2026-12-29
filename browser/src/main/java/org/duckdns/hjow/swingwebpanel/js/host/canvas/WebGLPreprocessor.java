@@ -10,6 +10,10 @@ import java.util.regex.Pattern;
 final class WebGLPreprocessor {
     /** One identifier or a finite integer literal. / 식별자 하나 또는 제한된 정수 리터럴이다. */
     private static final Pattern TOKEN = Pattern.compile("[a-zA-Z_]\\w{0,255}|0|[1-9][0-9]{0,8}|0[xX][0-9a-fA-F]{1,8}");
+    /** Decimal floating literal with a bounded mantissa and exponent.
+     * 가수와 지수 길이를 제한한 십진 부동소수점 리터럴이다. */
+    private static final Pattern DECIMAL = Pattern.compile(
+            "(?:[0-9]{1,20}\\.[0-9]{0,20}|\\.[0-9]{1,20})(?:[eE][+-]?[0-9]{1,3})?|[0-9]{1,20}[eE][+-]?[0-9]{1,3}");
     /** Conditional tests for the available definitions. / 현재 정의를 확인하는 조건식이다. */
     private static final Pattern DEFINED = Pattern.compile("(!?)\\s*defined(?:\\s*\\(\\s*([a-zA-Z_]\\w*)\\s*\\)|\\s+([a-zA-Z_]\\w*))");
     /** Single integer comparison. / 정수 비교 하나다. */
@@ -169,6 +173,10 @@ final class WebGLPreprocessor {
             if (!text.matches("[A-Za-z_]\\w*")) return null;
             return Boolean.valueOf(defined(text) == "ifdef".equals(op));
         }
+        // 정수 비교를 감싼 괄호를 제거하고 남은 구분자는 식 검사에 맡긴다.
+        for (int i = 0; i < 32 && text.startsWith("(") && text.endsWith(")"); i++) {
+            text = text.substring(1, text.length() - 1).trim();
+        }
         Matcher m = DEFINED.matcher(text);
         if (m.matches()) return Boolean.valueOf(defined(m.group(2) == null ? m.group(3) : m.group(2)) == m.group(1).isEmpty());
         m = COMPARE.matcher(text);
@@ -189,6 +197,10 @@ final class WebGLPreprocessor {
      * @param first whether this is the first line / 첫 줄 여부
      * @return whether the directive is supported / 지원하는 지시문이면 참 */
     private boolean directive(String line, boolean first) {
+        if (line.startsWith("if(") || line.startsWith("elif(")) {
+            int start = line.indexOf('(');
+            line = line.substring(0, start) + " " + line.substring(start);
+        }
         String[] parts = line.split("\\s+", 2);
         String op = parts[0], rest = parts.length == 1 ? "" : parts[1];
         if ("ifdef".equals(op) || "ifndef".equals(op) || "if".equals(op)) {
@@ -214,6 +226,13 @@ final class WebGLPreprocessor {
             // 활성 상태의 정의만 저장하고 다른 지시문은 드라이버에 전달하지 않는다.
             if ("version".equals(op)) return first && "100".equals(rest);
             if (op.length() == 0) return true;
+            if ("extension".equals(op)) {
+                // 지원하지 않는 확장의 필수 요청은 거부하고 선택 요청은 드라이버에 전달하지 않는다.
+                String[] setting = rest.split("\\s*:\\s*", -1);
+                if (setting.length != 2 || !setting[0].matches("[A-Za-z_]\\w*")) return false;
+                return "warn".equals(setting[1]) || "disable".equals(setting[1])
+                        || "enable".equals(setting[1]) && !"all".equals(setting[0]);
+            }
             if (!"define".equals(op) && !"undef".equals(op)) return false;
             String[] tokens = rest.split("\\s+", 2);
             Matcher function = EMPTY_FUNCTION.matcher(rest);
@@ -231,11 +250,16 @@ final class WebGLPreprocessor {
             if (empty) {
                 emptyFunctions.add(key);
             } else {
-                if (value.length() != 0 && !TOKEN.matcher(value).matches()) {
-                    // 비어 있는 함수로 시작하는 호출 조각만 다음 토큰과 이어서 처리한다.
-                    int open = value.indexOf('(');
-                    if (open < 1 || value.length() > 256 || !emptyFunctions.contains(value.substring(0, open))
-                            || !value.matches("[a-zA-Z_0-9() ]+")) return false;
+                // 숫자 하나를 감싼 괄호는 첨자나 반복 경계의 상수 판정 전에 제거한다.
+                if (value.startsWith("(") && value.endsWith(")")) {
+                    String inner = value.substring(1, value.length() - 1).trim();
+                    if (DECIMAL.matcher(inner).matches() || number(inner) != null) value = inner;
+                }
+                if (value.length() != 0 && !TOKEN.matcher(value).matches() && !DECIMAL.matcher(value).matches()) {
+                    // 먼저 정의된 객체 매크로만 한 번 치환한다. 생성된 본문도 똑같이 반복·첨자 검사를 거친다.
+                    if (value.length() > 1024 || value.indexOf('#') >= 0 || value.indexOf("//") >= 0 || value.indexOf("/*") >= 0) return false;
+                    value = expand(value, values);
+                    if (value == null || value.length() > 4096) return false;
                 } else if (key.equals(value)) return false;
                 else if (values.containsKey(value)) value = values.get(value);
                 values.put(key, value);

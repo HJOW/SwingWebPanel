@@ -207,6 +207,9 @@ final class WebGLPrograms {
         if (clean != null && shader.stage == 0x8b31) clean = WebGLUniforms.vertexIndices(clean);
         if (clean == null || clean.indexOf('#') >= 0 || !bounded(clean)
                 || java.util.regex.Pattern.compile("\\b(while|do|buffer|shared)\\b|\\b_?webgl_").matcher(clean).find()) return;
+        // 다중 그리기 버퍼 확장을 제공하지 않으므로 출력은 첫 위치만 허용한다.
+        if (clean.indexOf("gl_FragData") >= 0
+                && java.util.regex.Pattern.compile("\\bgl_FragData\\b(?!\\s*\\[\\s*0\\s*\\])").matcher(clean).find()) return;
         shader.compiled = gl.object(2, shader.id, 0, "#version 100\n" + clean) == 1;
         if (shader.compiled) shader.compiledSource = clean;
         shader.log = gl.log(false, shader.id);

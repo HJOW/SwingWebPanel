@@ -286,3 +286,9 @@ SDK 1.0.4의 `shader-with-(256-character|version|gles|hex-int|long-line)|charact
 정수 또는 정수로 정확히 나타낼 수 있는 제한된 부동소수점 제어 변수, 짧은 상수 가감식과 단순문을 처리한다. 반복당 512회, 중첩 8단계, 바깥 반복 횟수를 곱한 총 2,048회와 전개 후 소스 크기 제한을 함께 적용한다. 배열 첨자 전개 시 break나 continue가 있으면 각 회차의 블록을 원래 반복문에서 조건부 실행한다. 제어 변수 자체를 수정하는 본문은 거부한다.
 
 Windows JRE 6u45 SDK 1.0.4의 반복문·구조체·벡터 행렬 인덱스·최소 한도와 OGLES array 13페이지 54건 통과. Windows와 WSLg에서 BridgeWebGLLoops 통과. 같은 시험 집합의 추가 OGLES build·mat·control_flow 등은 컴파일 중단 등으로 하위 단계에서 별도로 확인한다.
+
+### P73-05 OGLES 및 단일 출력 (2026-12-29)
+
+괄호로 묶인 소수·조건식과 이전 객체 정의를 참조하는 제한된 매크로를 처리한다. 선택적 확장 지시문은 기능을 켜지 않고 소비하며 필수 요청은 거부한다. 기본 gl_FragData는 0번만 허용한다. 정점 uniform 첨자에는 작은 정수 가감도 허용한다. 45×45 중첩의 바깥 반복까지 총 2,070회를 수용하도록 합산 한도는 3,072회로 조정했다. 60×60은 계속 거부한다. 단일 반복·중첩 깊이와 최종 코드 한도는 동일하다.
+
+JRE 6u45에서 SDK 1.0.4 선택식 `ogles/GL/(array/|build/|control_flow/|mat/|sin/|struct/)|shaders/fragdata` 41페이지 550건 통과. Windows·WSLg BridgeWebGL 32/32 각각 통과.
