@@ -135,7 +135,7 @@ final class WebGLTextures {
     JsValue extensions(org.duckdns.hjow.swingwebpanel.js.JsRealm realm) {
         java.util.List<JsValue> names = new java.util.ArrayList<JsValue>();
         names.add(Js.str("WEBGL_lose_context"));
-        names.add(Js.str("OES_vertex_array_object"));
+        if (!gl.second) names.add(Js.str("OES_vertex_array_object"));
         if ((floatCaps & 1) != 0) names.add(Js.str("OES_texture_float"));
         if ((floatCaps & 2) != 0) names.add(Js.str("OES_texture_float_linear"));
         if (!gl.second && (floatCaps & 4) != 0) names.add(Js.str("EXT_sRGB"));

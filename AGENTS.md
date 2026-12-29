@@ -3558,6 +3558,12 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P74-01-c2. WebGLContext 및 surface.c의 ES 3 전용 스칼라 한도, 힌트와 래스터 상태를 설정·조회하고 gl-get-calls와 WebGLPageTest로 대조한다.
     - [ ] P74-01-c3. WebGL 2로 승격된 확장, 컨텍스트·전역 객체의 이름과 프로토타입, 삭제 및 복원 뒤 무효화를 각 기능과 함께 시험한다. context, glsl과 texture-srgb-upload 원본을 대조한다.
 - [ ] P74-02. 정점 배열, 인스턴스 그리기, uniform 블록, 정수 속성, 버퍼 복사와 변환 피드백을 구현한다. 복수 인스턴스의 화소와 되읽은 버퍼, 정렬 오류, 잘못된 상태 전이를 비교한다.
+  - [x] P74-02-a. WebGLBuffers와 WebGLContext에서 WebGLVertexArrayObject를 코어로 제공한다. 정점·인덱스 바인딩의 전환, 삭제, 타 문맥과 복원 전 객체 거부를 OES와 대조한다.
+  - [ ] P74-02-b. WebGLBuffers와 surface.c에서 정수 정점 속성, 부호·정규화와 셰이더 입력 형식을 검증한다. 상수·버퍼의 화소와 형식 오류를 대조한다.
+  - [ ] P74-02-c. WebGLBuffers와 surface.c에 정점 제수와 인스턴스 그리기 및 범위 그리기를 추가한다. 인덱스·재시작·복수 인스턴스와 초과 접근을 시험한다.
+  - [ ] P74-02-d. WebGLBuffers에서 추가 대상과 배열 구간, 버퍼 복사·조회·바인딩 제한을 처리한다. 복사 전후 바이트, 겹침, 정렬 및 삭제를 대조한다.
+  - [ ] P74-02-e. WebGLPrograms·WebGLUniforms와 장치에 uniform 블록, 색인 바인딩과 조회를 연결하고 범위 정렬·부족한 버퍼·출력을 검사한다.
+  - [ ] P74-02-f. WebGLPrograms·WebGLBuffers와 장치에서 변환 피드백 객체와 출력 변수를 연결한다. 시작·일시정지·재개·종료, 충돌과 기록된 값을 검증한다.
 - [ ] P74-03. 3D·배열 텍스처, 저장 형식과 샘플러, 다중 출력, 멀티샘플, 프레임버퍼 복사, 질의와 동기화 객체를 구현한다. 층별 화소, 복사 범위, 완료 상태 조회와 폐기 도중 대기 해제를 확인한다.
 - [ ] P74-04. WebGL 2.0 적합성 시험, WebGL 1.0 회귀, 창과 Worker의 실제 페이지를 실행한다. 버전별 필수 항목과 확장별 결과, 장치별 차이, 미해결 실패를 기록하고 필수 동작 검증을 마쳐야 완료한다.
   - [x] P74-04-a. WebGLConformanceTest에서 고정 SDK 2.0.0의 공유 페이지도 webglVersion=2로 실행한다. 목록과 원본 gl-uniformmatrix4fv·gl-uniform-arrays-sub-source의 버전별 검사 결과를 대조한다.

@@ -162,6 +162,38 @@ final class WebGLBuffers {
         attributes = next.slots;
     }
 
+    /** Runs one operation using the appropriate core or extension prototype.
+     * 코어 또는 확장의 프로토타입을 적용해 정점 배열 명령 하나를 실행한다.
+     * @param bridge document bindings / 문서 바인딩
+     * @param op operation prefix / 연산 접두사
+     * @param args script input / 스크립트 입력
+     * @return result or undefined / 결과 또는 undefined */
+    private JsValue array(DomBridge bridge, String op, JsValue[] args) {
+        String type = gl.second ? "WebGLVertexArrayObject" : "WebGLVertexArrayObjectOES";
+        if ("create".equals(op)) {
+            return new VertexArray(bridge.getInterface(type).getPrototype(), this);
+        }
+        if (args.length == 0 || !args[0].isNullOrUndefined() && !(args[0] instanceof VertexArray)) {
+            throw JsException.typeError("Expected " + type);
+        }
+        VertexArray a = args[0] instanceof VertexArray ? (VertexArray) args[0] : null;
+        if (a != null && a.owner.gl.second != gl.second) throw JsException.typeError("Expected " + type);
+        if (!gl.active(this)) return "is".equals(op) ? Js.FALSE : Js.UNDEFINED;
+        if ("is".equals(op)) return Js.bool(a != null && a.owner == this && a.bound && !a.deleted);
+        if (a != null && a.owner != this) gl.fail(0x502);
+        else if ("bind".equals(op)) {
+            if (a != null && a.deleted) gl.fail(0x502);
+            else select(a == null ? defaults : a);
+        } else if (a != null && !a.deleted) {
+            if (current == a) select(defaults);
+            a.deleted = true;
+            a.elements = reference(a.elements, null);
+            // 쓰지 않게 된 포인터의 버퍼 참조를 반환한다.
+            for (Attribute slot : a.slots) slot.buffer = reference(slot.buffer, null);
+        }
+        return Js.UNDEFINED;
+    }
+
     /** Installs the OES extension on first request. / 첫 요청에 OES 확장을 설치한다.
      * @param bridge script interfaces / 스크립트 인터페이스
      * @return stable extension / 같은 확장 객체 */
@@ -177,27 +209,7 @@ final class WebGLBuffers {
                 /** Performs one extension call. / 확장 호출 한 건을 실행한다. */
                 public JsValue call(JsRealm realm, JsValue self, JsValue[] args) {
                     if (self != arrays) throw JsException.typeError("Invalid vertex array extension receiver");
-                    if ("create".equals(op)) {
-                        return new VertexArray(bridge.getInterface("WebGLVertexArrayObjectOES").getPrototype(), WebGLBuffers.this);
-                    }
-                    if (args.length == 0 || !args[0].isNullOrUndefined() && !(args[0] instanceof VertexArray)) {
-                        throw JsException.typeError("Expected WebGLVertexArrayObjectOES");
-                    }
-                    VertexArray a = args[0] instanceof VertexArray ? (VertexArray) args[0] : null;
-                    if (!gl.active(WebGLBuffers.this)) return "is".equals(op) ? Js.FALSE : Js.UNDEFINED;
-                    if ("is".equals(op)) return Js.bool(a != null && a.owner == WebGLBuffers.this && a.bound && !a.deleted);
-                    if (a != null && a.owner != WebGLBuffers.this) gl.fail(0x502);
-                    else if ("bind".equals(op)) {
-                        if (a != null && a.deleted) gl.fail(0x502);
-                        else select(a == null ? defaults : a);
-                    } else if (a != null && !a.deleted) {
-                        if (current == a) select(defaults);
-                        a.deleted = true;
-                        a.elements = reference(a.elements, null);
-                        // 쓰지 않게 된 포인터의 버퍼 참조를 반환한다.
-                        for (Attribute slot : a.slots) slot.buffer = reference(slot.buffer, null);
-                    }
-                    return Js.UNDEFINED;
+                    return array(bridge, op, args);
                 }
             }), true, true, true);
         }
@@ -211,7 +223,7 @@ final class WebGLBuffers {
      * @param key parameter / 조회 항목
      * @return exposed state / 노출한 상태 */
     JsValue parameter(JsRealm r, int key) {
-        if (key == 0x85b5 && arrays != null) return current == defaults ? Js.NULL : current;
+        if (key == 0x85b5 && (gl.second || arrays != null)) return current == defaults ? Js.NULL : current;
         if (key == 0x8894) return vertices == null ? Js.NULL : vertices;
         if (key == 0x8895) return indices == null ? Js.NULL : indices;
         if (key == 0x8869) return Js.num(attributes.length);
@@ -479,6 +491,7 @@ final class WebGLBuffers {
      * @param programs program table / 프로그램 표
      * @return script result / 스크립트 결과 */
     JsValue call(DomBridge bridge, String name, JsValue[] args, WebGLPrograms programs) {
+        if (name.endsWith("VertexArray")) return array(bridge, name.substring(0, name.length() - 11), args);
         if (name.indexOf("Buffer") >= 0 || name.startsWith("buffer")) return buffer(bridge, name, args);
         if (name.startsWith("draw")) {
             draw("drawElements".equals(name), args, programs);

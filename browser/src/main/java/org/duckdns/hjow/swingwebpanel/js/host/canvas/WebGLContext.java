@@ -427,7 +427,10 @@ final class WebGLContext {
         bridge.defineInterface("WebGLShader", null, WebGLPrograms.Shader.class, new String[0]);
         bridge.defineInterface("WebGLProgram", null, WebGLPrograms.Program.class, new String[0]);
         installVersion(bridge, realm, false);
-        if (supported(3)) installVersion(bridge, realm, true);
+        if (supported(3)) {
+            bridge.defineInterface("WebGLVertexArrayObject", null, WebGLBuffers.VertexArray.class, new String[0]);
+            installVersion(bridge, realm, true);
+        }
     }
 
     /** Binds separate peer interfaces, sharing resource types and implementation.
@@ -633,7 +636,8 @@ final class WebGLContext {
                 "createTexture0", "bindTexture2", "activeTexture1", "deleteTexture1", "isTexture1", "texParameteri3", "texParameterf3",
                 "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" },
-                new String[] { "getFragDataLocation2", "uniform1ui2", "uniform2ui3", "uniform3ui4", "uniform4ui5",
+                new String[] { "createVertexArray0", "deleteVertexArray1", "isVertexArray1", "bindVertexArray1",
+                "getFragDataLocation2", "uniform1ui2", "uniform2ui3", "uniform3ui4", "uniform4ui5",
                 "uniform1uiv2", "uniform2uiv2", "uniform3uiv2", "uniform4uiv2",
                 "uniformMatrix2x3fv3", "uniformMatrix2x4fv3", "uniformMatrix3x2fv3", "uniformMatrix3x4fv3", "uniformMatrix4x2fv3", "uniformMatrix4x3fv3" })) {
             final int count = entry.charAt(entry.length() - 1) - '0';
@@ -747,6 +751,9 @@ final class WebGLContext {
      * @param args call arguments / 호출 인수
      * @return object valid only for type checks / 형식 검사에만 유효한 객체 */
     private JsValue lostObject(DomBridge bridge, String name, JsValue[] args) {
+        if ("createVertexArray".equals(name)) {
+            return new WebGLBuffers.VertexArray(bridge.getInterface("WebGLVertexArrayObject").getPrototype(), buffers);
+        }
         JsObject proto = bridge.getInterface("WebGL" + name.substring(6)).getPrototype();
         // 복원하면 소유자 객체를 교체하므로 이 핸들은 영구적으로 바인딩할 수 없다.
         if ("createBuffer".equals(name)) return new WebGLBuffers.Buffer(proto, buffers);
@@ -789,7 +796,7 @@ final class WebGLContext {
         if ("getSupportedExtensions".equals(name)) return textures.extensions(r);
         if ("getExtension".equals(name)) {
             String ext = Ops.toString(args[0]);
-            if ("OES_vertex_array_object".equalsIgnoreCase(ext) && ext.matches("[a-zA-Z_]+")) return buffers.arrays(bridge);
+            if (!second && "OES_vertex_array_object".equalsIgnoreCase(ext) && ext.matches("[a-zA-Z_]+")) return buffers.arrays(bridge);
             if ((ext.regionMatches(true, 0, "OES_texture_", 0, 12) || "EXT_sRGB".equalsIgnoreCase(ext))
                     && ext.matches("[a-zA-Z_]+")) return textures.enable(r, ext);
             return extension(r, ext);
@@ -875,7 +882,7 @@ final class WebGLContext {
             }
             if (name.indexOf("ramebuffer") >= 0 || name.indexOf("enderbuffer") >= 0) return frames.call(bridge, name, args);
             if (name.indexOf("Buffer") >= 0 || name.startsWith("buffer") || name.indexOf("VertexAttrib") >= 0
-                    || name.startsWith("vertexAttrib") || name.startsWith("draw") || "viewport".equals(name)) {
+                    || name.endsWith("VertexArray") || name.startsWith("vertexAttrib") || name.startsWith("draw") || "viewport".equals(name)) {
                 return buffers.call(bridge, name, args, programs);
             }
             if (name.startsWith("compressedTex") || name.startsWith("copyTex") || name.endsWith("Texture")

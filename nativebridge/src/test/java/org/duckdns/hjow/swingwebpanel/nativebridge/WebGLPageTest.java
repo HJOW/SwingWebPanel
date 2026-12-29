@@ -933,6 +933,37 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks WebGL 2 vertex array identity and lifetime across restoration.
+     * WebGL 2 정점 배열의 형식과 복원 전후의 수명을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2VertexArray() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + LAYERS
+                    + "var o=g.createVertexArray(),r=[o instanceof WebGLVertexArrayObject,!g.isVertexArray(o),"
+                    + "g.getExtension('OES_vertex_array_object')===null,g.getSupportedExtensions().indexOf('OES_vertex_array_object')<0];"
+                    + "g.bindVertexArray(o);var b=g.createBuffer();g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,b);"
+                    + "r.push(g.isVertexArray(o),g.getParameter(g.VERTEX_ARRAY_BINDING)===o);g.bindVertexArray(null);"
+                    + "draw(0,1,0,0,1);r.push(pixel(),g.getParameter(g.ELEMENT_ARRAY_BUFFER_BINDING)===null);"
+                    + "g.bindVertexArray(o);r.push(g.getParameter(g.ELEMENT_ARRAY_BUFFER_BINDING)===b);g.deleteVertexArray(o);"
+                    + "r.push(g.getParameter(g.VERTEX_ARRAY_BINDING)===null,!g.isVertexArray(o));g.bindVertexArray(o);r.push(g.getError());"
+                    + "var h=new OffscreenCanvas(1,1).getContext('webgl2');o=g.createVertexArray();g.bindVertexArray(o);"
+                    + "h.bindVertexArray(o);r.push(h.getError());var l=g.getExtension('WEBGL_lose_context');"
+                    + "c.addEventListener('webglcontextlost',function(v){v.preventDefault();setTimeout(function(){l.restoreContext()},0)});"
+                    + "c.addEventListener('webglcontextrestored',function(){r.push(g.isVertexArray(o));g.bindVertexArray(o);"
+                    + "r.push(g.getError());document.title=r.join(',')});l.loseContext()}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,true,true,true,true,true,255.0.0.255,true,true,true,true,1282,1282,false,1282", result, "core vertex arrays");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Checks array-local pointers, shared values and extension renewal on restore.
      * 배열별 포인터와 공유 값, 복원 뒤 확장의 갱신을 확인한다.
      * @throws Exception on failure / 실패 시 */
