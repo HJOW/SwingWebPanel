@@ -189,8 +189,9 @@ static void destroy_movie(Movie *movie) {
 static int failure(Reader *r) {
     GstBus *bus = api.gst_element_get_bus(r->pipeline);
     GstMessage *message = api.gst_bus_pop_filtered(bus, GST_MESSAGE_ERROR);
-    int status = INVALID;
+    int status = OK;
     if (message) {
+        status = INVALID;
         GError *error = NULL;
         api.gst_message_parse_error(message, &error, NULL);
         if (error) {
@@ -206,8 +207,17 @@ static int failure(Reader *r) {
 }
 
 static int next_sample(Reader *r) {
-    GstSample *sample = api.gst_app_sink_try_pull_sample(r->sink, 3 * GST_SECOND);
-    if (!sample) return failure(r);
+    GstSample *sample = NULL;
+    /* 디코더 누락 등 버스 오류가 발생하면 전체 제한 시간까지 기다리지 않는다. */
+    for (int i = 0; !sample && i < 30; ++i) {
+        sample = api.gst_app_sink_try_pull_sample(r->sink, 100 * GST_MSECOND);
+        if (!sample) {
+            int status = failure(r);
+            if (status != OK) return status;
+            if (api.gst_app_sink_is_eos(r->sink)) return INVALID;
+        }
+    }
+    if (!sample) return INVALID;
     if (r->sample) api.gst_sample_unref(r->sample);
     r->sample = sample;
     GstBuffer *buffer = api.gst_sample_get_buffer(sample);
@@ -247,8 +257,10 @@ static int start_reader(Reader *r, Input *input, int audio) {
     api.gst_app_src_set_callbacks(src, &callbacks, r, NULL);
     api.gst_object_unref(src);
     if (!r->sink) return UNSUPPORTED;
-    if (api.gst_element_set_state(r->pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE)
-        return failure(r);
+    if (api.gst_element_set_state(r->pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {
+        int status = failure(r);
+        return status == OK ? INVALID : status;
+    }
     int status = next_sample(r);
     if (status != OK || audio) return status;
     GstCaps *caps = api.gst_sample_get_caps(r->sample);

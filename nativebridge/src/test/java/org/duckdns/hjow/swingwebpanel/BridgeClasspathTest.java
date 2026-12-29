@@ -44,6 +44,15 @@ public final class BridgeClasspathTest {
         }
     }
 
+    /** Opens a local fixture through the browser's package-level selector.
+     * 브라우저 패키지의 공급자 선택을 거쳐 로컬 표본을 연다.
+     * @param data test resource / 시험 리소스
+     * @return selected source / 선택한 재생 소스
+     * @throws Exception on media failure / 미디어 오류 시 */
+    public static VideoSource open(MediaData data) throws Exception {
+        return SwingWebPanel.loadVideoProvider().open(data);
+    }
+
     /** Loads the service without initializing JNI. / JNI 초기화 없이 서비스를 로드한다. */
     public void testBridgeDiscovery() {
         Check.isNull(NativeBridges.find(false), "disabled");

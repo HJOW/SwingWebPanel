@@ -116,18 +116,26 @@ public final class WindowsVideoTest {
      * 같은 지역 HTTP 표본으로 HTML 미디어와 독립 플레이어를 확인한다.
      * @throws Exception on failure / 실패 시 */
     public void testBridgeWindowsPanel() throws Exception {
-        File file = fixture("colors.mp4");
+        exerciseComponents(fixture("colors.mp4"), "video/mp4", "/movie.mp4");
+    }
+
+    /** Loads the same file through both public components. / 같은 파일을 두 공개 컴포넌트에서 불러온다.
+     * @param file test data / 시험 파일
+     * @param type server MIME type / 서버 MIME 형식
+     * @param path local server path / 지역 서버 경로
+     * @throws Exception on failure / 실패 시 */
+    static void exerciseComponents(File file, String type, String path) throws Exception {
         TestHttpServer server = new TestHttpServer();
         SwingWebPanel panel = new SwingWebPanel();
         VideoPlayer player = new VideoPlayer();
         try {
             byte[] data = NativeLibraryImage.read(new FileInputStream(file));
-            server.routeFixed("/movie.mp4", new TestHttpServer.Response(200).bytes("video/mp4", data));
+            server.routeFixed(path, new TestHttpServer.Response(200).bytes(type, data));
             server.start();
-            String url = server.url("/movie.mp4");
-            Check.isTrue(SwingWebPanel.isVideoModuleAvailable(), "registered Windows video");
+            String url = server.url(path);
+            Check.isTrue(SwingWebPanel.isVideoModuleAvailable(), "registered system video");
             panel.setVideoModuleEnabled(true);
-            panel.setContent("<video id=v><source src='" + url + "' type='video/mp4'></video>"
+            panel.setContent("<video id=v><source src='" + url + "' type='" + type + "'></video>"
                     + "<script>var v=document.getElementById('v');v.onloadeddata=function(){v.currentTime=1.5};"
                     + "v.onseeked=function(){document.title=v.videoWidth+'x'+v.videoHeight};"
                     + "v.onerror=function(){document.title='error'}</script>", "text/html");
@@ -136,8 +144,9 @@ public final class WindowsVideoTest {
             while (!"160x96".equals(panel.getTitle()) && !"error".equals(panel.getTitle()) && System.currentTimeMillis() < end) {
                 Thread.sleep(20);
             }
-            Check.equal("160x96", panel.getTitle(), "HTML source and seek");
-            Check.equal(1, server.count("/movie.mp4"), "no native URL request");
+            Check.equal("160x96", panel.getTitle(), "HTML source and seek, requests=" + server.count(path)
+                    + " progress=" + panel.getProgress() + " status=" + panel.getStatusText());
+            Check.equal(1, server.count(path), "no native URL request");
             player.setVideoModuleEnabled(true);
             player.setSource(url);
             await(player, State.READY);
@@ -148,7 +157,7 @@ public final class WindowsVideoTest {
             player.pause();
             await(player, State.PAUSED);
             Check.isTrue(player.getPosition() >= 1.2, "player sought");
-            Check.equal(2, server.count("/movie.mp4"), "one request per component");
+            Check.equal(2, server.count(path), "one request per component");
             panel.clean();
             Check.isTrue(panel.isVideoModuleEnabled(), "clean keeps settings");
         } finally {

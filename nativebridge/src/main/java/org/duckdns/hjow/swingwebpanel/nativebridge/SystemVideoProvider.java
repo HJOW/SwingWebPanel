@@ -34,6 +34,8 @@ final class SystemVideoProvider implements VideoProvider {
     private static final int WEBM = VP8 | VP9 | AV1;
     /** Video subtypes in MP4. / MP4에 쓰는 비디오 형식이다. */
     private static final int MP4 = AVC | HEVC | AV1 | VP9;
+    /** GStreamer demultiplexer registration bits. / GStreamer 컨테이너 분리기 등록 비트다. */
+    private static final int ISO_DEMUX = 1024, WEBM_DEMUX = 2048;
     /** Registration snapshot for this process. / 프로세스에서 확인한 등록 상태다. */
     private final int installed;
 
@@ -41,15 +43,16 @@ final class SystemVideoProvider implements VideoProvider {
      * 확인한 등록 정보로 공급자를 생성한다.
      * @param flags decoder bits / 디코더 비트 */
     SystemVideoProvider(int flags) {
-        installed = flags;
+        // Media Foundation은 컨테이너 처리 여부를 실제 열기에서 확인한다.
+        installed = (flags & (ISO_DEMUX | WEBM_DEMUX)) == 0 ? flags | ISO_DEMUX | WEBM_DEMUX : flags;
     }
 
     /** Queries the native layer lazily. / 필요할 때 네이티브 계층을 조회한다.
      * @return usable provider or null / 가용 공급자 또는 null */
     static SystemVideoProvider create() {
-        if (!System.getProperty("os.name", "").startsWith("Windows ")) return null;
-        int flags = NativeBridgeLoader.decoderFlags();
-        return (flags & (WEBM | MP4)) == 0 ? null : new SystemVideoProvider(flags);
+        SystemVideoProvider provider = new SystemVideoProvider(NativeBridgeLoader.decoderFlags());
+        return provider.canPlayType("video/mp4").length() + provider.canPlayType("video/webm").length() > 0
+                ? provider : null;
     }
 
     /** Parses a single declared codec, keeping unknown profiles unsupported.
@@ -82,7 +85,7 @@ final class SystemVideoProvider implements VideoProvider {
         boolean mp4 = "video/mp4".equals(mime);
         if (!mp4 && !"video/webm".equals(mime)) return "";
         int allowed = mp4 ? MP4 : WEBM;
-        if ((installed & allowed) == 0) return "";
+        if ((installed & (mp4 ? ISO_DEMUX : WEBM_DEMUX)) == 0 || (installed & allowed) == 0) return "";
         String codecs = AudioDecoders.codecsParameter(type);
         if (codecs == null || codecs.trim().length() == 0) return "maybe";
         int seen = 0;

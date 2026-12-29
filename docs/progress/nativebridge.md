@@ -62,3 +62,10 @@ Windows x64 JRE 6u45에서 MFTEnumEx로 두 번 열거한 비트 값은 893이�
 - [GStreamer 초기화](https://gstreamer.freedesktop.org/documentation/gstreamer/gst.html), [팩토리 목록 필터](https://gstreamer.freedesktop.org/documentation/gstreamer/gstelementfactory.html), [appsrc](https://gstreamer.freedesktop.org/documentation/app/appsrc.html), [appsink](https://gstreamer.freedesktop.org/documentation/app/appsink.html), [decodebin](https://gstreamer.freedesktop.org/documentation/playback/decodebin.html) 문서와 Ubuntu 26.04의 GStreamer 1.28.2 헤더를 대조했다. GStreamer 코어·app은 LGPL 2.1 이상 시스템 라이브러리다. 헤더로 함수 원형을 검사하고 실행 시 동적으로 심볼을 얻는다. 해당 라이브러리와 플러그인은 배포하지 않는다.
 - WSL x64 OpenJDK 17에서 별도 JVM 세 개로 시험했다. `LD_LIBRARY_PATH`에 열 수 없는 코어 파일을 먼저 두거나 기본 코어만 사용하면 결과는 0이었다. 별도 시험용 디렉터리에 Ubuntu base·good과 VPx·Opus·Vorbis 의존 파일을 풀어 `GST_PLUGIN_PATH`와 독립 `GST_REGISTRY`로 실행하면 3276이었다. MP4(1024), WebM(2048), VP8(4), VP9(8), Opus(64), Vorbis(128)다. 등록만으로 재생을 확정하지 않는다.
 - GCC 15로 두 ELF를 빌드했다. x64의 `readelf -d`에서 NEEDED는 libc.so.6 하나다. ARM64에서는 실행하지 못했다. GLib 2.88의 공통 64비트 리틀 엔디언 설정 헤더를 사용했다.
+
+## P70-01-b·P70-02 Linux 시스템 재생 (2026-12-29)
+
+- WindowsVideoSource를 공통 `SystemVideoSource`로 변경했다. Linux는 같은 소유 스레드에서 GStreamer 1.28.2의 로컬 appsrc와 독립된 영상·음성 appsink를 관리한다. 컴포넌트의 URL을 시스템에 전달하지 않는다. 입력은 메모리나 일반 파일로 한정하고 MP4와 WebM 표지를 검사한다. 실제 첫 표본을 수신하기 전에는 재생 성공으로 처리하지 않는다.
+- [시험 자료 생성 명령](../../nativebridge/README.md)으로 만든 두 색상 표본 및 0.5~1초에 신호가 있는 스테레오 Opus를 사용했다. 앞뒤 탐색의 영상 화소, 무음·음성 구간, 끝에서의 부분 읽기, 동시에 판독기 하나를 닫을 때 다른 영상의 연속성, 스레드 종료를 확인했다. 첫 영상과 음성 트랙만 연다. 가변 해상도와 긴 영상의 동기화는 추가 검증이 필요하다.
+- WSL x64 OpenJDK 17에서 GStreamer 시험 구성을 사용했다. Windows 시험용 H.264를 열면 디코더 누락이 반환됐다. 오류 버스를 100ms마다 확인해 3초간 대기하던 경우를 줄였다. HTML과 독립 플레이어에서 VP8을 각각 1회 요청해 160×96과 탐색을 확인했다. 두 모듈 구성에서 VP8은 시스템, AV1은 CPU로 열렸다. 클래스 디렉터리를 먼저 검색한 WSL 실행은 첫 로딩이 지연돼 제한 시간을 넘겼다. 브라우저와 시험 JAR를 클래스 경로 앞에 두고 같은 시간 제한으로 재검증했다.
+- 기본 WSL의 코어 단독 구성에서는 재생할 수 없다. HEVC와 Linux H.264의 디코더 설치 환경, Linux ARM64 실기는 미검증이다.

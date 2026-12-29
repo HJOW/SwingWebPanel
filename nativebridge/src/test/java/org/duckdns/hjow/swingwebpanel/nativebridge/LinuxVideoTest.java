@@ -125,6 +125,55 @@ public final class LinuxVideoTest {
         }
     }
 
+    /** Compares registry results with the actual providers and playback.
+     * 등록 정보와 실제 공급자 및 재생 결과를 비교한다.
+     * @throws Exception on integration failure / 통합 실패 시 */
+    public void testBridgeLinuxPanel() throws Exception {
+        File file = fixture("colors-vp8.webm", 2048 | 4);
+        SystemVideoProvider system = SystemVideoProvider.create();
+        Check.notNull(system, "installed");
+        Check.equal("maybe", system.canPlayType("video/webm; codecs=vp8"), "VP8");
+        int flags = NativeBridgeLoader.decoderFlags();
+        if ((flags & 1) == 0) {
+            Check.equal("", system.canPlayType("video/mp4; codecs=avc1.42E01E"), "missing AVC");
+        }
+        if ((flags & 2) == 0) {
+            Check.equal("", system.canPlayType("video/mp4; codecs=hvc1.1.6.L93.B0"), "missing HEVC");
+        }
+        SystemVideoProvider webm = new SystemVideoProvider(2048 | 8);
+        Check.equal("", webm.canPlayType("video/mp4; codecs=vp09"), "missing demuxer");
+        MediaData data = MediaData.of(NativeLibraryImage.read(new FileInputStream(file)));
+        try {
+            org.duckdns.hjow.swingwebpanel.media.playback.VideoSource source =
+                    org.duckdns.hjow.swingwebpanel.BridgeClasspathTest.open(data);
+            try {
+                Check.isTrue(source instanceof SystemVideoSource, "system takes precedence");
+            } finally {
+                source.close();
+            }
+        } finally {
+            data.release();
+        }
+        WindowsVideoTest.exerciseComponents(file, "video/webm", "/movie.webm");
+    }
+
+    /** Checks the missing-decoder case against an actual local MP4 sample.
+     * 실제 로컬 MP4로 디코더 부재 판정을 확인한다.
+     * @throws Exception on input failure / 입력 오류 시 */
+    public void testBridgeLinuxMissingAvc() throws Exception {
+        File file = fixture("colors.mp4", 1024 | 4);
+        if ((NativeBridgeLoader.decoderFlags() & 1) != 0) Check.skip("AVC decoder present");
+        MediaData data = MediaData.of(NativeLibraryImage.read(new FileInputStream(file)));
+        try {
+            SystemVideoSource.open(data).close();
+            Check.fail("Unexpected AVC support");
+        } catch (MediaException ex) {
+            Check.equal(MediaException.Kind.UNSUPPORTED_FORMAT, ex.getKind(), "missing AVC");
+        } finally {
+            data.release();
+        }
+    }
+
     /** Checks both local file and memory, including repeated reverse seeks.
      * 파일과 메모리 입력으로 반복 역방향 탐색을 확인한다.
      * @throws Exception on fixture failure / 표본 오류 시 */

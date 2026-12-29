@@ -865,7 +865,7 @@ SwingWebPanel 의 공개 API 만으로 만든 Swing 웹 브라우저 응용 프�
 | --- | --- | --- | --- | --- | --- | --- |
 | NB-LOAD | 네 대상 선택 로딩·격리 | [계약 5.70](API_CONTRACT.md#570-선택형-nativebridge-p68) | SwingWebPanel, nativebridge/NativeBridgeLoader | NB-01~04, 07 | 부분 구현 | x64 JNI 확인, ARM64 교차 빌드 |
 | NB-POLICY | 패널별 허용 설정과 비디오 탐색 | [계약 5.70](API_CONTRACT.md#570-선택형-nativebridge-p68) | SwingWebPanel.setNativeBridgeEnabled, isNativeBridgeEnabled, isVideoModuleAvailable(boolean), PageView | NativeBridgesTest, NB-01·02·07 | 부분 구현 | 새 요청에 적용, 그래픽과 시스템 재생 경로 검증 대기 |
-| NB-VIDEO | 시스템 재생 우선·CPU 대체 | [OS별 기준](progress/nativebridge.md) | VideoProviders, SystemVideoProvider, WindowsVideoSource, MediaPlayerPanel | NB-02~06, WindowsVideoTest, VideoProvidersTest | 부분 구현 | Windows x64의 H.264 MP4, VP8·VP9·AV1 WebM 표본 확인. HEVC 미검증 |
+| NB-VIDEO | 시스템 재생 우선·CPU 대체 | [OS별 기준](progress/nativebridge.md) | VideoProviders, SystemVideoProvider, SystemVideoSource, MediaPlayerPanel | NB-02~06, WindowsVideoTest, LinuxVideoTest, VideoProvidersTest | 부분 구현 | Windows x64에서 H.264 MP4와 VP8·VP9·AV1 WebM, WSL x64의 별도 GStreamer 구성에서 VP8·VP9·Opus WebM 확인. HEVC·ARM64 재생 미검증 |
 | NB-GL1 | 하드웨어 WebGL 1 | [WebGL 1.0.3 및 고정 리비전](progress/nativebridge.md) | CanvasBindings, OffscreenBindings, CanvasSurface | NB-03, 07, 09 | 미구현 | GPU 필요 |
 | NB-GL2 | 하드웨어 WebGL 2 | [WebGL 2.0.0 및 고정 리비전](progress/nativebridge.md) | CanvasBindings, OffscreenBindings, CanvasSurface | NB-03, 07, 09 | 미구현 | WebGPU 제외 |
 | NB-DESK | 설정과 선택 배포 | [구성별 기대값](progress/nativebridge.md) | Settings, SettingsDialog, BrowserTab, desktopapp/dist.* | NB-02, 06, 08 | 미구현 | 비디오 선호와 독립 |

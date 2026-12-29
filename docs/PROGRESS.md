@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P70-02-c (2026-12-29) ===
+
+현재 작업 번호: P70-02-c
+
+완료한 내용: Linux에서 설치된 컨테이너와 디코더 조합을 확인하고 HTML 및 독립 플레이어에 시스템 비디오 공급자를 연결했다.
+
+변경 파일: nativebridge의 SystemVideoProvider, linux/media.c, SO 2개, BridgeClasspathTest와 두 OS 시험, docs/{FEATURE_MATRIX,progress/nativebridge}.md, AGENTS.md, 이 문서.
+
+검증 결과: GCC 15 재빌드. WSL JRE 17 단독 12건 통과 7건 생략, 두 모듈 13건 통과 6건 생략. VP8 우선·AV1 대체·미설치 AVC 확인. Windows 6u45 단독 13건 통과 6건 생략, 두 모듈 14건 통과 5건 생략. sourcecheck 24개 위반 0.
+
+미해결 사항: P70-03은 Linux H.264·HEVC 및 ARM64 실기가 필요하다. 별도 시험 구성과 기본 설치의 차이를 기록했다.
+
+다음 작업 번호: P71-01-b, P71-02.
+
 === P70-02-b (2026-12-29) ===
 
 현재 작업 번호: P70-02-b
@@ -11290,6 +11304,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P70-02-c | Linux에서 설치된 컨테이너와 디코더 조합을 확인하고 HTML 및 독립 플레이어에 시스템 비디오 공급자를 연결했다.
 
 - 2026-12-29 | P70-02-b | GStreamer 음성을 48kHz 스테레오 PCM으로 읽고 양 플랫폼에서 SystemVideoSource가 영상·음성 판독기의 수명을 관리하도록 통합했다.
 
