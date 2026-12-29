@@ -137,6 +137,14 @@ final class FrameContext implements BrowsingContext {
     /** The attribute state that was processed last, to find changes. / 마지막으로 처리한 속성 상태. 변경을 찾는 데 쓴다. */
     private String key;
 
+    /** An explicit src assignment requests a new navigation even for an identical URL.
+     * 같은 URL도 src를 명시적으로 지정하면 다시 탐색한다. */
+    private final java.util.concurrent.atomic.AtomicBoolean sourceAssigned = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** Records the assignment for the next document-thread scan.
+     * 다음 문서 스레드 검사에서 처리할 속성 지정을 기록한다. */
+    void sourceAssigned() { sourceAssigned.set(true); }
+
     /** Source last handed off by an object element, or null for an ordinary frame. / object 요소가 마지막에 넘긴 원문. 일반 프레임이면 null. */
     private PageResources.ObjectDocument objectSource;
 
@@ -373,7 +381,9 @@ final class FrameContext implements BrowsingContext {
             url = FrameUrls.resolveSrc(owner.document.getBaseUri(), src);
             newKey = "src:" + url;
         }
-        if (!first && newKey.equals(key)) {
+        // srcdoc이 우선하는 동안에는 src 지정으로 현재 문서를 다시 열지 않는다.
+        boolean assigned = sourceAssigned.getAndSet(false);
+        if (!first && newKey.equals(key) && (!assigned || srcdoc != null)) {
             return;
         }
         key = newKey;

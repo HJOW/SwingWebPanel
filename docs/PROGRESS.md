@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d6b3c2b2 (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d6b3c2b2
+
+완료한 내용: 동일한 iframe src 대입도 새 탐색으로 처리하고 이전 문서의 그래픽 장치와 워커를 정리한다.
+
+변경 파일: FrameContext.java, FrameSet.java, FrameNavigationTest.java, AGENTS.md, 이 문서.
+
+검증 결과: JRE 6 mvn -B -o -pl browser -am -Dtest.filter=Frame install 167/167, Khronos 1.0.4 context-release 두 페이지 152/152, sourcecheck 3개 위반 0.
+
+미해결 사항: OffscreenCanvas와 워커 연속 생성 미완료.
+
+다음 작업 번호: P73-05-b5d6b3c2b3.
+
 === P73-05-b5d6b3c2b1 (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d6b3c2b1
@@ -12004,6 +12018,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d6b3c2b2 | 동일한 iframe src 대입도 새 탐색으로 처리하고 이전 문서의 그래픽 장치와 워커를 정리한다.
 
 - 2026-12-29 | P73-05-b5d6b3c2b1 | 워커 전달 목록의 ImageBitmap 검증과 분리, 수신 영역의 새 래퍼 생성을 지원한다.
 

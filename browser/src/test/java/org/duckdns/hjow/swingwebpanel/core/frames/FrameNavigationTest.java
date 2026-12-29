@@ -50,6 +50,30 @@ public class FrameNavigationTest {
         panel.setPage(server.url("/page"));
     }
 
+    /** Reassigns the same source while preserving the outer document.
+     * 바깥 문서를 유지하면서 같은 프레임 원본을 다시 지정한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testRepeatedFrameSource() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = FrameTestSupport.newPanel(400, 300);
+        try {
+            server.routeFixed("/again", TestHttpServer.Response.html("<script>parent.postMessage('loaded','*')</script>"));
+            serve(panel, server, "<iframe id=f></iframe><script>var f=document.getElementById('f'),n=0;"
+                    + "window.onmessage=function(e){if(e.data==='loaded'){n++;if(n<3)f.src='/again';"
+                    + "else {f.name='renamed';document.title='ready'+n}}};f.src='/again'</script>");
+            long deadline = System.currentTimeMillis() + 7000;
+            // 세 문서 모두 스크립트를 실행해야 마지막 알림이 온다.
+            while (panel.getTitle().length() == 0 && System.currentTimeMillis() < deadline) Thread.sleep(10);
+            Check.equal("ready3", panel.getTitle(), "repeated frame navigation");
+            Check.equal(server.url("/page"), panel.getPage(), "outer document");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+
+
     /**
      * A script in a frame that assigns <code>location.href</code> navigates the frame; the component, its source and its history stay.
      * <p>

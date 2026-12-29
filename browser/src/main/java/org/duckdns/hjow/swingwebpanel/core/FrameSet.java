@@ -293,6 +293,10 @@ final class FrameSet implements FrameSource, DomMutationListener, Runnable {
                 relevant = "data".equals(name) || "type".equals(name) || "typemustmatch".equals(name)
                         || "classid".equals(name) || "name".equals(name);
             } else if (isFrameElement(target)) {
+                if ("src".equals(name)) {
+                    FrameContext frame = contextOf((Element) target);
+                    if (frame != null) frame.sourceAssigned();
+                }
                 relevant = "src".equals(name) || "srcdoc".equals(name) || "name".equals(name) || "sandbox".equals(name);
             } else {
                 relevant = sawObjects;
