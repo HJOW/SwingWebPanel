@@ -27,6 +27,30 @@ public final class CanvasImage {
      */
     private final int width;
 
+    /** Whether a texture needs the SVG viewport of the image element.
+     * 텍스처가 이미지 요소의 SVG 뷰포트를 필요로 하는지 나타낸다. */
+    final boolean defaultViewport;
+
+    /** Reads a dimension for an SVG without intrinsic lengths, ignoring script property overrides.
+     * 스크립트 프로퍼티 재정의의 영향을 받지 않고 고유 길이가 없는 SVG 치수를 읽는다.
+     * @param element image element / 이미지 요소
+     * @param name dimension attribute / 치수 속성
+     * @return specified pixels or zero / 지정 화소 수 또는 0 */
+    public static int viewportDimension(org.duckdns.hjow.swingwebpanel.dom.Element element, String name) {
+        String text = element.getAttribute(name);
+        if (text == null) return 0;
+        text = text.trim();
+        int result = 0;
+        // HTML의 음이 아닌 정수에서 유효한 앞부분만 읽으며 넘치는 치수는 거부한다.
+        for (int i = text.startsWith("+") ? 1 : 0; i < text.length(); i++) {
+            int d = text.charAt(i) - '0';
+            if (d < 0 || d > 9) break;
+            if (result > (Integer.MAX_VALUE - d) / 10) return 0;
+            result = result * 10 + d;
+        }
+        return result;
+    }
+
     /**
      * The height in pixels.
      * <p>
@@ -84,7 +108,7 @@ public final class CanvasImage {
      * @param originClean read permission / 읽기 허용
      * @param multiplyOnUpload premultiply RGB on upload / 업로드 시 RGB에 알파를 곱할지 여부 */
     CanvasImage(int width, int height, int[] pixels, boolean originClean, boolean multiplyOnUpload) {
-        this(width, height, pixels, originClean, multiplyOnUpload, pixels);
+        this(width, height, pixels, originClean, multiplyOnUpload, pixels, false);
     }
 
     /** Stores both color representations without duplicating shared pixels.
@@ -94,8 +118,10 @@ public final class CanvasImage {
      * @param pixels display samples / 화면 표시 성분
      * @param originClean read permission / 읽기 허용
      * @param multiplyOnUpload premultiplication flag / 선곱 여부
-     * @param raw source samples / 원본 성분 */
-    private CanvasImage(int width, int height, int[] pixels, boolean originClean, boolean multiplyOnUpload, int[] raw) {
+     * @param raw source samples / 원본 성분
+     * @param defaultViewport requires SVG viewport / SVG 뷰포트 필요 여부 */
+    private CanvasImage(int width, int height, int[] pixels, boolean originClean, boolean multiplyOnUpload, int[] raw, boolean defaultViewport) {
+        this.defaultViewport = defaultViewport;
         this.sourcePixels = raw;
         this.multiplyOnUpload = multiplyOnUpload;
         this.width = width;
@@ -111,7 +137,7 @@ public final class CanvasImage {
      * @return image view / 이미지 보기 */
     public static CanvasImage decoded(org.duckdns.hjow.swingwebpanel.media.image.DecodedImage image, boolean clean) {
         return new CanvasImage(image.getWidth(), image.getHeight(), image.getFrames().get(0).getArgb(),
-                clean, false, image.getSourceArgb());
+                clean, false, image.getSourceArgb(), image.usesDefaultViewport());
     }
 
     /**

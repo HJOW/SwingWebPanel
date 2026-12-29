@@ -120,6 +120,9 @@ public final class SvgImage {
      */
     private final boolean sizeKnown;
 
+    /** Whether both intrinsic lengths are absent. / 두 고유 길이가 모두 없는지 나타낸다. */
+    private final boolean defaultViewport;
+
     /**
      * Creates a document from a parsed tree.
      * <p>
@@ -165,6 +168,7 @@ public final class SvgImage {
         this.naturalWidth = wpx;
         this.naturalHeight = hpx;
         this.sizeKnown = known;
+        this.defaultViewport = w == null && h == null;
         SvgCss.cascade(root, new SvgCss.MediaEnv(wpx, hpx));
     }
 
@@ -633,7 +637,7 @@ public final class SvgImage {
         int w = getWidth();
         int h = getHeight();
         limits.checkImageSize(w, h);
-        return new DecodedImage(w, h, renderArgb(w, h));
+        return new DecodedImage(w, h, renderArgb(w, h), defaultViewport);
     }
 
     /**

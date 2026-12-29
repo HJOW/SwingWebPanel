@@ -893,6 +893,15 @@ final class ElementExtras {
                 if (rendered >= 0) {
                     return Js.num(Math.round(rendered));
                 }
+                String url = page.images().currentSrc(image);
+                // 분리한 SVG에서 고유 길이가 없으면 대체 래스터 크기를 노출하지 않는다.
+                if (url.length() > 0 && page.images().isComplete(image)) {
+                    org.duckdns.hjow.swingwebpanel.render.ImageResource loaded = page.getEnvironment().getLoadedImage(
+                            image, url, org.duckdns.hjow.swingwebpanel.render.ImageLookup.corsMode(image));
+                    if (loaded != null && loaded.getImage() != null && loaded.getImage().usesDefaultViewport()) {
+                        return Js.num(org.duckdns.hjow.swingwebpanel.js.host.canvas.CanvasImage.viewportDimension(image, name));
+                    }
+                }
                 return Js.num(horizontal ? page.images().naturalWidth(image) : page.images().naturalHeight(image));
             }
         }, new NativeFunction.Call() {

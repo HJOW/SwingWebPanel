@@ -53,6 +53,26 @@ public final class DecodedImage {
      * 색 변환이 실제 필요한 이미지의 방향 적용 후 색 변환 전 첫 프레임이다. */
     private final int[] sourceArgb;
 
+    /** Whether the raster size was supplied solely by the default SVG viewport.
+     * SVG 기본 뷰포트에서만 래스터 크기를 얻었는지 나타낸다. */
+    private final boolean defaultViewport;
+
+    /** Records an SVG raster whose dimensions require a host viewport.
+     * 호스트 뷰포트가 크기를 정하는 SVG 래스터를 기록한다.
+     * @param width raster width / 래스터 너비
+     * @param height raster height / 래스터 높이
+     * @param pixels raster samples / 래스터 화소
+     * @param defaultViewport no intrinsic dimensions / 고유 치수 없음 */
+    public DecodedImage(int width, int height, int[] pixels, boolean defaultViewport) {
+        this(width, height, Collections.singletonList(new DecodedFrame(pixels, 0)), 1, 1, null, defaultViewport);
+    }
+
+    /** Identifies images without intrinsic dimensions. / 고유 치수가 없는 이미지를 판별한다.
+     * @return true for an SVG default viewport / SVG 기본 뷰포트이면 true */
+    public boolean usesDefaultViewport() {
+        return defaultViewport;
+    }
+
     /**
      * The same image with the applied orientation undone (created on first use), or null.
      * <p>
@@ -113,7 +133,7 @@ public final class DecodedImage {
      * @param appliedOrientation the orientation 1 to 8 that was applied (1 for none) / 적용한 방향 1~8(없으면 1)
      */
     public DecodedImage(int width, int height, List<DecodedFrame> frames, int loopCount, int appliedOrientation) {
-        this(width, height, frames, loopCount, appliedOrientation, null);
+        this(width, height, frames, loopCount, appliedOrientation, null, false);
     }
 
     /** Stores display frames with an optional unconverted first frame.
@@ -123,8 +143,10 @@ public final class DecodedImage {
      * @param frames display frames / 표시 프레임
      * @param loopCount repeat count / 반복 수
      * @param appliedOrientation EXIF orientation / EXIF 방향
-     * @param sourceArgb unconverted samples or null / 변환 전 성분 또는 null */
-    private DecodedImage(int width, int height, List<DecodedFrame> frames, int loopCount, int appliedOrientation, int[] sourceArgb) {
+     * @param sourceArgb unconverted samples or null / 변환 전 성분 또는 null
+     * @param defaultViewport no intrinsic dimensions / 고유 치수 없음 */
+    private DecodedImage(int width, int height, List<DecodedFrame> frames, int loopCount, int appliedOrientation, int[] sourceArgb, boolean defaultViewport) {
+        this.defaultViewport = defaultViewport;
         this.sourceArgb = sourceArgb;
         if (width <= 0 || height <= 0 || frames == null || frames.isEmpty()) {
             throw new IllegalArgumentException("invalid image");
@@ -150,7 +172,7 @@ public final class DecodedImage {
         if (profile == null || profile.isIdentity()) return this;
         int[] source = frames.get(0).getArgb().clone();
         profile.convert(this);
-        return new DecodedImage(width, height, frames, loopCount, appliedOrientation, source);
+        return new DecodedImage(width, height, frames, loopCount, appliedOrientation, source, defaultViewport);
     }
 
     /** Reads the first frame without color conversion, with the same orientation as the display frame.

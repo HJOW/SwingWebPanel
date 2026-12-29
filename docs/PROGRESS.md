@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d8c1 (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d8c1
+
+완료한 내용: SVG의 고유 길이가 둘 다 없을 때 대체 뷰포트의 래스터 크기와 HTML 요소의 지정 치수를 구분한다. WebGL 업로드는 요소 치수를 읽어 크기와 메모리 검사 후 변환한다.
+
+변경 파일: SvgImage, DecodedImage, CanvasImage, ElementExtras, WebGLTextures, AGENTS.md, 이 문서.
+
+검증 결과: JDK 6 mvn -B -o -pl browser -am -Dtest.filter=Image install 213/213. 선택 image와 nativebridge를 넣은 SDK svg101 14/14, 크기 미지정 SVG 13개 검사와 파일 8개, 업로드 크기와 Canvas 4개 통과. sourcecheck 5파일 위반 0.
+
+미해결 사항: SVG 재조정은 디코딩된 기본 래스터의 보간이므로 크게 확대할 때 세부 품질 차이가 날 수 있다.
+
+다음 작업 번호: P73-05-b5d8c2b, P73-05-b5d9a.
+
 === P73-05-b5d8c2a (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d8c2a
@@ -12396,6 +12410,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d8c1 | SVG의 고유 길이가 둘 다 없을 때 대체 뷰포트의 래스터 크기와 HTML 요소의 지정 치수를 구분한다. WebGL 업로드는 요소 치수를 읽어 크기와 메모리 검사 후 변환한다.
 
 - 2026-12-29 | P73-05-b5d8c2a | Khronos 시험 패널에서 swp.khronos.video=true로 동영상 재생을 켜고 실행 설정을 출력할 수 있다.
 

@@ -486,6 +486,15 @@ final class WebGLTextures {
             }
             w = image.getWidth();
             h = image.getHeight();
+            // 고유 길이가 없는 SVG는 업로드하는 순간의 요소 치수를 사용한다.
+            if (image.defaultViewport) {
+                org.duckdns.hjow.swingwebpanel.dom.Element element = (org.duckdns.hjow.swingwebpanel.dom.Element)
+                        DomBridge.targetOf(source, org.duckdns.hjow.swingwebpanel.dom.Element.class);
+                if (element != null) {
+                    w = CanvasImage.viewportDimension(element, "width");
+                    h = CanvasImage.viewportDimension(element, "height");
+                }
+            }
         }
         boolean cube = face >= 0x8515 && face <= 0x851a;
         if (!cube && face != 0x0de1) {
@@ -521,6 +530,12 @@ final class WebGLTextures {
         if (total > BUDGET) {
             gl.fail(0x505);
             return;
+        }
+        // 최대 크기와 저장 예산을 확인한 뒤에만 표시용 래스터를 확대한다.
+        if (dom && (w != image.getWidth() || h != image.getHeight())) {
+            int[] pixels = w == 0 || h == 0 ? new int[0] : BitmapOps.render(image, 0, 0,
+                    image.getWidth(), image.getHeight(), w, h, false, BitmapOps.HIGH);
+            image = new CanvasImage(w, h, pixels, true);
         }
         byte[] bytes = dom ? convert(image, format, type, bpp, DomBridge.targetOf(source, ImageBitmapValue.class) != null)
                 : typed(source, w, h, bpp, type, sub);

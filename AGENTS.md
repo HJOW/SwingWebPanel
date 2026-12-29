@@ -3512,7 +3512,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
             - [x] P73-05-b5d8b2. WebGLTextures·WebGLFramebuffers의 큐브맵 면별 부분 업로드와 프레임버퍼 완성 조건을 대조한다. 불완전 텍스처와 실제 피드백 루프를 구분한다.
             - [x] P73-05-b5d8b3. gl-teximage 원본으로 DOM 색상과 감마 변환을 확인하고 남은 업로드 차이를 대조한다.
           - [ ] P73-05-b5d8c. 실제 SVG·비디오·두 종류의 캔버스 이미지 업로드를 원본 자료로 검증한다. 동영상 설정 및 모듈별 지원 여부와 로드 오류를 구분한다.
-            - [ ] P73-05-b5d8c1. WebGLConformanceTest에 선택 image 모듈을 연결한 구성으로 SVG 파일과 크기 미지정 data SVG를 확인한다. 속성 크기 변경과 WebGLTextures의 업로드 크기를 대조한다.
+            - [x] P73-05-b5d8c1. WebGLConformanceTest에 선택 image 모듈을 연결한 구성으로 SVG 파일과 크기 미지정 data SVG를 확인한다. 속성 크기 변경과 WebGLTextures의 업로드 크기를 대조한다.
             - [ ] P73-05-b5d8c2. WebGLConformanceTest에서 동영상 활성화 구성을 명시해 video와 ImageBitmap 비디오 원본을 확인하고 재생 여부와 건너뜀을 구분한다.
               - [x] P73-05-b5d8c2a. WebGLConformanceTest에 video 실행 설정을 추가하고 Windows 원본 21건에서 실제 재생과 입력 유형별 결과를 기록한다.
               - [ ] P73-05-b5d8c2b. WebGLTextures와 동영상 프레임 수명 경로에서 직접 입력 8건의 최초 유효 프레임과 포맷별 화소를 확인한다.
