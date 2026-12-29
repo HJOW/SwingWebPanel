@@ -67,10 +67,40 @@ public final class WebmVideoIndexTest {
      * @return WebM bytes / WebM 바이트
      */
     private static byte[] file(long time, byte[]... blocks) {
+        return document(time, false, blocks);
+    }
+
+    /** Checks alpha block boundaries, ID ordering and frame isolation.
+     * 알파 블록 경계, ID 순서와 프레임별 격리를 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testAlphaBlocks() throws Exception {
+        byte[] block = el(0xa1, new byte[] { (byte) 0x81, 0, 0, 0, 7 });
+        byte[] other = el(0xa6, el(0xa5, new byte[] { 42 }), uint(0xee, 2));
+        byte[] alpha = el(0xa6, el(0xa5, new byte[] { 13, 14 }), uint(0xee, 1));
+        byte[] data = document(0, true, el(0xa0, el(0x75a1, other, alpha), block),
+                el(0xa0, block, el(0x75a1, other)), el(0xa0, block));
+        WebmFile.Track t = WebmFile.parseVideoSource(new ArrayByteSource(data), 3).getTracks().get(0);
+        Check.isTrue(t.hasAlpha(), "alpha mode");
+        Check.equal(2, t.getAlphaSize(0), "first additional size");
+        Check.equal(13, data[t.getAlphaOffset(0)] & 255, "alpha offset");
+        Check.equal(0, t.getAlphaSize(1), "other ID");
+        Check.equal(0, t.getAlphaSize(2), "no carry over");
+        rejected(document(0, true, el(0xa0, block, el(0x75a1, alpha, alpha))), 3, MediaException.Kind.CORRUPT);
+        rejected(document(0, true, el(0xa0, block, el(0x75a1, el(0xa6, new byte[] { (byte) 0xa5, (byte) 0x82, 7 })))),
+                3, MediaException.Kind.CORRUPT);
+    }
+
+    /** Constructs a cluster for the selected test codec. / 시험용 코덱에 맞춘 클러스터를 만든다.
+     * @param time cluster time / 클러스터 시각
+     * @param alpha select transparent VP8 / 투명 VP8 선택 여부
+     * @param blocks encoded blocks / 인코딩한 블록
+     * @return WebM bytes / WebM 바이트 */
+    private static byte[] document(long time, boolean alpha, byte[]... blocks) {
         Charset ascii = Charset.forName("US-ASCII");
         byte[] header = el(0x1a45dfa3, el(0x4282, "webm".getBytes(ascii)));
         byte[] info = el(0x1549a966, uint(0x2ad7b1, 500000));
-        byte[] video = el(0xae, uint(0xd7, 1), uint(0x83, 1), el(0x86, "V_AV1".getBytes(ascii)), uint(0x23e383, 40000000));
+        byte[] video = el(0xae, uint(0xd7, 1), uint(0x83, 1), el(0x86, (alpha ? "V_VP8" : "V_AV1").getBytes(ascii)),
+                uint(0x23e383, 40000000), alpha ? el(0xe0, uint(0x53c0, 1)) : new byte[0]);
         byte[] audio = el(0xae, uint(0xd7, 2), uint(0x83, 2), el(0x86, "A_OPUS".getBytes(ascii)));
         byte[][] children = new byte[blocks.length + 1][];
         children[0] = uint(0xe7, time);

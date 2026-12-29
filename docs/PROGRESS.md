@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d8c2c2a (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d8c2c2a
+
+완료한 내용: VP8 AlphaMode 표지와 BlockAddID 1인 추가 표본의 위치·길이를 해당 영상 패킷에 연결한다.
+
+변경 파일: WebmFile, WebmVideoIndexTest, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: JDK 6 mvn -B -o -pl browser -am -Dtest.filter=Webm install 22/22. 순서 변경·다른 ID·표본별 격리·중복과 잘림 검사. sourcecheck 두 파일 위반 0. JRE 25 webfetch로 Matroska와 WebM 자료 확인.
+
+미해결 사항: 표시 경로의 알파 복호와 합성은 별도 검증한다.
+
+다음 작업 번호: P73-05-b5d8c2c2b.
+
 === P73-05-b5d8c2c1 (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d8c2c1
@@ -12452,6 +12466,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d8c2c2a | VP8 AlphaMode 표지와 BlockAddID 1인 추가 표본의 위치·길이를 해당 영상 패킷에 연결한다.
 
 - 2026-12-29 | P73-05-b5d8c2c1 | MP4의 tkhd 행렬에서 첫 비디오 트랙의 직교 회전을 구해 시스템 디코딩 이후 화소와 크기에 반영한다. 회전 조회 전용 경로는 표본 색인을 생성하지 않는다.
 

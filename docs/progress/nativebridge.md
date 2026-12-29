@@ -324,3 +324,7 @@ Windows JRE 6u45에서 동일 리비전 dEQP preprocessor의 실패가 매크로
 ### P73-05-b5d7d3b4 OGLES·dEQP 재검증
 
 2026-12-29 Windows x64 JRE 6u45, SDK 1.0.4 원본 `conformance/ogles/|tests/deqp/`, 20261229-092 소스 스냅샷(ogdeqp092). 기본 출력, 페이지별 완료 대기 155초, 스크립트 작업당 10초 한도로 508.94초 동안 실행했다. OGLES 141페이지와 dEQP 31페이지에서 181,806건 통과, 실패·건너뜀·미완료 모두 0. 별개 GLSL 시험의 연속 밑줄 차이는 남아 있다.
+
+### P73-05-b5d8c2c2 투명 WebM
+
+2026-12-29 `tools/webfetch/run.bat --text`로 JRE 25에서 [Matroska Element Specifications](https://www.matroska.org/technical/elements.html) 2026-07-19 수정본과 [WebM Alpha Channel](https://wiki.webmproject.org/alpha-channel) 조회일 판본 Method 1을 확인했다. VP8 영상의 AlphaMode가 1이면 같은 BlockGroup 안의 BlockAddID 1인 BlockAdditional을 별도 VP8 비트스트림으로 취급하며, 휘도 평면의 표본을 알파로 사용한다. 알파 표지가 없는 트랙과 다른 ID는 분리한다. Windows 시스템 RGB32 경로에서는 투명도 정보가 사라져 원본 texture-video-transparent에서 240개 색상 검사가 실패했다.

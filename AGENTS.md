@@ -3519,7 +3519,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
               - [ ] P73-05-b5d8c2c. Windows 미디어 경로의 MP4 회전과 WebM 투명도 표지를 확인하고 원본의 방향과 알파를 대조한다.
                 - [x] P73-05-b5d8c2c1. Mp4File·Mp4Track에서 tkhd 직교 회전 행렬을 읽고 SystemVideoSource에서 MP4 표시 화소와 너비·높이를 확인한다. 회전 0·90·180·270도 원본을 대조한다.
                 - [ ] P73-05-b5d8c2c2. WebmFile에서 알파 표지와 추가 블록을 확인하고 투명 VP8의 좌우 화소 및 색 변환과 프레임 동기화를 검증한다.
-                  - [ ] P73-05-b5d8c2c2a. WebmFile에서 AlphaMode와 추가 블록 ID 1의 바이트 범위를 개별 표본에 연결한다. 짧은 요소와 잘못된 ID가 다른 표본에 영향을 주지 않는지 검사한다.
+                  - [x] P73-05-b5d8c2c2a. WebmFile에서 AlphaMode와 추가 블록 ID 1의 바이트 범위를 개별 표본에 연결한다. 짧은 요소와 잘못된 ID가 다른 표본에 영향을 주지 않는지 검사한다.
                   - [ ] P73-05-b5d8c2c2b. 알파를 버리는 시스템 출력에서는 투명 VP8을 미지원으로 구분하고 P71 선택 정책으로 video 모듈에 전달한다. WebmVp8Video에서 독립 알파 디코더를 같은 시각으로 이동하여 원본 투명 화소와 일반 WebM 회귀를 확인한다.
             - [x] P73-05-b5d8c3. Canvas와 WebGL Canvas의 대형 업로드 원본에서 최종 완료 통지를 재검증한다.
           - [ ] P73-05-b5d8d. readPixels의 범위 밖과 정렬, 형식·자료형별 결과를 원본과 대조하고 textures·reading 전 범위를 재실행한다.

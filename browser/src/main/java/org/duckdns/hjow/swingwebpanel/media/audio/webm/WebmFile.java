@@ -68,6 +68,29 @@ public final class WebmFile {
         long defaultDuration;
         /** Matroska color matrix identifier, defaulted to unspecified. / Matroska 색 행렬 식별자. 기본값은 미지정. */
         int colorMatrix = 2;
+        /** Declared VP8 alpha mode. / VP8 알파 모드 표지다. */
+        boolean alpha;
+        /** Offset and size pairs for alpha samples, allocated only on demand.
+         * 필요한 경우에만 할당하는 알파 표본 위치·크기 쌍이다. */
+        int[] alphaSpans;
+
+        /** Reports a separate VP8 alpha channel. / 별도 VP8 알파 채널 여부를 반환한다.
+         * @return true for AlphaMode 1 / AlphaMode 1이면 참 */
+        public boolean hasAlpha() { return alpha; }
+
+        /** Locates a packet's additional alpha block. / 패킷의 추가 알파 블록을 찾는다.
+         * @param i packet index / 패킷 번호
+         * @return offset or zero if absent / 위치 또는 없으면 0 */
+        public int getAlphaOffset(int i) {
+            return alphaSpans == null || i < 0 || i >= count ? 0 : alphaSpans[i * 2];
+        }
+
+        /** Returns the length of an additional alpha block. / 추가 알파 블록 길이를 반환한다.
+         * @param i packet index / 패킷 번호
+         * @return length or zero if absent / 길이 또는 없으면 0 */
+        public int getAlphaSize(int i) {
+            return alphaSpans == null || i < 0 || i >= count ? 0 : alphaSpans[i * 2 + 1];
+        }
         /** Matroska color range identifier, defaulted to unspecified. / Matroska 색 범위 식별자. 기본값은 미지정. */
         int colorRange;
         /** Matroska transfer characteristic, defaulted to unspecified. / Matroska 전달 특성. 기본값은 미지정. */
@@ -307,6 +330,7 @@ public final class WebmFile {
                 throw new MediaException(MediaException.Kind.TOO_LARGE, "too many frames");
             }
             if (count == offsets.length) {
+                if (alphaSpans != null) alphaSpans = java.util.Arrays.copyOf(alphaSpans, count * 4);
                 offsets = java.util.Arrays.copyOf(offsets, count * 2);
                 sizes = java.util.Arrays.copyOf(sizes, count * 2);
                 times = java.util.Arrays.copyOf(times, count * 2);
@@ -849,6 +873,8 @@ public final class WebmFile {
             int next = pos[0] + (int) size;
             if (id == 0x55B0) {
                 readVp8Colour(pos[0], next, track);
+            } else if (id == 0x53C0 && size > 0 && size <= 8) {
+                track.alpha = uint(pos[0], (int) size) == 1;
             }
             pos[0] = next;
         }
@@ -967,7 +993,7 @@ public final class WebmFile {
                 if (!hasTime || tracks.isEmpty()) {
                     malformedElement();
                 }
-                readBlock(p, p + s, 0, true, false);
+                readBlock(p, p + s, 0, true, false, null);
             } else if (id == 0xA0) {
                 if (!hasTime || tracks.isEmpty()) {
                     malformedElement();
@@ -991,6 +1017,7 @@ public final class WebmFile {
         int[] pos = { start };
         long duration = 0;
         int blockStart = -1;
+        int[] additions = null;
         int blockEnd = -1;
         boolean hasReference = false;
         while (pos[0] < end) { // 블록과 BlockDuration 을 찾는다
@@ -1010,6 +1037,8 @@ public final class WebmFile {
                 }
             } else if (id == 0xFB) {
                 hasReference = true;
+            } else if (id == 0x75A1 && videoPacketLimit > 0) {
+                additions = new int[] { pos[0], pos[0] + (int) size };
             } else if (id == 0x75A2 && size >= 1 && size <= 8) {
                 // DiscardPadding 은 부호 있는 정수이므로 상위 비트를 확장한다.
                 long raw = uint(pos[0], (int) size);
@@ -1019,7 +1048,7 @@ public final class WebmFile {
             pos[0] += (int) size;
         }
         if (blockStart >= 0) {
-            readBlock(blockStart, blockEnd, duration, false, hasReference);
+            readBlock(blockStart, blockEnd, duration, false, hasReference, additions);
         }
         pendingDiscard = 0;
     }
@@ -1034,9 +1063,10 @@ public final class WebmFile {
      * @param duration block duration in ticks, or 0 / 블록 길이(틱). 없으면 0
      * @param simple whether the key flag is in the block header / 키 플래그가 블록 헤더에 있는지 여부
      * @param hasReference whether the group specifies a reference block / 그룹에 참조 블록이 있는지 여부
+     * @param additions optional BlockAdditions range / 선택적인 추가 블록 범위
      * @throws MediaException on damaged data / 손상된 데이터일 때
      */
-    private void readBlock(int start, int end, long duration, boolean simple, boolean hasReference) throws MediaException {
+    private void readBlock(int start, int end, long duration, boolean simple, boolean hasReference, int[] additions) throws MediaException {
         int[] pos = { start };
         long track = readSize(pos, end);
         if (track < 0 || pos[0] > end - 3) {
@@ -1058,6 +1088,7 @@ public final class WebmFile {
         if (videoPacketLimit > 0) {
             if (t.type == 1) {
                 readVideoBlock(t, pos[0], end, rel, flags, duration, simple ? (flags & 0x80) != 0 : !hasReference);
+                if (t.alpha && additions != null) readAlpha(t, additions[0], additions[1], false);
                 return;
             } else if (t.type == 2 && t.audioStart == Long.MIN_VALUE && pos[0] < end) {
                 t.audioStart = timestampNanos(rel);
@@ -1185,6 +1216,46 @@ public final class WebmFile {
             track.keyFrames.set(packet);
         }
         videoPackets++;
+    }
+
+    /** Indexes the ID 1 payload within BlockAdditions or one of its BlockMore children.
+     * BlockAdditions 또는 바로 아래 BlockMore에서 ID 1 자료의 범위를 기록한다.
+     * @param track current video track / 현재 영상 트랙
+     * @param start element start / 요소 시작
+     * @param end exclusive end / 끝 다음 위치
+     * @param more inside BlockMore / BlockMore 내부 여부
+     * @throws MediaException on invalid spans / 잘못된 범위인 경우 */
+    private void readAlpha(Track track, int start, int end, boolean more) throws MediaException {
+        int[] pos = { start };
+        long key = 1;
+        int offset = 0, length = 0;
+        // BlockAddID가 BlockAdditional 뒤에 올 수 있으므로 같은 BlockMore를 끝까지 확인한다.
+        while (pos[0] < end) {
+            int id = readId(pos, end);
+            long size = readSize(pos, end);
+            if (id < 0 || size < 0 || size > end - pos[0]) {
+                malformedElement();
+                return;
+            }
+            int next = pos[0] + (int) size;
+            if (!more && id == 0xA6) readAlpha(track, pos[0], next, true);
+            else if (more && id == 0xEE) {
+                if (size < 1 || size > 8) malformedElement();
+                key = uint(pos[0], (int) size);
+            } else if (more && id == 0xA5) {
+                if (offset != 0 || size == 0) malformedElement();
+                offset = pos[0];
+                length = (int) size;
+            }
+            pos[0] = next;
+        }
+        if (more && key == 1 && length > 0) {
+            if (track.alphaSpans == null) track.alphaSpans = new int[track.offsets.length * 2];
+            int slot = (track.count - 1) * 2;
+            if (track.alphaSpans[slot] != 0) malformedElement();
+            track.alphaSpans[slot] = offset;
+            track.alphaSpans[slot + 1] = length;
+        }
     }
 
     /** Converts a relative block timestamp to nanoseconds. / 블록 상대 시각을 나노초로 변환한다.
