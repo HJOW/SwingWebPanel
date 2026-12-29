@@ -50,6 +50,8 @@ final class SystemVideoSource implements VideoSource {
     private String audioId;
     /** Video track currently open on the worker. / 작업자가 연 영상 트랙 순번이다. */
     private int active;
+    /** Clockwise rotation of the first MP4 video track. / 첫 MP4 영상 트랙의 시계 방향 회전이다. */
+    private int turns;
     /** Prevents new calls before cleanup. / 정리 전에 새 호출을 차단한다. */
     private volatile boolean closed;
     /** Next PCM frame on the playback thread. / 재생 스레드의 다음 PCM 프레임이다. */
@@ -111,6 +113,14 @@ final class SystemVideoSource implements VideoSource {
                         && input.get(6) == 'y' && input.get(7) == 'p';
                 if (!webm && !mp4) {
                     throw new MediaException(Kind.UNSUPPORTED_FORMAT, "Expected ISO BMFF or WebM");
+                }
+                if (mp4) {
+                    try {
+                        turns = org.duckdns.hjow.swingwebpanel.media.audio.mp4.Mp4File.videoRotation(input);
+                    } catch (MediaException failure) {
+                        // 선택적인 회전 정보 조회가 불가능해도 시스템 판독기의 입력 범위는 유지한다.
+                        if (failure.getKind() == Kind.CANCELLED || failure.getKind() == Kind.ACCESS_FAILED) throw failure;
+                    }
                 }
                 // 일반 크기의 WebM에서만 공통 색인으로 실제 트랙 순서와 이름을 얻는다.
                 if (webm && input.length() <= 64L * 1024 * 1024) {
@@ -345,7 +355,17 @@ final class SystemVideoSource implements VideoSource {
                 int[] data = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
                 check(LINUX ? NativeBridgeLoader.linuxFrame(target, data)
                         : NativeBridgeLoader.windowsFrame(target, data));
-                return image;
+                if (turns == 0 || active != 0) return image;
+                int w = image.getWidth(), h = image.getHeight();
+                BufferedImage display = new BufferedImage(turns == 2 ? w : h, turns == 2 ? h : w, BufferedImage.TYPE_INT_RGB);
+                int[] dest = ((DataBufferInt) display.getRaster().getDataBuffer()).getData();
+                // 트랙의 회전 행렬을 표시 좌표로 옮겨 각 원본 화소를 정확히 한 번 복사한다.
+                for (int y = 0; y < h; y++) {
+                    int index = turns == 1 ? h - 1 - y : turns == 2 ? dest.length - 1 - y * w : (w - 1) * h + y;
+                    int step = turns == 1 ? h : turns == 2 ? -1 : -h;
+                    for (int x = 0; x < w; x++, index += step) dest[index] = data[y * w + x]; // 표시 행렬의 한 축을 따른다.
+                }
+                return display;
             }
         });
     }

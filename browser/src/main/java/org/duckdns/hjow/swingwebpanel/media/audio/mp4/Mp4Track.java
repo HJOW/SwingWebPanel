@@ -19,6 +19,16 @@ public final class Mp4Track {
     String label = "";
     /** Handler type, for example soun. / 핸들러 종류. 예: soun. */
     String handler = "";
+    /** Clockwise quarter turns from the track matrix. / 트랙 행렬의 시계 방향 90도 회전 횟수다. */
+    int turns;
+
+    /** Reads the orthogonal rotation without scaling or translation.
+     * 확대·축소와 평행 이동을 제외한 직교 회전을 읽는다.
+     * @return clockwise turns, zero for unrecognized matrices / 시계 방향 회전 횟수, 미인식 행렬이면 0 */
+    public int getQuarterTurns() {
+        return turns;
+    }
+
     /** Four character code of the sample entry, for example mp4a or Opus. / 샘플 엔트리의 4글자 코드. 예: mp4a, Opus. */
     String format = "";
     /** Object type indication of the elementary stream descriptor (0x40 AAC, 0x6B MPEG-1 audio). / 기본 스트림 서술자의 객체 종류 표시. */

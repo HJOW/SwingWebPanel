@@ -29,6 +29,9 @@ public final class Mp4File {
 
     /** The data. / 데이터. */
     private final ByteSource d;
+    /** Restricts parsing to track headers for an external demultiplexer.
+     * 외부 역다중화기를 위해 트랙 헤더로 해석 범위를 제한한다. */
+    private boolean headersOnly;
     /** Reader for encryption metadata in the same input. / 같은 입력의 암호 메타데이터 판독기. */
     private final Mp4Encryption encryption;
     /** Known PSSH groups as [parent body offset, start, end]. / 부모 본문 위치, 시작, 끝으로 표현한 PSSH 그룹. */
@@ -109,10 +112,33 @@ public final class Mp4File {
      * @throws MediaException if the structure or input is invalid / 구조나 입력이 올바르지 않으면
      */
     public static Mp4File parseSource(ByteSource d) throws MediaException {
+        return parseSource(d, false);
+    }
+
+    /** Finds the first video track rotation without allocating sample tables.
+     * 표본 표를 만들지 않고 첫 영상 트랙의 회전을 찾는다.
+     * @param data media bytes / 미디어 바이트
+     * @return clockwise quarter turns / 시계 방향 90도 회전 횟수
+     * @throws MediaException on invalid headers / 잘못된 헤더인 경우 */
+    public static int videoRotation(ByteSource data) throws MediaException {
+        // 시스템 판독기에서 처음 고르는 영상 트랙과 같은 순서를 적용한다.
+        for (Mp4Track track : parseSource(data, true).tracks) {
+            if ("vide".equals(track.handler)) return track.turns;
+        }
+        return 0;
+    }
+
+    /** Reads track metadata with optional sample tables. / 선택적으로 표본 표를 포함한 트랙 정보를 읽는다.
+     * @param d media bytes / 미디어 바이트
+     * @param headersOnly skip sample data / 표본 자료 생략 여부
+     * @return parsed file / 해석한 파일
+     * @throws MediaException on invalid input / 잘못된 입력인 경우 */
+    private static Mp4File parseSource(ByteSource d, boolean headersOnly) throws MediaException {
         if (d.length() > Integer.MAX_VALUE) {
             throw new MediaException(MediaException.Kind.TOO_LARGE, "MP4 data exceeds the container-offset limit");
         }
         Mp4File parsed = new Mp4File(d);
+        parsed.headersOnly = headersOnly;
         try {
             parsed.boxes(0, (int) d.length(), 0, null);
             return parsed;
@@ -295,6 +321,12 @@ public final class Mp4File {
             }
             int body = p + header;
             int boxEnd = (int) (p + size);
+            // 회전만 조회할 때는 미디어 표본·인덱스·보호 정보에 접근하지 않는다.
+            if (headersOnly && !"moov".equals(t) && !"trak".equals(t) && !"tkhd".equals(t)
+                    && !"mdia".equals(t) && !"hdlr".equals(t)) {
+                p = boxEnd;
+                continue;
+            }
             if ("moov".equals(t) || "mdia".equals(t) || "minf".equals(t) || "stbl".equals(t) || "edts".equals(t) || "mvex".equals(t)) {
                 boxes(body, boxEnd, depth + 1, ctx);
             } else if ("trak".equals(t)) {
@@ -306,7 +338,8 @@ public final class Mp4File {
                 stscDescription = new int[0];
                 trackAux = new Mp4Encryption.Auxiliary();
                 boxes(body, boxEnd, depth + 1, trk);
-                finishTrack(trk);
+                if (!headersOnly) finishTrack(trk);
+                else if (tracks.size() >= 128) throw new MediaException(MediaException.Kind.TOO_LARGE, "Too many MP4 tracks");
                 trackAux = null;
                 tracks.add(trk);
             } else if ("pssh".equals(t) && ctx == null) {
@@ -321,6 +354,17 @@ public final class Mp4File {
                 need(body, 24, boxEnd);
                 int v = d.get(body);
                 ctx.id = (int) u32(d, body + (v == 1 ? 20 : 12));
+                int offset = v == 1 ? 52 : 40;
+                // tkhd의 16.16 고정 소수점 직교 성분만 사용한다. 짧은 기존 헤더는 그대로 허용한다.
+                if (v <= 1 && boxEnd - body >= offset + 36) {
+                    int m = body + offset;
+                    int a = (int) u32(d, m), b = (int) u32(d, m + 4);
+                    int c = (int) u32(d, m + 12), e = (int) u32(d, m + 16);
+                    if (u32(d, m + 8) == 0 && u32(d, m + 20) == 0 && u32(d, m + 32) == 0x40000000) {
+                        if (a == 0 && e == 0 && b == -c && Math.abs(b) == 65536) ctx.turns = b > 0 ? 1 : 3;
+                        else if (a == -65536 && e == a && b == 0 && c == 0) ctx.turns = 2;
+                    }
+                }
             } else if ("mdhd".equals(t) && ctx != null) {
                 need(body, 24, boxEnd);
                 int v = d.get(body);
