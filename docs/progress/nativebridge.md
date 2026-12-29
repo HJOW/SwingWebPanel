@@ -46,3 +46,7 @@ JDK 6으로 Java 코드를 컴파일한다. JRE 6u45의 실제 회귀와 플랫�
 Windows SDK 10.0.26100.0의 mfapi.h, mfreadwrite.h와 Microsoft의 [MFTEnumEx](https://learn.microsoft.com/en-us/windows/win32/api/mfapi/nf-mfapi-mftenumex), [MFCreateSourceReaderFromByteStream](https://learn.microsoft.com/en-us/windows/win32/api/mfreadwrite/nf-mfreadwrite-mfcreatesourcereaderfrombytestream)를 참고했다(2026-12-29 tools/webfetch, Zulu 25). mfplat.dll과 mfreadwrite.dll은 시스템 디렉터리에서 미디어 요청 시에만 열고 실패하면 비디오 가용성만 0으로 둔다.
 
 Windows x64 JRE 6u45에서 MFTEnumEx로 두 번 열거한 비트 값은 893이었다. 하위 비트부터 H.264, HEVC, VP8, VP9, AV1, AAC, Opus, Vorbis, MP3, FLAC 순이다. HEVC와 Vorbis는 열거되지 않았다. 등록 정보는 컨테이너·프로파일별 실제 재생을 보장하지 않는다. 두 DLL을 dumpbin /dependents로 검사해 ole32.dll과 KERNEL32.dll만 정적으로 필요한 것을 확인했다. ARM64 실행과 미디어 기능이 빠진 Windows의 동작은 미확인이다.
+
+## P69-02-a1 Windows 표본 (2026-12-29)
+
+[Sink Writer 문서](https://learn.microsoft.com/en-us/windows/win32/medfound/tutorial--using-the-sink-writer-to-encode-video), [위치 지정](https://learn.microsoft.com/en-us/windows/win32/api/mfreadwrite/nf-mfreadwrite-imfsourcereader-setcurrentposition), [RGB32 변환](https://learn.microsoft.com/en-us/windows/win32/medfound/mf-source-reader-enable-video-processing)을 tools/webfetch(Zulu 25)로 확인했다. [생성 방법](../../nativebridge/README.md)에 따라 Windows x64에서 colors.mp4 2,637바이트, pulses.mp4 24,412바이트를 만들었다. 두 파일은 주어진 URL이나 타인의 영상·음악을 사용하지 않고 테스트 코드로 생성한다.

@@ -14,3 +14,7 @@ sh nativebridge/build.sh
 ```
 
 두 스크립트는 `src/main/resources/native/`의 해당 OS 파일만 갱신합니다. 소스 변경 뒤에는 영향을 받는 모든 대상을 다시 빌드하십시오. Maven은 네 파일의 SHA-256 목록을 생성하고 JAR 안에서 경로·중복·헤더·해시를 검사합니다. 이 검사는 패키징 오류를 감지하며 배포자 인증은 별도로 필요합니다. 코덱은 포함하지 않습니다. [실기 조건과 검증 기록](../docs/progress/nativebridge.md)을 참고하십시오.
+
+## Windows 재생 시험 자료
+
+Windows x64에서 `nativebridge\fixtures.bat`을 실행하면 설치된 Media Foundation 인코더를 사용해 `nativebridge/build/fixtures/` 아래에 160×96, 30fps, 2초 H.264 표본 두 개를 만듭니다. `colors.mp4`는 무음이고 `pulses.mp4`는 48kHz 스테레오 AAC의 왼쪽 채널에 시험 펄스 두 개를 넣습니다. 영상은 1초 지점에서 빨강에서 파랑으로 바뀝니다. 시험용 실행 파일과 자료는 제품에 포함하지 않습니다.

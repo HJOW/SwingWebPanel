@@ -200,7 +200,8 @@ public final class SourceCheck {
         int dot = name.lastIndexOf('.');
         String ext = dot < 0 ? "" : name.substring(dot + 1);
         // 전용 소스와 플랫폼별 내장 라이브러리만 허용한다. 나머지 확장자도 경로를 검사한다.
-        boolean bridgeSource = path.matches("nativebridge/src/main/native/(common|windows|linux)/[A-Za-z0-9_-]+[.](c|cpp|h|hpp)");
+        boolean bridgeSource = path.matches("nativebridge/src/main/native/(common|windows|linux)/[A-Za-z0-9_-]+[.](c|cpp|h|hpp)")
+                || path.equals("nativebridge/src/test/native/windows/media_fixture.cpp");
         boolean bridgeLibrary = path.matches("nativebridge/src/main/resources/native/(windows-(x64|arm64)/swpbridge[.]dll"
                 + "|linux-(x64|arm64)/libswpbridge[.]so)");
         boolean restricted = path.startsWith("nativebridge/src/main/native/") || path.startsWith("nativebridge/src/main/resources/native/");

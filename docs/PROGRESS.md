@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P69-02-a1 (2026-12-29) ===
+
+현재 작업 번호: P69-02-a1
+
+완료한 내용: Windows의 설치된 Media Foundation 인코더로 무음·오디오 포함 H.264 시험 표본을 만드는 경로를 추가했다.
+
+변경 파일: nativebridge/{fixtures.bat,src/test/native/windows/media_fixture.cpp,README.md}, tools/sourcecheck/{AGENTS.md,README.md,SourceCheck,SelfTest}, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: nativebridge/fixtures.bat 성공, colors.mp4 2,637바이트와 pulses.mp4 24,412바이트 생성. sourcecheck build.bat, run.bat --selftest 통과, nativebridge tools/sourcecheck 32개 위반 0.
+
+미해결 사항: 시험 자료는 무시되는 build 아래에만 있다. 실제 출력 화소와 PCM 대조는 다음 작업에서 수행한다.
+
+다음 작업 번호: P69-02-a2.
+
 === P69-01-a (2026-12-29) ===
 
 현재 작업 번호: P69-01-a
@@ -11164,6 +11178,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P69-02-a1 | Windows의 설치된 Media Foundation 인코더로 무음·오디오 포함 H.264 시험 표본을 만드는 경로를 추가했다.
 
 - 2026-12-29 | P69-01-a | Windows의 Media Foundation 라이브러리를 동적으로 열어 영상·음성 디코더 10종의 등록을 조회했다.
 

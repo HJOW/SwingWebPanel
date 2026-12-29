@@ -128,6 +128,7 @@ final class SelfTest {
         write(dir, loader, code);
         write(dir, base + "native/common/bridge.h", "/* header */");
         write(dir, base + "native/windows/media.cpp", "/* source */");
+        write(dir, "nativebridge/src/test/native/windows/media_fixture.cpp", "/* system encoder test */");
         write(dir, base + "native/linux/media.c", "/* source */");
         // 두 운영체제의 두 아키텍처를 모두 확인한다.
         for (String arch : new String[] { "x64", "arm64" }) {
@@ -135,11 +136,12 @@ final class SelfTest {
             write(dir, binary + "linux-" + arch + "/libswpbridge.so", "ELF");
         }
         String clean = capture(dir, "nativebridge");
-        if (clean.indexOf("0 violation(s) in 8 file(s)") < 0) {
+        if (clean.indexOf("0 violation(s) in 9 file(s)") < 0) {
             err.println(clean);
             return false;
         }
-        String[] bad = { binary + "windows-arm64/swpbridge.so", binary + "linux-x86/libswpbridge.so",
+        String[] bad = { "nativebridge/src/test/native/windows/other.cpp",
+                binary + "windows-arm64/swpbridge.so", binary + "linux-x86/libswpbridge.so",
                 base + "native/common/extra.exe", "tools/nativebridge/src/main/native/linux/media.c",
                 "browser/src/main/resources/native/windows-x64/swpbridge.dll", base + "native/windows/source.txt" };
         // 허용 위치 밖과 잘못된 파일 형식을 따로 검사한다.

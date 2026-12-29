@@ -12,7 +12,9 @@
 - 모든 반복문의 한국어 설명 주석
 - 플랫폼 기본 인코딩에 기대는 파일 입출력
 
-P68-02 예외는 저장소 루트의 `nativebridge/src/main/` 아래에만 적용됩니다. `native/{common,windows,linux}/` 바로 아래의 C/C++ 소스와 헤더(c, cpp, h, hpp), `resources/native/windows-{x64,arm64}/swpbridge.dll`과 `resources/native/linux-{x64,arm64}/libswpbridge.so`를 허용합니다. `java/org/duckdns/hjow/swingwebpanel/nativebridge/NativeBridgeLoader.java`에서만 JNI 메서드와 `System.load`를 허용합니다. 다른 API 검사와 Java 6 검사는 그대로 적용합니다. 이 경로 검사는 바이너리 내용이나 기계 형식을 검증하지 않습니다.
+P68-02 예외는 저장소 루트의 `nativebridge/src/main/` 아래에 적용됩니다. `native/{common,windows,linux}/` 바로 아래의 C/C++ 소스와 헤더(c, cpp, h, hpp), `resources/native/windows-{x64,arm64}/swpbridge.dll`과 `resources/native/linux-{x64,arm64}/libswpbridge.so`를 허용합니다. `java/org/duckdns/hjow/swingwebpanel/nativebridge/NativeBridgeLoader.java`에서만 JNI 메서드와 `System.load`를 허용합니다. 다른 API 검사와 Java 6 검사는 그대로 적용합니다. 이 경로 검사는 바이너리 내용이나 기계 형식을 검증하지 않습니다.
+
+P69-02-a1의 Windows 시스템 인코더 시험은 `nativebridge/src/test/native/windows/media_fixture.cpp` 한 파일만 허용합니다. 다른 네이티브 시험 파일은 거부합니다.
 
 ## 사용법
 
