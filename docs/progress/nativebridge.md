@@ -428,3 +428,11 @@ Windows AMD Radeon ES 3에서 가변 RGBA8의 2~4단계만 채우고 8×8을 2×
 ### P74-04-b2c2 반복문 전체 원본 (2026-12-29)
 
 Windows x64 JRE 6u45의 SDK 2.0.0 loopwide180에서 페이지마다 600초까지 대기해 shaderloop_for 8,002,103개, shaderloop_while 8,002,103개, shaderloop_do_while 7,752,042개 보고가 모두 통과했다. 전체 소요 시간은 1,091,720ms였다. 이는 부모 시험 콜백의 집계이며 고유한 셰이더 수가 아니다. ES 1.00의 상수 반복 전개와 달리 ES 3.00은 조건과 부작용을 보존하고 셰이더 실행당 3,072회로 반복을 제한한다. 더 긴 입력의 결과는 다를 수 있다.
+
+### P74-04-b2e1 페이지 대기와 작업 제한 (2026-12-29)
+
+Windows x64 6u45에서 many-draw-calls, multisample-corruption, out-of-bounds-uniform-array-access, uniform-default-values의 원본 프레임을 페이지당 최대 420초 대기로 재실행했다. 1.0.4 long1183과 2.0.0 long2185에서 각각 4/4 통과했다. 제품 작업 한도 변경은 없다.
+
+기본 WebGLConformanceTest는 원본을 프레임에 띄우고 SDK 행으로 기록한다. 진단용 `-Dswp.khronos.diagnosticTaskMs=120000`을 별도로 지정하면 해당 루프백 주소를 최상위 문서로 열고 첫 스크립트 바로 앞에 결과 수신 스크립트를 삽입한다. 원본 ZIP과 시험 스크립트 본문은 변경하지 않는다. 이 변형은 문서 구조와 실행 제한이 다르므로 DIAGNOSTIC 행으로 분리하고 기본 결과에 합산하지 않는다. 지정 가능 범위는 1~600000ms다.
+
+2.0.0 task189b에서 vector-dynamic-indexing 15개와 fbocolorbuffer/tex2d_04 1,877,641개가 진단 조건으로 통과했다. uninitialized-test-2는 state184 프레임에서 44개 뒤 시간 초과, finaldata189 원본과 task189b·task189d 진단에서 47개 뒤 2억 단계 한도에 도달했다. 스크립트가 끝나지 않아 successfullyParsed 검사가 실패했으며 나머지 초기화 결과를 추정하지 않는다.

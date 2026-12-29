@@ -27,6 +27,12 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
     /** Matching cases in harness order. / 시험 순서에 맞춘 대상 목록이다. */
     private final List<String> cases = new ArrayList<String>();
 
+    /** Top-level task limit for separate diagnostics, zero for original frame tests.
+     * 진단 전용 최상위 작업 한도다. 0이면 원본 프레임 시험이다. */
+    private final long taskMillis = Long.getLong("swp.khronos.diagnosticTaskMs", 0L).longValue();
+    /** Only the selected page receives the diagnostic receiver. / 선택한 페이지에만 진단 수신부를 넣는다. */
+    private volatile String diagnostic;
+
     /** Creates a suite. / 시험 모음을 만든다. */
     public WebGLConformanceTest() { }
 
@@ -93,6 +99,13 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
         String name = request.path.substring(1);
         byte[] data = read(name);
         if (data == null) return new Response(404);
+        if (name.equals(diagnostic)) {
+            // 보조 진단에만 원본 스크립트 앞에 보고 수신부를 넣는다. SDK 압축 파일과 시험 스크립트는 그대로 둔다.
+            String html = new String(data, "UTF-8");
+            int at = html.indexOf("<script");
+            if (at < 0) return new Response(400);
+            return Response.html(html.substring(0, at) + receiver() + html.substring(at));
+        }
         String type = name.endsWith(".html") ? "text/html; charset=UTF-8"
                 : name.endsWith(".js") ? "application/javascript; charset=UTF-8"
                 : name.endsWith(".css") ? "text/css" : name.endsWith(".png") ? "image/png"
@@ -147,19 +160,22 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
         }
     }
 
-    /** Receives the standard Khronos results from the test frame.
-     * 시험 프레임이 보내는 Khronos 결과를 받는다.
+    /** Creates a loopback test address. / 루프백 시험 주소를 만든다.
      * @param path SDK test / SDK 시험
-     * @return outer harness / 외부 시험 페이지 */
-    private String parent(String path) {
-        String url = "/" + path.replace("&", "&amp;").replace("'", "&#39;").replace(" ", "%20");
+     * @return path and options / 경로와 선택값 */
+    private String address(String path) {
+        String url = "/" + path.replace(" ", "%20");
         // 공통 시험의 기본 컨텍스트도 SDK의 버전 선택 규칙에 맞춘다.
-        if (version >= 20000) url += (url.indexOf('?') < 0 ? "?" : "&amp;") + "webglVersion=2";
-
-
+        if (version >= 20000) url += (url.indexOf('?') < 0 ? "?" : "&") + "webglVersion=2";
         // SDK 자체 옵션으로 통과한 검사마다 생성하는 DOM 노드를 생략할 수 있다.
-        if (Boolean.getBoolean("swp.khronos.quiet")) url += (url.indexOf('?') < 0 ? "?" : "&amp;") + "quiet=1";
-        return "<!doctype html><script>var passed=0,failed=0,skipped=0,first='',done=false;"
+        if (Boolean.getBoolean("swp.khronos.quiet")) url += (url.indexOf('?') < 0 ? "?" : "&") + "quiet=1";
+        return url;
+    }
+
+    /** Receives SDK reports in a private scope. / 독립 범위에서 SDK 보고를 받는다.
+     * @return callback script / 콜백 스크립트 */
+    private String receiver() {
+        return "<script>(function(){var passed=0,failed=0,skipped=0,first='',done=false;"
                 + "window.webglTestHarness={reportResults:function(path,ok,msg,skip){"
                 + "if(skip)skipped++;else if(ok)passed++;else{failed++;if(first.length<3500)first+=(first?' | ':'')+String(msg).slice(0,260)}"
                 + "var n=passed+failed+skipped;if(!done&&(!ok||n<32||n%100==0||n<1000&&n%8==0))"
@@ -170,7 +186,7 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
                 + "h=f.contentDocument.getElementsByTagName('h3');for(var i=0;i<h.length&&i<64&&first.length<1200;i++)"
                 + "if(h[i].textContent.indexOf('FAIL:')===0)first+=' | '+h[i].parentNode.textContent.slice(0,400)}catch(e){}"
                 + "document.title=(failed?'FAIL':skipped?'SKIP':passed?'PASS':'EMPTY')+' '+passed+' '+failed+' '+skipped+' '+first}};"
-                + "</script><iframe width='640' height='480' src='" + url + "'></iframe>";
+                + "})();</script>";
     }
 
     /** Loads a single isolated frame and waits for its completion callback.
@@ -182,8 +198,24 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
      * @throws Exception on cancellation / 취소 시 */
     private String run(TestHttpServer server, String path, int index) throws Exception {
         String route = "/case-" + index;
-        server.routeFixed(route, Response.html(parent(path)));
-        SwingWebPanel panel = new SwingWebPanel();
+        String url = address(path);
+        if (taskMillis == 0) {
+            String src = url.replace("&", "&amp;").replace("'", "&#39;");
+            server.routeFixed(route, Response.html("<!doctype html>" + receiver()
+                    + "<iframe width='640' height='480' src='" + src + "'></iframe>"));
+        } else {
+            route = url;
+            diagnostic = path.split("[?]", 2)[0];
+        }
+        final String local = server.url(route);
+        SwingWebPanel panel = taskMillis == 0 ? new SwingWebPanel() : new SwingWebPanel() {
+            /** Extends only the selected local document. / 선택한 로컬 문서의 한도만 늘린다.
+             * @param url final address / 최종 주소
+             * @return limit in milliseconds / 밀리초 한도 */
+            protected long getScriptTaskTimeLimitMillis(String url) {
+                return local.equals(url) ? taskMillis : super.getScriptTaskTimeLimitMillis(url);
+            }
+        };
         final StringBuffer error = new StringBuffer();
         try {
             panel.addConsoleListener(new ConsoleListener() {
@@ -198,16 +230,18 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
             });
             panel.setVideoModuleEnabled(Boolean.getBoolean("swp.khronos.video"));
             panel.setSize(800, 600);
-            panel.setPage(server.url(route));
+            panel.setPage(local);
             long end = System.nanoTime() + Long.getLong("swp.khronos.ms", 15000L).longValue() * 1000000L;
             // 제목은 부모의 완료 콜백에서만 기록한다.
             while (System.nanoTime() < end) {
                 String title = panel.getTitle();
-                if (title.length() > 0 && !title.startsWith("RUN ")) return title.startsWith("PASS ") ? title : title + " " + error;
+                if (title.startsWith("PASS ")) return title;
+                if (title.startsWith("FAIL ") || title.startsWith("SKIP ") || title.startsWith("EMPTY ")) return title + " " + error;
                 Thread.sleep(25);
             }
             return "TIMEOUT " + panel.getTitle() + " " + panel.getStatusText() + " " + error;
         } finally {
+            diagnostic = null;
             panel.disposeKeepingStorage();
         }
     }
@@ -218,6 +252,7 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
     public void testBridgeKhronos() throws Exception {
         String path = System.getProperty("swp.khronos.zip");
         if (path == null) Check.skip("Set swp.khronos.zip to the pinned WebGL archive");
+        if (taskMillis < 0 || taskMillis > 600000) throw new IllegalArgumentException("diagnosticTaskMs");
         version = number(System.getProperty("swp.khronos.version", "1.0.3"));
         Pattern pattern = Pattern.compile(System.getProperty("swp.khronos.cases", ".*"));
         sdk = new ZipFile(new File(path));
@@ -229,7 +264,7 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
             server.start();
             System.out.println("Khronos version=" + version + " total=" + cases.size()
                     + " quiet=" + Boolean.getBoolean("swp.khronos.quiet")
-                    + " video=" + Boolean.getBoolean("swp.khronos.video"));
+                    + " video=" + Boolean.getBoolean("swp.khronos.video") + " diagnosticTaskMs=" + taskMillis);
             boolean inventory = Boolean.getBoolean("swp.khronos.list");
             int start = Integer.getInteger("swp.khronos.start", 0).intValue();
             int stop = Integer.getInteger("swp.khronos.stop", cases.size()).intValue();
@@ -245,7 +280,7 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
                 selected++;
                 System.out.println("START " + index + " " + name);
                 String result = run(server, name, selected).replace('\n', ' ').replace('\r', ' ');
-                System.out.println("SDK " + name + " " + result);
+                System.out.println((taskMillis == 0 ? "SDK " : "DIAGNOSTIC ") + name + " " + result);
                 if (result.startsWith("PASS ")) passed++;
             }
             if (inventory) Check.skip("List only");
