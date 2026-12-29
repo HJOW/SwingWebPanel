@@ -5,6 +5,8 @@ import org.duckdns.hjow.swingwebpanel.js.JsRealm;
 import org.duckdns.hjow.swingwebpanel.js.dom.DomBridge;
 import org.duckdns.hjow.swingwebpanel.js.host.canvas.CanvasBindings;
 import org.duckdns.hjow.swingwebpanel.js.host.canvas.CanvasSurface;
+import org.duckdns.hjow.swingwebpanel.js.host.canvas.CanvasImage;
+import org.duckdns.hjow.swingwebpanel.js.host.canvas.ImageBitmapValue;
 import org.duckdns.hjow.swingwebpanel.js.host.canvas.OffscreenCanvasValue;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredClone;
 import org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredCloneException;
@@ -64,6 +66,8 @@ final class PortTransfer implements StructuredClone.TransferHandler, StructuredC
      * @return the end of the channel, or null if the object is not a port / 채널의 끝. 포트가 아니면 null
      */
     public Object prepare(JsObject object) {
+        ImageBitmapValue bitmap = (ImageBitmapValue) DomBridge.targetOf(object, ImageBitmapValue.class);
+        if (bitmap != null) return canvases().prepareBitmap(bitmap);
         OffscreenCanvasValue value = (OffscreenCanvasValue) DomBridge.targetOf(object, OffscreenCanvasValue.class);
         if (value != null) return canvases().prepareTransfer(value);
         PortTarget port = (PortTarget) DomBridge.targetOf(object, PortTarget.class);
@@ -87,6 +91,10 @@ final class PortTransfer implements StructuredClone.TransferHandler, StructuredC
      * @param payload the end of the channel / 채널의 끝
      */
     public void commit(JsObject object, Object payload) {
+        if (payload instanceof CanvasImage) {
+            ((ImageBitmapValue) DomBridge.targetOf(object, ImageBitmapValue.class)).close();
+            return;
+        }
         if (payload instanceof CanvasSurface) {
             canvases().commitTransfer((OffscreenCanvasValue) DomBridge.targetOf(object, OffscreenCanvasValue.class));
             return;
@@ -108,6 +116,7 @@ final class PortTransfer implements StructuredClone.TransferHandler, StructuredC
      * @return the wrapper of the new port / 새 포트의 래퍼
      */
     public JsObject receive(JsRealm realm, Object payload) {
+        if (payload instanceof CanvasImage) return canvases().receiveBitmap((CanvasImage) payload);
         if (payload instanceof CanvasSurface) return canvases().receiveTransfer((CanvasSurface) payload);
         PortTarget port = new PortTarget(context);
         port.bind((PortCore) payload);

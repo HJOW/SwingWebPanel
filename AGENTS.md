@@ -3473,6 +3473,9 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
                 - [ ] P73-05-b5d6b3c2. OffscreenCanvas에서 ImageBitmap 전달과 손실 복원, 재로드·워커 해제 페이지를 다시 대조하고 남은 차이를 추적한다.
                   - [x] P73-05-b5d6b3c2a. 복원 검사에서 요구한 OES_texture_float의 장치 탐지와 입력 검증을 `surface.c`, `WebGLTextures`, `WebGLFramebuffers` 및 `WebGLContext`에 연결한다. Float32Array·DOM 입력, 선형 필터 제한, 확장 재요청과 장치 미지원 경로를 확인한다. 확장 활성 전 거부 및 장치별 탐지를 검증했다. 실물 미지원 장치 대조는 P75-04에 남긴다.
                   - [ ] P73-05-b5d6b3c2b. `OffscreenBindings` 및 워커 메시지 처리에서 ImageBitmap 전송·분리와 페이지 해제 시험을 보완하고 원본 미완료 결과를 재실행한다.
+                    - [x] P73-05-b5d6b3c2b1. `Messages`, `PortTransfer`, `CanvasBindings`에서 ImageBitmap의 원자적 전달과 거부를 `WorkerCanvasTest`로 검사한다.
+                    - [ ] P73-05-b5d6b3c2b2. `FrameSet`, `FrameContext`에서 iframe의 같은 src 재지정 시 이전 문서를 정리하고 다시 로드한다. context-release의 워커 유무 원본과 프레임 회귀를 확인한다.
+                    - [ ] P73-05-b5d6b3c2b3. OffscreenCanvas 원본의 연속 생성과 중첩 워커에서 전달·종료 시 장치와 스레드 소유권을 확인한다. 기존 자원 한도를 유지하며 전송 이후 미완료를 추적한다.
         - [ ] P73-05-b5d7. `WebGLPrograms`, `WebGLUniforms`, `WebGLShaderLoops`에서 glsl·ogles·programs·uniforms·deqp 영역을 재실행하고 실패하는 소스와 오류 판정별로 보완한다.
         - [ ] P73-05-b5d8. `WebGLTextures`, `WebGLPixels`에서 textures·reading 영역의 DOM 입력, 자료형과 복사·되읽기를 검증한다. 소스별 원본 화소와 대조한다.
         - [ ] P73-05-b5d9. `WebGLState`, `WebGLContext`와 실행기에서 extensions·rendering·misc·more 등 나머지 페이지의 실패와 미완료를 대조한다. 전체 재실행 표를 보존하고 검증 범위를 갱신한다.

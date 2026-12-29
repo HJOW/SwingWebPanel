@@ -9,6 +9,39 @@ public final class WorkerCanvasTest {
     /** Creates the suite. / 시험 모음을 만든다. */
     public WorkerCanvasTest() { }
 
+    /** Verifies bitmap transfer, getter revalidation and identity in the worker.
+     * 워커 비트맵 전달, 접근자 실행 후 재검증과 객체 동일성을 확인한다.
+     * @throws Exception on load errors / 로딩 오류 시 */
+    public void testWorkerCanvasBitmapTransfer() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            server.routeFixed("/bitmap.js", WorkerTestSupport.js("onmessage=function(e){var b=e.data.b;"
+                    + "postMessage({b:b,same:b===e.data.x,ports:e.ports.length},[b]);postMessage(b.width)}"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<script>var w=new Worker('/bitmap.js');"
+                    + "function attempt(v,t){try{w.postMessage(v,t);return 'sent'}catch(e){return e.name}}"
+                    + "var c=new OffscreenCanvas(3,2),g=c.getContext('2d');g.fillStyle='red';g.fillRect(0,0,3,2);"
+                    + "var b=c.transferToImageBitmap(),a=c.transferToImageBitmap(),buf=new ArrayBuffer(7);"
+                    + "var obj={get p(){a.close();return 1}},v=[attempt(b,[b,b]),attempt(obj,[buf,b,a]),"
+                    + "buf.byteLength,b.width,attempt(a,[a])];"
+                    + "w.onmessage=function(e){if(typeof e.data==='number'){sessionStorage.done='w'+e.data;w.terminate();return}"
+                    + "var r=e.data.b;g.drawImage(r,0,0);sessionStorage.pixels=[r instanceof ImageBitmap,r.width,r.height,"
+                    + "e.data.same,e.data.ports,e.ports.length,g.getImageData(1,1,1,1).data[0]].join(',')};"
+                    + "v.push(attempt({b:b,x:b},[b]),b.width,attempt(b,[b]));sessionStorage.errors=v.join(',')</script>"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            Check.equal("DataCloneError,DataCloneError,7,3,DataCloneError,sent,0,DataCloneError",
+                    WorkerTestSupport.await(panel, "errors"), "sender and atomic validation");
+            Check.equal("true,3,2,true,0,0,255", WorkerTestSupport.await(panel, "pixels"), "returned bitmap pixels");
+            Check.equal("w0", WorkerTestSupport.await(panel, "done"), "worker detached");
+        } finally {
+            panel.disposeKeepingStorage();
+            server.stop();
+        }
+    }
+
+
+
     /** Checks revalidation, detachment, return transfer and port ordering.
      * 재검증, 분리, 반환 전달과 포트 순서를 확인한다.
      * @throws Exception on load errors / 로딩 오류 시 */

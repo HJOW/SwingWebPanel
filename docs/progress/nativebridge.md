@@ -249,3 +249,8 @@ Windows SDK 1.0.4 oes-vertex-array-object 및 bufferData 100개 검사, context�
 
 [OES_texture_float](https://registry.khronos.org/webgl/extensions/OES_texture_float/)와 [OES_texture_float_linear](https://registry.khronos.org/webgl/extensions/OES_texture_float_linear/)를 참고했다(2026-12-29 조회, 고정 SDK의 extensions 디렉터리). 장치의 ES 버전과 확장 이름을 확인한 뒤 컨텍스트별 활성화를 요구한다. RGBA, RGB, LUMINANCE_ALPHA, LUMINANCE, ALPHA 입력의 한도는 화소당 16바이트로 계산한다. ALPHA의 FLOAT 질감이 Windows 장치에서 INVALID_OPERATION을 반환해 (0,0,0,A)로 저장한다. WEBGL_color_buffer_float 미지원으로 FLOAT 색 부착은 불완전한 것으로 판정한다. 실수 밉맵 자동 생성 미지원.
 Windows 6u45에서 SDK oes-texture-float, oes-vertex-array, context-lost 선택식에 해당한 14페이지 1,305개 검사 모두 통과했다. 창과 워커의 손실·복원 포함이다. Windows와 WSLg 장치 모두 FLOAT를 지원했으며, 확장 활성화 전 거부와 선형 필터 별도 요청을 확인했다. 실물 미지원 장치에서의 반환은 미확인이다.
+
+### P73-05-b5d6b3c2b1 ImageBitmap 메시지 전달
+
+[HTML Living Standard ImageBitmap](https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html) 2026-12-21 판(최종 URL 동일, 2026-12-29 tools/webfetch JRE 25 조회). 닫힌 비트맵이나 origin-clean 표시가 없는 그림은 전달하지 않는다. 직렬화 중 접근자 실행 뒤 다시 검사하고 전달 목록 전체가 성공하면 원본을 분리한다. 수신한 비트맵은 MessageEvent.ports에 넣지 않는다. 전달 목록 없는 일반 복제는 여기서 구현하지 않았다.
+WorkerCanvasTest.testWorkerCanvasBitmapTransfer에서 2D 왕복, 참조 동일성, 송신자 분리와 오류 시 다른 항목 유지를 확인했다. 원본 SDK의 48개 순차·워커·중첩 워커 조합은 아직 시간 초과와 DataCloneError가 발생해 별도로 추적한다.

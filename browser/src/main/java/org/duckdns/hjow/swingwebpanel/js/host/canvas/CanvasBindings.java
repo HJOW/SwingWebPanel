@@ -338,6 +338,31 @@ public final class CanvasBindings implements CanvasSource {
         }
     }
 
+    /** Checks a transferable bitmap without detaching its sender.
+     * 송신자를 분리하지 않고 전달할 비트맵을 확인한다.
+     * @param bitmap original wrapper target / 원본 래퍼 대상
+     * @return immutable transferable pixels / 전달할 불변 화소 */
+    public CanvasImage prepareBitmap(ImageBitmapValue bitmap) {
+        CanvasImage image = bitmap.image();
+        if (image == null || !image.isOriginClean()) {
+            throw new org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredCloneException("Detached or tainted ImageBitmap");
+        }
+        return image;
+    }
+
+    /** Wraps a transferred picture in its destination realm.
+     * 전송된 그림에 수신 영역의 래퍼를 지정한다.
+     * @param image transferred pixels / 전달한 화소
+     * @return local wrapper / 수신 래퍼 */
+    public JsObject receiveBitmap(CanvasImage image) {
+        if (disposed || !image.isOriginClean() || bridge.getInterface("ImageBitmap") == null) {
+            throw new org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredCloneException("Unavailable ImageBitmap");
+        }
+        return bridge.wrap(new ImageBitmapValue(image));
+    }
+
+
+
     /** Checks whether the transfer can proceed without detaching the sender.
      * 보내는 쪽을 분리하지 않고 전달 가능 여부를 확인한다.
      * @param value sending wrapper target / 송신 래퍼 대상

@@ -53,10 +53,10 @@ final class Messages {
 
     /**
      * Reads the transfer list of a <code>postMessage</code> call: the array-like argument, or the <code>transfer</code> member of an options
-     * object. ArrayBuffers and <code>MessagePort</code> objects can be transferred; a duplicate entry or another object is a
+     * object. Buffers, ports, canvases and bitmaps can be transferred; a duplicate entry or another object is a
      * <code>DataCloneError</code>.
      * <p>
-     * <code>postMessage</code> 호출의 전달 목록을 읽는다: 배열 형태 인수 또는 옵션 객체의 <code>transfer</code> 멤버. ArrayBuffer 와
+     * <code>postMessage</code> 호출의 전달 목록을 읽는다: 배열 형태 인수 또는 옵션 객체의 <code>transfer</code> 멤버. 캔버스, 비트맵, ArrayBuffer 와
      * <code>MessagePort</code> 객체를 전달할 수 있으며 중복 항목이나 다른 객체는 <code>DataCloneError</code> 이다.
      *
      * @param ctx the sending context / 보내는 문맥
@@ -77,11 +77,12 @@ final class Messages {
         JsValue[] items = Ops.createListFromArrayLike(list);
         List<JsObject> out = new ArrayList<JsObject>();
         IdentityHashMap<JsObject, Boolean> seen = new IdentityHashMap<JsObject, Boolean>();
-        // 전달 목록의 항목은 중복 없는 ArrayBuffer 이거나 MessagePort 여야 한다.
+        // 전달 가능한 버퍼·포트·캔버스·비트맵만 중복 없이 받는다.
         for (int i = 0; i < items.length; i++) {
             boolean port = DomBridge.targetOf(items[i], PortTarget.class) != null;
             boolean canvas = DomBridge.targetOf(items[i], org.duckdns.hjow.swingwebpanel.js.host.canvas.OffscreenCanvasValue.class) != null;
-            if (!items[i].isObject() || !(port || canvas || items[i] instanceof ArrayBufferObject)) {
+            boolean image = DomBridge.targetOf(items[i], org.duckdns.hjow.swingwebpanel.js.host.canvas.ImageBitmapValue.class) != null;
+            if (!items[i].isObject() || !(port || canvas || image || items[i] instanceof ArrayBufferObject)) {
                 throw cloneError(ctx, "Value not transferable.");
             }
             JsObject o = (JsObject) items[i];

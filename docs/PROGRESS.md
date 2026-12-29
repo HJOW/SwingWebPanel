@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d6b3c2b1 (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d6b3c2b1
+
+완료한 내용: 워커 전달 목록의 ImageBitmap 검증과 분리, 수신 영역의 새 래퍼 생성을 지원한다.
+
+변경 파일: Messages, PortTransfer, CanvasBindings, WorkerCanvasTest, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: JRE 6 모듈 없는 Canvas 113/113, sourcecheck 4개 위반 0.
+
+미해결 사항: 원본 SDK context-release 2개 및 연속 ImageBitmap 전송 시험은 24초 한도에서 미완료.
+
+다음 작업 번호: P73-05-b5d6b3c2b2.
+
 === P73-05-b5d6b3c2a (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d6b3c2a
@@ -11990,6 +12004,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d6b3c2b1 | 워커 전달 목록의 ImageBitmap 검증과 분리, 수신 영역의 새 래퍼 생성을 지원한다.
 
 - 2026-12-29 | P73-05-b5d6b3c2a | 부동소수점 텍스처의 장치별 지원과 확장 활성화, 실수 입력 및 필터 검증을 구현했다.
 
