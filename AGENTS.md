@@ -3549,6 +3549,8 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [x] P75-01-a. `Settings`, `SettingsStoreTest`에서 구버전 파일, 비디오 설정 두 값과 독립 브리지 설정을 저장·재시작해 대조한다.
   - [x] P75-01-b. `SettingsDialog`, `BrowserTab`과 설정 창 시험에서 설정 취소·저장과 탭의 독립 설정을 확인한다. 모듈 유무와 브리지 비활성 시 로딩 여부를 확인한다.
 - [ ] P75-02. 사용 중 설정 변경을 기존 탭, 새 탭, iframe과 팝업에 적용한다. 이미 재생 중인 영상과 WebGL 컨텍스트는 P68-01의 수명 계약에 따라 전환한다. 두 설정의 네 조합에서 기존 `video` 사용 여부, 3D 요청 결과, 설정 보존과 재활성화를 실제 설정 창에서 확인한다.
+  - [x] P75-02-a. SettingsTest에서 실제 설정 대화 상자로 두 값을 바꾸고 기존 탭·새 탭·iframe·열린 팝업의 새 WebGL 및 H.264·VP8 기능 판정과 설정 저장을 네 조합으로 확인한다.
+  - [ ] P75-02-b. 같은 탭에서 브리지와 비디오를 끈 뒤 기존 WebGL 화소와 재생 중인 MP4의 시간·탐색을 검사하고, 다시 켠 뒤 새 컨텍스트와 재생이 가능한지 확인한다.
 - [x] P75-03. `desktopapp/pom.xml`, `src/assembly/dist.xml`, `dist.bat`·`dist.sh`에 선택 배포를 연결한다. 기본 및 모듈 포함 Windows zip·Linux tar.gz를 풀어 JAR 내용, 라이브러리 고지, 디코더 미동봉, 런처와 모듈 제거 후 실행을 확인한다.
   - [x] P75-03-a. `desktopapp/pom.xml`, `dist.xml`, `dist.bat`·`dist.sh`에서 기본 및 선택 빌드를 생성한다. 선택한 경우에만 lib에 독립 JAR 한 개가 있어야 한다.
   - [x] P75-03-b. 두 압축 형식을 풀어 네 내장 파일, 고지, 실행 스크립트와 JAR 제거 후 smoke를 대조하고 `docs/progress/dist.md`에 실제 환경을 기록한다.

@@ -367,6 +367,113 @@ public class SettingsTest extends WindowCase {
         });
     }
 
+    /** Commits both settings from the displayed modal dialog and reloads their saved values.
+     * 표시 중인 모달 대화 상자에서 두 설정을 저장하고 파일의 값을 다시 읽는다.
+     * @param bridge allow native services / 네이티브 서비스 허용 여부
+     * @param video enable playback / 재생 활성화 여부
+     * @throws Exception on Swing failure / Swing 실패 시 */
+    private void chooseMedia(final boolean bridge, final boolean video) throws Exception {
+        onEdt(new Runnable() {
+            /** Shows the dialog without disturbing the active application. / 사용 중인 앱에 방해되지 않게 대화 상자를 표시한다. */
+            public void run() {
+                final SettingsDialog dialog = window.showSettings();
+                dialog.setLocation(-4000, -4000);
+                dialog.setFocusableWindowState(false);
+                final boolean[] applied = { false };
+                javax.swing.SwingUtilities.invokeLater(new Runnable() {
+                    /** Changes both checkboxes while the modal loop is running. / 모달 루프가 실행되는 동안 두 체크 상자를 바꾼다. */
+                    public void run() {
+                        try {
+                            AbstractButton b = button(dialog, Settings.NATIVE_BRIDGE);
+                            AbstractButton v = button(dialog, Settings.VIDEO_PLAYBACK);
+                            if (!dialog.isShowing() || b == null || v == null || !v.isEnabled()) return;
+                            if (b.isSelected() != bridge) b.doClick(0);
+                            if (v.isSelected() != video) v.doClick(0);
+                            dialog.accept();
+                            applied[0] = true;
+                        } finally {
+                            dialog.dispose();
+                        }
+                    }
+                });
+                dialog.setVisible(true);
+                Check.isTrue(applied[0], "modal settings applied");
+                Settings saved = restart().getSettings();
+                Check.equal(Boolean.valueOf(bridge), Boolean.valueOf(saved.getBoolean(Settings.NATIVE_BRIDGE)), "bridge saved");
+                Check.equal(Boolean.valueOf(video), Boolean.valueOf(saved.getBoolean(Settings.VIDEO_PLAYBACK)), "video saved");
+            }
+        });
+    }
+
+    /** Waits for a fresh document probe result. / 새 문서 검사 결과를 기다린다.
+     * @param panel target browser / 대상 브라우저
+     * @param expected title / 제목
+     * @throws Exception on interruption / 중단 시 */
+    private static void mediaTitle(final SwingWebPanel panel, final String expected) throws Exception {
+        boolean ready = TestPages.await(new TestPages.Condition() {
+            /** Reads the committed title. / 확정한 제목을 읽는다. */
+            public boolean holds() { return expected.equals(panel.getTitle()); }
+        });
+        Check.isTrue(ready, "expected " + expected + " got " + panel.getTitle());
+    }
+
+    /** Verifies live feature selection on a Windows GPU with both optional providers installed.
+     * 두 선택 공급자를 설치한 Windows GPU 환경에서 실시간 기능 선택을 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeLiveSettings() throws Exception {
+        if (skipped()) return;
+        if (!Boolean.getBoolean("swp.test.desktop.bridge")) Check.skip("Requires GPU, system H.264 and video JAR");
+        final String base = pages.startServer(0);
+        String probe = "function probe(){var c=document.createElement('canvas'),v=document.createElement('video');"
+                + "c.width=2;c.height=2;return [!!c.getContext('webgl'),!!v.canPlayType('video/mp4; codecs=avc1.42E01E'),"
+                + "!!v.canPlayType('video/webm; codecs=vp8')].join(',')}";
+        pages.serve("/embedded", "<script>" + probe + "</script>");
+        pages.serve("/root", "<iframe id=f src='/embedded'></iframe><script>" + probe
+                + ";window.onload=function(){document.title='ready'};onmessage=function(e){"
+                + "if(e.data==='open')window.open('/leaf','probe','width=250,height=180');"
+                + "else document.title=e.data+probe()+'|'+document.getElementById('f').contentWindow.probe()}</script>");
+        pages.serve("/leaf", "<title>leaf</title><script>" + probe
+                + ";onmessage=function(e){document.title=e.data+probe()}</script>");
+        final SwingWebPanel[] panels = new SwingWebPanel[3];
+        onEdt(new Runnable() {
+            /** Opens a tab containing an iframe. / iframe을 포함한 탭을 연다. */
+            public void run() {
+                app.getSettings().set(Settings.BLOCK_POPUPS, "false");
+                window.navigate(base + "/root");
+                panels[0] = window.getPanel();
+            }
+        });
+        mediaTitle(panels[0], "ready");
+        panels[0].postMessage("open", "*");
+        await(new TestPages.Condition() {
+            /** Records the actual popup browser. / 실제 팝업 브라우저를 기록한다. */
+            public boolean holds() {
+                if (window.getPopups().size() != 1) return false;
+                panels[1] = window.getPopups().get(0).getTab().getPanel();
+                return true;
+            }
+        }, "popup created");
+        mediaTitle(panels[1], "leaf");
+        // 두 기능을 모두 끈 뒤 한 기능씩 다시 켜서 네 조합과 재활성화를 확인한다.
+        for (int mode : new int[] { 0, 1, 2, 3 }) {
+            boolean bridge = (mode & 2) != 0, video = (mode & 1) != 0;
+            chooseMedia(bridge, video);
+            onEdt(new Runnable() {
+                /** Adds a fresh tab after applying the change. / 변경 적용 뒤 새 탭을 추가한다. */
+                public void run() { panels[2] = window.newTab(base + "/leaf", false).getPanel(); }
+            });
+            mediaTitle(panels[2], "leaf");
+            String value = bridge + "," + (bridge && video) + "," + video;
+            // 기존 탭, 같은 출처 프레임, 기존 팝업과 새 탭이 같은 조합을 보고해야 한다.
+            for (int i = 0; i < panels.length; i++) {
+                panels[i].postMessage("test" + mode, "*");
+                mediaTitle(panels[i], "test" + mode + value + (i == 0 ? "|" + value : ""));
+            }
+        }
+    }
+
+
+
     /** Applies the PDF preference to existing and new tabs only when the provider is present.
      * 공급자가 있을 때만 PDF 설정을 기존 탭과 새 탭에 적용한다.
      * @throws Exception on Swing failure / Swing 실패 시 */

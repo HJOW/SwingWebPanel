@@ -373,3 +373,7 @@ SwingWebPanel 쪽(계약 5.30):
   `NavigationBar`의 도구 모음에서 `super.addNotify()`가 끝난 뒤 Nimbus UI를 다시 설치해 처음 표시할 때도 같은 스타일을 적용한다.
 - `LookAndFeelTest.testNimbusNavigationAndTabsMatchNewWindow`는 같은 두 탭을 둔 창에서 탐색 도구 모음과 탭 줄의 픽셀을 비교한다. 수정 전 JRE 6u45에서 실패했고, 수정 후 JRE 6u45·8u202·Zulu 25에서 통과했다. JRE 6u45에서 다섯 룩앤필을 섞어 실행 중에 바꾼 15단계 모두 새로 연 창과 내용 영역 위쪽 120픽셀이 일치했다.
 - JRE 6u45 실제 창 확인: `tools/uicheck`로 테스트 프로필을 사용해 키보드로 설정의 "Content"에서 Nimbus를 선택하고 마우스로 "OK"를 눌렀다. 실행 JAR를 같은 프로필로 다시 시작해 설정에 Nimbus가 남아 있고, 탐색 버튼 영역과 탭 줄의 화면 캡처가 픽셀 단위로 일치함을 확인했다(`build/p31/laf-nimbus-ui/`).
+
+## P75-02-a 선택 모듈 설정 전환 (2026-12-29)
+
+Windows x64, JDK 6u45, AMD Radeon과 시스템 H.264에서 확인했다. `SettingsTest.testBridgeLiveSettings`는 `-Dswp.test.desktop.bridge=true`인 경우에만 실행한다. desktopapp의 target/classes와 target/test-classes, browser·video·별도 빌드한 nativebridge 및 engine의 tests JAR가 필요하다. 격리 프로필과 루프백 서버를 쓰며 창 포커스를 받지 않는 모달 설정 대화 상자의 두 체크 상자를 바꿔 저장한다. 팝업 및 iframe을 먼저 연 뒤 네 조합을 바꿀 때마다 기존 탭, iframe, 팝업과 새 탭의 WebGL 생성·H.264와 VP8의 canPlayType 결과 및 저장 파일을 검사한다. 비디오를 켠 채 브리지를 끄면 VP8만 가능하며 브리지만 켜면 WebGL만 가능했다.
