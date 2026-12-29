@@ -2381,6 +2381,34 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks task-local availability and visibility results across frames.
+     * 작업별 가용성과 다음 작업에서 확인하는 가시성 결과를 시험한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Query() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var q=g.createQuery(),k=g.ANY_SAMPLES_PASSED,a=g.QUERY_RESULT_AVAILABLE,r=[q instanceof WebGLQuery,g.isQuery(q)];"
+                    + "program(g,'void main(){color=vec4(1.);}');g.beginQuery(k,q);g.drawArrays(g.TRIANGLES,0,3);g.endQuery(k);g.finish();"
+                    + "r.push(g.getQueryParameter(q,a),g.getQueryParameter(q,a),g.getError());"
+                    + "function poll(){if(!g.getQueryParameter(q,a)){setTimeout(poll,5);return}r.push(g.getQueryParameter(q,g.QUERY_RESULT)>0);"
+                    + "g.beginQuery(k,q);g.deleteQuery(q);r.push(g.getQuery(k,g.CURRENT_QUERY)===null,g.isQuery(q),g.getError());"
+                    + "q=g.createQuery();g.beginQuery(k,q);g.endQuery(k);var l=g.getExtension('WEBGL_lose_context');"
+                    + "c.addEventListener('webglcontextlost',function(e){e.preventDefault();setTimeout(function(){l.restoreContext()},0)});"
+                    + "c.addEventListener('webglcontextrestored',function(){r.push(g.isQuery(q));g.beginQuery(k,q);r.push(g.getError());"
+                    + "document.title=r.join(',')});l.loseContext()}setTimeout(poll,5);}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,false,false,false,0,true,true,false,0,false,1282", result, "Query");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

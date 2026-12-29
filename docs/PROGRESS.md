@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-03-d1a (2026-12-29) ===
+
+현재 작업 번호: P74-03-d1a
+
+완료한 내용: 가시성과 변환 피드백 질의 객체 수명, 작업 큐 경계와 결과 확인을 구현했다.
+
+변경 파일: WebGLQueries, WebGLContext, surface.c, DLL·SO 4종, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: 네 대상 빌드. Windows JRE 6 및 Linux JRE 17 x64 BridgeWebGL2Query 각각 1/1, Windows Khronos 2.0.1 query169 일반 query 3/3 및 transform_feedback 124건 통과, sourcecheck 3개 및 diff 검사 통과.
+
+미해결 사항: offscreencanvas-query에서 전용 워커의 requestAnimationFrame 부재로 시간 초과. ARM64 실기 미확인.
+
+다음 작업 번호: P74-03-d1b.
+
 === P74-03-c3b (2026-12-29) ===
 
 현재 작업 번호: P74-03-c3b
@@ -13348,6 +13362,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-03-d1a | 가시성과 변환 피드백 질의 객체 수명, 작업 큐 경계와 결과 확인을 구현했다.
 
 - 2026-12-29 | P74-03-c3b | 기본 화면 안티앨리어싱 적용 뒤 WebGL 두 버전 회귀와 실제 Swing 창을 대조했다.
 

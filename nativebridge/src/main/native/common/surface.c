@@ -68,6 +68,9 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void, GenQueries, (int, unsigned *)) X(void, DeleteQueries, (int, const unsigned *)) \
+    X(void, BeginQuery, (unsigned, unsigned)) X(void, EndQuery, (unsigned)) \
+    X(void, GetQueryObjectuiv, (unsigned, unsigned, unsigned *)) \
     X(void, BlitFramebuffer, (int, int, int, int, int, int, int, int, unsigned, unsigned)) \
     X(void, GetInternalformativ, (unsigned, unsigned, unsigned, int, int *)) \
     X(void, RenderbufferStorageMultisample, (unsigned, int, unsigned, int, int)) \
@@ -138,6 +141,7 @@ typedef struct {
     unsigned outputs[256];
     int outputCount, outputBytes, outputLength[256];
     int d3d12, discard, paired, points, runs;
+    unsigned pointCorrection;
     int width, height, clipped;
     float color[4];
     unsigned char *rgba;
@@ -557,6 +561,8 @@ static int drawVertices(JNIEnv *env, Surface *s, int indexed, const jint *v, jby
             error = s->GetError();
         }
         if (!s->discard) s->Disable(0x8c89);
+        // 선으로 기록한 점은 한 쌍마다 기본 요소 한 개를 더 보고한다.
+        if (!error) s->pointCorrection += (unsigned)(count / 2) * (unsigned)instances;
         s->runs = instances;
         return (int)error;
     }
@@ -873,6 +879,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     unsigned object = (unsigned)v[0], param = (unsigned)v[1];
     int result = 0;
     const char *source = NULL;
+    if (op >= 151 && op <= 155 && !s->GenQueries) return 0x502;
     if (op >= 137 && op <= 142 && !s->GenSamplers) return 0x502;
     if (op >= 121 && op <= 127 && !s->TransformFeedbackVaryings) return 0x502;
     if (op == 17 && !s->GetFragDataLocation) return 0x502;
@@ -1139,6 +1146,29 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             break;
         case 55: case 56: return uploadTexture(env, s, op == 56, v, data, 0, 0);
         case 113: return v[8] ? uploadTexture(env, s, 0, v, data, (unsigned)v[8], 0) : 0x0500;
+        case 151: {
+            unsigned name = 0;
+            s->GenQueries(1, &name);
+            result = (int)name;
+            break;
+        }
+        case 152: s->DeleteQueries(1, &object); break;
+        case 153:
+            s->BeginQuery(object, param);
+            if (object == 0x8c88) s->pointCorrection = 0;
+            break;
+        case 154:
+            s->EndQuery(object);
+            if (object == 0x8c88) result = (int)s->pointCorrection;
+            s->Flush();
+            break;
+        case 155: {
+            if (param != 0x8866 && param != 0x8867) return 0x500;
+            unsigned value = 0;
+            s->GetQueryObjectuiv(object, param, &value);
+            result = (int)value;
+            break;
+        }
         case 137: {
             unsigned name = 0;
             s->GenSamplers(1, &name);
