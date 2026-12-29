@@ -110,6 +110,9 @@ public final class Settings {
     /** Key of whether pages may run scripts (<code>true</code> or <code>false</code>). / 페이지가 스크립트를 실행해도 되는지의 키(<code>true</code> 또는 <code>false</code>). */
     public static final String JAVASCRIPT = "javascript.enabled";
 
+    /** Permission for native graphics and system media. / 네이티브 그래픽과 시스템 미디어 사용 허용 키다. */
+    public static final String NATIVE_BRIDGE = "content.nativeBridge";
+
     /** Key of whether tabs may use the installed optional video provider. / 탭이 설치된 선택 비디오 공급자를 사용할지 여부의 키. */
     public static final String VIDEO_PLAYBACK = "media.videoPlayback";
 
@@ -206,6 +209,7 @@ public final class Settings {
         DEFAULTS.put(FONT_SIZE, "16");
         DEFAULTS.put(FONT_MONOSPACE_SIZE, "13");
         DEFAULTS.put(JAVASCRIPT, "true");
+        DEFAULTS.put(NATIVE_BRIDGE, "true");
         DEFAULTS.put(VIDEO_PLAYBACK, "true");
         DEFAULTS.put(PDF_VIEWING, "true");
         DEFAULTS.put(CONTENT_SECURITY_POLICY, "");

@@ -333,6 +333,40 @@ public class SettingsTest extends WindowCase {
         });
     }
 
+    /** Exercises the bridge checkbox independently of the saved video choice.
+     * 기존 비디오 설정과 독립적으로 브리지 체크 상자를 검증한다.
+     * @throws Exception on Swing failure / Swing 실패 시 */
+    public void testNativeBridgeSettings() throws Exception {
+        if (skipped()) {
+            return;
+        }
+        onEdt(new Runnable() {
+            /** Applies, cancels and restores the bridge setting. / 브리지 설정을 적용·취소·복원한다. */
+            public void run() {
+                SwingWebPanel first = window.getPanel();
+                Check.isTrue(first.isNativeBridgeEnabled(), "bridge defaults on");
+                SettingsDialog dialog = window.showSettings();
+                button(dialog, Settings.NATIVE_BRIDGE).doClick(0);
+                dialog.cancel();
+                Check.isTrue(first.isNativeBridgeEnabled(), "cancel keeps policy");
+                dialog = window.showSettings();
+                button(dialog, Settings.NATIVE_BRIDGE).doClick(0);
+                dialog.accept();
+                SwingWebPanel added = window.newTab(null, false).getPanel();
+                Check.isFalse(first.isNativeBridgeEnabled() || added.isNativeBridgeEnabled(), "old and new tabs");
+                Check.equal(Boolean.valueOf(SwingWebPanel.isVideoModuleAvailable(false)),
+                        Boolean.valueOf(added.isVideoModuleEnabled()), "CPU video independent");
+                Settings saved = restart().getSettings();
+                Check.isFalse(saved.getBoolean(Settings.NATIVE_BRIDGE), "saved policy");
+                Check.isTrue(saved.getBoolean(Settings.VIDEO_PLAYBACK), "video preference retained");
+                dialog = window.showSettings();
+                dialog.showDefaults();
+                dialog.accept();
+                Check.isTrue(first.isNativeBridgeEnabled() && added.isNativeBridgeEnabled(), "defaults restored");
+            }
+        });
+    }
+
     /** Applies the PDF preference to existing and new tabs only when the provider is present.
      * 공급자가 있을 때만 PDF 설정을 기존 탭과 새 탭에 적용한다.
      * @throws Exception on Swing failure / Swing 실패 시 */

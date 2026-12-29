@@ -271,14 +271,17 @@ final class SettingsDialog extends JDialog {
     private JPanel content() {
         Rows rows = new Rows();
         rows.add("", check(Settings.JAVASCRIPT, Texts.of("Run JavaScript", "JavaScript 사용")));
+        rows.add("", check(Settings.NATIVE_BRIDGE, Texts.of("Allow nativebridge for WebGL and system video",
+                "WebGL과 시스템 비디오에 nativebridge 사용")));
         JCheckBox video = check(Settings.VIDEO_PLAYBACK, Texts.of("Enable video playback", "비디오 재생 사용"));
-        video.setEnabled(SwingWebPanel.isVideoModuleAvailable());
+        // 확인하기 전의 편집 내용만으로 라이브러리를 로딩하지 않는다.
+        video.setEnabled(SwingWebPanel.isVideoModuleAvailable(app.getSettings().getBoolean(Settings.NATIVE_BRIDGE)));
         rows.add("", video);
         // 공급자가 없으면 꺼진 상태로 표시하고 저장할 때 기존 환경 설정을 보존한다.
         if (!video.isEnabled()) {
             fields.remove(Settings.VIDEO_PLAYBACK);
-            rows.add("", new JLabel(Texts.of("Requires the desktop build with the optional video module.",
-                    "선택 비디오 모듈이 포함된 데스크톱 빌드가 필요합니다.")));
+            rows.add("", new JLabel(Texts.of("No video provider is available with the saved settings.",
+                    "저장된 설정에서 사용할 수 있는 비디오 공급자가 없습니다.")));
         }
         JCheckBox pdf = check(Settings.PDF_VIEWING, Texts.of("Display PDF documents", "PDF 문서 표시"));
         pdf.setEnabled(SwingWebPanel.isPdfModuleAvailable());

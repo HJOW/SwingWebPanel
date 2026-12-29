@@ -71,6 +71,7 @@ public abstract class WindowCase {
         home = pages.file("home");
         oldHome = System.getProperty(BrowserApp.HOME_PROPERTY);
         System.setProperty(BrowserApp.HOME_PROPERTY, home.getPath());
+        prepareHome();
         if (GraphicsEnvironment.isHeadless()) {
             return;
         }
@@ -89,6 +90,11 @@ public abstract class WindowCase {
                 window = app.openWindow(null);
             }
         });
+    }
+
+    /** Seeds saved settings before the first window. / 첫 창을 만들기 전에 저장 설정을 준비한다.
+     * @throws Exception if preparation fails / 준비에 실패하면 */
+    protected void prepareHome() throws Exception {
     }
 
     /**

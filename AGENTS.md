@@ -3400,11 +3400,13 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
 
 설정 개발의 선행 작업은 P31, P63-02, P68이다. 배포는 P56·P64의 기존 선택 구성을 유지한다. 최종 완료에는 P68~P74가 필요하다.
 
-- [ ] P75-01. `Settings`, `SettingsStore`, `SettingsDialog`와 `BrowserTab`에 독립적인 nativebridge 사용 설정을 추가한다. 기본은 사용 가능할 때 켜짐으로 계획한다. 최초 실행, 끈 뒤 재시작, JAR 제거·재설치, 기존 설정 파일을 시험한다. 끈 상태에서는 가용성 조회도 DLL·SO를 로드하지 않고 기존 `media.videoPlayback` 값은 보존한다.
-  - [ ] P75-01-a. `Settings`, `SettingsStoreTest`에서 구버전 파일, 비디오 설정 두 값과 독립 브리지 설정을 저장·재시작해 대조한다.
-  - [ ] P75-01-b. `SettingsDialog`, `BrowserTab`과 설정 창 시험에서 설정 취소·저장과 탭의 독립 설정을 확인한다. 모듈 유무와 브리지 비활성 시 로딩 여부를 확인한다.
+- [x] P75-01. `Settings`, `SettingsStore`, `SettingsDialog`와 `BrowserTab`에 독립적인 nativebridge 사용 설정을 추가한다. 기본은 사용 가능할 때 켜짐으로 계획한다. 최초 실행, 끈 뒤 재시작, JAR 제거·재설치, 기존 설정 파일을 시험한다. 끈 상태에서는 가용성 조회도 DLL·SO를 로드하지 않고 기존 `media.videoPlayback` 값은 보존한다.
+  - [x] P75-01-a. `Settings`, `SettingsStoreTest`에서 구버전 파일, 비디오 설정 두 값과 독립 브리지 설정을 저장·재시작해 대조한다.
+  - [x] P75-01-b. `SettingsDialog`, `BrowserTab`과 설정 창 시험에서 설정 취소·저장과 탭의 독립 설정을 확인한다. 모듈 유무와 브리지 비활성 시 로딩 여부를 확인한다.
 - [ ] P75-02. 사용 중 설정 변경을 기존 탭, 새 탭, iframe과 팝업에 적용한다. 이미 재생 중인 영상과 WebGL 컨텍스트는 P68-01의 수명 계약에 따라 전환한다. 두 설정의 네 조합에서 기존 `video` 사용 여부, 3D 요청 결과, 설정 보존과 재활성화를 실제 설정 창에서 확인한다.
 - [ ] P75-03. `desktopapp/pom.xml`, `src/assembly/dist.xml`, `dist.bat`·`dist.sh`에 선택 배포를 연결한다. 기본 및 모듈 포함 Windows zip·Linux tar.gz를 풀어 JAR 내용, 라이브러리 고지, 디코더 미동봉, 런처와 모듈 제거 후 실행을 확인한다.
+  - [ ] P75-03-a. `desktopapp/pom.xml`, `dist.xml`, `dist.bat`·`dist.sh`에서 기본 및 선택 빌드를 생성한다. 선택한 경우에만 lib에 독립 JAR 한 개가 있어야 한다.
+  - [ ] P75-03-b. 두 압축 형식을 풀어 네 내장 파일, 고지, 실행 스크립트와 JAR 제거 후 smoke를 대조하고 `docs/progress/dist.md`에 실제 환경을 기록한다.
 - [ ] P75-04. Windows x64·ARM64, Linux x64·ARM64 각각에서 JVM, GPU·드라이버, 시스템 코덱과 모듈 조합을 기록한다. 실제 가속 화소, WebGL 두 버전, H.264·H.265 영상·음성, 기존 WebM, 설정 끄기, 로딩 실패와 종료를 대조한다. 교차 컴파일과 실기 결과를 구분한다. Java 코드는 JDK 6으로 빌드하고 JRE 6 회귀를 유지한다. ARM64 등에서 다른 JVM을 사용한 결과는 별도로 적고 JRE 6 미검증을 통과로 처리하지 않는다.
 - [ ] P75-05. 기본·선택 구성의 Maven 전체 회귀, `tools/sourcecheck`, 예제 smoke와 실제 Swing 창 검증을 마친다. README 두 언어, 구조·계약·기능 표, 배포 안내와 진행 기록에 지원 조합, 제한, 설정 방법과 재현 명령을 남긴다. 네 대상의 필수 실기 결과와 P68~P75 미완료 항목을 대조한 뒤 전체 완료 여부를 판정한다.
 

@@ -133,10 +133,13 @@ public class SettingsStoreTest {
             Settings settings = new Settings();
             Check.isTrue(store.load(settings), "legacy file loads");
             Check.equal(value, settings.get(Settings.VIDEO_PLAYBACK), "legacy value is preserved");
+            Check.isTrue(settings.getBoolean(Settings.NATIVE_BRIDGE), "old file allows bridge by default");
+            settings.set(Settings.NATIVE_BRIDGE, "false");
             store.save(settings);
             Settings restarted = new Settings();
             Check.isTrue(store.load(restarted), "saved file loads");
             Check.equal(value, restarted.get(Settings.VIDEO_PLAYBACK), "restarted app preserves the value");
+            Check.isFalse(restarted.getBoolean(Settings.NATIVE_BRIDGE), "bridge stays disabled independently");
         }
     }
 

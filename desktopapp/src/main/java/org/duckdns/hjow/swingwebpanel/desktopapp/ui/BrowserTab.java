@@ -434,7 +434,16 @@ public final class BrowserTab {
         if (panel.isJavascriptEnabled() != scripts) {
             panel.setJavascriptEnabled(scripts);
         }
-        boolean video = s.getBoolean(Settings.VIDEO_PLAYBACK) && SwingWebPanel.isVideoModuleAvailable();
+        // 비디오 가용성 검사 전에 브리지 정책을 적용해 비활성 상태의 네이티브 로딩을 막는다.
+        boolean allowNative = s.getBoolean(Settings.NATIVE_BRIDGE);
+        boolean wantsVideo = s.getBoolean(Settings.VIDEO_PLAYBACK);
+        if (!wantsVideo && panel.isVideoModuleEnabled()) {
+            panel.setVideoModuleEnabled(false);
+        }
+        if (panel.isNativeBridgeEnabled() != allowNative) {
+            panel.setNativeBridgeEnabled(allowNative);
+        }
+        boolean video = wantsVideo && SwingWebPanel.isVideoModuleAvailable(allowNative);
         if (panel.isVideoModuleEnabled() != video) {
             panel.setVideoModuleEnabled(video);
         }
