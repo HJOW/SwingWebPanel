@@ -28,6 +28,23 @@ public final class CanvasGraphics {
         synchronized (canvas) { return device == null; }
     }
 
+    /** Retires a live device when its provider reports capacity pressure.
+     * 공급자가 한도 초과를 확인한 경우 활성 장치를 종료한다.
+     * @param w new width / 새 너비
+     * @param h new height / 새 높이
+     * @return true when retired / 종료 시 참 */
+    boolean retireFor(int w, int h) {
+        synchronized (canvas) {
+            if (!(device instanceof org.duckdns.hjow.swingwebpanel.NativeBridgeProvider.Reclaimable)) return false;
+            if (!((org.duckdns.hjow.swingwebpanel.NativeBridgeProvider.Reclaimable) device).retireFor(w, h)) return false;
+            release();
+            canvas.evictPixels();
+            return true;
+        }
+    }
+
+
+
     /** Releases the device without waiting for the driver. / 드라이버를 기다리지 않고 장치를 해제한다. */
     void release() {
         if (device == null) return;
@@ -40,8 +57,7 @@ public final class CanvasGraphics {
      * @param next freshly initialized device / 새로 초기화한 장치 */
     void restore(Surface next) {
         device = next;
-        canvas.bitmap().clear();
-        canvas.markChanged();
+        canvas.restorePixels();
     }
 
     /** Clears and replaces the target on a dimension change. / 크기가 바뀌면 대상을 교체하고 지운다. */

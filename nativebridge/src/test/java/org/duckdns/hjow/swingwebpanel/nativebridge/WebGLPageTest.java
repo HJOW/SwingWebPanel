@@ -166,6 +166,53 @@ public final class WebGLPageTest {
         return panel.getTitle();
     }
 
+    /** Verifies that context pressure cannot evict another panel or its worker.
+     * 컨텍스트 한도를 소진해도 다른 패널과 그 워커를 회수하지 않는지 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLEviction() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        SwingWebPanel other = new SwingWebPanel();
+        TestHttpServer server = new TestHttpServer();
+        try {
+            paint(panel);
+            paint(other);
+            server.routeFixed("/worker", TestHttpServer.Response.ok("application/javascript",
+                    "var w=new OffscreenCanvas(2,2).getContext('webgl');onmessage=function(){postMessage(w&&!w.isContextLost())}"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<style>body{margin:0}</style><canvas id=c></canvas>"
+                    + "<script>var g=document.getElementById('c').getContext('webgl'),i=0,w=new Worker('/worker');"
+                    + "w.onmessage=function(e){document.title=(!g?'absent':(++i)+':'+!g.isContextLost()+':'+e.data)};"
+                    + "document.onclick=function(){w.postMessage(1)};w.postMessage(1)</script>"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            long end = System.currentTimeMillis() + 8000;
+            // 워커와 페이지의 두 컨텍스트가 모두 준비된 뒤 장치 한도를 소진한다.
+            while (panel.getTitle().length() == 0 && System.currentTimeMillis() < end) Thread.sleep(10);
+            if ("absent".equals(panel.getTitle()) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                Check.skip("No accelerated device");
+            }
+            Check.equal("1:true:true", panel.getTitle(), "initial contexts");
+            String result = run(other, "var a=[],lost=0;function loss(){lost++}"
+                    + "for(var i=0;i<21;i++){var d=document.createElement('canvas');d.width=d.height=2;"
+                    + "d.addEventListener('webglcontextlost',loss);document.body.appendChild(d);"
+                    + "var g=d.getContext('webgl');if(!g)break;a.push(g);g.clear(g.COLOR_BUFFER_BIT)}"
+                    + "setTimeout(function(){document.title=[a.length,a[0].isContextLost(),"
+                    + "a[a.length-1].isContextLost(),lost>0].join(',')},50)");
+            Check.equal("21,true,false,true", result, "evict within document");
+            Check.isTrue(SystemGraphics.count() <= 16, "device limit");
+            Check.equal("2:true:true", click(panel, "1:true:true"), "other panel and worker");
+            other.disposeKeepingStorage();
+            drained(initial + 2);
+        } finally {
+            other.disposeKeepingStorage();
+            panel.disposeKeepingStorage();
+            server.stop();
+            drained(initial);
+        }
+    }
+
+
+
     /** Checks option conversion, panel isolation, shutdown and simulated device loss.
      * 속성 변환, 패널 격리, 종료와 모의 장치 손실을 확인한다.
      * @throws Exception on failure / 실패 시 */

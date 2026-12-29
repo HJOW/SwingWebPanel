@@ -21,6 +21,19 @@ public interface NativeBridgeProvider {
         Surface openGraphics(int major, int width, int height);
     }
 
+    /** Optional capacity management for surfaces in one script environment.
+     * 한 스크립트 환경 안에서 표면 한도를 관리하는 선택 기능이다. */
+    interface Reclaimable extends Surface {
+        /** Retires this surface only when the new allocation would exceed the device budget.
+         * 새 할당이 장치 한도를 초과하는 경우에만 이 표면을 종료한다.
+         * @param width new target width / 새 대상 너비
+         * @param height new target height / 새 대상 높이
+         * @return true if retired / 종료 요청 시 참 */
+        boolean retireFor(int width, int height);
+    }
+
+
+
     /** Owns an isolated graphics context. / 독립된 그래픽 컨텍스트를 소유한다. */
     interface Surface {
         /** Clears the active rectangle. / 활성 영역을 지운다.

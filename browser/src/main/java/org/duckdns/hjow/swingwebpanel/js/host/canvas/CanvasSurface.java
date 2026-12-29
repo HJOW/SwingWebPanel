@@ -581,6 +581,30 @@ public final class CanvasSurface {
         return shared;
     }
 
+    /** Drops CPU pixel copies on eviction while retaining the requested size.
+     * 장치를 회수할 때 요청 크기를 유지하면서 CPU의 화소 복사본을 해제한다. */
+    synchronized void evictPixels() {
+        bitmap.dispose();
+        bitmap = new CanvasBitmap(0, 0);
+        shared = null;
+        cached = null;
+        markChanged();
+    }
+
+    /** Recreates evicted storage after a successful device restoration.
+     * 장치 복원 성공 후 회수했던 비트맵을 다시 만든다. */
+    synchronized void restorePixels() {
+        if (bitmap.getWidth() != width || bitmap.getHeight() != height) {
+            bitmap.dispose();
+            bitmap = new CanvasBitmap(width, height);
+        }
+        if (opaque) bitmap.fillOpaqueBlack();
+        else bitmap.clear();
+        markChanged();
+    }
+
+
+
     /**
      * Releases the bitmap and the context; the surface draws nothing afterwards and the renderer sees no picture.
      * <p>

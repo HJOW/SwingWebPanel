@@ -58,6 +58,46 @@ public final class CanvasBindings implements CanvasSource {
      */
     private final CanvasHost host;
 
+    /** Devices in creation order, local to this document or worker.
+     * 문서 또는 워커 하나에서 생성한 순서의 장치다. */
+    private final java.util.LinkedList<java.lang.ref.WeakReference<CanvasGraphics>> devices =
+            new java.util.LinkedList<java.lang.ref.WeakReference<CanvasGraphics>>();
+
+    /** Tracks a new or restored device on the script thread.
+     * 스크립트 스레드에서 새 장치 또는 복원한 장치를 등록한다.
+     * @param device live device / 활성 장치 */
+    void trackDevice(CanvasGraphics device) {
+        java.util.Iterator<java.lang.ref.WeakReference<CanvasGraphics>> entries = devices.iterator();
+        // 수거되거나 이미 잃은 항목과 복원 전 참조를 제거한다.
+        while (entries.hasNext()) {
+            CanvasGraphics old = entries.next().get();
+            if (old == null || old == device || old.isLost()) entries.remove();
+        }
+        devices.add(new java.lang.ref.WeakReference<CanvasGraphics>(device));
+    }
+
+    /** Tries one eviction in this script environment, without touching other documents.
+     * 다른 문서에 영향을 주지 않고 현재 스크립트 환경에서 하나만 회수한다.
+     * @param width target width / 대상 너비
+     * @param height target height / 대상 높이
+     * @return whether to retry / 재시도 여부 */
+    boolean retireDevice(int width, int height) {
+        // 가장 오래된 활성 컨텍스트부터 검사하고 한도 초과일 때만 회수한다.
+        while (!devices.isEmpty()) {
+            CanvasGraphics old = devices.getFirst().get();
+            if (old == null || old.isLost()) {
+                devices.removeFirst();
+                continue;
+            }
+            if (!old.retireFor(width, height)) return false;
+            devices.removeFirst();
+            return true;
+        }
+        return false;
+    }
+
+
+
     /**
      * The DOM bridge, known when the interfaces are installed.
      * <p>

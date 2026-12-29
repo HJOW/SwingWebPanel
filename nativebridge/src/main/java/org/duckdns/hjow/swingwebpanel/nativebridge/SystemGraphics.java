@@ -8,7 +8,7 @@ import org.duckdns.hjow.swingwebpanel.NativeBridgeProvider;
 
 /** Serializes each isolated hardware context on its owning thread.
  * 독립 하드웨어 컨텍스트의 호출을 각각 소유 스레드에서 직렬화한다. */
-final class SystemGraphics implements NativeBridgeProvider.Surface {
+final class SystemGraphics implements NativeBridgeProvider.Reclaimable {
     /** Maximum simultaneous workers. / 동시 소유 스레드 한도다. */
     private static final int MAX_CONTEXTS = 16;
     /** Combined drawing buffer budget. / 그리기 버퍼의 합계 한도다. */
@@ -113,6 +113,28 @@ final class SystemGraphics implements NativeBridgeProvider.Surface {
         contexts--;
         pixels -= owner.area;
         owner.area = 0;
+    }
+
+    /** Releases a candidate chosen by the owning document on capacity exhaustion.
+     * 한도를 소진한 경우 소유 문서가 선택한 후보를 해제한다.
+     * @param width requested width / 요청 너비
+     * @param height requested height / 요청 높이
+     * @return true if retirement started / 종료를 시작한 경우 참 */
+    public boolean retireFor(int width, int height) {
+        long area = (long) width * height;
+        if (width < 1 || height < 1 || area > 16777216 || java.awt.EventQueue.isDispatchThread()) return false;
+        synchronized (SystemGraphics.class) {
+            // 잘못된 크기나 일반 장치 오류 때문에 정상 컨텍스트를 종료하지 않는다.
+            if (owner.area == 0 || contexts < MAX_CONTEXTS && pixels + area <= MAX_PIXELS) return false;
+        }
+        owner.finish();
+        try {
+            // 장치 소멸이 느려도 스크립트 스레드를 무기한 점유하지 않는다.
+            owner.join(1500);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+        return true;
     }
 
     /** Counts live or closing owners. / 사용 또는 종료 중인 소유자 수를 센다.

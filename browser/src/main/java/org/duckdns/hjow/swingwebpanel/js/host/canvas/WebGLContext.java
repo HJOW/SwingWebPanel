@@ -263,6 +263,7 @@ final class WebGLContext {
                         Surface device = open(canvas, attributes);
                         if (device == null) return;
                         graphics.restore(device);
+                        bindings.trackDevice(graphics);
                         initialize();
                     }
                     if (!graphics.isLost()) target.dispatchTrustedEvent(new WebGLContextEvent("webglcontextrestored", false, true, ""));
@@ -348,10 +349,15 @@ final class WebGLContext {
             if (canvas.webgl != null) return bridge.toJs(canvas.webgl);
             if (canvas.hasContext() || canvas.isDisposed() || !host.graphicsEnabled() || bridge.getInterface(NAME) == null) return Js.NULL;
             Surface device = open(canvas, attributes);
+            if (device == null && !canvas.bitmap().isTooLarge()
+                    && bindings.retireDevice(Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()))) {
+                device = open(canvas, attributes);
+            }
             if (device == null) return Js.NULL;
             CanvasGraphics target = canvas.attachGraphics(device, attributes.alpha, attributes.premultiplied);
             if (target == null) return Js.NULL;
             canvas.webgl = new WebGLContext(host, bindings, canvas, target, attributes);
+            bindings.trackDevice(target);
             return bridge.toJs(canvas.webgl);
         }
     }
