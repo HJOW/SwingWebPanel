@@ -2465,6 +2465,33 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks unsupported compressed formats and unpack buffer overloads.
+     * 미지원 압축 형식과 픽셀 언팩 버퍼 오버로드를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Compressed() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],a=g.TEXTURE_2D_ARRAY,v=new Uint8Array(8),t=g.PIXEL_UNPACK_BUFFER;"
+                    + "r.push(g.getParameter(g.COMPRESSED_TEXTURE_FORMATS).length,typeof new OffscreenCanvas(2,2).getContext('webgl').compressedTexImage3D);"
+                    + "try{g.compressedTexImage3D(a,0,0x9274,4,4,1,0,null)}catch(e){r.push(e.name)}"
+                    + "g.compressedTexImage3D(a,0,0x9274,4,4,1,0,8,null);r.push(g.getError());"
+                    + "g.compressedTexSubImage3D(a,0,0,0,0,4,4,1,0x9274,v,0,8);r.push(g.getError());"
+                    + "g.bindBuffer(t,g.createBuffer());g.bufferData(t,v,g.STATIC_DRAW);"
+                    + "g.compressedTexImage2D(g.TEXTURE_2D,0,0x9274,4,4,0,v);r.push(g.getError());"
+                    + "g.compressedTexImage3D(a,0,0x9274,4,4,1,0,8,0);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0,undefined,TypeError,1282,1280,1282,1280", result, "Compressed");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */

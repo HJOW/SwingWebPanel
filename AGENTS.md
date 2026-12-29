@@ -3557,6 +3557,8 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P74-01-c1. WebGLContext에 2.0 IDL의 상수와 32비트 무부호·음수 특수값을 등록한다. 버전별 constants-and-properties에서 생성자와 프로토타입을 검사한다.
     - [x] P74-01-c2. WebGLContext 및 surface.c의 ES 3 전용 스칼라 한도, 힌트와 래스터 상태를 설정·조회하고 gl-get-calls와 WebGLPageTest로 대조한다.
     - [ ] P74-01-c3. WebGL 2로 승격된 확장, 컨텍스트·전역 객체의 이름과 프로토타입, 삭제 및 복원 뒤 무효화를 각 기능과 함께 시험한다. context, glsl과 texture-srgb-upload 원본을 대조한다.
+      - [x] P74-01-c3a. WebGLContext·WebGLTextures에서 압축 텍스처 2D·3D 호출의 뷰와 픽셀 버퍼 인수를 구분한다. 확장 비활성 시 오류와 WebGL 1의 전용 메서드 미노출을 확인하고 methods-2 및 compressed-texture 원본을 대조한다.
+      - [ ] P74-01-c3b. WebGLPageTest에서 WebGL 2 객체의 이름·프로토타입·삭제·손실·복원과 코어 승격된 확장 미노출을 대조한다. WebGLConformanceTest에서 context, glsl, texture-srgb-upload의 두 버전 결과와 미해결 사례를 기록한다.
 - [x] P74-02. 정점 배열, 인스턴스 그리기, uniform 블록, 정수 속성, 버퍼 복사와 변환 피드백을 구현한다. 복수 인스턴스의 화소와 되읽은 버퍼, 정렬 오류, 잘못된 상태 전이를 비교한다.
   - [x] P74-02-a. WebGLBuffers와 WebGLContext에서 WebGLVertexArrayObject를 코어로 제공한다. 정점·인덱스 바인딩의 전환, 삭제, 타 문맥과 복원 전 객체 거부를 OES와 대조한다.
   - [x] P74-02-b. WebGLBuffers와 surface.c에서 정수 정점 속성, 부호·정규화와 셰이더 입력 형식을 검증한다. 상수·버퍼의 화소와 형식 오류를 대조한다.

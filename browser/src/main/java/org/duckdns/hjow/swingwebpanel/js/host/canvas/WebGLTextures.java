@@ -1019,13 +1019,23 @@ final class WebGLTextures {
             return Js.UNDEFINED;
         }
         if (name.startsWith("compressedTex")) {
-            // 확장을 노출하지 않으므로 사용할 수 있는 압축 형식이 없다.
-            int index = name.equals("compressedTexImage2D") ? 6 : 7;
-            if (!(args[index] instanceof TypedArrayObject)
-                    && !(args[index] instanceof org.duckdns.hjow.swingwebpanel.js.builtins.typed.DataViewObject)) {
-                throw JsException.typeError("Expected compressed texture data");
+            boolean sub = name.startsWith("compressedTexSub");
+            int index = name.endsWith("3D") ? (sub ? 9 : 7) : (sub ? 7 : 6);
+            // 데이터를 읽기 전에 오버로드별 인수 변환과 픽셀 버퍼의 연결을 확인한다.
+            for (int i = 0; i < index; i++) Ops.toInt32(args[i]);
+            boolean view = args[index] instanceof TypedArrayObject
+                    || args[index] instanceof org.duckdns.hjow.swingwebpanel.js.builtins.typed.DataViewObject;
+            if (!view) {
+                if (!gl.second || args.length <= index + 1) throw JsException.typeError("Expected compressed texture data");
+                Ops.toInt32(args[index]);
+                Ops.toInteger(args[index + 1]);
+            } else if (gl.second) {
+                if (args.length > index + 1) Ops.toUint32(args[index + 1]);
+                if (args.length > index + 2) Ops.toUint32(args[index + 2]);
             }
-            gl.fail(0x500);
+            // 압축 확장이 없으므로 올바른 전송 경로에서도 활성 형식은 없다.
+            boolean pbo = gl.second && gl.buffers.bound(0x88ec) != null;
+            gl.fail(pbo == view ? 0x502 : 0x500);
             return Js.UNDEFINED;
         }
         if ("createTexture".equals(name)) {
