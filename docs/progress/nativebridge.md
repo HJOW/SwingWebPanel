@@ -274,3 +274,9 @@ WEBGL_lose_context 확장의 잘못된 중복 손실 또는 조기 복원 요청
 Windows JRE 6u45에서 SDK 1.0.4의 `uniforms/|shader-with-too-many-uniforms|shader-uniform-packing|shader-with-array-of-struct|shader-with-arbitrary-index` 36페이지 중 35페이지 1,246건 통과. 32초 대기에서 out-of-bounds-uniform-array-access가 미완료로 남아 별도 대조한다. WebGLPageTest의 정점 입력 -5, 1, 8 및 구조체 안의 배열 두 개를 이용한 실제 화소를 포함해 BridgeWebGL은 Windows와 WSLg 모두 32/32 통과.
 
 같은 Windows JRE 6u45에서 `uniforms/out-of-bounds-uniform-array-access`를 페이지 대기 210초로 실행했다. 원본과 런타임의 스크립트 작업 한도 변경 없이 150.48초에 32개 검사가 모두 통과했다. 앞의 35페이지와 합해 선택 범위 36페이지 1,278개 검사 통과다. 실행기는 검사 31건까지 매번, 그 뒤에는 100건마다 진행 수를 갱신하고 완료 통지를 받기 전 시간 초과에는 마지막 수를 남긴다.
+
+### P73-05 전처리 조건과 자원 상수 (2026-12-29)
+
+기존 정수 매크로에 16진수, 단일 토큰, 공백 치환 및 빈 단일 인수 함수 매크로, undef, defined, 제한된 정수 비교와 elif를 추가했다. 승인하지 않은 확장 지시문은 거부한다. 비활성 분기의 문자는 검사 대상에서 제외한다. 주석의 줄 연속을 처리하고 긴 공백을 줄인다. 입력은 최대 1 MiB 분량의 문자(1,048,576 UTF-16 코드 단위)이며, 네이티브 전달은 버전 줄 포함 65,536문자 이내다. GLSL의 gl_Max 계열 상수는 실제 노출값을 따른다. 임의의 매크로 치환·식 연산은 계속 제한한다.
+
+SDK 1.0.4의 `shader-with-(256-character|version|gles|hex-int|long-line)|character-set|preprocessor/|glsl/misc/.*(macro|define|comment)|webgl-draw-buffers|gl-min-(uniforms|textures)|shader-with-too-many-uniforms|glsl-built-ins` 24페이지 167개 검사 통과. Windows와 WSLg의 BridgeWebGL 32/32 각각 통과. WEBGL_draw_buffers는 미제공 상태의 매크로 부재와 단일 출력 한도 검사만 통과했다.

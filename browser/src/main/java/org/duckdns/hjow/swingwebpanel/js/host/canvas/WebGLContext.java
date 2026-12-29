@@ -534,6 +534,19 @@ final class WebGLContext {
         return context;
     }
 
+    /** Returns the same resource limit to GLSL and getParameter.
+     * GLSL과 getParameter에 같은 자원 상한을 반환한다.
+     * @param key supported resource enum / 지원하는 자원 열거 값
+     * @return script-visible maximum / 스크립트에 노출하는 상한 */
+    int shaderLimit(int key) {
+        if (key == 0x8824) return 1;
+        if (key == 0x8dfb || key == 0x8dfd) return WebGLUniforms.vectorLimit(this, key);
+        if (key == 0x8dfc) return object(101, key, 0, null);
+        return Ops.toInt32(key == 0x8869 ? buffers.parameter(null, key) : textures.get(key));
+    }
+
+
+
     /** Records an invalid loss extension request even after device loss under the canvas lock.
      * 캔버스 잠금에서 장치 손실 뒤에도 손실 확장 요청의 오류를 기록한다. */
     private void extensionError() {

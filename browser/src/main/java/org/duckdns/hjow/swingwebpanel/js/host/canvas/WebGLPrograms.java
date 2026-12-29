@@ -166,81 +166,6 @@ final class WebGLPrograms {
         return depth == 0;
     }
 
-    /** Substitutes validated decimal object macros in complete identifier tokens.
-     * 검증한 십진 상수 매크로를 완전한 식별자 토큰 단위로 치환한다.
-     * @param line source line / 소스 한 줄
-     * @param constants active numeric macros / 활성 숫자 매크로
-     * @return substituted line / 치환한 줄 */
-    private static String expand(String line, java.util.Map<String, String> constants) {
-        if (constants.isEmpty()) return line;
-        StringBuilder output = new StringBuilder();
-        int start = 0;
-        // 토큰의 일부나 지수 표기의 일부가 상수 이름과 같아도 치환하지 않는다.
-        for (int i = 0; i <= line.length(); i++) {
-            if (i < line.length() && (Character.isLetterOrDigit(line.charAt(i)) || line.charAt(i) == '_')) continue;
-            if (i > start) {
-                String word = line.substring(start, i);
-                String n = constants.get(word);
-                output.append(n == null ? word : n);
-            }
-            if (i < line.length()) output.append(line.charAt(i));
-            start = i + 1;
-        }
-        return output.toString();
-    }
-
-    /** Resolves conditional precision guards without exposing arbitrary preprocessing to the driver.
-     * 드라이버에 임의 전처리를 넘기지 않고 정밀도 조건을 처리한다.
-     * @param source comment-free shader / 주석을 지운 셰이더
-     * @return selected lines or null for unsupported directives / 선택한 줄 또는 미지원 지시문이면 null */
-    private String guards(String source) {
-        if (source.indexOf('#') < 0) return source;
-        boolean[] enabled = new boolean[33], alternate = new boolean[33];
-        enabled[0] = true;
-        java.util.Map<String, String> constants = new java.util.HashMap<String, String>();
-        int depth = 0;
-        StringBuilder output = new StringBuilder();
-        String[] lines = source.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
-        // 내장 조건과 단일 정수 상수만 처리하고 원래의 줄 번호를 유지한다.
-        for (int i = 0; i < lines.length; i++) {
-            String line = lines[i].trim();
-            if (i > 0) output.append('\n');
-            if (!line.startsWith("#")) {
-                if (enabled[depth]) output.append(expand(lines[i], constants));
-                if (output.length() > 65523) return null;
-                continue;
-            }
-            String[] words = line.substring(1).trim().split("\\s+");
-            if (words.length == 3 && "define".equals(words[0])) {
-                // 재귀 확장이나 드라이버 전처리 없이 정수 리터럴 한 개만 등록한다.
-                if (!enabled[depth]) continue;
-                String key = words[1];
-                if (constants.size() >= 128 || !key.matches("[A-Za-z_][A-Za-z_0-9]*")
-                        || key.startsWith("GL_") || key.startsWith("webgl_") || key.startsWith("_webgl_") || key.indexOf("__") >= 0
-                        || !words[2].matches("0|[1-9][0-9]{0,3}") || constants.containsKey(key)) return null;
-                constants.put(key, words[2]);
-            } else if (words.length == 2 && ("ifdef".equals(words[0]) || "ifndef".equals(words[0]))) {
-                if (depth >= 32) return null;
-                boolean defined;
-                if ("GL_ES".equals(words[1]) || constants.containsKey(words[1])) defined = true;
-                else if ("GL_FRAGMENT_PRECISION_HIGH".equals(words[1])) {
-                    int[] precision = { 0x8b30, 0x8df2, 0 };
-                    defined = gl.vertex(102, precision, null) && precision[2] != 0;
-                } else return null;
-                enabled[depth + 1] = enabled[depth] && (defined == "ifdef".equals(words[0]));
-                alternate[++depth] = false;
-            } else if (words.length == 1 && "else".equals(words[0])) {
-                if (depth == 0 || alternate[depth]) return null;
-                enabled[depth] = enabled[depth - 1] && !enabled[depth];
-                alternate[depth] = true;
-            } else if (words.length == 1 && "endif".equals(words[0])) {
-                if (depth == 0) return null;
-                depth--;
-            } else if (i != 0 || words.length != 2 || !"version".equals(words[0]) || !"100".equals(words[1])) return null;
-        }
-        return depth == 0 ? output.toString() : null;
-    }
-
     /** Compiles a bounded GLSL ES source after stripping comments.
      * 길이를 제한한 GLSL ES에서 주석을 제거한 뒤 컴파일한다.
      * @param shader shader / 셰이더 */
@@ -249,35 +174,34 @@ final class WebGLPrograms {
         shader.compiledSource = null;
         shader.log = "Source outside supported GLSL ES 1.00 subset";
         String source = shader.source;
-        if (source.length() > 65536 - 13) return;
+        if (source.length() > 1048576) return;
         StringBuilder text = new StringBuilder();
         int comment = 0;
-        int token = 0;
+        source = source.replace("\r\n", "\n").replace('\r', '\n');
         // 줄 번호를 보존하며 주석 속 문자를 드라이버에서 분리한다.
         for (int i = 0; i < source.length(); i++) {
             char c = source.charAt(i);
             char next = i + 1 < source.length() ? source.charAt(i + 1) : 0;
-            if (c == '\n' || c == '\r') {
-                if (comment == 1) comment = 0;
+            if (c == '\n') {
+                // 줄 주석 끝의 역슬래시는 다음 줄까지 주석을 이어 간다.
+                if (comment == 1 && source.charAt(i - 1) != '\\') comment = 0;
                 text.append(c);
-                token = 0;
             } else if (comment == 2 && c == '*' && next == '/') {
                 comment = 0;
                 i++;
             } else if (comment == 0 && c == '/' && (next == '/' || next == '*')) {
                 comment = next == '/' ? 1 : 2;
                 i++;
-                token = 0;
                 text.append(' ');
             } else if (comment == 0) {
-                if (c < 32 && c != '\t' || c > 126 || c == '\\' || c == '"' || c == '\'') return;
-                token = Character.isLetterOrDigit(c) || c == '_' ? token + 1 : 0;
-                if (token > 256) return;
-                text.append(c);
+                // 긴 수평 공백은 토큰 경계 하나로 줄여 네이티브 전달 한도를 유지한다.
+                if (c == ' ' || c == '\t') {
+                    if (text.length() == 0 || text.charAt(text.length() - 1) != ' ') text.append(' ');
+                } else text.append(c);
             }
         }
         if (comment == 2) return;
-        String clean = guards(text.toString().trim());
+        String clean = new WebGLPreprocessor(gl, source).process(text.toString());
         // 전처리로 선택된 본문만 대상으로 정수 반복문과 배열 인덱스를 검사한다.
         if (clean != null) clean = WebGLShaderLoops.validate(clean);
         if (clean != null && shader.stage == 0x8b31) clean = WebGLUniforms.vertexIndices(clean);
