@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P68-04-b (2026-12-29) ===
+
+현재 작업 번호: P68-04-b
+
+완료한 내용: 선택 JAR 패키징에서 네 바이너리의 경로·중복·기계 형식·SHA-256을 검사하고 재현 명령을 기록했다.
+
+변경 파일: nativebridge/{pom.xml,README.md,NativeLibraryImage.java,NativeLibraryImageTest.java}, AGENTS.md, 이 문서.
+
+검증 결과: mvn -B -o -Pnativebridge -pl nativebridge -am -Dtest.filter=Bridge verify 성공. 이후 JDK 6u45 javac와 TestRunner --scan nativebridge/target/test-classes로 3건 통과(누락, 중복, 잘못된 대상, 변조 포함). sourcecheck nativebridge 위반 0.
+
+미해결 사항: 패키징 검사는 실제 장치 실행을 증명하지 않는다. 내장 해시는 바이너리와 목록이 함께 바뀐 경우 배포자 인증을 대신할 수 없다.
+
+다음 작업 번호: P68-05-a.
+
 === P68-04-a (2026-12-29) ===
 
 현재 작업 번호: P68-04-a
@@ -11066,6 +11080,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P68-04-b | 선택 JAR 패키징에서 네 바이너리의 경로·중복·기계 형식·SHA-256을 검사하고 재현 명령을 기록했다.
 
 - 2026-12-29 | P68-04-a | 공통 JNI ABI 조회 진입점과 Windows·Linux용 두 빌드 스크립트로 네 대상 바이너리를 생성했다.
 
