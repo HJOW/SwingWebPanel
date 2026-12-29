@@ -48,3 +48,34 @@ gst-launch-1.0 -q -e webmmux name=mux ! filesink location=pulses-vp8.webm videot
 ## 그래픽 시험
 
 Linux 빌드는 EGL 1.5 개발 헤더도 사용합니다. 실행 시에는 X11과 EGL을 조회합니다. `GraphicsTest`는 37×29 오프스크린 표본을 확인합니다. TestRunner에 `-Dswp.test.gpu=hardware`를 지정하면 가속 불가를 실패로 처리하고 `-Dswp.test.gpu=reject`를 지정하면 소프트웨어 렌더러나 표시 장치 부재에서 GPU가 거부되는지 확인합니다. 기본 WSL의 렌더러가 llvmpipe인 경우와 실제 GPU를 사용하는 경우의 차이는 [시험 기록](../docs/progress/nativebridge.md)을 참조하십시오.
+
+### 빌드한 JAR로 WebGL 검사하기
+
+저장소 루트에서 `mvn -B install`을 실행한 뒤 `nativebridge`로 이동해 `mvn -B clean install`을 실행합니다. 이후 명령은 해당 디렉터리에서 실행합니다. 실행 중 창을 표시할 수 있는 환경이 필요합니다. 모듈이 실제로 로드되는지 확인하기 위해 클래스패스에 브리지 JAR를 지정합니다.
+
+Windows PowerShell에서 JRE 6으로 실행하는 예입니다.
+
+```powershell
+$java = 'C:\Program Files\Java\jdk1.6.0_45\bin\java.exe'
+$cp = 'target/swingwebpanel-nativebridge.jar;target/test-classes;../browser/target/swingwebpanel.jar;../engine/target/swingwebpanel-js-tests.jar'
+$runner = 'org.duckdns.hjow.swingwebpanel.testing.TestRunner'
+& $java '-Dswp.test.gpu=hardware' '-Dswp.test.filter=BridgeWebGL' -cp $cp $runner --scan target/test-classes
+```
+
+Linux에서는 `JAVA_HOME`을 시험에 사용할 JDK로 설정합니다. 드라이버를 별도로 지정할 때는 시험 출력에 보고된 장치를 함께 확인합니다.
+
+```sh
+cp='../browser/target/swingwebpanel.jar:../engine/target/swingwebpanel-js-tests.jar:target/swingwebpanel-nativebridge.jar:target/test-classes'
+"$JAVA_HOME/bin/java" -Djava.awt.headless=false -Dswp.test.gpu=hardware -Dswp.test.filter=BridgeWebGL -cp "$cp" org.duckdns.hjow.swingwebpanel.testing.TestRunner --scan target/test-classes
+```
+
+### Khronos 원본 페이지 선택하기
+
+[고정 리비전의 ZIP](https://codeload.github.com/KhronosGroup/WebGL/zip/2b9666b8a8d14939e0f3133b6b1e74f0e41b8d4b)을 `nativebridge/build/khronos/webgl.zip`에 둡니다. 위 PowerShell 명령의 변수에 이미지·비디오 모듈을 더해 WebGL 2의 GLSL 3.00 페이지 34개를 실행하는 예입니다.
+
+```powershell
+$cp += ';../image/target/swingwebpanel-image.jar;../video/target/swingwebpanel-video.jar'
+& $java -Xmx768m '-Dswp.test.filter=BridgeKhronos' '-Dswp.test.timeout=3600000' '-Dswp.khronos.zip=build/khronos/webgl.zip' '-Dswp.khronos.version=2.0.0' '-Dswp.khronos.video=true' '-Dswp.khronos.quiet=true' '-Dswp.khronos.cases=/conformance2/glsl3/' '-Dswp.khronos.ms=60000' -cp $cp $runner --scan target/test-classes
+```
+
+`swp.khronos.cases`는 ZIP 안의 페이지 경로에 적용할 정규식입니다. 이 옵션을 빼면 전체 목록이 대상이 됩니다. `swp.khronos.start` 이상 `swp.khronos.stop` 미만의 0부터 시작하는 번호를 지정해 긴 목록을 분할할 수 있습니다. `swp.khronos.ms`는 페이지 하나의 완료 보고 대기 시간이며 단위는 밀리초입니다. 페이지 자체의 스크립트 실행 한도와 전체 시험 한도인 `swp.test.timeout`도 적용됩니다. 미완료·실패·건너뜀을 구분한 [장치별 결과](../docs/progress/nativebridge.md)를 참고하십시오.
