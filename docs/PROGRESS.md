@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d8c2a (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d8c2a
+
+완료한 내용: Khronos 시험 패널에서 swp.khronos.video=true로 동영상 재생을 켜고 실행 설정을 출력할 수 있다.
+
+변경 파일: WebGLConformanceTest, AGENTS.md, 이 문서.
+
+검증 결과: Windows JRE 6 AMD, image·video·nativebridge 포함, quiet 및 video 활성화. video100 21건 중 11건 통과. image_bitmap_from_video 8건 각 81개, misc 3건 40개 확인.
+
+미해결 사항: 직접 video 8건과 texture-video-transparent, video-rotation 실패. 재생 기본값에 따른 건너뜀과 구분한다.
+
+다음 작업 번호: P73-05-b5d8c1, c2b.
+
 === P73-05-b5d8d2·c3 (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d8d2·c3
@@ -12382,6 +12396,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d8c2a | Khronos 시험 패널에서 swp.khronos.video=true로 동영상 재생을 켜고 실행 설정을 출력할 수 있다.
 
 - 2026-12-29 | P73-05-b5d8d2·c3 | 기본 프레임버퍼의 연속 draw를 합쳐 게시하고 동기 이미지 접근과 사용자 프레임버퍼 전환 전에는 먼저 반영한다.
 

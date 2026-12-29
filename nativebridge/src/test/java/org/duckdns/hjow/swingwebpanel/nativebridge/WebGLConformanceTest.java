@@ -156,6 +156,7 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
                     }
                 }
             });
+            panel.setVideoModuleEnabled(Boolean.getBoolean("swp.khronos.video"));
             panel.setSize(800, 600);
             panel.setPage(server.url(route));
             long end = System.nanoTime() + Long.getLong("swp.khronos.ms", 15000L).longValue() * 1000000L;
@@ -187,7 +188,8 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
             server.route("/*", this);
             server.start();
             System.out.println("Khronos version=" + version + " total=" + cases.size()
-                    + " quiet=" + Boolean.getBoolean("swp.khronos.quiet"));
+                    + " quiet=" + Boolean.getBoolean("swp.khronos.quiet")
+                    + " video=" + Boolean.getBoolean("swp.khronos.video"));
             boolean inventory = Boolean.getBoolean("swp.khronos.list");
             int start = Integer.getInteger("swp.khronos.start", 0).intValue();
             int stop = Integer.getInteger("swp.khronos.stop", cases.size()).intValue();
