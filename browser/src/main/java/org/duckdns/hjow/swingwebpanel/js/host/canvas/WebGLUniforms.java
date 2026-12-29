@@ -240,6 +240,8 @@ final class WebGLUniforms {
         for (int i = 0; i < count; i++) {
             Active a = active(bridge, p, i, false);
             if (a == null) return -1;
+            // 내장 ID도 활성 목록에 나타날 수 있으나 정점 배열의 위치를 차지하지 않는다.
+            if (gl.second && ("gl_VertexID".equals(a.name) || "gl_InstanceID".equals(a.name))) continue;
             int first = gl.object(15, p.id, 0, WebGLNames.driver(a.name));
             int width = a.type >= 0x8b65 && a.type <= 0x8b6a ? 2 + (a.type - 0x8b65) / 2
                     : a.type >= 0x8b5a && a.type <= 0x8b5c ? a.type - 0x8b58 : 1;

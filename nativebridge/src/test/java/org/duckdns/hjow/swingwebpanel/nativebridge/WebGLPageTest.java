@@ -1328,6 +1328,30 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks built-in vertex IDs without an application attribute buffer.
+     * 사용자 속성 버퍼 없이 내장 정점 ID를 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Identifiers() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2.replace("layout(location=0) in vec2 pos;", "")
+                            .replace("vec4(pos,0.,1.)", "vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.)")
+                    + "var p=program(g,'void main(){color=vec4(0.,1.,0.,1.);}');g.disableVertexAttribArray(0);"
+                    + "var n=g.getProgramParameter(p,g.ACTIVE_ATTRIBUTES),r=[g.getAttribLocation(p,'gl_VertexID'),"
+                    + "n===0||n===1&&g.getActiveAttrib(p,0).name==='gl_VertexID',pixel(),g.getError()];"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("-1,true,0.255.0.255,0", result, "Identifiers");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
