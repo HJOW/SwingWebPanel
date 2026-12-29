@@ -1147,6 +1147,43 @@ public final class WebGLPageTest {
             + "function sample(){g.drawArrays(g.TRIANGLES,0,3);var px=new Uint8Array(4);g.readPixels(60,40,1,1,rgba,byteType,px);"
             + "return px.join('.')}";
 
+    /** Checks alpha and orientation after transferring an ImageBitmap to a worker.
+     * 워커로 전송한 ImageBitmap의 알파와 방향을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLBitmapOptions() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        TestHttpServer server = new TestHttpServer();
+        try {
+            server.routeFixed("/bitmap.js", TestHttpServer.Response.ok("application/javascript",
+                    "onmessage=function(e){try{var g=new OffscreenCanvas(120,80).getContext('webgl');"
+                    + "if(!g){postMessage('absent');return}" + SAMPLER
+                    + "function put(b){g.texImage2D(t,0,rgba,rgba,byteType,b);b.close();return sample()}"
+                    + "g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,true);g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);"
+                    + "var first=put(e.data[0]);g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);"
+                    + "postMessage([first,put(e.data[1]),g.getError()].join(','))}catch(x){postMessage(String(x))}}"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<script>var w=new Worker('/bitmap.js');"
+                    + "w.onmessage=function(e){document.title=e.data};w.onerror=function(e){document.title=e.message};"
+                    + "var d=new ImageData(new Uint8ClampedArray([200,40,0,0,0,200,40,128]),1,2);"
+                    + "Promise.all([createImageBitmap(d,{premultiplyAlpha:'none'}),"
+                    + "createImageBitmap(d,{imageOrientation:'flipY',premultiplyAlpha:'premultiply'})])"
+                    + ".then(function(a){w.postMessage(a,[a[0],a[1]])},function(x){document.title=String(x)})</script>"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            long until = System.currentTimeMillis() + 10000;
+            // 전송한 두 비트맵을 같은 문맥에서 읽을 때까지 기다린다.
+            while (panel.getTitle().length() == 0 && System.currentTimeMillis() < until) Thread.sleep(10);
+            if ("absent".equals(panel.getTitle()) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                Check.skip("No worker GPU");
+            }
+            Check.equal("200.40.0.0,0.100.20.128,0", panel.getTitle(), "worker bitmap options");
+        } finally {
+            panel.disposeKeepingStorage();
+            server.stop();
+            drained(initial);
+        }
+    }
+
     /** Checks device-specific float textures and opt-in linear filtering.
      * 장치별 실수 텍스처와 선택적 선형 필터링을 확인한다.
      * @throws Exception on failure / 실패 시 */

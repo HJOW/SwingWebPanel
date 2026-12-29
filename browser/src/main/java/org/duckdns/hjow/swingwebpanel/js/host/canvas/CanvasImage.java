@@ -48,6 +48,10 @@ public final class CanvasImage {
      */
     private final boolean originClean;
 
+    /** Applies the ImageBitmap alpha option when exporting raw texture components.
+     * 텍스처 성분을 내보낼 때 적용할 ImageBitmap 알파 옵션이다. */
+    final boolean multiplyOnUpload;
+
     /**
      * The Java2D view of the pixels, created on first use. It shares the pixel array, so it always shows the current pixels.
      * <p>
@@ -66,6 +70,18 @@ public final class CanvasImage {
      * @param originClean true if the pixels may be read back by scripts / 스크립트가 다시 읽어도 되는 화소이면 true
      */
     public CanvasImage(int width, int height, int[] pixels, boolean originClean) {
+        this(width, height, pixels, originClean, false);
+    }
+
+    /** Retains straight ARGB for Canvas 2D and records the bitmap's requested upload format.
+     * 2D 캔버스의 비선곱 ARGB를 유지하고 비트맵이 요청한 업로드 형식을 보관한다.
+     * @param width width / 너비
+     * @param height height / 높이
+     * @param pixels straight ARGB / 비선곱 ARGB
+     * @param originClean read permission / 읽기 허용
+     * @param multiplyOnUpload premultiply RGB on upload / 업로드 시 RGB에 알파를 곱할지 여부 */
+    CanvasImage(int width, int height, int[] pixels, boolean originClean, boolean multiplyOnUpload) {
+        this.multiplyOnUpload = multiplyOnUpload;
         this.width = width;
         this.height = height;
         this.pixels = pixels;

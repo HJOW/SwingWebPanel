@@ -91,6 +91,10 @@ final class OffscreenBindings {
          */
         boolean flipY;
 
+        /** Whether the bitmap exports premultiplied components.
+         * 비트맵을 내보낼 때 색상에 알파를 미리 곱하는지 나타낸다. */
+        boolean multiply;
+
         /**
          * The requested width, or -1.
          * <p>
@@ -572,7 +576,8 @@ final class OffscreenBindings {
         // "none" 은 이전 이름이며 from-image 와 같다.
         String orientation = enumMember(d, "imageOrientation", new String[] { "from-image", "flipY", "none" }, "ImageOrientation");
         o.flipY = "flipY".equals(orientation);
-        enumMember(d, "premultiplyAlpha", new String[] { "none", "premultiply", "default" }, "PremultiplyAlpha");
+        o.multiply = "premultiply".equals(enumMember(d, "premultiplyAlpha",
+                new String[] { "none", "premultiply", "default" }, "PremultiplyAlpha"));
         enumMember(d, "colorSpaceConversion", new String[] { "none", "default" }, "ColorSpaceConversion");
         o.resizeWidth = unsignedLong(d, "resizeWidth");
         o.resizeHeight = unsignedLong(d, "resizeHeight");
@@ -643,7 +648,7 @@ final class OffscreenBindings {
                     + " is empty or exceeds the supported range."));
         }
         int[] pixels = BitmapOps.render(src, rx, ry, rw, rh, (int) ow, (int) oh, options.flipY, options.quality);
-        ImageBitmapValue bitmap = new ImageBitmapValue(new CanvasImage((int) ow, (int) oh, pixels, src.isOriginClean()));
+        ImageBitmapValue bitmap = new ImageBitmapValue(new CanvasImage((int) ow, (int) oh, pixels, src.isOriginClean(), options.multiply));
         return CanvasPromises.resolved(realm, bridge.toJs(bitmap));
     }
 }

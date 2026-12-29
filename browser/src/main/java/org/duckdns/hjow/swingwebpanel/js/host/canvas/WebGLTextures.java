@@ -375,19 +375,23 @@ final class WebGLTextures {
      * @param format color format / 색 형식
      * @param type component type / 성분 형식
      * @param bpp byte width / 바이트 너비
+     * @param bitmap true for an ImageBitmap source / ImageBitmap 원본이면 참
      * @return packed data / 연속 자료 */
-    private byte[] convert(CanvasImage image, int format, int type, int bpp) {
+    private byte[] convert(CanvasImage image, int format, int type, int bpp, boolean bitmap) {
+        // ImageBitmap에는 생성 시의 방향과 알파 정책을 사용하며 UNPACK 상태를 중복 적용하지 않는다.
+        boolean flip = !bitmap && pixels.flip;
+        boolean multiply = bitmap ? image.multiplyOnUpload : pixels.multiply;
         int w = image.getWidth(), h = image.getHeight();
         byte[] out = new byte[w * h * bpp];
         int[] colors = image.getPixels();
         // 행 방향과 색상 변환을 원본에 영향을 주지 않는 배열에서 수행한다.
         for (int y = 0; y < h; y++) {
-            int pos = (pixels.flip ? h - 1 - y : y) * w * bpp;
+            int pos = (flip ? h - 1 - y : y) * w * bpp;
             // 각 화소를 대상 형식의 성분 순서로 변환한다.
             for (int x = 0; x < w; x++) {
                 int argb = colors[y * w + x], a = argb >>> 24;
                 int r = argb >> 16 & 255, g = argb >> 8 & 255, b = argb & 255;
-                if (pixels.multiply) {
+                if (multiply) {
                     r = (r * a + 127) / 255;
                     g = (g * a + 127) / 255;
                     b = (b * a + 127) / 255;
@@ -484,7 +488,8 @@ final class WebGLTextures {
             gl.fail(0x505);
             return;
         }
-        byte[] bytes = dom ? convert(image, format, type, bpp) : typed(source, w, h, bpp, type, sub);
+        byte[] bytes = dom ? convert(image, format, type, bpp, DomBridge.targetOf(source, ImageBitmapValue.class) != null)
+                : typed(source, w, h, bpp, type, sub);
         // 일부 ES 장치가 ALPHA 실수 저장을 거부하므로 실제 저장은 동일한 (0,0,0,A) 표본을 갖는 RGBA로 한다.
         if (bytes != null && format == 0x1906 && type == 0x1406) {
             byte[] expanded = new byte[bytes.length * 4];

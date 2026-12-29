@@ -138,6 +138,23 @@ final class BitmapOps {
      * @return the pixels of the output, non-premultiplied ARGB / 출력 화소. 알파를 곱하지 않은 ARGB
      */
     static int[] render(CanvasImage src, double sx, double sy, double sw, double sh, int outW, int outH, boolean flipY, int quality) {
+        // 크기를 유지할 때는 Java2D 보간 과정에서 완전히 투명한 화소의 RGB가 사라지지 않게 직접 복사한다.
+        if (sw == outW && sh == outH && sx == Math.floor(sx) && sy == Math.floor(sy)) {
+            int[] copy = new int[outW * outH];
+            int left = (int) Math.max(0, -sx);
+            int right = (int) Math.min(outW, src.getWidth() - sx);
+            if (left >= right) return copy;
+            int x = (int) (sx + left);
+            // 원본 바깥은 투명 검정으로 남기고 교차하는 행의 방향만 바꾼다.
+            for (int y = 0; y < outH; y++) {
+                double sourceY = sy + y;
+                if (sourceY < 0 || sourceY >= src.getHeight()) continue;
+                int targetY = flipY ? outH - 1 - y : y;
+                System.arraycopy(src.getPixels(), (int) sourceY * src.getWidth() + x,
+                        copy, targetY * outW + left, right - left);
+            }
+            return copy;
+        }
         BufferedImage dst = new BufferedImage(outW, outH, BufferedImage.TYPE_INT_ARGB);
         int[] out = ((DataBufferInt) dst.getRaster().getDataBuffer()).getData();
         Graphics2D g = dst.createGraphics();

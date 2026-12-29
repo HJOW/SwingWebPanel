@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d8a (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d8a
+
+완료한 내용: ImageBitmap의 알파 옵션을 전달하고 크기 유지 복사 때 완전히 투명한 색상의 RGB를 보존했다. WebGL이 비트맵에 UNPACK 방향과 선곱 옵션을 다시 적용하지 않게 했다.
+
+변경 파일: BitmapOps, CanvasImage, OffscreenBindings, WebGLTextures, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: SDK 1.0.4 bitmap093b 이미지·ImageData·캔버스·Blob·비트맵 원본 40페이지 13,480건 통과. 워커 전송과 두 방향·선곱 설정을 Windows JRE 6과 WSLg JRE 17에서 확인. Maven browser -am Canvas 113/113, sourcecheck 5파일 위반 0.
+
+미해결 사항: SDK 비디오 8페이지는 재생 설정이 꺼져 각 1건으로 끝나 실재생 검증에서 제외했다. SVG 이미지 로드 및 배열 형식 검증이 남았다.
+
+다음 작업 번호: P73-05-b5d8b1.
+
 === P73-05-b5d7d3b3c (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d7d3b3c
@@ -12284,6 +12298,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d8a | ImageBitmap의 알파 옵션을 전달하고 크기 유지 복사 때 완전히 투명한 색상의 RGB를 보존했다. WebGL이 비트맵에 UNPACK 방향과 선곱 옵션을 다시 적용하지 않게 했다.
 
 - 2026-12-29 | P73-05-b5d7d3b3c | 전처리기 줄과 파일 번호, 함수 매크로의 닫는 위치, pragma 처리까지 검증했다.
 
