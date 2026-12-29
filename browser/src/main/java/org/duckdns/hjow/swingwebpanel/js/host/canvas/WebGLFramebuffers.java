@@ -100,11 +100,12 @@ final class WebGLFramebuffers {
 
     /** Checks simultaneous color, depth or stencil output. / 색상·깊이·스텐실 출력과 겹치는지 확인한다.
      * @param texture sampled texture / 읽을 텍스처
+     * @param min minification filter / 축소 필터
      * @return true on overlap / 겹치면 참 */
-    boolean writes(Texture texture) {
+    boolean writes(Texture texture, int min) {
         if (frame == null) return false;
         int first = texture.first();
-        int last = texture.min == 0x2600 || texture.min == 0x2601 ? first : texture.last();
+        int last = min == 0x2600 || min == 0x2601 ? first : texture.last();
         // 쓰기 마스크나 깊이 검사 사용 여부와 무관하게 읽는 범위 안의 피드백을 금지한다.
         for (int i = 0; i < frame.slots.length; i++) {
             if (frame.slots[i] == texture && frame.levels[i] >= first && frame.levels[i] <= last) return true;

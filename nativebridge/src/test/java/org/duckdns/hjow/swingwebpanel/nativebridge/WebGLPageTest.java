@@ -950,12 +950,13 @@ public final class WebGLPageTest {
                     + "g.bindVertexArray(o);r.push(g.getParameter(g.ELEMENT_ARRAY_BUFFER_BINDING)===b);g.deleteVertexArray(o);"
                     + "r.push(g.getParameter(g.VERTEX_ARRAY_BINDING)===null,!g.isVertexArray(o));g.bindVertexArray(o);r.push(g.getError());"
                     + "var h=new OffscreenCanvas(1,1).getContext('webgl2');o=g.createVertexArray();g.bindVertexArray(o);"
-                    + "h.bindVertexArray(o);r.push(h.getError());var l=g.getExtension('WEBGL_lose_context');"
+                    + "h.bindVertexArray(o);r.push(h.getError());var l=g.getExtension('WEBGL_lose_context'),s=g.createSampler();g.bindSampler(0,s);"
                     + "c.addEventListener('webglcontextlost',function(v){v.preventDefault();setTimeout(function(){l.restoreContext()},0)});"
-                    + "c.addEventListener('webglcontextrestored',function(){r.push(g.isVertexArray(o));g.bindVertexArray(o);"
+                    + "c.addEventListener('webglcontextrestored',function(){r.push(g.isSampler(s),g.getParameter(g.SAMPLER_BINDING)===null);"
+                    + "g.bindSampler(0,s);r.push(g.getError(),g.isVertexArray(o));g.bindVertexArray(o);"
                     + "r.push(g.getError());document.title=r.join(',')});l.loseContext()}");
             if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
-            Check.equal("true,true,true,true,true,true,255.0.0.255,true,true,true,true,1282,1282,false,1282", result, "core vertex arrays");
+            Check.equal("true,true,true,true,true,true,255.0.0.255,true,true,true,true,1282,1282,false,true,1282,false,1282", result, "core vertex arrays");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);
@@ -2145,6 +2146,34 @@ public final class WebGLPageTest {
                     + "document.title=r.join(',')}");
             if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
             Check.equal("1282,255.0.255.255,0,255.0.255.255,0", result, "CopyLayer");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
+    /** Checks sampler overrides on mip-incomplete textures.
+     * 밉 단계가 부족한 텍스처에서 샘플러 설정의 우선순위를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Sampler() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var s=g.createSampler(),t=g.TEXTURE_2D,r=[s instanceof WebGLSampler,g.isSampler(s)];"
+                    + "program(g,'uniform highp sampler2D tex;void main(){color=texture(tex,vec2(.25));}');"
+                    + "var v=new Uint8Array(16);v.set([0,255,0,255]);g.bindTexture(t,g.createTexture());"
+                    + "g.texImage2D(t,0,g.RGBA8,2,2,0,g.RGBA,g.UNSIGNED_BYTE,v);r.push(pixel());"
+                    + "g.texParameterf(t,g.TEXTURE_MIN_LOD,-3.5);g.samplerParameterf(s,g.TEXTURE_MIN_LOD,-4.5);"
+                    + "g.samplerParameteri(s,g.TEXTURE_MIN_FILTER,g.NEAREST);g.bindSampler(0,s);"
+                    + "r.push(pixel(),g.getTexParameter(t,g.TEXTURE_MIN_LOD),g.getSamplerParameter(s,g.TEXTURE_MIN_LOD));"
+                    + "g.deleteSampler(s);r.push(pixel(),g.getParameter(g.SAMPLER_BINDING)===null,g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,true,0.0.0.255,0.255.0.255,-3.5,-4.5,0.0.0.255,true,0", result, "Sampler");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);

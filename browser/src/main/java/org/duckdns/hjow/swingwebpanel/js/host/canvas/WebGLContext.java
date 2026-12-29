@@ -80,6 +80,8 @@ final class WebGLContext {
     private WebGLPixels pixels;
     /** Textures and texture units. / 텍스처와 텍스처 단위다. */
     WebGLTextures textures;
+    /** Unit sampling overrides in WebGL 2. / WebGL 2 단위별 표본 설정이다. */
+    WebGLSamplers samplers;
     /** User drawing targets. / 사용자 그리기 대상이다. */
     WebGLFramebuffers frames;
     /** Rasterization state. / 래스터화 상태다. */
@@ -209,6 +211,7 @@ final class WebGLContext {
         this.pixels = new WebGLPixels(this, canvas);
         this.textures = new WebGLTextures(this, pixels, bindings);
         this.frames = new WebGLFramebuffers(this, textures);
+        if (second) samplers = new WebGLSamplers(this, textures.unitCount());
         box = new int[] { 0, 0, canvas.drawingWidth(), canvas.drawingHeight() };
     }
 
@@ -428,6 +431,7 @@ final class WebGLContext {
         bridge.defineInterface("WebGLProgram", null, WebGLPrograms.Program.class, new String[0]);
         installVersion(bridge, realm, false);
         if (supported(3)) {
+            bridge.defineInterface("WebGLSampler", null, WebGLSamplers.Sampler.class, new String[0]);
             bridge.defineInterface("WebGLTransformFeedback", null, WebGLBuffers.Feedback.class, new String[0]);
             bridge.defineInterface("WebGLVertexArrayObject", null, WebGLBuffers.VertexArray.class, new String[0]);
             installVersion(bridge, realm, true);
@@ -637,7 +641,8 @@ final class WebGLContext {
                 "createTexture0", "bindTexture2", "activeTexture1", "deleteTexture1", "isTexture1", "texParameteri3", "texParameterf3",
                 "copyTexImage2D8", "copyTexSubImage2D8", "compressedTexImage2D7", "compressedTexSubImage2D8",
                 "getTexParameter2", "generateMipmap1", "texImage2D6", "texSubImage2D7" },
-                new String[] { "copyTexSubImage3D9", "texStorage2D5", "texStorage3D6", "framebufferTextureLayer5", "texImage3Da", "texSubImage3Db", "clearBufferiv3", "clearBufferuiv3", "clearBufferfv3", "clearBufferfi4",
+                new String[] { "createSampler0", "deleteSampler1", "bindSampler2", "isSampler1",
+                "getSamplerParameter2", "samplerParameteri3", "samplerParameterf3", "copyTexSubImage3D9", "texStorage2D5", "texStorage3D6", "framebufferTextureLayer5", "texImage3Da", "texSubImage3Db", "clearBufferiv3", "clearBufferuiv3", "clearBufferfv3", "clearBufferfi4",
                 "createTransformFeedback0", "bindTransformFeedback2", "deleteTransformFeedback1", "isTransformFeedback1",
                 "beginTransformFeedback1", "pauseTransformFeedback0", "resumeTransformFeedback0", "endTransformFeedback0",
                 "transformFeedbackVaryings3", "getTransformFeedbackVarying2",
@@ -765,6 +770,7 @@ final class WebGLContext {
         }
         JsObject proto = bridge.getInterface("WebGL" + name.substring(6)).getPrototype();
         // 복원하면 소유자 객체를 교체하므로 이 핸들은 영구적으로 바인딩할 수 없다.
+        if ("createSampler".equals(name)) return new WebGLSamplers.Sampler(samplers, proto, 0);
         if ("createTransformFeedback".equals(name)) return new WebGLBuffers.Feedback(proto, buffers);
         if ("createBuffer".equals(name)) return new WebGLBuffers.Buffer(proto, buffers);
         if ("createTexture".equals(name)) return new WebGLTextures.Texture(textures, proto, 0);
@@ -893,6 +899,7 @@ final class WebGLContext {
                 if (texture != null) return texture;
                 return buffers.parameter(r, key);
             }
+            if (name.indexOf("ampler") >= 0) return samplers.call(bridge, name, args);
             if (name.indexOf("ramebuffer") >= 0 || name.indexOf("enderbuffer") >= 0) return frames.call(bridge, name, args);
             if (name.endsWith("TransformFeedback") || "getIndexedParameter".equals(name) || name.indexOf("Buffer") >= 0 || name.startsWith("buffer") || name.indexOf("VertexAttrib") >= 0
                     || name.endsWith("VertexArray") || name.startsWith("vertexAttrib") || name.startsWith("draw") || "viewport".equals(name)) {

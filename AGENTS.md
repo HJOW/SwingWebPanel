@@ -3607,7 +3607,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [x] P74-03-b2a. WebGLTextures·WebGLContext·surface.c의 texStorage2D/3D에 크기·단계 제한과 초기화, 불변 질의를 적용한다. WebGLPageTest에서 재할당과 부분 갱신·개별 층의 초기값, tex-storage-2d 및 tex-storage-and-subimage-3d 원본을 대조한다.
       - [x] P74-03-b2b. WebGLTextures·WebGLFramebuffers와 surface.c의 copyTexSubImage3D, 저장 형식이 지정된 2D 복사와 같은 저장소의 읽기·쓰기 제한을 검증한다. WebGLPageTest의 층별 복사와 immutable-tex-render-feedback 원본을 대조한다.
     - [ ] P74-03-b3. WebGLContext·WebGLTextures와 장치에 샘플러의 생성·바인딩·설정·삭제를 구현하고 단위별 표본, 필터 제한, 문맥 복원 후 무효화를 확인한다.
-      - [ ] P74-03-b3a. WebGLSamplers·WebGLTextures·surface.c에서 샘플러 생성·삭제·소유권과 설정·필터 우선순위·복원을 대조한다.
+      - [x] P74-03-b3a. WebGLSamplers·WebGLTextures·surface.c에서 샘플러 생성·삭제·소유권과 설정·필터 우선순위·복원을 대조한다.
       - [ ] P74-03-b3b. 3D·배열과 깊이·비교 모드, 정수 형식과 샘플러의 조합을 원본 incompatible-texture-type-for-sampler 및 samplers 페이지에서 재검증한다.
   - [ ] P74-03-c. 읽기와 그리기 바인딩 분리, 다중 색상·깊이·스텐실과 멀티샘플·복사를 확인한다.
     - [ ] P74-03-c1. WebGLFramebuffers·WebGLContext·surface.c에서 READ_FRAMEBUFFER와 DRAW_FRAMEBUFFER를 분리하고 readBuffer·drawBuffers와 기본 버퍼 상태를 연결한다. 상태 질의, 삭제 후 복원과 복수 출력의 읽기를 대조한다.

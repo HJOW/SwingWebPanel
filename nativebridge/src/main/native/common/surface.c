@@ -68,6 +68,9 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void, GenSamplers, (int, unsigned *)) X(void, DeleteSamplers, (int, const unsigned *)) \
+    X(void, BindSampler, (unsigned, unsigned)) X(void, SamplerParameteri, (unsigned, unsigned, int)) \
+    X(void, SamplerParameterf, (unsigned, unsigned, float)) X(void, TexParameterf, (unsigned, unsigned, float)) \
     X(void, CopyTexSubImage3D, (unsigned, int, int, int, int, int, int, int, int)) \
     X(void, CopyTexImage2D, (unsigned, int, unsigned, int, int, int, int, int)) \
     X(void, TexStorage2D, (unsigned, int, unsigned, int, int)) \
@@ -794,7 +797,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     // 인수가 모자랄 때 나머지 칸을 암묵적인 0으로 해석하지 않는다.
     int arity = 2;
     switch (op) {
-        case 126: case 119: case 116: case 117: case 54: case 60: case 67: case 69: case 102: arity = 3; break;
+        case 140: case 141: case 142: case 126: case 119: case 116: case 117: case 54: case 60: case 67: case 69: case 102: arity = 3; break;
         case 133: case 130: case 123: case 22: case 23: case 24: case 40: case 83: case 90: case 91:
         case 92: case 94: arity = 4; break;
         case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
@@ -811,6 +814,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     unsigned object = (unsigned)v[0], param = (unsigned)v[1];
     int result = 0;
     const char *source = NULL;
+    if (op >= 137 && op <= 142 && !s->GenSamplers) return 0x502;
     if (op >= 121 && op <= 127 && !s->TransformFeedbackVaryings) return 0x502;
     if (op == 17 && !s->GetFragDataLocation) return 0x502;
     if (op >= 114 && op <= 118 && !s->GetUniformBlockIndex) return 0x502;
@@ -1074,6 +1078,23 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             break;
         case 55: case 56: return uploadTexture(env, s, op == 56, v, data, 0, 0);
         case 113: return v[8] ? uploadTexture(env, s, 0, v, data, (unsigned)v[8], 0) : 0x0500;
+        case 137: {
+            unsigned name = 0;
+            s->GenSamplers(1, &name);
+            result = (int)name;
+            break;
+        }
+        case 138: s->DeleteSamplers(1, &object); break;
+        case 139: s->BindSampler(object, param); break;
+        case 140: s->SamplerParameteri(object, param, v[2]); break;
+        case 141: case 142: {
+            if (param != 0x813a && param != 0x813b) return 0x500;
+            float lod;
+            memcpy(&lod, v + 2, sizeof(lod));
+            if (op == 141) s->SamplerParameterf(object, param, lod);
+            else s->TexParameterf(object, param, lod);
+            break;
+        }
         case 134: return immutableTexture(env, s, v);
         case 131: case 132: return uploadTexture(env, s, op == 132, v, data, (unsigned)v[8], 1);
         case 57: s->GenerateMipmap(object); break;

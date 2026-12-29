@@ -69,6 +69,10 @@ final class WebGLTextures {
         int last() { return immutable == 0 ? max : Math.max(first(), Math.min(max, immutable - 1)); }
         /** Depth comparison mode. / 깊이 비교 모드다. */
         int compare;
+        /** Minimum level of detail. / 최소 세부 단계다. */
+        float minLod = -1000;
+        /** Maximum level of detail. / 최대 세부 단계다. */
+        float maxLod = 1000;
         /** Thirteen levels per face. / 면마다 열세 단계다. */
         final Level[] levels = new Level[78];
         /** Checks all cube base faces without requiring a sampling mip chain.
@@ -221,16 +225,20 @@ final class WebGLTextures {
     /** Checks the full cube and mip chain, including WebGL 1 NPOT restrictions.
      * WebGL 1의 비거듭제곱 제한을 포함해 큐브와 밉 체인 전체를 검사한다.
      * @param t bound texture / 바인딩한 텍스처
+     * @param sampler optional unit settings / 단위별 선택 설정
      * @return whether sampling is valid / 표본 읽기 가능 여부 */
-    private boolean complete(Texture t) {
+    private boolean complete(Texture t, WebGLSamplers.Sampler sampler) {
+        int min = sampler == null ? t.min : (int)sampler.values[1];
+        int mag = sampler == null ? t.mag : (int)sampler.values[0];
+        int compare = sampler == null ? t.compare : (int)sampler.values[5];
         int first = t.first(), last = t.last();
         if (first > 12 || first > last) return false;
         Level base = t.levels[first];
         if (base == null || base.width == 0 || base.height == 0 || base.depth == 0) return false;
         if (((gl.second ? WebGLFormats.fullFloat(base.storage) : base.type == 0x1406) && linear == null
-                || WebGLFormats.integer(base.storage) != 0 || WebGLFormats.depth(base.storage) && t.compare == 0)
-                && (t.mag != 0x2600 || t.min != 0x2600 && t.min != 0x2700)) return false;
-        boolean mips = t.min != 0x2600 && t.min != 0x2601;
+                || WebGLFormats.integer(base.storage) != 0 || WebGLFormats.depth(base.storage) && compare == 0)
+                && (mag != 0x2600 || min != 0x2600 && min != 0x2700)) return false;
+        boolean mips = min != 0x2600 && min != 0x2601;
         if (!gl.second && (Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
                 && (mips || t.wrapS != 0x812f || t.wrapT != 0x812f)) return false;
         // 모든 면에서 축소 필터가 읽을 수 있는 단계를 확인한다.
@@ -272,26 +280,28 @@ final class WebGLTextures {
             types[unit] = type;
             Texture t = units[unit][target - 1];
             // 정수 샘플러와 실제 저장소의 부호는 기본 단계에서 판정한다.
-            if (t != null && complete(t)) {
+            WebGLSamplers.Sampler sampler = gl.second ? gl.samplers.bound(unit) : null;
+            if (t != null && complete(t, sampler)) {
+                int compare = sampler == null ? t.compare : (int)sampler.values[5];
                 int kind = type >= 0x8dd2 ? 2 : type >= 0x8dca ? 1 : 0;
                 int storage = t.levels[t.first()].storage;
                 boolean shadow = type == 0x8b62 || type == 0x8dc4 || type == 0x8dc5;
-                if (WebGLFormats.integer(storage) != kind || shadow != (WebGLFormats.depth(storage) && t.compare != 0)) {
+                if (WebGLFormats.integer(storage) != kind || shadow != (WebGLFormats.depth(storage) && compare != 0)) {
                     gl.fail(0x502);
                     return false;
                 }
-            }
-            // 불완전한 텍스처는 아래에서 읽기 대상에서 빠지므로 실제 피드백이 없다.
-            if (t != null && gl.frames.writes(t) && complete(t)) {
-                gl.fail(0x502);
-                return false;
+                // 불완전한 텍스처는 아래에서 읽기 대상에서 빠지므로 실제 피드백이 없다.
+                if (gl.frames.writes(t, sampler == null ? t.min : (int)sampler.values[1])) {
+                    gl.fail(0x502);
+                    return false;
+                }
             }
         }
         // 불완전한 텍스처는 장치가 임의 크기 텍스처를 지원하더라도 검정만 읽게 한다.
         for (int i = 0; i < targets.length; i++) {
             if (targets[i] == 0) continue;
             Texture t = units[i][targets[i] - 1];
-            if (t != null && !complete(t)) {
+            if (t != null && !complete(t, gl.second ? gl.samplers.bound(i) : null)) {
                 hidden[changed++] = 4 * i + targets[i] - 1;
                 if (!gl.vertex(53, new int[] { 0x84c0 + i, 0 }, null)
                         || !gl.vertex(52, new int[] { t.target, 0 }, null)) {
@@ -321,6 +331,10 @@ final class WebGLTextures {
      * @return result or Java null for unrelated keys / 결과 또는 다른 항목이면 null */
     JsValue get(int key) {
         if (key == 0x84e0) return Js.num(0x84c0 + active);
+        if (gl.second && key == 0x8919) {
+            WebGLSamplers.Sampler sampler = gl.samplers.bound(active);
+            return sampler == null ? Js.NULL : sampler;
+        }
 
         if (key == 0x8069 || key == 0x8514 || gl.second && (key == 0x806a || key == 0x8c1d)) {
             Texture t = units[active][key == 0x8069 ? 0 : key == 0x8514 ? 1 : key == 0x806a ? 2 : 3];
@@ -1069,9 +1083,20 @@ final class WebGLTextures {
         }
         int key = Ops.toInt32(args[1]);
         boolean query = "getTexParameter".equals(name);
-        int value = query ? 0 : Ops.toInt32(args[2]);
+        boolean lod = gl.second && (key == 0x813a || key == 0x813b);
+        float limit = lod && !query && name.endsWith("f") ? (float)Ops.toNumber(args[2]) : 0;
+        int value = query || lod && name.endsWith("f") ? 0 : Ops.toInt32(args[2]);
         Texture texture = binding(target);
         if (texture == null) return query ? Js.NULL : Js.UNDEFINED;
+        if (lod) {
+            if (query) return Js.num(key == 0x813a ? texture.minLod : texture.maxLod);
+            if (name.endsWith("i")) limit = value;
+            if (gl.vertex(142, new int[] { target, key, Float.floatToIntBits(limit) }, null)) {
+                if (key == 0x813a) texture.minLod = limit;
+                else texture.maxLod = limit;
+            }
+            return Js.UNDEFINED;
+        }
         if (gl.second && query && key == 0x912f) return Js.bool(texture.immutable != 0);
         if (gl.second && query && key == 0x82df) return Js.num(texture.immutable);
         if (gl.second && (key == 0x813c || key == 0x813d)) {
