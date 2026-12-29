@@ -58,7 +58,7 @@ SwingWebPanel 로 만든 Swing 웹 브라우저 응용 프로그램이다(저장
 | 시험 없이 실행 JAR 만 | `mvn -B -o -pl desktopapp -am -Dmaven.test.skip=true package` |
 | 선택 비디오 JAR과 Java 6 점검 | `mvn -B -o -Pdesktop-video -pl desktopapp -am "-Dtest.filter=desktopapp" verify` |
 | 선택 PDF JAR과 Java 6 점검 | `mvn -B -o -Pdesktop-pdf -pl desktopapp -am "-Dtest.filter=desktopapp" verify` |
-| 데스크톱 배포판 | `desktopapp/dist.sh` 또는 `desktopapp\dist.bat`. 버전이 붙은 Windows zip과 Linux tar.gz를 `desktopapp/target/dist/`에 만든다. `SWP_NATIVEBRIDGE=1`일 때만 별도 `lib/swingwebpanel-nativebridge.jar`도 포함한다. |
+| 데스크톱 배포판 | `desktopapp/dist.sh` 또는 `desktopapp\dist.bat`. 버전이 붙은 Windows zip과 Linux tar.gz를 `desktopapp/target/dist/`에 만든다. `nativebridge/README.md`에 따라 JAR를 별도 설치하고 `SWP_NATIVEBRIDGE=1`일 때만 별도 `lib/swingwebpanel-nativebridge.jar`도 포함한다. |
 | 실행 | `desktopapp/run.sh [주소]`, 또는 `java -jar desktopapp/target/swingwebpanel-desktopapp.jar [주소]` |
 
 - 산출물: `desktopapp/target/swingwebpanel-desktopapp.jar`(실행 JAR), `desktopapp/target/swingwebpanel-desktopapp-<판>.jar`(앱 클래스만).

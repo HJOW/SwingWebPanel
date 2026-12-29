@@ -3,6 +3,6 @@
 cd "$(dirname "$0")/.." || exit 1
 profiles=desktop-dist,desktop-image,desktop-audio,desktop-video,desktop-pdf,desktop-wasm
 if [ "${SWP_NATIVEBRIDGE:-0}" = 1 ]; then
-    profiles="$profiles,nativebridge"
+    profiles="$profiles,desktop-nativebridge"
 fi
 exec mvn -B -P"$profiles" -pl desktopapp -am verify "$@"

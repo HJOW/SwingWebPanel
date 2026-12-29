@@ -103,7 +103,7 @@
   </build>
   <profiles>
     <profile>
-      <id>nativebridge</id>
+      <id>desktop-nativebridge</id>
       <dependencies>
         <dependency>
           <groupId>${project.groupId}</groupId>

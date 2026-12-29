@@ -2,7 +2,7 @@
 
 ## 구성과 빌드
 
-P75-03에서 `SWP_NATIVEBRIDGE=1`을 지정할 때만 `nativebridge` 프로필을 추가한다. 예를 들어 Windows에서 `set SWP_NATIVEBRIDGE=1`을 실행한 뒤 `desktopapp\dist.bat`을 실행하거나, 셸에서 `SWP_NATIVEBRIDGE=1 sh desktopapp/dist.sh`를 실행한다. 두 스크립트 모두 기존 선택 미디어·PDF·WebAssembly 구성을 유지한다. 배포용 기본 실행 JAR는 `lib/swingwebpanel-nativebridge.jar`를 매니페스트로 참조하며, 연결 모듈은 독립 파일로 제공한다. 단일 앱 JAR에는 네이티브 파일을 풀어 넣지 않는다.
+[독립 빌드](../../nativebridge/README.md)로 같은 버전의 JAR를 로컬 Maven 저장소에 설치한다. 배포 스크립트는 모듈을 빌드하지 않는다. `SWP_NATIVEBRIDGE=1`을 지정할 때만 `desktop-nativebridge` 의존성 프로필을 추가한다. 예를 들어 Windows에서 `set SWP_NATIVEBRIDGE=1`을 실행한 뒤 `desktopapp\dist.bat`을 실행하거나, 셸에서 `SWP_NATIVEBRIDGE=1 sh desktopapp/dist.sh`를 실행한다. 두 스크립트 모두 기존 선택 미디어·PDF·WebAssembly 구성을 유지한다. 배포용 기본 실행 JAR는 `lib/swingwebpanel-nativebridge.jar`를 매니페스트로 참조하며, 연결 모듈은 독립 파일로 제공한다. 단일 앱 JAR에는 네이티브 파일을 풀어 넣지 않는다.
 
 - `desktopapp/dist.bat`와 `desktopapp/dist.sh`는 저장소 루트에서 Maven의 `desktop-dist`, `desktop-image`, `desktop-audio`, `desktop-video`, `desktop-pdf` 프로필로 `verify`를 실행한다. JDK 6 경로 검사, 컴파일, 회귀 시험과 실행 JAR smoke 시험을 거친다. Maven 자체는 JDK 8 이상에서 실행한다.
 - 조립 서술자는 `project.version`으로 `desktopapp/target/dist/`의 `swingwebpanel-desktopapp-<버전>-windows.zip` 및 `swingwebpanel-desktopapp-<버전>-linux.tar.gz`를 만든다. 두 압축에는 `swingwebpanel-desktopapp-<버전>/` 아래에 `swingwebpanel-desktopapp.jar`, 두 런처, 한국어 안내, `LICENSE`, 제3자 고지를 넣는다. sh는 LF와 0755, bat는 MSWIN949와 CRLF다.

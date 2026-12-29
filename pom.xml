@@ -221,10 +221,7 @@
     </plugins>
   </build>
   <profiles>
-    <profile>
-      <id>nativebridge</id>
-      <modules><module>nativebridge</module></modules>
-    </profile>
+    <!-- nativebridge는 하위 디렉터리에서만 별도로 빌드한다. -->
     <profile>
       <id>jdk6-windows</id>
       <activation><os><family>Windows</family></os></activation>

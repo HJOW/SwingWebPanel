@@ -3334,7 +3334,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [x] P68-02-a. `SourceCheck`, `ForbiddenChecks`에서 위치와 파일 종류를 함께 판정한다. 네 경로와 전용 JNI 로더만 허용하고 일반 모듈 위반은 유지해야 한다.
   - [x] P68-02-b. `SelfTest`에서 허용·거부 경로와 여전히 금지하는 API를 확인하고 도구의 두 문서를 갱신한다. JDK 6 자체 시험과 전체 검사를 통과해야 한다.
 - [x] P68-03. 루트와 `nativebridge/pom.xml`, `browser`의 공급자 인터페이스와 선택 로더를 만든다. 기본 Maven 빌드와 선택 빌드를 비교한다. Java 6에서 기본 JAR만으로 페이지를 열 수 있고, 선택 JAR를 추가해도 `video`와 상호 필수 의존성이 없어야 한다.
-  - [x] P68-03-a. 기본과 `-Pnativebridge` Maven 프로젝트 목록을 비교한다. 루트와 선택 모듈 pom에서 명시한 경우만 추가하며 browser → nativebridge 의존이 없어야 한다.
+  - [x] P68-03-a. 루트 `pom.xml`의 모든 빌드에서 nativebridge를 제외한다. `nativebridge` 디렉터리에서 독립적으로 Maven 빌드하고 `desktopapp` 선택 배포 시 이미 설치한 JAR만 포함하는지 검증한다.
   - [x] P68-03-b. `NativeBridgeProvider`, `NativeBridges`, `SystemBridge`와 로딩 시험에 공급자 부재·금지·오류·정상 입력을 준다. JRE 6 기본 페이지와 video 없는 선택 구성의 로딩을 검증한다.
 - [x] P68-04. `nativebridge/src/main/native`와 모듈의 bat·sh에 공통 JNI 진입점 및 대상별 빌드를 둔다. Windows x64·ARM64의 DLL과 Linux x64·ARM64의 SO를 `swingwebpanel-nativebridge.jar` 안의 서로 다른 경로에 넣는다. 네 대상의 도구 체인과 재현 명령을 기록하고, 누락·중복·잘못된 기계 형식을 배포 빌드에서 거부한다.
   - [x] P68-04-a. `nativebridge/build.bat`, `build.sh`, `src/main/native/common/bridge.c`에서 JNI 버전과 대상 조회를 구현한다. MSVC와 GCC로 네 대상을 빌드하고 기계 형식을 확인한다.
@@ -3402,7 +3402,11 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [x] P72-01-b. `linux/graphics.c`에서 EGL과 OpenGL ES의 오프스크린 대상, 가속 드라이버와 소프트웨어·라이브러리 누락 거부를 WSL x64에서 비교하고 ARM64로 교차 빌드한다.
   - [ ] P72-01-c. `NativeBridgeLoader`, `SystemBridge`에서 두 그래픽 경로의 초기화·화소 검사를 통합하고 독립된 미디어 사용과 헤드리스·드라이버 장애 결과를 기록한다.
 - [ ] P72-02. `CanvasSurface`와 기존 그리기 경로에 GPU 프레임을 합성한다. 투명 배경, 상하 방향, 겹치는 DOM, 잘림·스크롤·확대, 크기 변경 및 연속 애니메이션에서 참조 화소와 실제 Swing 창을 비교한다. EDT와 렌더링 스레드 간 프레임 전달 시간과 복사 비용을 P67 기준선과 함께 기록한다.
+  - [ ] P72-02-a. `CanvasSurface`에 가속 프레임을 게시한다. 상·하단이 다른 반투명 화소와 크기 변경 전후의 스냅샷을 확인한다.
+  - [ ] P72-02-b. Swing 실제 문서에서 다른 요소와의 겹침·스크롤·배율·애니메이션을 확인하고 P67 측정값과 비교한다.
 - [ ] P72-03. 그래픽 컨텍스트별 소유 스레드와 자원 해제를 구현한다. 여러 탭·Worker, 장치 손실, 메모리 부족, 크기 변경 도중 이동과 폐기를 반복한다. 다른 캔버스의 화소가 노출되지 않고, 멈춤·해제 후 접근·자원 누수 없이 2D와 비디오가 계속 동작해야 한다.
+  - [ ] P72-03-a. `SystemGraphics`에서 컨텍스트마다 전용 스레드 하나와 화소 한도를 두고 생성·읽기·크기 변경·폐기를 직렬화한다. 서로 다른 색의 두 컨텍스트, 중복 종료, 한도 초과와 종료 경합을 시험한다.
+  - [ ] P72-03-b. 캔버스·Worker와 연결해 문서 해제·전송 및 그래픽 손실을 시험한다. 사용 중인 다른 탭의 2D·비디오와 GPU 자원을 확인한다.
 
 ### P73. WebGL 1.0
 

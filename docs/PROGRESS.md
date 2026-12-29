@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P68-03-a (2026-12-29) ===
+
+현재 작업 번호: P68-03-a
+
+완료한 내용: 사용자가 추가한 독립 빌드 조건에 따라 루트 모듈 목록에서 nativebridge 프로필을 삭제하고 별도 Maven 설치와 데스크톱 배포를 분리했다.
+
+변경 파일: 루트와 nativebridge·desktopapp의 pom.xml, nativebridge/README.md, desktopapp/AGENTS.md·dist.bat·dist.sh, docs/ARCHITECTURE.md·progress/dist.md, AGENTS.md, 이 문서.
+
+검증 결과: 루트 -Pnativebridge validate에서 구 프로필 없음 및 12개만 확인. -pl browser -am -DskipTests install 뒤 nativebridge 디렉터리에서 clean install 성공(21통과 6건 조건부 생략). SWP_NATIVEBRIDGE=1 dist.sh -o -Dtest.filter=Bridge 실행 뒤 두 압축 파일의 별도 설치 JAR 해시 일치, Windows 포함·제거 smoke 성공.
+
+미해결 사항: 선택 배포 전에 같은 버전의 JAR를 별도로 설치해야 한다. P72-02·03 검증 단위를 분리했다.
+
+다음 작업 번호: P72-01-c, P72-03-a.
+
 === P72-01-a·b (2026-12-29) ===
 
 현재 작업 번호: P72-01-a·b
@@ -11388,6 +11402,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P68-03-a | 사용자가 추가한 독립 빌드 조건에 따라 루트 모듈 목록에서 nativebridge 프로필을 삭제하고 별도 Maven 설치와 데스크톱 배포를 분리했다.
 
 - 2026-12-29 | P72-01-a·b | Windows WGL 및 Linux EGL에서 독립된 OpenGL ES 2·3 하드웨어 컨텍스트와 오프스크린 RGBA 출력을 확인했다.
 

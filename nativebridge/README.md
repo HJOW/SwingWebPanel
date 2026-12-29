@@ -1,6 +1,14 @@
 # SwingWebPanel nativebridge
 
-저장소 루트에서 `mvn -B -o -Pnativebridge -pl nativebridge -am verify`를 실행하면 선택 JAR가 `nativebridge/target/swingwebpanel-nativebridge.jar`에 생성됩니다. 처음 빌드하는 PC에서는 필요한 Maven 플러그인을 받도록 `-o`를 빼십시오. Java 클래스는 JDK 6으로 빌드합니다. 기본 Maven 구성에서는 이 모듈을 만들지 않습니다.
+루트의 전체 빌드에는 이 모듈이 들어가지 않습니다. 먼저 루트에서 같은 버전의 브라우저와 엔진, 시험용 JAR를 Maven 로컬 저장소에 설치합니다. 그 다음 `nativebridge` 디렉터리에서 별도로 빌드합니다.
+
+```sh
+mvn -B -pl browser -am -DskipTests install
+cd nativebridge
+mvn -B clean install
+```
+
+`target/swingwebpanel-nativebridge.jar`가 생성됩니다. 데스크톱 선택 배포에 사용할 때는 위와 같이 `install`까지 실행합니다. JAR 생성 및 검증만 필요하면 두 번째 Maven 명령에서 `install` 대신 `verify`를 사용할 수 있습니다. 브라우저 API나 프로젝트 버전이 바뀌면 첫 명령부터 다시 실행합니다. `-Dmaven.test.skip=true`는 시험용 JAR 생성을 막으므로 첫 명령에서 사용하지 마십시오. Maven 자체와 별도로 Java 클래스 컴파일 및 시험에 JDK 6이 필요합니다. 이후 설명의 경로는 저장소 루트 기준입니다.
 
 ## 네이티브 파일 다시 만들기
 

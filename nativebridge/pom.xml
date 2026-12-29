@@ -12,7 +12,7 @@
   <name>SwingWebPanel Native Bridge</name>
   <description>Optional hardware graphics and system media bridge</description>
   <properties>
-    <swp.jdk6.checkPhase>none</swp.jdk6.checkPhase>
+    <swp.jdk6.checkPhase>validate</swp.jdk6.checkPhase>
     <swp.createdBy>nativebridge (JDK 6)</swp.createdBy>
     <swp.test.runtimePath>${project.build.directory}/swingwebpanel-nativebridge.jar</swp.test.runtimePath>
   </properties>
