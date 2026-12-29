@@ -3637,7 +3637,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [x] P74-04-a. WebGLConformanceTest에서 고정 SDK 2.0.0의 공유 페이지도 webglVersion=2로 실행한다. 목록과 원본 gl-uniformmatrix4fv·gl-uniform-arrays-sub-source의 버전별 검사 결과를 대조한다.
   - [ ] P74-04-b. WebGLConformanceTest로 2.0.0과 1.0.4의 전체 목록을 실행하고 창과 워커, 장치별 미완료 사례를 docs/progress에 기록한다.
     - [x] P74-04-b3. WebGLTextures와 WebGLPageTest에서 명시적으로 삭제하지 않고 참조를 잃은 텍스처의 이름·예약량 반환과 바인딩 및 프레임버퍼 보유분 보호를 검증한다. canvas_sub_rectangle의 2D·3D 부동소수점 원본에서 64 MiB 한도와 화소를 대조한다.
-    - [ ] P74-04-b1. WebGLConformanceTest에서 2.0.0 초기 실행의 연속 문맥 생성 실패를 같은 페이지의 새 프로세스 결과와 대조한다. SystemGraphics와 Windows 창·장치 수명, 누적 자원과 반복 해제를 점검한다.
+    - [x] P74-04-b1. WebGLConformanceTest에서 2.0.0 초기 실행의 연속 문맥 생성 실패를 같은 페이지의 새 프로세스 결과와 대조한다. SystemGraphics와 Windows 창·장치 수명, 누적 자원과 반복 해제를 점검한다.
     - [ ] P74-04-b2. WebGLConformanceTest에서 동기화와 멀티샘플 적용 후 2.0.0과 1.0.4 목록을 구간별로 재실행한다. 누락·중복·실패와 환경별 결과를 docs/progress에 기록하고 차이를 분류한다.
 
 ### P75. 데스크톱 설정, 선택 배포와 통합 검증

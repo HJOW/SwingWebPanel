@@ -416,6 +416,9 @@ final class WebGLContext {
                 if (device != null) {
                     CanvasGraphics target = canvas.attachGraphics(device, attributes.alpha, attributes.premultiplied);
                     if (target == null) return Js.NULL;
+                    // DOM 요소가 먼저 사라져도 문맥을 소유한 영역에서 표면을 정리한다.
+                    bindings.track(canvas);
+                    if (canvas.isDisposed()) return Js.NULL;
                     canvas.webgl = new WebGLContext(host, bindings, canvas, target, attributes, second);
                     bindings.trackDevice(target);
                     return bridge.toJs(canvas.webgl);

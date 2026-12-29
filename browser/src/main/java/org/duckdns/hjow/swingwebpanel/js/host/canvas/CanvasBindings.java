@@ -142,11 +142,11 @@ public final class CanvasBindings implements CanvasSource {
     private final Map<Element, Boolean> placeholders = new WeakHashMap<Element, Boolean>();
 
     /**
-     * The surfaces of the offscreen canvases of the page, so that disposing the page releases their bitmaps. Surfaces are held weakly.
+     * Offscreen and GPU surfaces owned by this realm, tracked independently of collectible DOM elements.
      * <p>
-     * 페이지의 offscreen 캔버스의 표면. 페이지를 폐기하면 그 비트맵을 해제하기 위한 것이다. 표면은 약하게 잡는다.
+     * DOM 요소가 먼저 수거되어도 이 영역의 오프스크린 및 GPU 표면을 해제할 수 있도록 약하게 추적한다.
      */
-    private final Map<CanvasSurface, Boolean> offscreens = new WeakHashMap<CanvasSurface, Boolean>();
+    private final Map<CanvasSurface, Boolean> tracked = new WeakHashMap<CanvasSurface, Boolean>();
 
     /**
      * The script interface of <code>OffscreenCanvas</code>, <code>ImageBitmap</code> and <code>createImageBitmap()</code>, or null before the
@@ -310,18 +310,18 @@ public final class CanvasBindings implements CanvasSource {
      * 모든 비트맵과 컨텍스트를 해제한다. 그 뒤 연결은 아무것도 그리지 않는다.
      */
     public void dispose() {
-        java.util.List<CanvasSurface> all;
+        java.util.Set<CanvasSurface> all;
         synchronized (surfaces) {
             disposed = true;
-            all = new java.util.ArrayList<CanvasSurface>(surfaces.values());
+            all = new java.util.LinkedHashSet<CanvasSurface>(surfaces.values());
             surfaces.clear();
-            all.addAll(offscreens.keySet());
-            offscreens.clear();
+            all.addAll(tracked.keySet());
+            tracked.clear();
             placeholders.clear();
         }
-        // 표면을 하나씩 해제한다.
-        for (int i = 0; i < all.size(); i++) {
-            all.get(i).dispose();
+        // 양쪽에 등록된 표면은 잠금을 풀고 한 번만 해제한다.
+        for (CanvasSurface surface : all) {
+            surface.dispose();
         }
         if (mutationListener != null) {
             host.document().removeMutationListener(mutationListener);
@@ -330,10 +330,10 @@ public final class CanvasBindings implements CanvasSource {
     }
 
     /**
-     * Remembers the surface of an offscreen canvas so that disposing the page releases its bitmap; a surface that is registered after the
+     * Remembers an offscreen or GPU surface so that disposing the page releases its resources; a surface that is registered after the
      * disposal is released at once.
      * <p>
-     * offscreen 캔버스의 표면을 기억해 페이지를 폐기할 때 비트맵을 해제하게 한다. 폐기 뒤에 등록되는 표면은 곧바로 해제한다.
+     * 오프스크린 및 GPU 표면을 기억해 페이지를 폐기할 때 자원을 해제한다. 폐기 뒤에 등록되는 표면은 곧바로 해제한다.
      *
      * @param s the surface / 표면
      */
@@ -342,7 +342,7 @@ public final class CanvasBindings implements CanvasSource {
         synchronized (surfaces) {
             already = disposed;
             if (!already) {
-                offscreens.put(s, Boolean.TRUE);
+                tracked.put(s, Boolean.TRUE);
             }
         }
         // 이미 폐기된 페이지의 표면은 바로 해제한다.
@@ -395,7 +395,7 @@ public final class CanvasBindings implements CanvasSource {
     public void commitTransfer(OffscreenCanvasValue value) {
         CanvasSurface s = value.detach();
         synchronized (surfaces) {
-            offscreens.remove(s);
+            tracked.remove(s);
         }
         s.setStrongOwner(null);
     }

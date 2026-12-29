@@ -2479,6 +2479,29 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Checks document teardown after detached canvas elements become collectible.
+     * 분리된 캔버스 요소의 수거 뒤에도 문서 폐기로 장치가 닫히는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLDetachedDisposal() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var handles=[];function detached(){var c=document.createElement('canvas');"
+                    + "var g=c.getContext('webgl');if(g)handles.push(g.createTexture())}"
+                    + "for(var i=0;i<6;i++)detached();document.title='count'+handles.length");
+            if ("count0".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No GPU");
+            Check.equal("count6", result, "detached contexts");
+            // 요소만 수거하고 문서를 폐기한 뒤에는 GC를 따로 요청하지 않는다.
+            System.gc();
+            Thread.sleep(150);
+            System.gc();
+            Thread.sleep(150);
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Checks fence lifetime, nonblocking polls and invalid waits.
      * 동기화 지점의 수명과 비차단 조회, 잘못된 대기를 확인한다.
      * @throws Exception on failure / 실패 시 */
