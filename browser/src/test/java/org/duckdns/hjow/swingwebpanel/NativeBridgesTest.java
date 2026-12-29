@@ -7,6 +7,42 @@ public final class NativeBridgesTest {
     /** Creates the suite. / 시험 모음을 만든다. */
     public NativeBridgesTest() { }
 
+    /** Checks independent settings, cleanup and disposal. / 독립 설정과 정리 및 폐기를 확인한다. */
+    public void testBridgePanelPolicy() {
+        SwingWebPanel first = new SwingWebPanel();
+        SwingWebPanel second = new SwingWebPanel();
+        try {
+            Check.isTrue(first.isNativeBridgeEnabled(), "default allowed");
+            Check.isFalse(first.isVideoModuleEnabled(), "default video off");
+            first.setNativeBridgeEnabled(false);
+            boolean cpu = SwingWebPanel.isVideoModuleAvailable(false);
+            if (cpu) {
+                first.setVideoModuleEnabled(true);
+            }
+            first.setContent("first", "text/plain");
+            second.setContent("second", "text/plain");
+            first.clean();
+            Check.isFalse(first.isNativeBridgeEnabled(), "clean keeps preference");
+            Check.equal(Boolean.valueOf(cpu), Boolean.valueOf(first.isVideoModuleEnabled()), "clean keeps video");
+            Check.isTrue(second.isNativeBridgeEnabled(), "independent panel");
+            first.setNativeBridgeEnabled(true);
+            first.setNativeBridgeEnabled(false);
+            Check.equal(Boolean.valueOf(cpu), Boolean.valueOf(first.isVideoModuleEnabled()), "fallback");
+            first.disposeKeepingStorage();
+            Check.isFalse(first.isNativeBridgeEnabled(), "disposed");
+            Check.isFalse(first.isVideoModuleEnabled(), "video released");
+            try {
+                first.setNativeBridgeEnabled(true);
+                Check.fail("disposed setting");
+            } catch (IllegalStateException expected) {
+                Check.isTrue(second.isNativeBridgeEnabled(), "second still alive");
+            }
+        } finally {
+            first.disposeKeepingStorage();
+            second.disposeKeepingStorage();
+        }
+    }
+
     /** Simulates a broken provider. / 연결에 실패하는 공급자를 모의한다. */
     public static final class Broken implements NativeBridgeProvider {
         /** Creates the provider. / 공급자를 만든다. */

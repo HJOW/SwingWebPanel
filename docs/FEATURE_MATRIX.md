@@ -863,7 +863,8 @@ SwingWebPanel 의 공개 API 만으로 만든 Swing 웹 브라우저 응용 프�
 
 | 기능 ID | 요구사항 | 규격 URL 및 판본 | 구현 클래스·경로 | 검증 사례 | 지원 상태 | 제약 |
 | --- | --- | --- | --- | --- | --- | --- |
-| NB-LOAD | 네 대상 선택 로딩·격리 | [계약 5.70](API_CONTRACT.md#570-선택형-nativebridge-p68) | SwingWebPanel, nativebridge/NativeBridgeLoader | NB-01~04, 07 | 미구현 | 실행 JVM의 ABI 기준 |
+| NB-LOAD | 네 대상 선택 로딩·격리 | [계약 5.70](API_CONTRACT.md#570-선택형-nativebridge-p68) | SwingWebPanel, nativebridge/NativeBridgeLoader | NB-01~04, 07 | 부분 구현 | x64 JNI 확인, ARM64 교차 빌드 |
+| NB-POLICY | 패널별 허용 설정과 비디오 탐색 | [계약 5.70](API_CONTRACT.md#570-선택형-nativebridge-p68) | SwingWebPanel.setNativeBridgeEnabled, isNativeBridgeEnabled, isVideoModuleAvailable(boolean), PageView | NativeBridgesTest, NB-01·02·07 | 부분 구현 | 새 요청에 적용, 그래픽과 시스템 재생 경로 검증 대기 |
 | NB-VIDEO | 시스템 재생 우선·CPU 대체 | [OS별 기준](progress/nativebridge.md) | VideoProvider, MediaPlayerPanel, nativebridge/src/main/native | NB-02~06 | 미구현 | 설치된 코덱에 한함 |
 | NB-GL1 | 하드웨어 WebGL 1 | [WebGL 1.0.3 및 고정 리비전](progress/nativebridge.md) | CanvasBindings, OffscreenBindings, CanvasSurface | NB-03, 07, 09 | 미구현 | GPU 필요 |
 | NB-GL2 | 하드웨어 WebGL 2 | [WebGL 2.0.0 및 고정 리비전](progress/nativebridge.md) | CanvasBindings, OffscreenBindings, CanvasSurface | NB-03, 07, 09 | 미구현 | WebGPU 제외 |

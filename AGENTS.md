@@ -3342,7 +3342,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [x] P68-05-a. `NativeBridgeLoader`와 `SystemBridge`에서 프로세스별 자원을 검증하고 개인 디렉터리에 추출한다. 동시 첫 사용 시 한 번만 로드하고 JNI 버전과 대상이 맞아야 한다.
   - [x] P68-05-b. `NativeBridgeLoaderTest`에서 손상·쓰기 거부·의존 누락·버전 불일치·정리를 검증한다. Windows와 Linux x64의 실제 로딩 결과와 ARM64 실기 여부를 구분한다.
 - [ ] P68-06. `SwingWebPanel`과 모듈의 수명 관리를 검증한다. 그래픽과 미디어 초기화를 분리하고, 비활성 상태에서는 JNI 로딩을 시도하지 않는다. 두 패널의 동시 사용, 이동·취소·`clean()`·`dispose()` 반복 시 다른 패널을 유지하고 지연 콜백, 스레드, JNI 참조와 핸들이 남지 않아야 한다. 위 표의 선택 분기는 시험용 공급자로, 로딩·초기화·해제는 실제 JNI 진입점으로 확인한다.
-  - [ ] P68-06-a. `SwingWebPanel`, `PageView`, `NativeBridges`에서 패널별 사용 설정과 비디오 재선택을 분리한다. 두 패널에서 설정 변경·clean·dispose 뒤 허용 여부와 공급자 참조를 검증한다.
+  - [x] P68-06-a. `SwingWebPanel`, `PageView`, `NativeBridges`에서 패널별 사용 설정과 비디오 재선택을 분리한다. 두 패널에서 설정 변경·clean·dispose 뒤 허용 여부와 공급자 참조를 검증한다.
   - [ ] P68-06-b. `NativeBridgeProvider`의 미디어·그래픽 서비스와 시험용 공급자에서 하나의 실패가 다른 경로에 전파되지 않음을 검증한다. 실제 JNI 경로에서 자원 소유권과 해제·취소 경합도 확인한다.
 
 ### P69. Windows 시스템 비디오 재생
@@ -3401,6 +3401,8 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
 설정 개발의 선행 작업은 P31, P63-02, P68이다. 배포는 P56·P64의 기존 선택 구성을 유지한다. 최종 완료에는 P68~P74가 필요하다.
 
 - [ ] P75-01. `Settings`, `SettingsStore`, `SettingsDialog`와 `BrowserTab`에 독립적인 nativebridge 사용 설정을 추가한다. 기본은 사용 가능할 때 켜짐으로 계획한다. 최초 실행, 끈 뒤 재시작, JAR 제거·재설치, 기존 설정 파일을 시험한다. 끈 상태에서는 가용성 조회도 DLL·SO를 로드하지 않고 기존 `media.videoPlayback` 값은 보존한다.
+  - [ ] P75-01-a. `Settings`, `SettingsStoreTest`에서 구버전 파일, 비디오 설정 두 값과 독립 브리지 설정을 저장·재시작해 대조한다.
+  - [ ] P75-01-b. `SettingsDialog`, `BrowserTab`과 설정 창 시험에서 설정 취소·저장과 탭의 독립 설정을 확인한다. 모듈 유무와 브리지 비활성 시 로딩 여부를 확인한다.
 - [ ] P75-02. 사용 중 설정 변경을 기존 탭, 새 탭, iframe과 팝업에 적용한다. 이미 재생 중인 영상과 WebGL 컨텍스트는 P68-01의 수명 계약에 따라 전환한다. 두 설정의 네 조합에서 기존 `video` 사용 여부, 3D 요청 결과, 설정 보존과 재활성화를 실제 설정 창에서 확인한다.
 - [ ] P75-03. `desktopapp/pom.xml`, `src/assembly/dist.xml`, `dist.bat`·`dist.sh`에 선택 배포를 연결한다. 기본 및 모듈 포함 Windows zip·Linux tar.gz를 풀어 JAR 내용, 라이브러리 고지, 디코더 미동봉, 런처와 모듈 제거 후 실행을 확인한다.
 - [ ] P75-04. Windows x64·ARM64, Linux x64·ARM64 각각에서 JVM, GPU·드라이버, 시스템 코덱과 모듈 조합을 기록한다. 실제 가속 화소, WebGL 두 버전, H.264·H.265 영상·음성, 기존 WebM, 설정 끄기, 로딩 실패와 종료를 대조한다. 교차 컴파일과 실기 결과를 구분한다. Java 코드는 JDK 6으로 빌드하고 JRE 6 회귀를 유지한다. ARM64 등에서 다른 JVM을 사용한 결과는 별도로 적고 JRE 6 미검증을 통과로 처리하지 않는다.

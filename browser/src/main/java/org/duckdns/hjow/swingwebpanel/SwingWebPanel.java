@@ -1720,7 +1720,39 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         return !disposed && tls13Factory != null;
     }
 
-    /** Checks whether the separate video module is on this component's classpath. / 선택 비디오 모듈이 컴포넌트 클래스패스에 있는지 확인한다.
+    /** Allows native graphics and video for new requests. Existing sources keep their provider.
+     * 새 요청의 그래픽과 비디오에 네이티브 사용을 허용한다. 기존 소스는 공급자를 유지한다.
+     * @param enabled whether to allow the optional bridge / 선택 브리지 허용 여부
+     * @throws IllegalStateException after disposal / 폐기한 뒤 호출 시 */
+    public void setNativeBridgeEnabled(boolean enabled) {
+        synchronized (internalListeners) {
+            checkAlive();
+            if (view.isNativeBridgeEnabled() == enabled) {
+                return;
+            }
+            // 기존 재생은 유지하고 새 미디어 선택에 쓸 공급자만 교체한다.
+            VideoProvider selected = view.getVideoProvider() == null ? null : loadVideoProvider(enabled);
+            view.setNativeBridgeEnabled(enabled);
+            view.setVideoProvider(selected);
+        }
+    }
+
+    /** Returns the component policy independently of installed devices. Defaults to true.
+     * 장치 설치 여부와 독립적인 컴포넌트 설정을 반환한다. 기본값은 참이다.
+     * @return whether the panel allows native services / 패널이 네이티브 서비스를 허용하는지 여부 */
+    public boolean isNativeBridgeEnabled() {
+        return !disposed && view.isNativeBridgeEnabled();
+    }
+
+    /** Checks availability without touching native code when permission is off.
+     * 사용을 끄면 네이티브 코드에 접근하지 않고 재생 가능 여부를 조회한다.
+     * @param allowNative whether to probe system video / 시스템 비디오 탐색 허용 여부
+     * @return true if a video provider is available / 비디오 공급자가 있으면 참 */
+    public static boolean isVideoModuleAvailable(boolean allowNative) {
+        return loadVideoProvider(allowNative) != null;
+    }
+
+    /** Checks for an available video provider with default permissions. / 기본 설정으로 비디오 공급자를 확인한다.
      * @return true if the provider is loadable / 공급자를 로드할 수 있으면 true
      */
     public static boolean isVideoModuleAvailable() {
@@ -1738,7 +1770,7 @@ public class SwingWebPanel extends JPanel implements Scrollable {
             if (enabled == (view.getVideoProvider() != null)) {
                 return;
             }
-            VideoProvider provider = enabled ? loadVideoProvider() : null;
+            VideoProvider provider = enabled ? loadVideoProvider(view.isNativeBridgeEnabled()) : null;
             if (enabled && provider == null) {
                 throw new IllegalStateException("The optional swingwebpanel-video module is unavailable.");
             }
@@ -1757,6 +1789,17 @@ public class SwingWebPanel extends JPanel implements Scrollable {
      * @return provider or null / 공급자 또는 null
      */
     static VideoProvider loadVideoProvider() {
+        return loadVideoProvider(true);
+    }
+
+    /** Selects a provider for the next load. / 다음 로드에 쓸 공급자를 선택한다.
+     * @param allowNative whether to probe the bridge / 브리지 탐색 허용 여부
+     * @return selected provider or null / 선택한 공급자 또는 null */
+    private static VideoProvider loadVideoProvider(boolean allowNative) {
+        VideoProvider system = NativeBridges.video(NativeBridges.find(allowNative));
+        if (system != null) {
+            return system;
+        }
         try {
             return Class.forName(VIDEO_PROVIDER_CLASS).asSubclass(VideoProvider.class).newInstance();
         } catch (Exception ex) {
@@ -2228,6 +2271,11 @@ public class SwingWebPanel extends JPanel implements Scrollable {
         }
         int w = request.getWidth() > 0 ? request.getWidth() : DEFAULT_WIDTH;
         int h = request.getHeight() > 0 ? request.getHeight() : DEFAULT_HEIGHT;
+        // 설정 전환과 새 창 생성이 겹쳐도 같은 시점의 허용 여부와 공급자를 전달한다.
+        synchronized (internalListeners) {
+            child.view.setNativeBridgeEnabled(view.isNativeBridgeEnabled());
+            child.view.setVideoProvider(view.getVideoProvider());
+        }
         // 창이 보이기 전에도 페이지가 요청한 크기의 뷰포트를 본다(innerWidth 등).
         child.setSize(w, h);
         child.view.setViewport(w, h);

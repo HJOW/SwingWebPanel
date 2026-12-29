@@ -99,6 +99,22 @@ public final class PageView {
     /** The factory of the sound outputs of the media elements, or null. / 미디어 요소의 소리 출력 팩터리. 없으면 null. */
     private volatile AudioOutputFactory audioOutputs;
 
+    /** Platform permission shared by this view and its frames. / 이 뷰와 프레임이 공유하는 플랫폼 사용 설정이다. */
+    private volatile boolean nativeBridgeEnabled = true;
+
+    /** Stores the policy for new media and graphics requests.
+     * 새 미디어와 그래픽 요청의 정책을 저장한다.
+     * @param enabled whether native services may be used / 네이티브 서비스 허용 여부 */
+    public void setNativeBridgeEnabled(boolean enabled) {
+        nativeBridgeEnabled = enabled;
+    }
+
+    /** Checks platform permission without loading any libraries. / 로딩 없이 플랫폼 사용 허용 여부를 확인한다.
+     * @return true when permitted / 허용 시 참 */
+    public boolean isNativeBridgeEnabled() {
+        return !disposed && nativeBridgeEnabled;
+    }
+
     /** Optional video provider for new loads. / 새 로드에 쓰는 선택 비디오 공급자. */
     private volatile VideoProvider videoProvider;
     /** Optional PDF provider used by new loads. / 새 로드에서 사용하는 선택 PDF 공급자. */
@@ -820,6 +836,7 @@ public final class PageView {
     /** Stops this view permanently; repeated calls are safe. / 이 뷰를 영구 중지하며 반복 호출은 안전하다. */
     public synchronized void dispose() {
         disposed = true;
+        videoProvider = null;
         pdfProvider = null;
         cspReports.close();
         clear();

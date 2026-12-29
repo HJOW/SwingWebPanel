@@ -17,6 +17,20 @@ final class NativeBridges {
         return enabled ? resolve(PROVIDER) : null;
     }
 
+    /** Probes only the media service, keeping linkage failures local.
+     * 미디어 서비스만 조회하고 연결 실패를 격리한다.
+     * @param bridge allowed provider or null / 허용된 공급자 또는 null
+     * @return available video provider / 사용 가능한 비디오 공급자 */
+    static org.duckdns.hjow.swingwebpanel.media.playback.VideoProvider video(NativeBridgeProvider bridge) {
+        try {
+            return bridge instanceof NativeBridgeProvider.Video ? ((NativeBridgeProvider.Video) bridge).videoProvider() : null;
+        } catch (RuntimeException ex) {
+            return null;
+        } catch (LinkageError ex) {
+            return null;
+        }
+    }
+
     /** Resolves one implementation, isolating absent or incompatible modules.
      * 구현 하나를 찾고 모듈 누락과 호환 오류를 격리한다.
      * @param name implementation class / 구현 클래스 이름

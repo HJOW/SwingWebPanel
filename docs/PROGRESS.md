@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P68-06-a (2026-12-29) ===
+
+현재 작업 번호: P68-06-a
+
+완료한 내용: 패널별 브리지 사용 설정과 비디오 탐색, 새 창 상속 및 폐기 시 공급자 해제를 추가했다.
+
+변경 파일: browser의 SwingWebPanel, PageView, NativeBridgeProvider, NativeBridges, NativeBridgesTest, docs/FEATURE_MATRIX.md, AGENTS.md, 이 문서.
+
+검증 결과: mvn -B -o -Pnativebridge -pl nativebridge,video,desktopapp -am -Dtest.filter=Bridge verify 성공. JRE 6u45 TestRunner NativeBridgesTest를 두 JAR 유무 네 조합에서 실행해 8건 통과. 변경 경로 sourcecheck 0.
+
+미해결 사항: P68-06-b의 실제 자원 해제는 각 네이티브 서비스가 필요하다. P68 공통 인터페이스와 x64 로더 검증을 마쳐 독립 실행 가능한 설정과 OS별 구현을 계속한다.
+
+다음 작업 번호: P75-01-a·b(설정), P69-01·P72-01과 P68-06-b(서비스 검증).
+
 === P68-05 (2026-12-29) ===
 
 현재 작업 번호: P68-05
@@ -11094,6 +11108,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P68-06-a | 패널별 브리지 사용 설정과 비디오 탐색, 새 창 상속 및 폐기 시 공급자 해제를 추가했다.
 
 - 2026-12-29 | P68-05 | 동시 JNI 초기화, 로컬 출처·해시·ABI 확인, 추출 파일 정리 및 실패 격리를 구현했다.
 
