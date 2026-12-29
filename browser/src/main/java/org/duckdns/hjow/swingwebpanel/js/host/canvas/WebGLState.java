@@ -134,14 +134,16 @@ final class WebGLState {
             case 0x8073: case 0x88ff: case 0x8a2e: case 0x8a2d: case 0x8a2b:
             case 0x8d57: case 0x8c8a: case 0x8c8b: case 0x8c80: case 0x8a2f:
             case 0x8a34: case 0x80e8: case 0x80e9:
-                return Js.num(gl.object(101, key, 0, null));
+                int limit = gl.object(101, key, 0, null);
+                return Js.num(key == 0x8a2f ? Math.min(256, limit) : limit);
             case 0x84fd:
                 return Js.num(Float.intBitsToFloat(gl.object(99, key, 0, null)));
             case 0x8d6b: case 0x9111: case 0x8a30: case 0x8a31: case 0x8a33:
                 int[] words = { key, 0 };
                 if (!gl.vertex(107, words, null)) return Js.NULL;
                 // 큰 무부호 인덱스도 음수로 바뀌지 않도록 하위 워드를 마스킹한다.
-                return Js.num(words[0] * 4294967296.0 + (words[1] & 0xffffffffL));
+                double value = words[0] * 4294967296.0 + (words[1] & 0xffffffffL);
+                return Js.num(key == 0x8a30 ? Math.min(262144, value) : value);
             default: break;
             }
         }

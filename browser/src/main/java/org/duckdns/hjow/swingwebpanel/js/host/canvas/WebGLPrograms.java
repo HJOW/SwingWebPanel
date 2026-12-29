@@ -89,6 +89,10 @@ final class WebGLPrograms {
         int generation;
         /** Active sampler locations and types in pairs. / 활성 샘플러 위치와 형식 쌍이다. */
         int[] samplers = new int[0];
+        /** Indexed binding for each active uniform block. / 활성 uniform 블록별 색인 바인딩이다. */
+        int[] blockBindings = new int[0];
+        /** Minimum byte counts at each active block. / 활성 블록별 최소 바이트 크기다. */
+        int[] blockSizes = new int[0];
         /** Linked vertex slots, including matrix columns. / 행렬 열을 포함한 링크된 정점 위치다. */
         int attributes;
         /** Signed integer vertex inputs of the linked program. / 링크한 프로그램의 부호 있는 정수 입력이다. */
@@ -332,6 +336,26 @@ final class WebGLPrograms {
                 p.log = "Uniforms exceed the available vector rows";
                 return;
             }
+            if (gl.second) {
+                int blocks = gl.object(11, p.id, 0x8a36, null);
+                if (blocks < 0 || blocks > 256) {
+                    p.linked = false;
+                    p.log = "Too many uniform blocks";
+                    return;
+                }
+                p.blockBindings = new int[blocks];
+                p.blockSizes = new int[blocks];
+                // 새 링크는 블록의 연결 위치와 크기를 다시 설정한다.
+                for (int i = 0; i < blocks; i++) {
+                    int[] data = { p.id, i, 0x8a40 };
+                    if (!gl.vertex(117, data, null) || data[0] < 0 || data[0] > 262144) {
+                        p.linked = false;
+                        p.log = "Uniform block exceeds available storage";
+                        return;
+                    }
+                    p.blockSizes[i] = data[0];
+                }
+            }
             p.samplers = uniforms.samplers(bridge, p);
             if (p.samplers == null) {
                 p.linked = false;
@@ -359,6 +383,17 @@ final class WebGLPrograms {
      * @param args arguments / 인수
      * @return script result / 스크립트 결과 */
     JsValue call(DomBridge bridge, String name, JsValue[] args) {
+        if ("uniformBlockBinding".equals(name)) {
+            int index = Ops.toInt32(args[1]), slot = Ops.toInt32(args[2]);
+            Program p = (Program) handle(args[0], true, false);
+            if (p == null) return Js.UNDEFINED;
+            if (index < 0 || index >= p.blockBindings.length || slot < 0 || slot >= Math.min(256, gl.object(101, 0x8a2f, 0, null))) {
+                gl.fail(0x501);
+            } else if (gl.vertex(119, new int[] { p.id, index, slot }, null)) {
+                p.blockBindings[index] = slot;
+            }
+            return Js.UNDEFINED;
+        }
         if (name.startsWith("uniform")) {
             uniforms.set(name, args);
             return Js.UNDEFINED;

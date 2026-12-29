@@ -59,6 +59,8 @@ final class WebGLBuffers {
         final int start;
         /** Explicit size or zero for base binding. / 명시한 크기 또는 전체 바인딩이면 0이다. */
         final int size;
+        /** Storage version last copied to this slot. / 이 슬롯에 마지막으로 복사한 저장소 변경 번호다. */
+        long uploaded = -1;
 
         /** Records the requested range independently of future allocations.
          * 이후 할당과 독립적으로 요청한 구간을 보관한다.
@@ -454,7 +456,7 @@ final class WebGLBuffers {
             return query ? Js.NULL : Js.UNDEFINED;
         }
         boolean uniform = target == 0x8a11;
-        if (uniform && blocks == null) blocks = new Binding[gl.object(101, 0x8a2f, 0, null)];
+        if (uniform && blocks == null) blocks = new Binding[Math.min(256, gl.object(101, 0x8a2f, 0, null))];
         if (!uniform && feedback == null) feedback = new Binding[gl.object(101, 0x8c8b, 0, null)];
         Binding[] slots = uniform ? blocks : feedback;
         if (index < 0 || index >= slots.length) {
@@ -583,12 +585,41 @@ final class WebGLBuffers {
         return type == 0x1400 || type == 0x1401 ? 1 : 0;
     }
 
+    /** Verifies declared block sizes before any shader can read indexed storage.
+     * 셰이더가 색인 저장소를 읽기 전에 선언된 블록 크기를 확인한다.
+     * @param p linked program / 링크한 프로그램
+     * @return true if every required byte is available / 필요한 모든 바이트가 있으면 참 */
+    private boolean uniforms(WebGLPrograms.Program p) {
+        // 같은 슬롯을 여러 블록에서 읽어도 버전마다 한 번만 복사한다.
+        for (int i = 0; i < p.blockBindings.length; i++) {
+            int index = p.blockBindings[i];
+            Binding b = blocks == null || index >= blocks.length ? null : blocks[index];
+            if (b == null || b.buffer.bytes == null) {
+                gl.fail(0x502);
+                return false;
+            }
+            int available = b.buffer.bytes.length - b.start;
+            if (b.size != 0) available = Math.min(b.size, available);
+            if (available < p.blockSizes[i]) {
+                gl.fail(0x502);
+                return false;
+            }
+            if (b.uploaded == b.buffer.version) continue;
+            byte[] bytes = new byte[Math.min(262144, available)];
+            System.arraycopy(b.buffer.bytes, b.start, bytes, 0, bytes.length);
+            if (!gl.vertex(120, new int[] { index, 0 }, bytes)) return false;
+            b.uploaded = b.buffer.version;
+        }
+        return true;
+    }
+
     /** Checks every active layout and uploads modified data. / 활성 배치를 모두 확인하고 바뀐 자료를 올린다.
      * @param last maximum vertex index / 최대 정점 인덱스
      * @param instances number of repeated draws / 반복 그리기 개수
      * @param program currently linked inputs / 현재 링크된 입력
      * @return true when safe to draw / 그려도 되면 참 */
     private boolean prepare(long last, int instances, WebGLPrograms.Program program) {
+        if (gl.second && !uniforms(program)) return false;
         int active = program.attributes;
         // 크기 계산은 오버플로를 피하도록 long으로 한다.
         for (int i = 0; i < attributes.length; i++) {

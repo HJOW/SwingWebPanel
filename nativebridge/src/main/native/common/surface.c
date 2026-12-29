@@ -68,6 +68,8 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void, UniformBlockBinding, (unsigned, unsigned, unsigned)) \
+    X(void, BindBufferBase, (unsigned, unsigned, unsigned)) \
     X(unsigned, GetUniformBlockIndex, (unsigned, const char *)) \
     X(void, GetUniformIndices, (unsigned, int, const char *const *, unsigned *)) \
     X(void, GetActiveUniformsiv, (unsigned, int, const unsigned *, unsigned, int *)) \
@@ -104,6 +106,7 @@ typedef struct {
     unsigned vertex[16], indices;
     int capacity[16], attributes;
     unsigned divisor[16];
+    unsigned blocks[256];
     int width, height, clipped;
     float color[4];
     unsigned char *rgba;
@@ -631,7 +634,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     // 인수가 모자랄 때 나머지 칸을 암묵적인 0으로 해석하지 않는다.
     int arity = 2;
     switch (op) {
-        case 116: case 117: case 54: case 60: case 67: case 69: case 102: arity = 3; break;
+        case 119: case 116: case 117: case 54: case 60: case 67: case 69: case 102: arity = 3; break;
         case 22: case 23: case 24: case 40: case 83: case 90: case 91:
         case 92: case 94: arity = 4; break;
         case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
@@ -679,6 +682,29 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
                     && !(param == 0x8a36 && s->GetUniformBlockIndex)) return 0x0500;
             s->GetProgramiv(object, param, &result);
             break;
+        case 119:
+            if (!s->UniformBlockBinding || v[2] < 0 || v[2] >= 256) return 0x501;
+            s->UniformBlockBinding(object, param, (unsigned)v[2]);
+            break;
+        case 120: {
+            if (!s->BindBufferBase || object >= 256 || !data) return 0x501;
+            int limit = 0;
+            s->GetIntegerv(0x8a2f, &limit);
+            int length = (*env)->GetArrayLength(env, data);
+            if ((int)object >= limit || length <= 0 || length > 262144) return 0x501;
+            // 사용자가 지정한 주소를 전달하지 않고 검증한 블록의 복사본만 올린다.
+            if (!s->blocks[object]) s->GenBuffers(1, &s->blocks[object]);
+            if (!s->blocks[object]) return 0x505;
+            s->BindBuffer(0x8a11, s->blocks[object]);
+            if (s->GetError()) return 0x502;
+            jbyte *bytes = (*env)->GetByteArrayElements(env, data, NULL);
+            if (!bytes) return -1;
+            s->BufferData(0x8a11, length, bytes, 0x88e8);
+            (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
+            if (s->GetError()) return 0x505;
+            s->BindBufferBase(0x8a11, object, s->blocks[object]);
+            break;
+        }
         case 114: result = (int)s->GetUniformBlockIndex(object, source); break;
         case 115: {
             unsigned index = ~0u;
