@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P68-05 (2026-12-29) ===
+
+현재 작업 번호: P68-05
+
+완료한 내용: 동시 JNI 초기화, 로컬 출처·해시·ABI 확인, 추출 파일 정리 및 실패 격리를 구현했다.
+
+변경 파일: nativebridge의 NativeBridgeLoader, SystemBridge, NativeBridgeLoaderTest, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: mvn -B -o -Pnativebridge -pl nativebridge -am -Dtest.filter=Bridge verify 성공. Windows JRE 6u45의 브라우저 1건과 모듈 5건, WSL OpenJDK 17의 배포 JAR TestRunner --scan nativebridge/target/test-classes 5건 통과. sourcecheck nativebridge 16개 위반 0.
+
+미해결 사항: 권한 거부와 의존성 누락은 모의 시험이다. Windows의 사용 중인 DLL은 다음 실행에서 만료 후 정리한다. ARM64 실기는 P75-04로 남아 있다.
+
+다음 작업 번호: P68-06-a.
+
 === P68-04-b (2026-12-29) ===
 
 현재 작업 번호: P68-04-b
@@ -11080,6 +11094,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P68-05 | 동시 JNI 초기화, 로컬 출처·해시·ABI 확인, 추출 파일 정리 및 실패 격리를 구현했다.
 
 - 2026-12-29 | P68-04-b | 선택 JAR 패키징에서 네 바이너리의 경로·중복·기계 형식·SHA-256을 검사하고 재현 명령을 기록했다.
 

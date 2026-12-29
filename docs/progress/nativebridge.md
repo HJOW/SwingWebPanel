@@ -32,3 +32,11 @@ JDK 6으로 Java 코드를 컴파일한다. JRE 6u45의 실제 회귀와 플랫�
 2026-12-29 `tools/webfetch`(Zulu 25)로 확인했다. 개발 중 수정되는 본문과 적합성 시험은 동일한 [Khronos WebGL 리비전](https://github.com/KhronosGroup/WebGL/tree/2b9666b8a8d14939e0f3133b6b1e74f0e41b8d4b)의 `specs/latest/1.0`, `specs/latest/2.0`과 `sdk/tests`로 고정한다. [WebGL 1.0.3](https://registry.khronos.org/webgl/specs/1.0.3/)(GLSL ES 1.00)과 [WebGL 2.0.0](https://registry.khronos.org/webgl/specs/2.0.0/)(GLSL ES 3.00)을 비교해 차이를 기록한다. 필수 시험의 성공·실패·건너뜀을 버전과 장치별로 센다.
 
 [Windows 지원 코덱](https://learn.microsoft.com/en-us/windows/apps/develop/media-authoring-processing/supported-codecs)과 [GStreamer playbin](https://gstreamer.freedesktop.org/documentation/playback/playbin.html)은 기능 탐색의 참고 자료다. 지원 여부는 설치된 시스템의 조회 결과와 실제 디코딩으로 확인한다. 코덱을 설치하거나 배포하지 않는다.
+
+## P68-04~05 빌드와 로딩 결과 (2026-12-29)
+
+[재현 명령](../../nativebridge/README.md)에 따라 만든 DLL과 SO를 Maven 선택 JAR에 넣었다. `NativeLibraryImage`는 네 엔트리와 해시를 확인한다. `NativeBridgeLoader`는 자기 코드와 같은 로컬 JAR 또는 빌드 디렉터리에서만 읽고 사용자 홈의 `.swingwebpanel-native` 아래에 임의 이름으로 기록한다. 절대 경로로 로딩하기 전에 다시 검사하고 ABI 1과 컴파일 대상을 JNI에서 대조한다. 실패 결과는 클래스 로더마다 보존한다.
+
+- Windows x64 JRE 6u45와 Ubuntu 26.04 WSL x64 OpenJDK 17.0.21.1에서 같은 배포 JAR의 실제 JNI 조회와 모듈 시험 5건을 통과했다. WSL 사용자 캐시에 푼 JDK의 설정 파일 링크를 같은 캐시의 etc로 수정하고 재실행했다.
+- Linux는 로딩 직후 파일과 전용 하위 디렉터리를 삭제한다. Windows에서 열린 DLL은 즉시 삭제되지 않아 종료 시도 후에도 남을 수 있다. 다음 실행에서 하루가 지난 전용 이름의 잠기지 않은 DLL을 정리한다.
+- Windows ARM64와 Linux ARM64는 교차 컴파일과 PE·ELF 헤더 판정만 완료했다. 실제 ARM64 실행은 P75-04에서 별도로 확인한다. 이 결과는 코덱과 GPU 가속 지원 판정에 사용하지 않는다.

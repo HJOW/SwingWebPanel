@@ -1,0 +1,172 @@
+package org.duckdns.hjow.swingwebpanel.nativebridge;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.net.URL;
+import java.util.Properties;
+import java.util.jar.JarFile;
+
+/** Loads only the verified library beside this class. One attempt per class loader.
+ * 이 클래스와 함께 배포한 라이브러리만 검증하여 클래스 로더당 한 번 로딩한다. */
+class NativeBridgeLoader {
+    /** Shared initialization result. / 공통 초기화 결과를 보존한다. */
+    static final NativeBridgeLoader INSTANCE = new NativeBridgeLoader();
+    /** Set after the first attempt. / 첫 시도가 끝나면 설정한다. */
+    private boolean attempted;
+    /** Failure message for diagnostics, null on success. / 진단용 실패 메시지이며 성공 시 null이다. */
+    private String failure;
+
+    /** Creates an uninitialized loader. / 초기화 전의 로더를 만든다. */
+    NativeBridgeLoader() { }
+
+    /** Returns a stable error, or null when the native ABI is ready.
+     * 네이티브 ABI 준비가 끝나면 null, 실패하면 같은 오류 메시지를 반환한다.
+     * @param path selected resource / 선택 자원
+     * @return failure or null / 실패 사유 또는 null */
+    synchronized String initialize(String path) {
+        if (attempted) {
+            return failure;
+        }
+        try {
+            // 외부 문자열을 파일 경로로 사용하지 않는다.
+            if (!NativeLibraryImage.paths().contains(path)) {
+                throw new IOException("Unsupported native target");
+            }
+            URL url = NativeBridgeLoader.class.getProtectionDomain().getCodeSource().getLocation();
+            if (!"file".equals(url.getProtocol())) {
+                throw new IOException("Expected a local bridge module");
+            }
+            File source = new File(url.toURI());
+            byte[] data;
+            Properties index;
+            // 다른 JAR에서 같은 이름의 자원을 대신 제공할 수 없게 출처를 고정한다.
+            if (source.isDirectory()) {
+                index = NativeLibraryImage.index(new FileInputStream(new File(source, NativeLibraryImage.INDEX)));
+                data = NativeLibraryImage.read(new FileInputStream(new File(source, path)));
+            } else {
+                JarFile jar = new JarFile(source);
+                try {
+                    index = NativeLibraryImage.index(jar.getInputStream(jar.getJarEntry(NativeLibraryImage.INDEX)));
+                    data = NativeLibraryImage.read(jar.getInputStream(jar.getJarEntry(path)));
+                } finally {
+                    jar.close();
+                }
+            }
+            NativeLibraryImage.verify(path, data, index);
+            extract(path, data, index);
+        } catch (Exception ex) {
+            failure = ex.toString();
+        } catch (LinkageError ex) {
+            failure = ex.toString();
+        }
+        attempted = true;
+        return failure;
+    }
+
+    /** Selects an owner directory for extracted files. / 추출 파일 전용 사용자 디렉터리를 선택한다.
+     * @return private directory / 전용 디렉터리
+     * @throws IOException when no private home is available / 사용자 경로가 없을 때 */
+    File directory() throws IOException {
+        String home = System.getProperty("user.home");
+        if (home == null || !new File(home).isAbsolute()) {
+            throw new IOException("No user home for native extraction");
+        }
+        return new File(new File(home).getCanonicalFile(), ".swingwebpanel-native");
+    }
+
+    /** Writes a fresh file, checks it again and verifies the ABI returned by JNI.
+     * 새 파일에 쓰고 다시 검사한 뒤 JNI가 보고하는 ABI를 확인한다.
+     * @param path resource path / 자원 경로
+     * @param data validated image / 검사한 바이너리
+     * @param index expected digests / 기대 해시 목록
+     * @throws IOException on extraction or ABI errors / 추출이나 ABI 오류 시 */
+    private void extract(String path, byte[] data, Properties index) throws IOException {
+        boolean windows = path.endsWith(".dll");
+        File root = directory();
+        if ((!root.mkdir() && !root.isDirectory()) || !root.equals(root.getCanonicalFile())) {
+            throw new IOException("Invalid native extraction directory");
+        }
+        // 서로 다른 Linux JVM의 권한 변경과 정리가 경합하지 않게 고유 디렉터리를 사용한다.
+        File dir = windows ? root : new File(root, java.util.UUID.randomUUID().toString());
+        if (!windows && !dir.mkdir()) {
+            throw new IOException("Cannot create native extraction directory");
+        }
+        try {
+            writeAndLink(path, data, index, dir, windows);
+        } finally {
+            if (!windows && !dir.delete()) {
+                dir.deleteOnExit();
+            }
+        }
+    }
+
+    /** Restricts access before writing the library.
+     * 라이브러리 기록 전에 접근 권한을 제한한다.
+     * @param path resource path / 자원 경로
+     * @param data validated image / 검증한 내용
+     * @param index digest list / 해시 목록
+     * @param dir extraction directory / 추출 디렉터리
+     * @param windows Windows file locking policy / 윈도우 잠금 정책
+     * @throws IOException on write or verification failure / 기록 또는 검증 실패 시 */
+    private void writeAndLink(String path, byte[] data, Properties index, File dir, boolean windows) throws IOException {
+        // Windows에서는 개인 프로필의 ACL을 상속한다. Linux에서는 다른 사용자의 접근을 막는다.
+        if (!windows && !(dir.setReadable(false, false) && dir.setWritable(false, false)
+                && dir.setExecutable(false, false) && dir.setReadable(true, true)
+                && dir.setWritable(true, true) && dir.setExecutable(true, true))) {
+            throw new IOException("Cannot restrict native directory permissions");
+        }
+        if (windows) {
+            removeExpired(dir);
+        }
+        File file = File.createTempFile("swpbridge-", windows ? ".dll" : ".so", dir);
+        try {
+            FileOutputStream out = new FileOutputStream(file);
+            try {
+                out.write(data);
+            } finally {
+                out.close();
+            }
+            NativeLibraryImage.verify(path, NativeLibraryImage.read(new FileInputStream(file)), index);
+            String expected = "1:" + path.substring("native/".length(), path.lastIndexOf('/'));
+            if (!expected.equals(link(file))) {
+                throw new IOException("Unexpected native ABI, expected " + expected);
+            }
+        } finally {
+            // 사용 중인 DLL은 삭제할 수 없으므로 종료 시와 다음 실행 때 다시 정리한다.
+            if (!file.delete()) {
+                file.deleteOnExit();
+            }
+        }
+    }
+
+    /** Retries removal of old, unlocked bridge DLLs only.
+     * 오래된 브리지 DLL 중 잠금이 풀린 파일의 삭제만 다시 시도한다.
+     * @param dir extraction directory / 추출 디렉터리 */
+    private static void removeExpired(File dir) {
+        File[] files = dir.listFiles();
+        long cutoff = System.currentTimeMillis() - 86400000L;
+        if (files != null) {
+            // 다른 프로세스가 준비 중인 새 파일과 사용자가 둔 파일은 건드리지 않는다.
+            for (File file : files) {
+                if (file.getName().matches("swpbridge-[0-9]+[.]dll") && file.isFile() && file.lastModified() < cutoff) {
+                    file.delete();
+                }
+            }
+        }
+    }
+
+    /** Loads the extracted library and queries its compiled identity.
+     * 추출한 라이브러리를 로드하고 빌드한 대상 이름을 조회한다.
+     * @param file verified file / 검증한 파일
+     * @return ABI and target / ABI와 대상 */
+    String link(File file) {
+        System.load(file.getAbsolutePath());
+        return identify();
+    }
+
+    /** Reports the native ABI version and target. / 네이티브 ABI 버전과 대상을 반환한다.
+     * @return compiled identity / 빌드한 식별자 */
+    private static native String identify();
+}

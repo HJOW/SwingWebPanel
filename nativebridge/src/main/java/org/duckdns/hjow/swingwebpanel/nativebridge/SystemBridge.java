@@ -15,6 +15,13 @@ public final class SystemBridge implements NativeBridgeProvider {
         return resource(System.getProperty("os.name", ""), System.getProperty("os.arch", ""));
     }
 
+    /** Loads JNI on demand without initializing either optional subsystem.
+     * 그래픽과 미디어 초기화 전에 필요할 때만 JNI를 로딩한다.
+     * @return null on success or a diagnostic / 성공 시 null 또는 실패 사유 */
+    public String initialize() {
+        return NativeBridgeLoader.INSTANCE.initialize(libraryResource());
+    }
+
     /** Maps only supported system and architecture names to fixed resource paths.
      * 지원하는 시스템과 아키텍처 이름만 고정 자원 경로에 대응시킨다.
      * @param system operating system / 운영체제

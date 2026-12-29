@@ -3338,10 +3338,12 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
 - [x] P68-04. `nativebridge/src/main/native`와 모듈의 bat·sh에 공통 JNI 진입점 및 대상별 빌드를 둔다. Windows x64·ARM64의 DLL과 Linux x64·ARM64의 SO를 `swingwebpanel-nativebridge.jar` 안의 서로 다른 경로에 넣는다. 네 대상의 도구 체인과 재현 명령을 기록하고, 누락·중복·잘못된 기계 형식을 배포 빌드에서 거부한다.
   - [x] P68-04-a. `nativebridge/build.bat`, `build.sh`, `src/main/native/common/bridge.c`에서 JNI 버전과 대상 조회를 구현한다. MSVC와 GCC로 네 대상을 빌드하고 기계 형식을 확인한다.
   - [x] P68-04-b. `nativebridge/pom.xml`, `NativeLibraryImage`와 시험에서 배포 JAR의 네 라이브러리, 해시, 기계 형식을 대조한다. 누락·중복·잘못된 대상은 빌드를 실패시키고 재현 방법을 문서화한다.
-- [ ] P68-05. 모듈의 `NativeBridgeLoader`에서 OS와 **실행 JVM**의 아키텍처로 내장 자원을 선택한다. 전용 디렉터리에 안전하게 추출하고 무결성과 JNI 인터페이스 버전을 확인해 절대 경로로 로드한다. 동시 최초 사용, 손상, 권한 거부, 의존 라이브러리 누락, 32비트 JVM과 미지원 OS에서 오로딩·중복 초기화 없이 실패를 격리하고 임시 파일 정리 정책을 검증한다.
-  - [ ] P68-05-a. `NativeBridgeLoader`와 `SystemBridge`에서 프로세스별 자원을 검증하고 개인 디렉터리에 추출한다. 동시 첫 사용 시 한 번만 로드하고 JNI 버전과 대상이 맞아야 한다.
-  - [ ] P68-05-b. `NativeBridgeLoaderTest`에서 손상·쓰기 거부·의존 누락·버전 불일치·정리를 검증한다. Windows와 Linux x64의 실제 로딩 결과와 ARM64 실기 여부를 구분한다.
+- [x] P68-05. 모듈의 `NativeBridgeLoader`에서 OS와 **실행 JVM**의 아키텍처로 내장 자원을 선택한다. 전용 디렉터리에 안전하게 추출하고 무결성과 JNI 인터페이스 버전을 확인해 절대 경로로 로드한다. 동시 최초 사용, 손상, 권한 거부, 의존 라이브러리 누락, 32비트 JVM과 미지원 OS에서 오로딩·중복 초기화 없이 실패를 격리하고 임시 파일 정리 정책을 검증한다.
+  - [x] P68-05-a. `NativeBridgeLoader`와 `SystemBridge`에서 프로세스별 자원을 검증하고 개인 디렉터리에 추출한다. 동시 첫 사용 시 한 번만 로드하고 JNI 버전과 대상이 맞아야 한다.
+  - [x] P68-05-b. `NativeBridgeLoaderTest`에서 손상·쓰기 거부·의존 누락·버전 불일치·정리를 검증한다. Windows와 Linux x64의 실제 로딩 결과와 ARM64 실기 여부를 구분한다.
 - [ ] P68-06. `SwingWebPanel`과 모듈의 수명 관리를 검증한다. 그래픽과 미디어 초기화를 분리하고, 비활성 상태에서는 JNI 로딩을 시도하지 않는다. 두 패널의 동시 사용, 이동·취소·`clean()`·`dispose()` 반복 시 다른 패널을 유지하고 지연 콜백, 스레드, JNI 참조와 핸들이 남지 않아야 한다. 위 표의 선택 분기는 시험용 공급자로, 로딩·초기화·해제는 실제 JNI 진입점으로 확인한다.
+  - [ ] P68-06-a. `SwingWebPanel`, `PageView`, `NativeBridges`에서 패널별 사용 설정과 비디오 재선택을 분리한다. 두 패널에서 설정 변경·clean·dispose 뒤 허용 여부와 공급자 참조를 검증한다.
+  - [ ] P68-06-b. `NativeBridgeProvider`의 미디어·그래픽 서비스와 시험용 공급자에서 하나의 실패가 다른 경로에 전파되지 않음을 검증한다. 실제 JNI 경로에서 자원 소유권과 해제·취소 경합도 확인한다.
 
 ### P69. Windows 시스템 비디오 재생
 
