@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-03-c1b2 (2026-12-29) ===
+
+현재 작업 번호: P74-03-c1b2
+
+완료한 내용: 기본 화면과 읽기·쓰기용 프레임버퍼의 연결 정보·성분 크기와 인코딩을 조회한다. 빈 객체 이름과 속성 오류를 구분하고 분리 시 사용하지 않는 단계를 무시한다.
+
+변경 파일: WebGLContext, WebGLFramebuffers, WebGLPageTest, surface.c와 네 DLL·SO, AGENTS.md, 이 문서.
+
+검증 결과: 네 대상 빌드, Windows 6u45·Linux 17 x64 BridgeWebGL2Attachment 각 1/1. Khronos 2.0.1 params161b 4/4(framebuffer-object-attachment, framebuffer-test, framebuffer-texture-layer, gl-get-calls). sourcecheck 3개·diff 통과.
+
+미해결 사항: framebuffer-unsupported의 동일 이미지 중복 부착 3건과 누락된 조각 출력 검증이 남았다. ARM64 실기 미확인.
+
+다음 작업 번호: P74-03-c1b3.
+
 === P74-03-c1b1 (2026-12-29) ===
 
 현재 작업 번호: P74-03-c1b1
@@ -13236,6 +13250,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-03-c1b2 | 기본 화면과 읽기·쓰기용 프레임버퍼의 연결 정보·성분 크기와 인코딩을 조회한다. 빈 객체 이름과 속성 오류를 구분하고 분리 시 사용하지 않는 단계를 무시한다.
 
 - 2026-12-29 | P74-03-c1b1 | 복수 색상 연결, 그리기·읽기 선택과 기본 BACK·NONE 복원을 구현했다. 화면 합성 중 읽기 금지와 크기 변경 중 그리기 금지를 일시 해제한 뒤 원복한다.
 

@@ -68,6 +68,7 @@
     X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void *))
 
 #define GL3_API(X) \
+    X(void, GetFramebufferAttachmentParameteriv, (unsigned, unsigned, unsigned, int *)) \
     X(void, DrawBuffers, (int, const unsigned *)) X(void, ReadBuffer, (unsigned)) \
     X(void, GenSamplers, (int, unsigned *)) X(void, DeleteSamplers, (int, const unsigned *)) \
     X(void, BindSampler, (unsigned, unsigned)) X(void, SamplerParameteri, (unsigned, unsigned, int)) \
@@ -817,7 +818,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     // 인수가 모자랄 때 나머지 칸을 암묵적인 0으로 해석하지 않는다.
     int arity = 2;
     switch (op) {
-        case 140: case 141: case 142: case 126: case 119: case 116: case 117: case 54: case 60: case 67: case 69: case 102: arity = 3; break;
+        case 146: case 140: case 141: case 142: case 126: case 119: case 116: case 117: case 54: case 60: case 67: case 69: case 102: arity = 3; break;
         case 133: case 130: case 123: case 22: case 23: case 24: case 40: case 83: case 90: case 91:
         case 92: case 94: arity = 4; break;
         case 143: case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
@@ -1187,6 +1188,12 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 69:
             if (!s->userFbo || count != 3 || param == s->texture) return 0x0502;
             s->FramebufferTexture2D(FRAMEBUFFER, object, (unsigned)v[2], param, 0);
+            break;
+        case 146:
+            if (!s->GetFramebufferAttachmentParameteriv || (object != 0x8ca8 && object != 0x8ca9)
+                    || v[2] < 0x8210 || v[2] > 0x8217) return 0x500;
+            if (v[2] == 0x8215 && s->opaque && !(object == 0x8ca8 ? s->readFbo : s->userFbo)) result = 0;
+            else s->GetFramebufferAttachmentParameteriv(object, param, (unsigned)v[2], &result);
             break;
         case 144: {
             if (!s->DrawBuffers || param > 16 || (!s->userFbo && param != 1)) return 0x502;

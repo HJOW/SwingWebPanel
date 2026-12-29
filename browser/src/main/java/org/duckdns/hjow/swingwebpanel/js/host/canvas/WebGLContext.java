@@ -677,6 +677,16 @@ final class WebGLContext {
         return context;
     }
 
+    /** Tests whether the default buffer includes a depth or stencil image.
+     * 기본 버퍼에 깊이 또는 스텐실 이미지가 있는지 확인한다.
+     * @param point BACK, DEPTH or STENCIL / 색상·깊이·스텐실
+     * @return true if present / 있으면 참 */
+    boolean hasPlane(int point) {
+        return point == 0x405 || (point == 0x1801 ? attributes.depth : attributes.stencil);
+    }
+
+
+
     /** Returns the same resource limit to GLSL and getParameter.
      * GLSL과 getParameter에 같은 자원 상한을 반환한다.
      * @param key supported resource enum / 지원하는 자원 열거 값

@@ -413,6 +413,17 @@ final class WebGLFramebuffers {
         }
     }
 
+    /** Returns the size, type or color encoding of an attached image.
+     * 연결한 이미지의 성분 크기·형식 또는 색 인코딩을 반환한다.
+     * @param read read binding / 읽기 바인딩 여부
+     * @param point attachment / 연결 지점
+     * @param key property / 속성
+     * @return numeric value or null / 숫자 또는 null */
+    private JsValue component(boolean read, int point, int key) {
+        int[] values = { read ? 0x8ca8 : 0x8ca9, point, key };
+        return gl.vertex(146, values, null) ? Js.num(values[0]) : Js.NULL;
+    }
+
     /** Queries or replaces an attachment. / 연결 하나를 조회하거나 교체한다.
      * @param name method / 메소드
      * @param args arguments / 인수
@@ -426,6 +437,14 @@ final class WebGLFramebuffers {
         boolean texture = layered || name.endsWith("Texture2D");
         int index = texture ? Ops.toInt32(args[layered ? 3 : 4]) : 0;
         int layer = layered ? Ops.toInt32(args[4]) : 0;
+        if (frame == null && gl.second && name.startsWith("get")) {
+            if (point != 0x405 && point != 0x1801 && point != 0x1802) gl.fail(0x500);
+            else if (key == 0x8cd0) return Js.num(gl.hasPlane(point) ? 0x8218 : 0);
+            else if (!gl.hasPlane(point) && key == 0x8cd1) return Js.NULL;
+            else if (key < 0x8210 || key > 0x8217 || !gl.hasPlane(point)) gl.fail(0x502);
+            else return component(read, point == 0x405 ? 0x8ce0 : point == 0x1801 ? 0x8d00 : 0x8d20, key);
+            return Js.NULL;
+        }
         if (frame == null) gl.fail(0x502);
         else if (slot < 0) gl.fail(0x500);
         else if (name.startsWith("get")) {
@@ -438,8 +457,13 @@ final class WebGLFramebuffers {
             }
             JsObject o = frame.slots[slot];
             if (key == 0x8cd0) return Js.num(o == null ? 0 : o instanceof Texture ? 0x1702 : 0x8d41);
-            if (o == null) gl.fail(0x500);
+            if (o == null && gl.second && key == 0x8cd1) return Js.NULL;
+            if (o == null) gl.fail(gl.second ? 0x502 : 0x500);
             else if (key == 0x8cd1) return o;
+            else if (gl.second && key >= 0x8210 && key <= 0x8217) {
+                if (point == 0x821a && key == 0x8211) gl.fail(0x502);
+                else return component(read, point, key);
+            }
             else if (key == 0x8210 && textures.hasSrgb()) {
                 Level attached = level(frame, slot);
                 int format = attached == null ? 0 : attached.storage;
@@ -452,6 +476,11 @@ final class WebGLFramebuffers {
         } else if (texture) {
             JsValue value = args[layered ? 2 : 3];
             Texture t = value instanceof Texture ? (Texture)value : null;
+            // WebGL 2의 분리는 이미지 단계를 조회하지 않는다.
+            if (gl.second && t == null) {
+                index = 0;
+                layer = 0;
+            }
             if (layered && t != null) key = t.target;
             int limit = layered && key == 0x806f ? gl.object(101, 0x8073, 0, null) : 4096;
             int layers = layered && key == 0x8c1a ? gl.object(101, 0x88ff, 0, null) : limit;

@@ -2245,6 +2245,31 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks default and user framebuffer attachment parameters.
+     * 기본·사용자 프레임버퍼의 연결 매개변수를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Attachment() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],f=g.FRAMEBUFFER,k=g.COLOR_ATTACHMENT0,b=g.BACK;"
+                    + "function get(p,x){return g.getFramebufferAttachmentParameter(f,p,g['FRAMEBUFFER_ATTACHMENT_'+x])}"
+                    + "r.push(get(b,'OBJECT_TYPE')===g.FRAMEBUFFER_DEFAULT,get(b,'RED_SIZE'),get(b,'COMPONENT_TYPE')===g.UNSIGNED_NORMALIZED,g.getError());"
+                    + "g.bindFramebuffer(f,g.createFramebuffer());r.push(get(k,'OBJECT_NAME')===null,g.getError(),get(k,'RED_SIZE')===null,g.getError());"
+                    + "var t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);g.texStorage2D(g.TEXTURE_2D,1,g.SRGB8_ALPHA8,2,2);"
+                    + "g.framebufferTexture2D(f,k,g.TEXTURE_2D,t,0);r.push(get(k,'OBJECT_NAME')===t,get(k,'COLOR_ENCODING')===g.SRGB,get(k,'ALPHA_SIZE'),g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,8,true,0,true,0,true,1282,true,true,8,0", result, "Attachment");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
