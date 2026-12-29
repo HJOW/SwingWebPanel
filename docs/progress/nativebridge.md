@@ -280,3 +280,9 @@ Windows JRE 6u45에서 SDK 1.0.4의 `uniforms/|shader-with-too-many-uniforms|sha
 기존 정수 매크로에 16진수, 단일 토큰, 공백 치환 및 빈 단일 인수 함수 매크로, undef, defined, 제한된 정수 비교와 elif를 추가했다. 승인하지 않은 확장 지시문은 거부한다. 비활성 분기의 문자는 검사 대상에서 제외한다. 주석의 줄 연속을 처리하고 긴 공백을 줄인다. 입력은 최대 1 MiB 분량의 문자(1,048,576 UTF-16 코드 단위)이며, 네이티브 전달은 버전 줄 포함 65,536문자 이내다. GLSL의 gl_Max 계열 상수는 실제 노출값을 따른다. 임의의 매크로 치환·식 연산은 계속 제한한다.
 
 SDK 1.0.4의 `shader-with-(256-character|version|gles|hex-int|long-line)|character-set|preprocessor/|glsl/misc/.*(macro|define|comment)|webgl-draw-buffers|gl-min-(uniforms|textures)|shader-with-too-many-uniforms|glsl-built-ins` 24페이지 167개 검사 통과. Windows와 WSLg의 BridgeWebGL 32/32 각각 통과. WEBGL_draw_buffers는 미제공 상태의 매크로 부재와 단일 출력 한도 검사만 통과했다.
+
+### P73-05 중첩 반복 (2026-12-29)
+
+정수 또는 정수로 정확히 나타낼 수 있는 제한된 부동소수점 제어 변수, 짧은 상수 가감식과 단순문을 처리한다. 반복당 512회, 중첩 8단계, 바깥 반복 횟수를 곱한 총 2,048회와 전개 후 소스 크기 제한을 함께 적용한다. 배열 첨자 전개 시 break나 continue가 있으면 각 회차의 블록을 원래 반복문에서 조건부 실행한다. 제어 변수 자체를 수정하는 본문은 거부한다.
+
+Windows JRE 6u45 SDK 1.0.4의 반복문·구조체·벡터 행렬 인덱스·최소 한도와 OGLES array 13페이지 54건 통과. Windows와 WSLg에서 BridgeWebGLLoops 통과. 같은 시험 집합의 추가 OGLES build·mat·control_flow 등은 컴파일 중단 등으로 하위 단계에서 별도로 확인한다.

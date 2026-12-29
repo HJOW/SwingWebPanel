@@ -443,12 +443,17 @@ public final class WebGLPageTest {
                     + "ok('for(int i=0;i<4;i--){x+=1.;}'),ok('for(int i=0;i<9999;i++){x+=1.;}'),"
                     + "ok('for(int i=0;i<n;i++){x+=1.;}'),ok('while(true){x+=1.;}'),"
                     + "ok('float b[4];for(int j=0;j<4;j++){b[j]=float(j);}x=b[3];'),"
-                    + "ok('float b[4];for(int j=0;j<5;j++){b[j]=float(j);}x=b[3];'),g.getError()].join(',')}");
+                    + "ok('float b[4];for(int j=0;j<5;j++){b[j]=float(j);}x=b[3];'),"
+                    + "ok('for(int i=0;i<4;i++){for(int j=0;j<3;j++){if(i==j)continue;x+=float(i+j);}}'),"
+                    + "ok('for(int i=0;i<60;i++){for(int j=0;j<60;j++){x+=1.;}}'),"
+                    + "ok('for(float i=0.;i<3.;i++)x+=i;'),ok('for(float i=0.;i<3.;i++)i=0.;'),"
+                    + "ok('const int n2=2;float b[n2];for(int j=1;j<=n2;++j){if(j>1)break;b[j-1]=float(j);}x=b[0];'),"
+                    + "ok('for(int i=0;i<1+1;i++){for(int j=0;j<4;j++){i++;}}'),g.getError()].join(',')}");
             if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
                 if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
                 Check.skip("No accelerated device");
             }
-            Check.equal("1,1,0,0,0,0,0,1,0,0", result, "loops");
+            Check.equal("1,1,0,0,0,0,0,1,0,1,0,1,0,1,0,0", result, "loops");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);

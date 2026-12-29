@@ -3,22 +3,68 @@ package org.duckdns.hjow.swingwebpanel.js.host.canvas;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Validates constant integer loops in the supported GLSL ES 1.00 subset.
- * 지원하는 GLSL ES 1.00 범위에서 정수 상수 반복문을 검사한다. */
+/** Validates bounded numeric loops in the supported GLSL ES 1.00 subset.
+ * 지원하는 GLSL ES 1.00 범위에서 제한된 숫자 반복문을 검사한다. */
 final class WebGLShaderLoops {
     /** Keyword after comment removal. / 주석 제거 후의 키워드다. */
     private static final Pattern LOOP = Pattern.compile("\\bfor\\b");
-    /** Single integer counter, decimal endpoints and monotone update.
-     * 단일 정수 제어 변수, 십진 경계와 단조 증감식이다. */
-    private static final Pattern HEADER = Pattern.compile("for\\s*\\(\\s*(?:(?:lowp|mediump|highp)\\s+)?int\\s+"
-            + "([a-zA-Z_]\\w*)\\s*=\\s*(-?(?:0|[1-9][0-9]{0,3}))\\s*;\\s*\\1\\s*(<=|>=|<|>|!=|==)\\s*"
-            + "(-?(?:0|[1-9][0-9]{0,3}))\\s*;\\s*(?:\\1\\s*(\\+\\+|--|(?:\\+=|-=)\\s*[1-9][0-9]{0,3})"
-            + "|(\\+\\+|--)\\s*\\1)\\s*\\)\\s*\\{");
-    /** Loop-local control flow cannot be expanded verbatim. / 반복문 제어 흐름을 그대로 펼칠 수 없는 경우다. */
+    /** Qualified counter, short constant expressions and one monotone update.
+     * 한정자를 허용하는 제어 변수와 짧은 상수식 및 단조 증감식이다. */
+    private static final Pattern HEADER = Pattern.compile("for\\s*\\(\\s*((?:(?:lowp|mediump|highp)\\s+)?(int|float))\\s+"
+            + "([a-zA-Z_]\\w*)\\s*=\\s*([^;{}]{1,80});\\s*\\3\\s*(<=|>=|<|>|!=|==)\\s*"
+            + "([^;{}]{1,80});\\s*(?:\\3\\s*(\\+\\+|--|(?:\\+=|-=)\\s*[1-9][0-9]{0,3})"
+            + "|(\\+\\+|--)\\s*\\3)\\s*\\)\\s*");
+    /** Numeric constants whose literal value is available before a loop.
+     * 반복문 전에 리터럴 값을 확인할 수 있는 숫자 상수다. */
+    private static final Pattern CONSTANT = Pattern.compile("\\bconst\\s+(?:int|float)\\s+([A-Za-z_]\\w*)\\s*=\\s*"
+            + "(-?(?:0|[1-9][0-9]{0,3})(?:\\.0*)?)\\s*;");
+    /** One literal or name and an optional small offset. / 리터럴이나 이름 하나와 선택적인 작은 차이다. */
+    private static final Pattern EXPR = Pattern.compile("(-?[0-9A-Za-z_.]+)(?:\\s*([+-])\\s*([0-9A-Za-z_.]+))?");
+    /** Single bracket with a possible constant expression. / 상수식 후보를 담은 첨자 한 쌍이다. */
+    private static final Pattern INDEX = Pattern.compile("\\[\\s*([a-zA-Z_0-9]+(?:\\s*[+-]\\s*[a-zA-Z_0-9]+)?)\\s*\\]");
+    /** Break and continue must retain their parent loop. / break와 continue에는 소속 반복문이 필요하다. */
     private static final Pattern CONTROL = Pattern.compile("\\b(break|continue)\\b");
+    /** Bounded work across all levels. / 모든 중첩 단계를 합한 제한 작업량이다. */
+    private int total;
+    /** Named numeric literals, excluding repeated declarations.
+     * 중복 선언을 제외한 이름 있는 숫자 리터럴이다. */
+    private final java.util.Map<String, String> constants = new java.util.HashMap<String, String>();
 
-    /** Prevents instantiation. / 인스턴스 생성을 막는다. */
-    private WebGLShaderLoops() { }
+    /** Collects candidates for constant endpoints. / 상수 경계 후보를 모은다.
+     * @param source shader text / 셰이더 소스 */
+    private WebGLShaderLoops(String source) {
+        Matcher m = CONSTANT.matcher(source);
+        // 다른 범위에서 중복되는 상수는 접지 않는다.
+        while (m.find()) {
+            String key = m.group(1);
+            constants.put(key, constants.containsKey(key) ? null : m.group(2));
+        }
+    }
+
+    /** Reads a small integer, optionally in an integral floating-point spelling.
+     * 정수 값인 부동소수점 표기를 선택적으로 허용해 작은 정수를 읽는다.
+     * @param token source token / 소스 토큰
+     * @param floating floating counter / 부동소수점 제어 변수 여부
+     * @return value or null / 값 또는 null */
+    private Integer literal(String token, boolean floating) {
+        String value = constants.get(token);
+        if (value == null) value = token;
+        if (floating && value.matches("-?[0-9]+\\.0*")) value = value.substring(0, value.indexOf('.'));
+        return value.matches("-?(0|[1-9][0-9]{0,3})") ? Integer.valueOf(value) : null;
+    }
+
+    /** Folds one bounded expression. / 제한된 식 하나를 계산한다.
+     * @param text input / 입력
+     * @param floating floating counter / 부동소수점 제어 변수 여부
+     * @return result or null / 결과 또는 null */
+    private Integer number(String text, boolean floating) {
+        Matcher m = EXPR.matcher(text.trim());
+        if (!m.matches()) return null;
+        Integer a = literal(m.group(1), floating);
+        if (a == null || m.group(2) == null) return a;
+        Integer b = literal(m.group(3), floating);
+        return b == null ? null : Integer.valueOf(a.intValue() + ("+".equals(m.group(2)) ? b.intValue() : -b.intValue()));
+    }
 
     /** Evaluates the header condition. / 머리 부분의 조건식을 평가한다.
      * @param n counter / 제어 변수
@@ -33,53 +79,114 @@ final class WebGLShaderLoops {
         return "==".equals(op) ? n == end : n != end;
     }
 
-    /** Accepts bounded loops with braced bodies and no nested loops.
-     * 중첩하지 않고 중괄호로 본문을 묶은 제한된 반복문을 허용한다.
+    /** Resolves nested loops, then folds constant array offsets.
+     * 중첩 반복문을 처리한 뒤 상수 배열 첨자를 계산한다.
      * @param source preprocessed input / 전처리한 입력
      * @return validated source or null / 검증한 소스 또는 null */
     static String validate(String source) {
+        WebGLShaderLoops checker = new WebGLShaderLoops(source);
+        String code = checker.translate(source, 0, 1);
+        if (code == null || code.indexOf('[') < 0) return code;
+        Matcher index = INDEX.matcher(code);
+        StringBuffer out = new StringBuffer();
+        // 확정할 수 없는 식은 뒤의 배열·동적 인덱스 검사에 맡긴다.
+        while (index.find()) {
+            Integer value = checker.number(index.group(1), false);
+            if (value != null) index.appendReplacement(out, "[" + value + "]");
+        }
+        index.appendTail(out);
+        return out.length() > 65523 ? null : out.toString();
+    }
+
+    /** Reads the end of a compound statement or one simple statement.
+     * 복합문이나 단순문 하나의 끝을 읽는다.
+     * @param text input / 입력
+     * @param start body start / 본문 시작점
+     * @return exclusive end or minus one / 끝 다음 위치 또는 -1 */
+    private static int endOfBody(String text, int start) {
+        if (start >= text.length()) return -1;
+        if (text.charAt(start) != '{') {
+            int end = text.indexOf(';', start);
+            if (end < 0) return -1;
+            String single = text.substring(start, end);
+            if (single.indexOf('{') >= 0 || single.indexOf('}') >= 0 || LOOP.matcher(single).find()) return -1;
+            return end + 1;
+        }
+        int level = 1;
+        // 조건문과 안쪽 반복문의 중괄호도 센다.
+        for (int i = start + 1; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '{') level++;
+            if (c == '}' && --level == 0) return i + 1;
+        }
+        return -1;
+    }
+
+    /** Validates the loop tree with a shared execution and expansion budget.
+     * 실행과 전개 한도를 공유하며 반복문 트리를 검사한다.
+     * @param source current body / 현재 본문
+     * @param depth nesting depth / 중첩 깊이
+     * @param scale maximum number of visits / 최대 진입 횟수
+     * @return bounded source or null / 제한된 소스 또는 null */
+    private String translate(String source, int depth, int scale) {
         Matcher loop = LOOP.matcher(source);
-        int cursor = 0, total = 0;
+        int cursor = 0;
         StringBuilder result = new StringBuilder();
-        // 독립적인 반복문마다 장치에 전달하기 전에 총 반복 횟수를 확인한다.
+        // 형제 반복문과 중첩 반복문의 총 실행 수를 함께 제한한다.
         while (loop.find(cursor)) {
+            if (depth >= 8) return null;
             Matcher header = HEADER.matcher(source).region(loop.start(), source.length());
             if (!header.lookingAt()) return null;
-            int left = header.end(), right = left, level = 1;
-            // 본문 안의 조건문 블록까지 포함한 닫는 위치를 찾는다.
-            while (right < source.length() && level > 0) {
-                char c = source.charAt(right++);
-                if (c == '{') level++;
-                if (c == '}') level--;
-            }
-            if (level != 0) return null;
-            String body = source.substring(left, right - 1);
-            if (LOOP.matcher(body).find()) return null;
-            String id = header.group(1), op = header.group(3), update = header.group(5);
-            int begin = Integer.parseInt(header.group(2)), end = Integer.parseInt(header.group(4));
-            if (update == null) update = header.group(6);
+            int left = header.end(), right = endOfBody(source, left);
+            if (right < 0) return null;
+            boolean compound = source.charAt(left) == '{';
+            String body = compound ? source.substring(left + 1, right - 1) : source.substring(left, right);
+            boolean floating = "float".equals(header.group(2));
+            String id = header.group(3), op = header.group(5), update = header.group(7);
+            Integer first = number(header.group(4), floating), last = number(header.group(6), floating);
+            if (first == null || last == null) return null;
+            int begin = first.intValue(), end = last.intValue();
+            if (update == null) update = header.group(8);
             int step = update.length() == 2 ? 1 : Integer.parseInt(update.substring(2).trim());
             if (update.charAt(0) == '-') step = -step;
+            // 정밀도가 낮은 카운터도 정확히 표현할 수 있는 범위 안에서만 증가시킨다.
+            int bound = header.group(1).startsWith("lowp") ? (floating ? 2 : 255) : floating ? 512 : 16383;
+            if (Math.abs(begin) > bound || Math.abs(end) > bound) return null;
             int count = 0;
-            // 잘못된 방향의 증감식과 과도한 요청은 상한에서 중지한다.
             for (int i = begin; test(i, op, end); i += step) {
-                if (++count > 512 || ++total > 2048) return null;
+                // 잘못된 방향의 증감식과 범위를 벗어나는 마지막 갱신을 거부한다.
+                if (++count > 512 || (total += scale) > 2048 || Math.abs(i + step) > bound) return null;
             }
+            String suffix = floating ? ".0" : "";
             Pattern word = Pattern.compile("\\b" + id + "\\b");
             result.append(source.substring(cursor, loop.start()));
-            if (count > 0 && count <= 256 && body.indexOf('[') >= 0 && !CONTROL.matcher(body).find()) {
-                // 작은 배열 반복은 상수로 바꾸어 뒤의 인덱스 검사가 각 접근을 확인하도록 한다.
-                result.append('{');
+            boolean expand = !floating && count > 0 && count <= 256 && body.indexOf('[') >= 0 && word.matcher(body).find();
+            boolean retain = !expand || CONTROL.matcher(body).find();
+            if (retain) {
+                // 검사한 숫자로 머리를 다시 만들어 같은 이름의 다른 선언이 반복 수를 바꾸지 못하게 한다.
+                result.append("for(").append(header.group(1)).append(' ').append(id).append('=').append(begin).append(suffix)
+                        .append(';').append(id).append(op).append(end).append(suffix).append(';').append(id).append(update).append(')');
+            }
+            result.append('{');
+            if (expand) {
+                if ((long) count * body.length() > 65523) return null;
+                if (retain && (total += scale * count * count) > 2048) return null;
+                // 제어문이 있으면 원래 반복문에서 해당 회차의 블록만 실행한다.
                 for (int i = begin; test(i, op, end); i += step) {
-                    String value = i < 0 ? "(" + i + ")" : Integer.toString(i);
-                    result.append('{').append(word.matcher(body).replaceAll(value)).append('}');
+                    if (retain) result.append("if(").append(id).append("==").append(i).append(')');
+                    String replaced = word.matcher(body).replaceAll(i < 0 ? "(" + i + ")" : Integer.toString(i));
+                    String nested = translate(replaced, depth + 1, scale);
+                    if (nested == null) return null;
+                    result.append('{').append(nested).append('}');
                     if (result.length() > 65523) return null;
                 }
-                result.append('}');
             } else {
-                // 본문의 제어 변수를 대입할 수 없는 식으로 유지해 out/inout 인수 사용도 컴파일 단계에서 거부한다.
-                result.append(header.group()).append(word.matcher(body).replaceAll("(" + id + " + 0)")).append('}');
+                // 대입이나 out/inout 인수로 제어 변수를 변경할 수 없도록 읽기 전용 식으로 치환한다.
+                String nested = translate(body, depth + 1, scale * Math.max(1, count));
+                if (nested == null) return null;
+                result.append(word.matcher(nested).replaceAll("(" + id + " + 0" + suffix + ")"));
             }
+            result.append('}');
             if (result.length() > 65523) return null;
             cursor = right;
         }
