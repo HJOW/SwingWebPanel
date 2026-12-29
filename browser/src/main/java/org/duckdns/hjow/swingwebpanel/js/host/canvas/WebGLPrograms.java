@@ -178,13 +178,23 @@ final class WebGLPrograms {
         String source = shader.source;
         if (source.length() > 1048576) return;
         StringBuilder text = new StringBuilder();
-        int comment = 0;
+        int comment = 0, hiddenLines = 0;
         source = source.replace("\r\n", "\n").replace('\r', '\n');
         // 줄 번호를 보존하며 주석 속 문자를 드라이버에서 분리한다.
         for (int i = 0; i < source.length(); i++) {
             char c = source.charAt(i);
             char next = i + 1 < source.length() ? source.charAt(i + 1) : 0;
             if (c == '\n') {
+                // 블록 주석 안의 줄바꿈은 매크로 정의를 끝내지 않는다. 다음 줄의 실제 번호는 보존한다.
+                if (comment == 2) {
+                    hiddenLines++;
+                    continue;
+                }
+                // 줄 번호 보정을 위해 이전 주석의 줄바꿈을 내보낸다.
+                while (hiddenLines > 0) {
+                    text.append('\n');
+                    hiddenLines--;
+                }
                 // 줄 주석 끝의 역슬래시는 다음 줄까지 주석을 이어 간다.
                 if (comment == 1 && source.charAt(i - 1) != '\\') comment = 0;
                 text.append(c);

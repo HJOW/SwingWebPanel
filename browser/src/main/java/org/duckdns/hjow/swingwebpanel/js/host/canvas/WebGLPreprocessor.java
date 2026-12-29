@@ -8,18 +8,15 @@ import java.util.regex.Pattern;
 /** Selects WebGL 1 source lines before the bounded shader checks.
  * 제한된 셰이더 검사에 앞서 WebGL 1의 소스 줄을 선택한다. */
 final class WebGLPreprocessor {
-    /** One identifier or a finite integer literal. / 식별자 하나 또는 제한된 정수 리터럴이다. */
-    private static final Pattern TOKEN = Pattern.compile("[a-zA-Z_]\\w{0,255}|0|[1-9][0-9]{0,8}|0[xX][0-9a-fA-F]{1,8}");
-    /** Decimal floating literal with a bounded mantissa and exponent.
-     * 가수와 지수 길이를 제한한 십진 부동소수점 리터럴이다. */
-    private static final Pattern DECIMAL = Pattern.compile(
-            "(?:[0-9]{1,20}\\.[0-9]{0,20}|\\.[0-9]{1,20})(?:[eE][+-]?[0-9]{1,3})?|[0-9]{1,20}[eE][+-]?[0-9]{1,3}");
     /** Conditional tests for the available definitions. / 현재 정의를 확인하는 조건식이다. */
     private static final Pattern DEFINED = Pattern.compile("(!?)\\s*defined(?:\\s*\\(\\s*([a-zA-Z_]\\w*)\\s*\\)|\\s+([a-zA-Z_]\\w*))");
     /** Single integer comparison. / 정수 비교 하나다. */
     private static final Pattern COMPARE = Pattern.compile("([a-zA-Z_0-9]+)\\s*(?:(==|!=|>=|<=|<|>)\\s*([a-zA-Z_0-9]+))?");
     /** User macros and built-in constants. / 사용자 매크로와 내장 상수다. */
     private final Map<String, String> values = new HashMap<String, String>();
+    /** Replacement lists before expansion, for checking repeated definitions.
+     * 재정의 일치 여부를 확인할 치환 전 목록이다. */
+    private final Map<String, String> definitions = new HashMap<String, String>();
     /** Function-like macro header with a separate replacement list.
      * 치환 목록과 분리한 함수형 매크로 머리다. */
     private static final Pattern FUNCTION = Pattern.compile("([A-Za-z_]\\w{0,255})\\(([^()]*)\\)(.*)");
@@ -130,9 +127,18 @@ final class WebGLPreprocessor {
      * @param line source after object substitution / 객체 치환 뒤 소스
      * @return text or null on invalid calls or excessive expansion / 전개한 소스 또는 잘못된 호출이나 한도 초과 시 null */
     private String calls(String line) {
-        if (functions.isEmpty()) return line;
+        if (functions.isEmpty() && definitions.isEmpty()) return expand(line, values);
         // 치환 결과의 호출을 다음 단계에서 처리해 재귀와 증폭의 깊이를 제한한다.
         for (int pass = 0; pass <= 32; pass++) {
+            String expanded = expand(line, values);
+            if (expanded == null) return null;
+            boolean replaced = !line.equals(expanded);
+            line = expanded;
+            if (replaced && (remaining -= line.length()) < 0) return null;
+            if (functions.isEmpty()) {
+                if (!replaced) return line;
+                continue;
+            }
             StringBuilder result = new StringBuilder();
             int i = 0, start = 0;
             boolean changed = false;
@@ -178,11 +184,13 @@ final class WebGLPreprocessor {
                 start = i;
                 changed = true;
             }
-            if (!changed) return line;
+            if (!changed) {
+                if (!replaced) return line;
+                continue;
+            }
             result.append(line, start, line.length());
             if (result.length() > 65523) return null;
-            line = expand(result.toString(), values);
-            if (line == null) return null;
+            line = result.toString();
         }
         return null;
     }
@@ -194,9 +202,8 @@ final class WebGLPreprocessor {
      * @return true if expansion stayed within bounds / 한도 안에서 전개하면 참 */
     private boolean flush(StringBuilder pending, StringBuilder output) {
         if (pending.length() == 0) return true;
-        String expanded = expand(pending.toString(), values);
+        String expanded = calls(pending.toString());
         pending.setLength(0);
-        if (expanded != null) expanded = calls(expanded);
         if (expanded != null && !limits.isEmpty()) expanded = expand(expanded, limits);
         if (expanded == null || expanded.length() + output.length() > 65523) return false;
         output.append(expanded);
@@ -299,14 +306,16 @@ final class WebGLPreprocessor {
             boolean callable = "define".equals(op) && function.matches();
             String key = callable ? function.group(1) : tokens[0];
             if (!key.matches("[A-Za-z_]\\w{0,255}") || key.startsWith("GL_") || key.startsWith("webgl_")
-                    || key.startsWith("_webgl_") || key.indexOf("__") >= 0) return false;
+                    || key.startsWith("_webgl_") || "__VERSION__".equals(key)
+                    || "__LINE__".equals(key) || "__FILE__".equals(key)) return false;
             if ("undef".equals(op)) {
+                definitions.remove(key);
                 functions.remove(key);
                 values.remove(key);
                 return tokens.length == 1;
             }
             String value = tokens.length == 1 ? "" : tokens[1];
-            if (values.size() + functions.size() >= 131 || defined(key)) return false;
+            if (!defined(key) && values.size() + functions.size() >= 131) return false;
             if (callable) {
                 String args = function.group(2).trim(), body = function.group(3).trim();
                 if (args.length() > 4096 || body.length() > 4096 || body.indexOf('#') >= 0) return false;
@@ -317,20 +326,17 @@ final class WebGLPreprocessor {
                 for (String name : names) {
                     if (!name.matches("[A-Za-z_]\\w{0,255}") || !seen.add(name)) return false;
                 }
+                // 재정의는 매개변수 이름과 본문 토큰 사이의 공백 유무가 같아야 한다.
+                String sign = java.util.Arrays.toString(names) + body.replaceAll("\\s+", " ");
+                if (defined(key)) return functions.containsKey(key) && sign.equals(definitions.get(key));
+                definitions.put(key, sign);
                 functions.put(key, new Macro(names, body));
             } else {
-                // 숫자 하나를 감싼 괄호는 첨자나 반복 경계의 상수 판정 전에 제거한다.
-                if (value.startsWith("(") && value.endsWith(")")) {
-                    String inner = value.substring(1, value.length() - 1).trim();
-                    if (DECIMAL.matcher(inner).matches() || number(inner) != null) value = inner;
-                }
-                if (value.length() != 0 && !TOKEN.matcher(value).matches() && !DECIMAL.matcher(value).matches()) {
-                    // 먼저 정의된 객체 매크로만 한 번 치환한다. 생성된 본문도 똑같이 반복·첨자 검사를 거친다.
-                    if (value.length() > 1024 || value.indexOf('#') >= 0 || value.indexOf("//") >= 0 || value.indexOf("/*") >= 0) return false;
-                    value = expand(value, values);
-                    if (value == null || value.length() > 4096) return false;
-                } else if (key.equals(value)) return false;
-                else if (values.containsKey(value)) value = values.get(value);
+                if (value.length() > 4096 || value.indexOf('#') >= 0) return false;
+                String sign = value.replaceAll("\\s+", " ");
+                if (defined(key)) return values.containsKey(key) && sign.equals(definitions.get(key));
+                definitions.put(key, sign);
+                // 정의 시점에는 원문을 유지하고 사용 시점에 활성 정의를 적용한다.
                 values.put(key, value);
             }
         }
