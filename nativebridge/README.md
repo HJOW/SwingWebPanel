@@ -79,3 +79,5 @@ $cp += ';../image/target/swingwebpanel-image.jar;../video/target/swingwebpanel-v
 ```
 
 `swp.khronos.cases`는 ZIP 안의 페이지 경로에 적용할 정규식입니다. 이 옵션을 빼면 전체 목록이 대상이 됩니다. `swp.khronos.start` 이상 `swp.khronos.stop` 미만의 0부터 시작하는 번호를 지정해 긴 목록을 분할할 수 있습니다. `swp.khronos.ms`는 페이지 하나의 완료 보고 대기 시간이며 단위는 밀리초입니다. 페이지 자체의 스크립트 실행 한도와 전체 시험 한도인 `swp.test.timeout`도 적용됩니다. 미완료·실패·건너뜀을 구분한 [장치별 결과](../docs/progress/nativebridge.md)를 참고하십시오.
+
+진행 보고가 느린 페이지를 장시간 시험할 때는 `-Dswp.khronos.ms=900000 -Dswp.khronos.stallMs=45000`을 함께 지정할 수 있습니다. 이 설정의 전체 대기 상한은 페이지당 15분이며 45초 동안 진행 보고가 바뀌지 않으면 시간 초과로 기록합니다. 스크립트가 중단된 경우 마지막 실패 보고를 기다리는 시간은 최대 3초입니다. `stallMs` 기본값은 0으로 기존 전체 대기 상한만 적용합니다. 브라우저의 스크립트 시간·단계 한도는 그대로 유지됩니다. 긴 목록은 시험 전체의 `swp.test.timeout`도 충분히 지정하거나 구간별로 실행하십시오.

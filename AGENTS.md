@@ -3638,6 +3638,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P74-03-d2. WebGLQueries·surface.c에 WebGLSync와 fenceSync·clientWaitSync·waitSync를 구현한다. 대기 한도, 작업 큐 전환 뒤 완료와 삭제·문맥 손실·폐기 및 원본 sync-webgl-specific·offscreencanvas-sync를 확인한다.
     - [x] P74-03-d3. WebGLPageTest와 WebGLConformanceTest에서 질의와 동기화·피드백·버퍼 복사를 함께 확인하고 P74-02-f4 결과를 대조한다.
 - [ ] P74-04. WebGL 2.0 적합성 시험, WebGL 1.0 회귀, 창과 Worker의 실제 페이지를 실행한다. 버전별 필수 항목과 확장별 결과, 장치별 차이, 미해결 실패를 기록하고 필수 동작 검증을 마쳐야 완료한다.
+  - [ ] P74-04-c. WebGLConformanceTest에서 첫 진행 보고가 없었던 dEQP 44개와 중간 보고 후 대기가 만료된 입력을 다시 검사한다. 실행 한도에 따른 중단과 장시간 처리를 분리하고 원본 경로별 결과를 기록한다.
   - [x] P74-04-a. WebGLConformanceTest에서 고정 SDK 2.0.0의 공유 페이지도 webglVersion=2로 실행한다. 목록과 원본 gl-uniformmatrix4fv·gl-uniform-arrays-sub-source의 버전별 검사 결과를 대조한다.
   - [x] P74-04-b. WebGLConformanceTest로 2.0.0과 1.0.4의 전체 목록을 실행하고 창과 워커, 장치별 미완료 사례를 docs/progress에 기록한다.
     - [x] P74-04-b3. WebGLTextures와 WebGLPageTest에서 명시적으로 삭제하지 않고 참조를 잃은 텍스처의 이름·예약량 반환과 바인딩 및 프레임버퍼 보유분 보호를 검증한다. canvas_sub_rectangle의 2D·3D 부동소수점 원본에서 64 MiB 한도와 화소를 대조한다.

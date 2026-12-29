@@ -217,11 +217,15 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
             }
         };
         final StringBuffer error = new StringBuffer();
+        final long stall = Long.getLong("swp.khronos.stallMs", 0L).longValue();
+        if (stall < 0 || stall > 3600000) throw new IllegalArgumentException("stallMs");
+        final java.util.concurrent.atomic.AtomicBoolean aborted = new java.util.concurrent.atomic.AtomicBoolean();
         try {
             panel.addConsoleListener(new ConsoleListener() {
                 /** Records a bounded diagnostic. / 제한한 길이의 진단을 기록한다.
                  * @param event console entry / 콘솔 항목 */
                 public void consoleMessage(ConsoleEvent event) {
+                    if (event.getKind() == ConsoleEvent.Kind.SCRIPT_ABORTED) aborted.set(true);
                     if (error.length() < 400 && ("ERROR".equals(String.valueOf(event.getLevel()))
                             || String.valueOf(event.getKind()).indexOf("ERROR") >= 0)) {
                         error.append(event.getLineNumber()).append(' ').append(event.getMessage()).append(' ');
@@ -232,11 +236,28 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
             panel.setSize(800, 600);
             panel.setPage(local);
             long end = System.nanoTime() + Long.getLong("swp.khronos.ms", 15000L).longValue() * 1000000L;
+            long progress = System.nanoTime();
+            String last = "";
+            boolean stopped = false;
             // 제목은 부모의 완료 콜백에서만 기록한다.
             while (System.nanoTime() < end) {
                 String title = panel.getTitle();
                 if (title.startsWith("PASS ")) return title;
                 if (title.startsWith("FAIL ") || title.startsWith("SKIP ") || title.startsWith("EMPTY ")) return title + " " + error;
+                if (stall > 0) {
+                    // 중간 보고가 계속 바뀌면 페이지 전체의 상한까지 기다린다.
+                    if (title.startsWith("RUN ") && !last.equals(title)) {
+                        progress = System.nanoTime();
+                        last = title;
+                    }
+                    // 중단 뒤에 오는 최종 실패 보고도 받을 수 있게 잠시 기다린다.
+                    if (!stopped && aborted.get()) {
+                        stopped = true;
+                        progress = System.nanoTime();
+                    }
+                    long quiet = stopped ? Math.min(3000L, stall) : stall;
+                    if (System.nanoTime() - progress >= quiet * 1000000L) break;
+                }
                 Thread.sleep(25);
             }
             return "TIMEOUT " + panel.getTitle() + " " + panel.getStatusText() + " " + error;
