@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  * 장치에 셰이더를 넘기기 전에 WebGL 전용 변수를 초기화한다. */
 final class WebGLDeclarations {
     /** Scalar, vector and matrix types. / 스칼라, 벡터 및 행렬 형식이다. */
-    private static final Pattern BASIC = Pattern.compile("int|float|bool|[ib]?vec[234]|mat[234]");
+    private static final Pattern BASIC = Pattern.compile("u?int|float|bool|[iub]?vec[234]|mat[234](?:x[234])?");
     /** Declaration prefix excluding interface variables. / 인터페이스 변수를 제외한 선언 접두부다. */
     private static final Pattern TYPE = Pattern.compile("(?:(?:lowp|mediump|highp)\\s+)?([A-Za-z_]\\w*)\\s+");
     /** Variable with optional constant size. / 상수 길이를 선택적으로 갖는 변수다. */

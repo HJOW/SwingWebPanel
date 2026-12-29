@@ -64,6 +64,8 @@ final class WebGLPrograms {
         WebGLStage declarations;
         /** Latest compilation status. / 최근 컴파일 상태다. */
         boolean compiled;
+        /** Source version at the most recent compilation. / 가장 최근 컴파일 시의 소스 버전이다. */
+        boolean es300;
         /** Attached program count. / 연결된 프로그램 수다. */
         int references;
         /** Creates a shader. / 셰이더를 만든다.
@@ -174,7 +176,7 @@ final class WebGLPrograms {
     private void compile(Shader shader) {
         shader.compiled = false;
         shader.compiledSource = null;
-        shader.log = "Source outside supported GLSL ES 1.00 subset";
+        shader.log = "Source outside supported GLSL ES subset";
         String source = shader.source;
         if (source.length() > 1048576) return;
         StringBuilder text = new StringBuilder();
@@ -215,9 +217,10 @@ final class WebGLPrograms {
         if (comment == 2) return;
         WebGLPreprocessor preprocessor = new WebGLPreprocessor(gl, source);
         String clean = preprocessor.process(text.toString());
+        shader.es300 = preprocessor.es300;
         // 전처리로 선택된 본문만 대상으로 정수 반복문과 배열 인덱스를 검사한다.
         if (clean != null) clean = WebGLShaderLoops.validate(clean);
-        if (clean != null && shader.stage == 0x8b31) clean = WebGLUniforms.vertexIndices(clean);
+        if (clean != null && !shader.es300 && shader.stage == 0x8b31) clean = WebGLUniforms.vertexIndices(clean);
         if (clean == null || clean.indexOf('#') >= 0 || !bounded(clean)
                 || java.util.regex.Pattern.compile("\\b(while|do)\\b|\\b_?webgl_").matcher(clean).find()) return;
         // 다중 그리기 버퍼 확장을 제공하지 않으므로 출력은 첫 위치만 허용한다.
@@ -228,8 +231,9 @@ final class WebGLPrograms {
         clean = WebGLDeclarations.initialize(clean);
         if (clean == null || !bounded(clean)) return;
 
-        String prefix = preprocessor.invariantAll ? "#version 100\n#pragma STDGL invariant(all)\n" : "#version 100\n";
-        String driver = WebGLNames.driver(clean);
+        String prefix = shader.es300 ? "#version 300 es\n" : "#version 100\n";
+        if (preprocessor.invariantAll) prefix += "#pragma STDGL invariant(all)\n";
+        String driver = WebGLNames.driver(clean, shader.es300);
         if (prefix.length() + driver.length() > 65536) return;
         shader.compiled = gl.object(2, shader.id, 0, prefix + driver) == 1;
         if (shader.compiled) shader.compiledSource = clean;
@@ -294,6 +298,10 @@ final class WebGLPrograms {
         p.linked = false;
         p.log = "A compiled vertex and fragment shader are required";
         if (p.shaders.size() != 2 || !p.shaders.get(0).compiled || !p.shaders.get(1).compiled) return;
+        if (p.shaders.get(0).es300 != p.shaders.get(1).es300) {
+            p.log = "Shader versions must match";
+            return;
+        }
         int vertex = p.shaders.get(0).stage == 0x8b31 ? 0 : 1;
         if (!p.shaders.get(vertex).declarations.accepts(p.shaders.get(1 - vertex).declarations)) {
             p.log = "Shader invariance or uniform precision mismatch";

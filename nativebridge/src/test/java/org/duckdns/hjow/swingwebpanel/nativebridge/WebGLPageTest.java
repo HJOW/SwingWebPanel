@@ -1035,6 +1035,40 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
+     * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Shader() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "function sh(gl,stage,src){var s=gl.createShader(stage);gl.shaderSource(s,src);gl.compileShader(s);return s}"
+                    + "function ok(gl,s){return gl.getShaderParameter(s,gl.COMPILE_STATUS)}"
+                    + "function pair(a,b){var p=g.createProgram();g.attachShader(p,a);g.attachShader(p,b);g.linkProgram(p);return p}"
+                    + "var v=g.VERTEX_SHADER,f=g.FRAGMENT_SHADER,pre='#version 300 es\\n#if __VERSION__ != 300\\n#error version\\n#endif\\n';"
+                    + "var vs=pre+'layout(location=2) in vec2 pos;flat out highp uint u;void main(){uint zero;u=zero+3u;gl_Position=vec4(pos,0.,1.);}';"
+                    + "var fs=pre+'precision highp float;flat in highp uint u;out vec4 frag;void main(){frag=vec4(0.,float(u)/3.,0.,1.);}';"
+                    + "var a=sh(g,v,vs),b=sh(g,f,fs),p=pair(a,b);if(!g.getProgramParameter(p,g.LINK_STATUS))"
+                    + "throw Error(g.getShaderInfoLog(a)+'/'+g.getShaderInfoLog(b)+'/'+g.getProgramInfoLog(p));"
+                    + "var h=new OffscreenCanvas(2,2).getContext('webgl'),r=[!ok(h,sh(h,v,vs)),!ok(g,sh(g,v,'\\n'+vs)),"
+                    + "!ok(g,sh(g,v,pre+'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'))];"
+                    + "var old=sh(g,f,'void main(){gl_FragColor=vec4(1.);}');r.push(ok(g,old),!g.getProgramParameter(pair(a,old),g.LINK_STATUS));"
+                    + "g.useProgram(p);var loc=g.getAttribLocation(p,'pos');r.push(loc);g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());"
+                    + "g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,0,1]),g.STATIC_DRAW);"
+                    + "g.enableVertexAttribArray(loc);g.vertexAttribPointer(loc,2,g.FLOAT,false,0,0);g.drawArrays(g.TRIANGLES,0,3);"
+                    + "var px=new Uint8Array(4);g.readPixels(60,40,1,1,g.RGBA,g.UNSIGNED_BYTE,px);"
+                    + "r.push(px.join('.'),g.getError());document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,true,true,true,true,2,0.255.0.255,0", result, "ES 3 shader");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Verifies WebGL 2 identity, exclusivity, accelerated pixels and restoration.
      * WebGL 2의 객체 식별·독점·가속 화소와 복원을 확인한다.
      * @throws Exception on failure / 실패 시 */

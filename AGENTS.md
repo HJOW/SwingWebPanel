@@ -3528,6 +3528,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
             - [x] P73-05-b5d8d2. CanvasGraphics·WebGLContext의 연속 draw에서 화면 게시를 합치고 동기 복사·보존·초기화·폐기 시점과 실제 Swing 출력을 확인한다. 원본 read-pixels-test와 many-draw-calls를 다시 실행한다.
             - [x] P73-05-b5d8d3. 전체 textures·reading 결과와 남은 차이를 기록한다.
         - [ ] P73-05-b5d9. `WebGLState`, `WebGLContext`와 실행기에서 extensions·rendering·misc·more 등 나머지 페이지의 실패와 미완료를 대조한다. 전체 재실행 표를 보존하고 검증 범위를 갱신한다.
+          - [ ] P73-05-b5d9d. WebGLTextures의 WebGL 1 sRGB 밉맵 자동 생성 금지를 확인하고 ext-sRGB 원본과 장치별 오류를 대조한다.
           - [x] P73-05-b5d9a. WebGLBuffers의 오프셋 변환을 큰 정수·무한대·NaN과 음수로 검사하고 bufferSubDataBadArgs 원본을 재실행한다.
           - [x] P73-05-b5d9b. multisample-corruption의 대형 배열 검사와 완료 통지를 확인하고 실행 제한과 화소 불일치를 구분한다.
           - [ ] P73-05-b5d9c. WebGLConformanceTest로 전체 1.0.4와 1.0.3 포함 범위를 다시 대조하고 docs/progress의 원본별 상태와 기능 표를 갱신한다.
@@ -3542,7 +3543,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [x] P74-01-a1. ES 3 생성과 복원, 인터페이스별 식별과 기본 색 버퍼를 WebGLPageTest의 창과 OffscreenCanvas에서 대조한다.
     - [x] P74-01-a2. Worker 전송과 장치 부재·ES 2 전용 상황에서 실패한 2.0 요청이 캔버스를 점유하지 않는지 확인한다.
   - [ ] P74-01-b. WebGLPrograms·WebGLPreprocessor의 GLSL ES 3.00 선언과 입출력, 버전 혼합, 금지 구문, 새 정수·행렬 uniform과 한도 조회를 두 버전의 링크 결과·화소로 대조한다.
-    - [ ] P74-01-b1. WebGLPreprocessor·WebGLPrograms·WebGLNames·WebGLDeclarations에 ES 3.00 버전, 예약어, 입출력과 uint 등을 분리한다. 1.00과 3.00 컴파일·혼합 링크 오류와 실제 그리기 결과를 검사한다.
+    - [x] P74-01-b1. WebGLPreprocessor·WebGLPrograms·WebGLNames·WebGLDeclarations에 ES 3.00 버전, 예약어, 입출력과 uint 등을 분리한다. 1.00과 3.00 컴파일·혼합 링크 오류와 실제 그리기 결과를 검사한다.
     - [ ] P74-01-b2. WebGLUniforms·surface.c의 부호 없는 정수와 직사각 행렬 설정·조회·범위 검사를 추가한다. 전치와 배열 오프셋, 비호환 위치, 잘못된 크기의 오류와 화소를 비교한다.
     - [ ] P74-01-b3. 장치의 ES 3 한도와 WebGL 2 셰이더 내장 상수 및 활성 입출력 이름·위치를 조회하고 원본 결과와 대조한다.
   - [ ] P74-01-c. WebGL 2 전용 상수와 각 객체의 식별·삭제·손실 후 재생성, 기존 확장의 코어 승격을 시험하고 원본 context·glsl 및 1.0의 texture-srgb-upload를 대조한다.

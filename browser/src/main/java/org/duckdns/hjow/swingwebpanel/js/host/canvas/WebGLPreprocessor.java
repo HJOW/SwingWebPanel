@@ -60,6 +60,10 @@ final class WebGLPreprocessor {
     private final boolean[] terminal = new boolean[33];
     /** Stage-local STDGL output invariance. / 이 단계에만 적용되는 STDGL 출력 불변 지정이다. */
     boolean invariantAll;
+    /** True when the owner accepts GLSL ES 3.00. / GLSL ES 3.00을 허용하는지 나타낸다. */
+    private final boolean allow300;
+    /** Source selected GLSL ES 3.00 on the first line. / 첫 줄에서 GLSL ES 3.00을 선택했는지 나타낸다. */
+    boolean es300;
 
     /** Conditional nesting level. / 조건 중첩 깊이다. */
     private int depth;
@@ -70,6 +74,7 @@ final class WebGLPreprocessor {
      * @param source input text / 입력 원문 */
     WebGLPreprocessor(WebGLContext gl, String source) {
         enabled[0] = true;
+        allow300 = gl.second;
         if (source.indexOf("gl_Max") >= 0) {
             String[] names = { "gl_MaxVertexAttribs", "gl_MaxVertexUniformVectors", "gl_MaxVaryingVectors",
                     "gl_MaxVertexTextureImageUnits", "gl_MaxCombinedTextureImageUnits", "gl_MaxTextureImageUnits",
@@ -302,7 +307,15 @@ final class WebGLPreprocessor {
             depth--;
         } else if (enabled[depth]) {
             // 활성 상태의 정의만 저장하고 다른 지시문은 드라이버에 전달하지 않는다.
-            if ("version".equals(op)) return first && "100".equals(rest);
+            if ("version".equals(op)) {
+                if (!first) return false;
+                if ("100".equals(rest)) return true;
+                // ES 3.00은 첫 물리 줄의 명시적 버전과 es 프로파일을 요구한다.
+                if (!allow300 || lineNumber != 1 || !rest.matches("300\\s+es")) return false;
+                es300 = true;
+                values.put("__VERSION__", "300");
+                return true;
+            }
             if ("pragma".equals(op) && rest.matches("STDGL\\s+invariant\\s*\\(\\s*all\\s*\\)")) {
                 invariantAll = true;
                 return true;

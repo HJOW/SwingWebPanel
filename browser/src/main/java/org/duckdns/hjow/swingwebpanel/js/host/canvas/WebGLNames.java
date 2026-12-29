@@ -27,6 +27,15 @@ final class WebGLNames {
      * @param text shader or public lookup path / 셰이더 또는 공개 조회 경로
      * @return driver text / 장치용 문자열 */
     static String driver(String text) {
+        return driver(text, false);
+    }
+
+    /** Keeps the newer language tokens intact for ES 3.00 shaders.
+     * ES 3.00 셰이더에서는 새 언어 토큰을 유지한다.
+     * @param text shader text / 셰이더 원문
+     * @param es300 version selected by the source / 원문이 지정한 버전
+     * @return translated shader / 치환한 셰이더 */
+    static String driver(String text, boolean es300) {
         Matcher words = WORD.matcher(text);
         boolean type = TYPE.matcher(text).find();
         StringBuffer result = new StringBuffer();
@@ -36,6 +45,12 @@ final class WebGLNames {
             if (value.startsWith("gl_")) continue;
             if ("length".equals(value)) {
                 int at = words.end();
+                // ES 3 배열의 length()는 이름을 치환하면 안 된다.
+                if (es300) {
+                    int before = words.start() - 1;
+                    while (before >= 0 && text.charAt(before) <= ' ') before--; // 점 앞의 공백을 건너뛴다.
+                    if (before >= 0 && text.charAt(before) == '.') continue;
+                }
                 // 내장 함수는 이름을 바꾸지 않고 생성자와 사용자 정의 무인수 함수만 별도로 처리한다.
                 while (at < text.length() && text.charAt(at) <= ' ') at++;
                 if (!type && at < text.length() && text.charAt(at) == '(') {
@@ -44,7 +59,7 @@ final class WebGLNames {
                     while (at < text.length() && text.charAt(at) <= ' ') at++;
                     if (at == text.length() || text.charAt(at) != ')') continue;
                 }
-            } else if (value.indexOf("__") < 0 && !LATER.matcher(value).matches()) continue;
+            } else if (value.indexOf("__") < 0 && (es300 || !LATER.matcher(value).matches())) continue;
             words.appendReplacement(result, PREFIX + value.replace("X", "XX").replace("_", "Xu"));
         }
         return words.appendTail(result).toString();
