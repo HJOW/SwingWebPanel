@@ -14,6 +14,7 @@ import org.duckdns.hjow.swingwebpanel.desktopapp.model.Settings;
 import org.duckdns.hjow.swingwebpanel.desktopapp.model.SettingsStore;
 import org.duckdns.hjow.swingwebpanel.desktopapp.model.TextFiles;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
+import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 
 /**
  * The settings of the browser (plan item P31-07): the dialog shows the values and changes nothing until OK, OK applies them to every
@@ -469,6 +470,67 @@ public class SettingsTest extends WindowCase {
                 panels[i].postMessage("test" + mode, "*");
                 mediaTitle(panels[i], "test" + mode + value + (i == 0 ? "|" + value : ""));
             }
+        }
+    }
+
+
+
+    /** Keeps the original accelerated surface and H.264 player alive through policy changes.
+     * 정책 변경 중 기존 가속 표면과 H.264 재생기를 유지한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeLivePlayback() throws Exception {
+        if (skipped()) return;
+        if (!Boolean.getBoolean("swp.test.desktop.bridge")) Check.skip("Requires GPU, system H.264 and video JAR");
+        File clip = new File("../nativebridge/build/fixtures/colors.mp4");
+        Check.isTrue(clip.isFile() && clip.length() < 1048576, "run nativebridge/fixtures.bat");
+        byte[] bytes = new byte[(int) clip.length()];
+        java.io.DataInputStream input = new java.io.DataInputStream(new java.io.FileInputStream(clip));
+        try {
+            input.readFully(bytes);
+        } finally {
+            input.close();
+        }
+        final TestHttpServer server = new TestHttpServer();
+        try {
+            server.routeFixed("/v.mp4", new TestHttpServer.Response(200).bytes("video/mp4", bytes));
+            server.routeFixed("/p", TestHttpServer.Response.html(
+                    "<video id=v loop></video><canvas id=c width=2 height=2></canvas><script>"
+                    + "var c=document.getElementById('c'),g=c.getContext('webgl',{preserveDrawingBuffer:true}),"
+                    + "v=document.getElementById('v'),phase=0,t=0;"
+                    + "g.clearColor(0,1,0,1);g.clear(g.COLOR_BUFFER_BIT);"
+                    + "v.onerror=function(){document.title='video-error'};"
+                    + "v.ontimeupdate=function(){if(!phase&&v.currentTime>0){phase=1;document.title='playing'}"
+                    + "else if(phase===2&&v.currentTime!==t){phase=3;v.pause();v.currentTime=1.5}};"
+                    + "v.onseeked=function(){if(phase!==3)return;var dc=document.createElement('canvas').getContext('2d');"
+                    + "dc.drawImage(v,0,0);var p=new Uint8Array(4);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,p);"
+                    + "document.title=[g===c.getContext('webgl'),p[1],dc.getImageData(40,40,1,1).data[2]>200,"
+                    + "!!document.createElement('canvas').getContext('webgl')].join(',')};"
+                    + "onmessage=function(e){if(e.data==='off'){t=v.currentTime;phase=2;return}"
+                    + "var fresh=document.createElement('video'),gl=document.createElement('canvas').getContext('webgl');"
+                    + "fresh.onplaying=function(){fresh.pause();document.title=gl?'resumed':'no GPU'};"
+                    + "fresh.onerror=function(){document.title='reload failed'};fresh.src='/again.mp4';fresh.play()};"
+                    + "v.src='/v.mp4';v.play()</script>"));
+            server.routeFixed("/again.mp4", new TestHttpServer.Response(200).bytes("video/mp4", bytes));
+            server.start();
+            final SwingWebPanel[] selected = new SwingWebPanel[1];
+            onEdt(new Runnable() {
+                /** Starts the real playback page. / 실제 재생 페이지를 시작한다. */
+                public void run() {
+                    window.navigate(server.url("/p"));
+                    selected[0] = window.getPanel();
+                }
+            });
+            SwingWebPanel panel = selected[0];
+            mediaTitle(panel, "playing");
+            chooseMedia(false, false);
+            panel.postMessage("off", "*");
+            mediaTitle(panel, "true,255,true,false");
+            Check.equal(1, server.count("/v.mp4"), "no original video reload");
+            chooseMedia(true, true);
+            panel.postMessage("on", "*");
+            mediaTitle(panel, "resumed");
+        } finally {
+            server.stop();
         }
     }
 

@@ -377,3 +377,7 @@ SwingWebPanel 쪽(계약 5.30):
 ## P75-02-a 선택 모듈 설정 전환 (2026-12-29)
 
 Windows x64, JDK 6u45, AMD Radeon과 시스템 H.264에서 확인했다. `SettingsTest.testBridgeLiveSettings`는 `-Dswp.test.desktop.bridge=true`인 경우에만 실행한다. desktopapp의 target/classes와 target/test-classes, browser·video·별도 빌드한 nativebridge 및 engine의 tests JAR가 필요하다. 격리 프로필과 루프백 서버를 쓰며 창 포커스를 받지 않는 모달 설정 대화 상자의 두 체크 상자를 바꿔 저장한다. 팝업 및 iframe을 먼저 연 뒤 네 조합을 바꿀 때마다 기존 탭, iframe, 팝업과 새 탭의 WebGL 생성·H.264와 VP8의 canPlayType 결과 및 저장 파일을 검사한다. 비디오를 켠 채 브리지를 끄면 VP8만 가능하며 브리지만 켜면 WebGL만 가능했다.
+
+### P75-02-b 동작 중 설정 변경
+
+위 실행에 `nativebridge/fixtures.bat`로 만든 무음 colors.mp4를 사용한다. desktopapp 디렉터리에서 `--filter BridgeLive`로 실행해 두 시험을 통과했다. 기본 버퍼를 보존하도록 연 WebGL 화소와 H.264 재생을 준비하고, 설정에서 양쪽을 껐다. 기존 컨텍스트의 동일성과 초록 성분 255, 재생 시계가 계속 진행한 뒤 1.5초로 탐색한 파란 화소, 단일 HTTP 요청과 새 WebGL 생성 거부를 확인했다. 양쪽 설정을 다시 켜서 새 영상의 playing 이벤트와 새 WebGL 생성을 확인했다. 기본 설정 회귀에서는 실기 전용 두 건을 별도로 건너뛴다.
