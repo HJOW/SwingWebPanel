@@ -43,6 +43,8 @@ final class WebGLContext {
     private final WebGLTextures textures;
     /** User drawing targets. / 사용자 그리기 대상이다. */
     final WebGLFramebuffers frames;
+    /** Rasterization state. / 래스터화 상태다. */
+    private final WebGLState state = new WebGLState(this);
 
     /** Converted Web IDL settings. / 변환한 Web IDL 설정이다. */
     private static final class Attributes {
@@ -97,7 +99,7 @@ final class WebGLContext {
             o.defineData("premultipliedAlpha", Js.bool(premultiplied), true, true, true);
             o.defineData("preserveDrawingBuffer", Js.bool(preserve), true, true, true);
             o.defineData("powerPreference", Js.str(power), true, true, true);
-            // 현재 기본 프레임버퍼에 실제로 할당한 색상 버퍼만 보고한다.
+            // 기본 프레임버퍼에 실제로 할당한 보조 버퍼를 보고한다.
             o.defineData("depth", Js.bool(depth), true, true, true);
             o.defineData("stencil", Js.bool(stencil), true, true, true);
             // 아직 구현하지 않은 선택 속성은 꺼짐으로 알린다.
@@ -225,6 +227,16 @@ final class WebGLContext {
                 "RENDERBUFFER_ALPHA_SIZE:8d53", "RENDERBUFFER_DEPTH_SIZE:8d54", "RENDERBUFFER_STENCIL_SIZE:8d55",
                 "RGBA4:8056", "RGB5_A1:8057", "RGB565:8d62", "DEPTH_COMPONENT16:81a5", "STENCIL_INDEX8:8d48", "DEPTH_STENCIL:84f9",
                 "SCISSOR_TEST:c11", "NO_ERROR:0", "INVALID_ENUM:500", "INVALID_VALUE:501", "INVALID_OPERATION:502",
+                "SCISSOR_BOX:c10", "COLOR_CLEAR_VALUE:c22", "COLOR_WRITEMASK:c23", "DEPTH_RANGE:b70", "DEPTH_TEST:b71",
+                "DEPTH_WRITEMASK:b72", "DEPTH_CLEAR_VALUE:b73", "DEPTH_FUNC:b74", "STENCIL_TEST:b90", "STENCIL_CLEAR_VALUE:b91",
+                "STENCIL_FUNC:b92", "STENCIL_VALUE_MASK:b93", "STENCIL_FAIL:b94", "STENCIL_PASS_DEPTH_FAIL:b95",
+                "STENCIL_PASS_DEPTH_PASS:b96", "STENCIL_REF:b97", "STENCIL_WRITEMASK:b98", "STENCIL_BACK_FUNC:8800",
+                "STENCIL_BACK_FAIL:8801", "STENCIL_BACK_PASS_DEPTH_FAIL:8802", "STENCIL_BACK_PASS_DEPTH_PASS:8803",
+                "STENCIL_BACK_REF:8ca3", "STENCIL_BACK_VALUE_MASK:8ca4", "STENCIL_BACK_WRITEMASK:8ca5",
+                "CULL_FACE:b44", "CULL_FACE_MODE:b45", "FRONT_FACE:b46", "FRONT:404", "BACK:405", "FRONT_AND_BACK:408",
+                "CW:900", "CCW:901", "NEVER:200", "LESS:201", "EQUAL:202", "LEQUAL:203", "GREATER:204", "NOTEQUAL:205",
+                "GEQUAL:206", "ALWAYS:207", "KEEP:1e00", "REPLACE:1e01", "INCR:1e02", "DECR:1e03", "INVERT:150a",
+                "INCR_WRAP:8507", "DECR_WRAP:8508", "ZERO:0", "ONE:1",
                 "OUT_OF_MEMORY:505", "INVALID_FRAMEBUFFER_OPERATION:506", "CONTEXT_LOST_WEBGL:9242",
                 "VERTEX_SHADER:8b31", "FRAGMENT_SHADER:8b30", "COMPILE_STATUS:8b81", "LINK_STATUS:8b82",
                 "VALIDATE_STATUS:8b83", "DELETE_STATUS:8b80", "SHADER_TYPE:8b4f", "CURRENT_PROGRAM:8b8d",
@@ -272,6 +284,9 @@ final class WebGLContext {
         // Web IDL의 필수 인수 수와 함수 length를 함께 지정한다.
         for (String entry : new String[] { "getContextAttributes0", "isContextLost0", "clearColor4", "clear1",
                 "enable1", "disable1", "isEnabled1", "scissor4", "getError0",
+                "clearDepth1", "clearStencil1", "colorMask4", "depthMask1", "depthRange2", "depthFunc1",
+                "frontFace1", "cullFace1", "stencilMask1", "stencilMaskSeparate2", "stencilOp3", "stencilOpSeparate4",
+                "stencilFunc3", "stencilFuncSeparate4",
                 "createShader1", "shaderSource2", "compileShader1", "getShaderInfoLog1", "getShaderSource1",
                 "isShader1", "getShaderParameter2", "deleteShader1", "createProgram0", "attachShader2", "detachShader2",
                 "deleteProgram1", "getAttachedShaders1", "getProgramInfoLog1", "isProgram1", "getProgramParameter2",
@@ -335,6 +350,7 @@ final class WebGLContext {
      * @return true on success / 성공 시 참 */
     boolean vertex(int op, int[] values, byte[] data) {
         if ((op == 22 || op == 23 || op == 72) && !frames.ready(false)) return false;
+        if ((op == 22 || op == 23) && !state.canDraw()) return false;
         int status = graphics.command(op, values, data, null);
         if (status > 0) fail(status);
         return status == 0;
@@ -389,8 +405,7 @@ final class WebGLContext {
         } else if ("enable".equals(name) || "disable".equals(name) || "isEnabled".equals(name)) {
             int cap = Ops.toInt32(args[0]);
             if (cap != 0xc11) {
-                fail(0x500);
-                if ("isEnabled".equals(name)) return Js.bool(false);
+                return state.capability(name, cap);
             } else {
                 if ("isEnabled".equals(name)) return Js.bool(clipped);
                 clipped = "enable".equals(name);
@@ -398,6 +413,7 @@ final class WebGLContext {
             }
         } else {
             if (graphics.isLost()) return name.startsWith("is") ? Js.FALSE : Js.NULL;
+            if (state.call(name, args)) return Js.UNDEFINED;
             if ("pixelStorei".equals(name)) {
                 pixels.set(Ops.toInt32(args[0]), Ops.toInt32(args[1]));
                 return Js.UNDEFINED;
@@ -410,6 +426,11 @@ final class WebGLContext {
                 int key = Ops.toInt32(args[0]);
                 if (key == 0x8b8d) return programs.current();
                 if (key >= 0xd52 && key <= 0xd57) return Js.num(object(73, key, 0, null));
+                if (key == 0xc11) return Js.bool(clipped);
+                if (key == 0xc10) return WebGLState.vector(r, null, box);
+                if (key == 0xc22) return WebGLState.vector(r, color, null);
+                JsValue value = state.get(r, key);
+                if (value != null) return value;
                 JsValue frame = frames.get(key);
                 if (frame != null) return frame;
                 JsValue pixel = pixels.get(key);

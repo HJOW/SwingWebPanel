@@ -28,7 +28,10 @@
     X(void, FramebufferRenderbuffer, (unsigned, unsigned, unsigned, unsigned)) \
     X(void, GetRenderbufferParameteriv, (unsigned, unsigned, int *)) \
     X(void, ClearDepthf, (float)) X(void, ClearStencil, (int)) X(void, DepthMask, (unsigned char)) \
-    X(void, StencilMaskSeparate, (unsigned, unsigned)) \
+    X(void, StencilMaskSeparate, (unsigned, unsigned)) X(void, DepthFunc, (unsigned)) \
+    X(void, DepthRangef, (float, float)) X(void, FrontFace, (unsigned)) X(void, CullFace, (unsigned)) \
+    X(void, StencilFuncSeparate, (unsigned, unsigned, int, unsigned)) \
+    X(void, StencilOpSeparate, (unsigned, unsigned, unsigned, unsigned)) \
     X(void, ColorMask, (unsigned char, unsigned char, unsigned char, unsigned char)) \
     X(unsigned, CreateShader, (unsigned)) X(void, DeleteShader, (unsigned)) \
     X(void, ShaderSource, (unsigned, int, const char *const *, const int *)) \
@@ -497,6 +500,12 @@ static int allocateRenderbuffer(Surface *s, unsigned format, int width, int heig
     return valid && !s->GetError() ? 0 : -1;
 }
 
+static float realValue(jint bits) {
+    float value;
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
 /* WebGLContext의 명령별 인수 크기와 조회 대상을 제한한다. */
 JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jintArray values,
         jbyteArray data, jstring text) {
@@ -666,6 +675,42 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             if ((object < 0x0d52 || object > 0x0d57) && object != 0x84e8) return 0x0500;
             s->GetIntegerv(object, &result);
             if (object == 0x0d55 && s->opaque && !s->userFbo) result = 0;
+            break;
+        case 80:
+            switch (object) {
+                case 0x0b44: case 0x0b71: case 0x0b90: case 0x0bd0: case 0x0be2:
+                case 0x8037: case 0x809e: case 0x80a0:
+                    if (param) s->Enable(object);
+                    else s->Disable(object);
+                    break;
+                default: return 0x500;
+            }
+            break;
+        case 81: s->clearDepth = realValue(v[0]); s->ClearDepthf(s->clearDepth); break;
+        case 82: s->clearStencil = v[0]; s->ClearStencil(v[0]); break;
+        case 83:
+            if (count != 4) return 0x501;
+            // 기본 버퍼의 고정 알파를 제외한 쓰기 상태는 바인딩과 독립적이다.
+            for (int i = 0; i < 4; ++i) s->write[i] = (unsigned char)(v[i] != 0);
+            restoreMasks(s);
+            break;
+        case 84: s->depthWrite = (unsigned char)(object != 0); s->DepthMask(s->depthWrite); break;
+        case 85: s->DepthFunc(object); break;
+        case 86: s->DepthRangef(realValue(v[0]), realValue(v[1])); break;
+        case 87: s->FrontFace(object); break;
+        case 88: s->CullFace(object); break;
+        case 89:
+            s->StencilMaskSeparate(object, param);
+            if (object == 0x404 || object == 0x408) s->frontWrite = param;
+            if (object == 0x405 || object == 0x408) s->backWrite = param;
+            break;
+        case 90:
+            if (count != 4) return 0x501;
+            s->StencilFuncSeparate(object, param, v[2], (unsigned)v[3]);
+            break;
+        case 91:
+            if (count != 4) return 0x501;
+            s->StencilOpSeparate(object, param, (unsigned)v[2], (unsigned)v[3]);
             break;
         default: return 0x0500;
     }

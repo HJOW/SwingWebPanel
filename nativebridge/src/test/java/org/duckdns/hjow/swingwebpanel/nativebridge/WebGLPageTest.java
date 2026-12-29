@@ -493,6 +493,53 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Builds a triangle with adjustable color and depth. / 색과 깊이를 바꿀 수 있는 삼각형을 준비한다. */
+    private static final String LAYERS = "var p=g.createProgram();function stage(k,t){var s=g.createShader(k);g.shaderSource(s,t);g.compileShader(s);"
+            + "if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(p,s)}"
+            + "stage(g.VERTEX_SHADER,'attribute vec2 pos;uniform float z;void main(){gl_Position=vec4(pos,z,1.);}');"
+            + "stage(g.FRAGMENT_SHADER,'precision mediump float;uniform vec4 paint;void main(){gl_FragColor=paint;}');"
+            + "g.linkProgram(p);g.useProgram(p);var a=g.getAttribLocation(p,'pos');g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());"
+            + "g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,0,1]),g.STATIC_DRAW);"
+            + "g.vertexAttribPointer(a,2,g.FLOAT,false,0,0);g.enableVertexAttribArray(a);"
+            + "var z=g.getUniformLocation(p,'z'),paint=g.getUniformLocation(p,'paint');"
+            + "function draw(d,x,y,b,t){g.uniform1f(z,d);g.uniform4f(paint,x,y,b,t);g.drawArrays(g.TRIANGLES,0,3)}"
+            + "function pixel(){var bytes=new Uint8Array(4);g.readPixels(60,40,1,1,g.RGBA,g.UNSIGNED_BYTE,bytes);return bytes.join('.')}";
+
+    /** Checks depth comparison, winding, stencil and resize with masks.
+     * 깊이 판정, 면 방향, 스텐실과 쓰기 제한 중 크기 변경을 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLDepth() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl',{stencil:true});if(!g)document.title='absent';else{"
+                    + LAYERS
+                    + "g.enable(g.DEPTH_TEST);draw(-.5,1,0,0,1);draw(.5,0,0,1,1);var v=[pixel()];"
+                    + "g.depthFunc(g.GREATER);draw(.5,0,0,1,1);v.push(pixel());g.disable(g.DEPTH_TEST);"
+                    + "g.enable(g.CULL_FACE);g.frontFace(g.CW);g.cullFace(g.BACK);draw(0,1,1,0,1);v.push(pixel());"
+                    + "g.frontFace(g.CCW);g.enable(g.STENCIL_TEST);g.stencilFunc(g.ALWAYS,3,255);g.stencilOp(g.KEEP,g.KEEP,g.REPLACE);"
+                    + "g.colorMask(false,false,false,false);draw(0,1,1,1,1);v.push(pixel());g.colorMask(true,true,true,true);"
+                    + "g.stencilOp(g.KEEP,g.KEEP,g.KEEP);g.stencilFunc(g.EQUAL,2,255);draw(0,1,1,0,1);v.push(pixel());"
+                    + "g.stencilFunc(g.EQUAL,3,255);draw(0,0,1,0,1);v.push(pixel(),g.getError());"
+                    + "g.stencilMaskSeparate(g.FRONT,1);draw(0,1,1,1,1);v.push(g.getError());"
+                    + "g.clearDepth(0);g.clearStencil(3);g.stencilMask(0);g.depthMask(false);g.colorMask(true,false,true,true);"
+                    + "g.depthRange(.25,.75);c.width=121;v.push(pixel(),g.getParameter(g.COLOR_WRITEMASK).join('.'),"
+                    + "g.getParameter(g.DEPTH_RANGE).join('.'),g.getParameter(g.STENCIL_BACK_REF),g.getParameter(g.DEPTH_WRITEMASK));"
+                    + "g.enable(g.DEPTH_TEST);g.depthFunc(g.LESS);g.stencilFunc(g.EQUAL,0,255);draw(0,1,1,1,1);v.push(pixel(),g.getError());"
+                    + "g.depthRange(1,0);v.push(g.getError());g.depthFunc(0);v.push(g.getError(),g.getParameter(g.DEPTH_FUNC)==g.LESS);"
+                    + "document.title=v.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No accelerated device");
+            }
+            Check.equal("255.0.0.255,0.0.255.255,0.0.255.255,0.0.255.255,0.0.255.255,0.255.0.255,0,1282,"
+                    + "0.0.0.0,true.false.true.true,0.25.0.75,3,false,255.0.255.255,0,1282,1280,true", result, "depth");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Builds a texture sampler for an interior pixel. / 내부 화소에 쓸 텍스처 샘플러를 만든다. */
     private static final String SAMPLER = "var p=g.createProgram();function stage(k,t){var s=g.createShader(k);g.shaderSource(s,t);g.compileShader(s);"
             + "if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(p,s)}"
