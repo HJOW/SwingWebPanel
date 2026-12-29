@@ -552,3 +552,10 @@ Windows JRE 6u45 offset206win 및 Linux JRE 17 offset206의 원본 texture-offse
 ### P74-04-b2e4b3b 셰이더 반복문의 부수 효과
 
 WSLg D3D12에서 `loops-with-side-effects.html`의 처음 두 검사에 실패했다(8/10). 다른 카운터가 3에서 멈출 때 생기는 색상을 비교하는 작은 시험을 추가했다. 반복문 보호 카운터의 0 이하 탈출과 호출 전체 3,072회 상한을 유지하면서, 감소식 결과의 하한을 명시했다. Windows JRE 6과 WSLg JRE 17 각각 `BridgeWebGL2DynamicLoops` 및 SDK 2.0.0 `/conformance2/glsl3/` 34/34 통과(glsl207, linglsl207). 수정 전후의 차이는 이 장치에서 재현한 결과이며 드라이버 내부 원인은 확정하지 않았다.
+
+### P73-05-b5d7d2c4 WebGL 1.0.4 재검증 (2026-12-29)
+
+[페이지별 대조표](webgl1-final-20261229.tsv)의 세 수치는 원본 페이지 내부 통과/실패/건너뜀 횟수다. `-`는 선택하지 않은 입력이다. 971개 경로를 이전 목록과 대조한 결과 누락과 중복이 없었다.
+
+- Windows JRE 6u45의 es1final204는 32초 제한, 125개씩 나누어 966개 통과, 2개 실패, 3개 시간 초과였다. retry1206에서 350초로 늘려 many-draw-calls, multisample-corruption, out-of-bounds-uniform-array-access와 uniform-default-values를 실행해 모두 통과했다. 마지막 열은 이 조합으로 969/971이다.
+- WSLg JRE 17 linux1v205는 11개 중 8개 통과했다. 색 변환 수정 후 grayre206의 sRGB 및 투명 영상 시험은 모두 통과했다. 두 x64 환경 모두 shader-with-reserved-words에서 이중 밑줄 8건, shader-with-double-underscore에서 프래그먼트 단계의 attribute 1건이 실패했다. 위에 기록한 규격 판정을 유지하며 P73-05의 미해결 항목으로 남긴다.

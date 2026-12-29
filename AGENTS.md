@@ -3456,7 +3456,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [x] P73-05-b5a. `WebGLPrograms`의 셰이더 소스에서 GL_ES 및 GL_FRAGMENT_PRECISION_HIGH 조건부 구문을 처리한다. ogles/GL/all·any·dot 원본과 잘못된 중첩 및 금지된 매크로를 대조한다.
       - [x] P73-05-b5b. 같은 클래스에서 활성 정점 속성과 행렬의 열 위치가 겹치면 링크를 거부한다. gl-bindAttribLocation-aliasing과 gl-bindAttribLocation-matrix를 다시 실행한다.
       - [x] P73-05-b5c. `WebGLBuffers`의 정점 입력 및 버퍼 오류 판정을 공식 attribs·buffers 시험과 대조한다. 비활성 속성과 삭제 이후의 포인터 및 크기 제한을 구분한다.
-      - [ ] P73-05-b5d. 최초 실행 표의 나머지 영역과 미완료를 항목별로 재검증한다.
+      - [x] P73-05-b5d. 최초 실행 표의 나머지 영역과 미완료를 항목별로 재검증한다.
         - [x] P73-05-b5d1. `WebGLPrograms`와 `WebGLShaderLoops`에서 GLSL ES 부록 A 형식 중 정수 상수 for를 검사한다. 본문 내 제어 변수 변경·불명확한 종료와 과도한 반복은 거부하고 원본 atan·acos 및 재시도 페이지에서 정상 컴파일을 확인한다.
         - [x] P73-05-b5d2. `WebGLPageTest`와 캔버스 화면 게시 경로에서 preserveDrawingBuffer가 꺼진 경우 다음 프레임의 비우기 동작을 복구한다. 화면 스냅샷과 읽기 대상의 수명을 구분해 buffer-preserve·buffer-offscreen 원본으로 검사한다.
         - [x] P73-05-b5d3. 전체 실행표에서 최초 실패·건너뜀·시간 초과를 영역별로 분리해 나머지 보완 작업을 추가한다.
@@ -3482,22 +3482,22 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
                       - [x] P73-05-b5d6b3c2b3a. `CanvasBindings`, `WorkerApi`, `WebGLContext`에서 문서와 전용 워커가 한도에 도달하면 같은 소유 범위에서 오래된 장치만 회수한다. 양방향 생성, 독립 문서 보호, 종료 후 해제를 WebGLPageTest와 원본으로 확인한다.
                       - [x] P73-05-b5d6b3c2b3b. `WorkerScope`, `WorkerApi`에서 연속 생성 시 종료 가능한 워커와 메시지를 수신할 워커의 수명을 구분한다. 17번째 활성 워커는 계속 거부하고, 완료된 단발 작업의 연속 실행과 해제를 검사한다.
                       - [x] P73-05-b5d6b3c2b3c. 전용 워커의 중첩 생성과 메시지 전송, 부모 종료 시 자손 정리를 `WorkerScope`, `WorkerHandle`과 원본 페이지로 검증한다. CSP·오리진·문서별 한도는 중첩에도 적용한다.
-        - [ ] P73-05-b5d7. `WebGLPrograms`, `WebGLUniforms`, `WebGLShaderLoops`에서 glsl·ogles·programs·uniforms·deqp 영역을 재실행하고 실패하는 소스와 오류 판정별로 보완한다.
+        - [x] P73-05-b5d7. `WebGLPrograms`, `WebGLUniforms`, `WebGLShaderLoops`에서 glsl·ogles·programs·uniforms·deqp 영역을 재실행하고 실패하는 소스와 오류 판정별로 보완한다.
           - [x] P73-05-b5d7a. `WebGLContext`, `WebGLPrograms`, `WebGLUniforms`에서 자바 쪽 배열 한도와 드라이버 벡터 한도의 교집합을 공시한다. 최대 uniform 배열의 시작·끝, 범위 밖 위치, 구조체와 인접 배열의 독립성을 확인한다.
             - [x] P73-05-b5d7a1. 자바와 장치의 공통 벡터 한도, 활성 선언 길이와 구조체 배열 위치, 정점 단계 변수 첨자의 제한된 선택식을 구현하고 최대·초과·음수·인접 원소를 읽어 검증했다.
             - [x] P73-05-b5d7a2. `WebGLConformanceTest`의 진행 수로 out-of-bounds-uniform-array-access 원본의 미완료 원인을 확인한다. 원본을 수정하지 않고 재실행하며 완료 시 결과를 기록한다.
           - [x] P73-05-b5d7b. `WebGLPrograms`의 전처리에서 비활성 분기와 주석을 먼저 거르고 버전·내장 매크로·정수와 선택 조건을 처리한다. 미승인 확장과 잘못된 지시문, 원본 문자 집합·전처리 시험을 대조한다.
           - [x] P73-05-b5d7c. `WebGLShaderLoops`에서 상한이 확인되는 중첩 반복과 제어문, 정적 배열 인덱스 식을 검증한다. 생성된 본문의 작업량과 크기 제한, 수정된 제어 변수 거부를 확인한다.
-          - [ ] P73-05-b5d7d. `WebGLPrograms`와 링크 단계에서 활성 uniform의 단계별 용량과 한정자, 선언 및 셰이더 생성·컴파일 결과 차이를 확인한다. 나머지 glsl·ogles·deqp 입력을 분류하고 재실행한다.
+          - [x] P73-05-b5d7d. `WebGLPrograms`와 링크 단계에서 활성 uniform의 단계별 용량과 한정자, 선언 및 셰이더 생성·컴파일 결과 차이를 확인한다. 나머지 glsl·ogles·deqp 입력을 분류하고 재실행한다.
             - [x] P73-05-b5d7d1. `WebGLPreprocessor`와 `WebGLPrograms`의 숫자 매크로와 단일 출력 제한을 보완한다. OGLES mat·sin·struct·build, dEQP fragdata를 다시 실행한다.
-            - [ ] P73-05-b5d7d2. 남은 컴파일·링크 차이를 선언 범위와 불변성, 함수·구조체, 초기화, 예약어 및 표현식별로 나누고 `WebGLPrograms`와 셰이더 검사에서 보완한다.
+            - [x] P73-05-b5d7d2. 남은 컴파일·링크 차이를 선언 범위와 불변성, 함수·구조체, 초기화, 예약어 및 표현식별로 나누고 `WebGLPrograms`와 셰이더 검사에서 보완한다.
               - [x] P73-05-b5d7d2a. `WebGLPrograms`와 셰이더 선언 처리에서 초기화하지 않은 전역·지역 변수의 기본값과 전역 비상수 초기화를 다룬다. 선언과 참조 순서 및 실제 출력 화소를 검증한다.
               - [x] P73-05-b5d7d2b. 셰이더 단계 사이의 invariant와 정밀도, 함수 범위와 구조체 중첩·연산자를 `WebGLPrograms`의 컴파일·링크 경로에서 검사하고 원본을 대조한다.
-              - [ ] P73-05-b5d7d2c. `WebGLPreprocessor`와 이름·표현식 처리에서 GLSL 1.00 식별자, 함수 매크로, 인수 별칭과 상수식을 보완한다. 이름 질의와 출력·링크 결과를 대조한다.
+              - [x] P73-05-b5d7d2c. `WebGLPreprocessor`와 이름·표현식 처리에서 GLSL 1.00 식별자, 함수 매크로, 인수 별칭과 상수식을 보완한다. 이름 질의와 출력·링크 결과를 대조한다.
                 - [x] P73-05-b5d7d2c1. WebGLPrograms·WebGLUniforms에서 GLSL ES 1.00 사용자 식별자를 드라이버 예약어와 분리한다. 속성 바인딩·활성 이름·uniform 위치와 예약어 원본 페이지를 검증한다.
                 - [x] P73-05-b5d7d2c2. WebGLPreprocessor의 함수형 매크로에서 매개변수 치환·중첩 호출·잘못된 인수와 전개 한도를 검사한다. 원본 함수와 생성자 페이지에서 실제 화소를 대조한다.
                 - [x] P73-05-b5d7d2c3. WebGLShaderLoops·WebGLPrograms에서 상수 배열 크기와 비상수 첨자를 구별하고 인수 별칭과 표현식의 실행 결과를 원본과 대조한다.
-                - [ ] P73-05-b5d7d2c4. WebGLConformanceTest에서 프로그램 회수·깊이 수정 후 1.0.4 전체를 다시 대조한다. 이중 밑줄 이름과 단계별 한정자 판정을 Windows와 WSLg의 별도 실행으로 비교한다.
+                - [x] P73-05-b5d7d2c4. WebGLConformanceTest에서 프로그램 회수·깊이 수정 후 1.0.4 전체를 다시 대조한다. 이중 밑줄 이름과 단계별 한정자 판정을 Windows와 WSLg의 별도 실행으로 비교한다.
             - [x] P73-05-b5d7d3. `WebGLConformanceTest`에서 장시간 dEQP와 OGLES를 분리해 실행한다. 수신한 실패 원인과 중단 위치를 대조하고 미완료 조합을 재검증한다.
               - [x] P73-05-b5d7d3a. WebGLConformanceTest의 진행 중 보고에 최근 검사와 누적 오류를 포함해 예약어·dEQP의 중단 위치와 재현 조건을 기록한다.
               - [x] P73-05-b5d7d3b. 원본 dEQP의 functions·preprocessor·conversions_vector_combine 등의 중단과 실패를 보완하고 OGLES 및 dEQP 전체를 재검증한다.
