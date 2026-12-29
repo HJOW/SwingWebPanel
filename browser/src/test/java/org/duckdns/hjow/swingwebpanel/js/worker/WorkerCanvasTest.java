@@ -9,6 +9,30 @@ public final class WorkerCanvasTest {
     /** Creates the suite. / 시험 모음을 만든다. */
     public WorkerCanvasTest() { }
 
+    /** Checks frame order, cancellation and timestamps without a graphics device.
+     * 그래픽 장치 없이 프레임 순서와 취소, 시각을 확인한다.
+     * @throws Exception on load errors / 로딩 오류 시 */
+    public void testWorkerCanvasAnimationFrames() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            server.routeFixed("/frames.js", WorkerTestSupport.js("var a=[],t,id,start=performance.now();"
+                    + "try{requestAnimationFrame(null)}catch(e){a.push(e.name)}"
+                    + "requestAnimationFrame(function(s){t=s;a.push(t>=start);cancelAnimationFrame(id);"
+                    + "requestAnimationFrame(function(u){a.push(u>t,u<=performance.now());postMessage(a.join(','))})});"
+                    + "id=requestAnimationFrame(function(){a.push('cancelled')});"
+                    + "requestAnimationFrame(function(s){a.push(s===t)})"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<script>var w=new Worker('/frames.js');"
+                    + "w.onmessage=function(e){sessionStorage.frames=e.data;w.terminate()}</script>"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            Check.equal("TypeError,true,true,true,true", WorkerTestSupport.await(panel, "frames"), "frame batches");
+        } finally {
+            panel.disposeKeepingStorage();
+            server.stop();
+        }
+    }
+
     /** Verifies bitmap transfer, getter revalidation and identity in the worker.
      * 워커 비트맵 전달, 접근자 실행 후 재검증과 객체 동일성을 확인한다.
      * @throws Exception on load errors / 로딩 오류 시 */

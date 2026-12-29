@@ -3,6 +3,8 @@ package org.duckdns.hjow.swingwebpanel.js.worker;
 import org.duckdns.hjow.swingwebpanel.core.Version;
 
 import java.net.URI;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.net.URISyntaxException;
 import org.duckdns.hjow.swingwebpanel.dom.DomException;
 import org.duckdns.hjow.swingwebpanel.js.Js;
@@ -205,7 +207,10 @@ final class WorkerGlobals {
         });
         installLocation(scope, realm, g);
         installNavigator(scope, realm, g);
-        installPerformance(realm, g);
+        long start = System.nanoTime();
+        installPerformance(realm, g, start);
+        // 공유·서비스 워커에는 전용 워커의 프레임 공급자를 노출하지 않는다.
+        if (!scope.isShared() && !scope.isServiceWorker()) new Frames(scope, start).install(realm, g);
         scope.getTimers().install(g);
     }
 
@@ -458,6 +463,84 @@ final class WorkerGlobals {
         g.defineData("navigator", nav, true, true, true);
     }
 
+    /** Batches callbacks on the dedicated worker's own event loop.
+     * 전용 워커의 자체 이벤트 루프에서 콜백을 프레임별로 모은다. */
+    private static final class Frames implements Runnable {
+        /** Owner of the task queue. / 작업 큐 소유자다. */
+        private final WorkerScope scope;
+        /** Monotonic origin shared with performance.now(). / performance.now()와 공유하는 단조 시계의 원점이다. */
+        private final long start;
+        /** Live callbacks in registration order. / 등록 순으로 보관하는 활성 콜백이다. */
+        private final Map<Integer, JsValue> callbacks = new LinkedHashMap<Integer, JsValue>();
+        /** Last allocated handle. / 마지막으로 배정한 핸들이다. */
+        private int next;
+        /** True when a frame task is pending. / 프레임 작업의 예약 여부다. */
+        private boolean scheduled;
+
+        /** Creates one provider per dedicated worker. / 전용 워커마다 공급자 하나를 만든다.
+         * @param scope owner / 소유자
+         * @param start clock origin / 시계 원점 */
+        Frames(WorkerScope scope, long start) {
+            this.scope = scope;
+            this.start = start;
+        }
+
+        /** Installs registration and cancellation functions. / 등록과 취소 함수를 설치한다.
+         * @param realm worker realm / 워커 렐름
+         * @param g global / 전역 객체 */
+        void install(JsRealm realm, JsObject g) {
+            method(realm, g, "requestAnimationFrame", 1, new NativeFunction.Call() {
+                /** Registers a callback for the next frame. / 다음 프레임에 콜백을 등록한다.
+                 * @param r realm / 렐름
+                 * @param self receiver / 수신자
+                 * @param args callback / 콜백
+                 * @return handle / 핸들 */
+                public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                    JsValue fn = Js.arg(args, 0);
+                    if (!fn.isCallable()) throw JsException.typeError("Expected a frame callback");
+                    // 핸들이 순환해도 활성 콜백과 겹치지 않도록 한다.
+                    do { next++; } while (next == 0 || callbacks.containsKey(Integer.valueOf(next)));
+                    callbacks.put(Integer.valueOf(next), fn);
+                    if (!scheduled) {
+                        scheduled = true;
+                        scope.schedule(Frames.this, 16);
+                    }
+                    return Js.num(next & 0xffffffffL);
+                }
+            });
+            method(realm, g, "cancelAnimationFrame", 1, new NativeFunction.Call() {
+                /** Removes a callback before dispatch. / 실행 전에 콜백을 제거한다.
+                 * @param r realm / 렐름
+                 * @param self receiver / 수신자
+                 * @param args handle / 핸들
+                 * @return undefined / 미정의 값 */
+                public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
+                    ScriptUtil.requireArgs(args, 1, "cancelAnimationFrame");
+                    callbacks.remove(Integer.valueOf(Ops.toInt32(args[0])));
+                    return Js.UNDEFINED;
+                }
+            });
+        }
+
+        /** Runs one snapshot, honoring cancellation by earlier callbacks.
+         * 한 프레임의 명단을 실행하면서 앞 콜백이 취소한 항목을 제외한다. */
+        public void run() {
+            scheduled = false;
+            JsValue time = Js.num((System.nanoTime() - start) / 1000000.0);
+            Integer[] ids = callbacks.keySet().toArray(new Integer[callbacks.size()]);
+            // 실행 중 추가한 콜백은 다음 프레임에 남긴다.
+            for (int i = 0; i < ids.length && !scope.isTerminated(); i++) {
+                JsValue fn = callbacks.remove(ids[i]);
+                if (fn == null) continue;
+                try {
+                    Ops.call(fn, Js.UNDEFINED, new JsValue[] { time });
+                } catch (JsException e) {
+                    scope.reportError(e);
+                }
+            }
+        }
+    }
+
     /**
      * Installs the part of <code>performance</code> that workers use: <code>now()</code> and <code>timeOrigin</code>.
      * <p>
@@ -465,8 +548,9 @@ final class WorkerGlobals {
      *
      * @param realm the realm / realm
      * @param g     the global object / 전역 객체
+     * @param start monotonic origin / 단조 시계 원점
      */
-    private static void installPerformance(JsRealm realm, JsObject g) {
+    private static void installPerformance(JsRealm realm, JsObject g, final long start) {
         final long origin = System.currentTimeMillis();
         JsObject perf = realm.newObject();
         method(realm, perf, "now", 0, new NativeFunction.Call() {
@@ -481,7 +565,7 @@ final class WorkerGlobals {
              * @return the time / 시간
              */
             public JsValue call(JsRealm r, JsValue self, JsValue[] args) {
-                return Js.num(System.currentTimeMillis() - origin);
+                return Js.num((System.nanoTime() - start) / 1000000.0);
             }
         });
         perf.defineData("timeOrigin", Js.num(origin), false, true, true);

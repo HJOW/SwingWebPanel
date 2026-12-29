@@ -46,7 +46,8 @@ public class WorkerGlobalScopeTest {
                     + " var ok=d.value===self && globalThis===self && self===this && d.writable && !d.enumerable && d.configurable;";
             server.routeFixed("/dedicated.js", WorkerTestSupport.js(check + "postMessage(String(ok));"));
             server.routeFixed("/shared.js", WorkerTestSupport.js(check
-                    + "onconnect=function(e){e.ports[0].postMessage(String(ok));};"));
+                    + "onconnect=function(e){e.ports[0].postMessage(String(ok && !('requestAnimationFrame' in self)"
+                    + " && !('cancelAnimationFrame' in self)));};"));
             server.routeFixed("/page", TestHttpServer.Response.html(WorkerTestSupport.page(
                     "var dedicated=new Worker('/dedicated.js'), shared=new SharedWorker('/shared.js');"
                     + " dedicated.onmessage=function(e){put('dedicated', e.data);};"
@@ -80,11 +81,11 @@ public class WorkerGlobalScopeTest {
                     + "var names = ['window', 'document', 'localStorage', 'sessionStorage', 'history', 'alert', 'confirm', 'prompt', 'open', 'frames', 'parent',"
                     + " 'top', 'Node', 'Element', 'HTMLElement', 'Document', 'DOMParser', 'XMLSerializer', 'Image', 'Audio', 'Option', 'MutationObserver',"
                     + " 'CanvasRenderingContext2D', 'HTMLCanvasElement', 'WebGLRenderingContext', 'WebGL2RenderingContext', 'SharedWorker',"
-                    + " 'Range', 'Selection', 'getComputedStyle', 'requestAnimationFrame', 'MouseEvent', 'KeyboardEvent', 'MessageChannel_not', 'Packages', 'java',"
+                    + " 'Range', 'Selection', 'getComputedStyle', 'MouseEvent', 'KeyboardEvent', 'MessageChannel_not', 'Packages', 'java',"
                     + " 'javax', 'Java', 'Storage', 'screen', 'matchMedia', 'getSelection', 'postMessage_page_only'];"
                     + "var missing = [];"
                     + "for (var i = 0; i < names.length; i++) { if (typeof self[names[i]] !== 'undefined') { missing.push(names[i]); } }"
-                    + "var present = ['Worker', 'self', 'name', 'location', 'navigator', 'importScripts', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval',"
+                    + "var present = ['requestAnimationFrame', 'cancelAnimationFrame', 'Worker', 'self', 'name', 'location', 'navigator', 'importScripts', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval',"
                     + " 'queueMicrotask', 'structuredClone', 'performance', 'fetch', 'XMLHttpRequest', 'Headers', 'Request', 'Response', 'FormData', 'Blob',"
                     + " 'URL', 'URLSearchParams', 'TextEncoder', 'TextDecoder', 'AbortController', 'Event', 'EventTarget', 'ErrorEvent', 'MessageEvent',"
                     + " 'DOMException', 'close', 'postMessage', 'addEventListener', 'removeEventListener', 'dispatchEvent', 'onmessage', 'onerror',"

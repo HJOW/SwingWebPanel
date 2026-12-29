@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-03-d1b (2026-12-29) ===
+
+현재 작업 번호: P74-03-d1b
+
+완료한 내용: 전용 워커에 프레임 예약·취소와 단조 시계를 연결했다. 전용 및 공유 워커의 전역 노출 기대를 표준과 대조했다.
+
+변경 파일: WorkerGlobals, WorkerCanvasTest, WorkerGlobalScopeTest, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: JDK 6 Maven -pl browser -am -Dtest.filter=Worker install 성공 95/95. Khronos 2.0.1 worker170 Windows query와 offscreencanvas-query 4/4 성공. sourcecheck 3개 통과.
+
+미해결 사항: 약 16ms 간격으로 실행하며 모니터 수직 동기화 미보장.
+
+다음 작업 번호: P74-03-d2.
+
 === P74-03-d1a (2026-12-29) ===
 
 현재 작업 번호: P74-03-d1a
@@ -13362,6 +13376,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-03-d1b | 전용 워커에 프레임 예약·취소와 단조 시계를 연결했다. 전용 및 공유 워커의 전역 노출 기대를 표준과 대조했다.
 
 - 2026-12-29 | P74-03-d1a | 가시성과 변환 피드백 질의 객체 수명, 작업 큐 경계와 결과 확인을 구현했다.
 
