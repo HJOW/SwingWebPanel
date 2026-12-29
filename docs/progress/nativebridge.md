@@ -115,3 +115,9 @@ Windows x64 JRE 6u45에서 MFTEnumEx로 두 번 열거한 비트 값은 893이�
 | WSLg x64 17 EGL D3D12 | 1.001 | 0.479 | 0.259 |
 
 [P67-04](canvas-perf.md#10-p67-04-디스플레이-리스트-재사용-2026-12-28)의 6u45 문단 3,000개 및 2D 캔버스 스크립트·렌더링 기준은 0.15ms다. 위 수치는 다른 부하로 측정한 GPU 읽기와 프레임 전달 비용이다. 이 값으로 게임 FPS나 P67 대비 개선율을 추정하지 않는다.
+
+## P73-01-b Worker의 캔버스 전송 (2026-12-29)
+
+[HTML Living Standard 4.12.5 OffscreenCanvas](https://html.spec.whatwg.org/multipage/canvas.html#the-offscreencanvas-interface)를 tools/webfetch로 확인했다. 전송 목록을 만들 때와 메시지의 속성 접근자 실행 후 원본 상태를 검사한다. 컨텍스트를 이미 선택했다면 InvalidStateError, 중복·분리된 전송 대상 또는 전송 목록에서 빠진 캔버스는 DataCloneError다. 성공할 때만 원래 객체를 분리한다. 원본 요소에 표시되는 캔버스는 같은 표면과 변경 알림을 유지하고 수신 영역에서 새 래퍼를 생성한다. MessageEvent.ports에는 포트만 전달한다.
+
+기본 WorkerCanvasTest에서 전송 중 상태 변경과 버퍼 보존, 포트를 함께 실은 전송 및 반환을 검증했다. WebGLPageTest에서는 Worker가 원본 요소에 녹색을 그린 뒤 재전송이 거부되고, clean()에서 실제 장치가 해제됐다.

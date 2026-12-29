@@ -107,6 +107,45 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Displays an accelerated frame transferred from a dedicated worker.
+     * 전용 워커로 전달한 표면의 가속 프레임을 표시한다.
+     * @throws Exception on load failure / 로딩 실패 시 */
+    public void testBridgeWebGLTransfer() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        TestHttpServer server = new TestHttpServer();
+        try {
+            paint(panel);
+            server.routeFixed("/w.js", TestHttpServer.Response.ok("application/javascript",
+                    "var gl;onmessage=function(e){var c=e.data;gl=c.getContext('webgl');if(!gl){postMessage('absent');return}"
+                    + "gl.clearColor(0,1,0,1);gl.clear(gl.COLOR_BUFFER_BIT);"
+                    + "try{postMessage(c,[c])}catch(x){postMessage([x.name,gl.canvas===c,c.width,e.ports.length].join(','))}}"));
+            server.routeFixed("/page", TestHttpServer.Response.html("<canvas id=c width=120 height=80></canvas>"
+                    + "<script>var w=new Worker('/w.js'),o=document.getElementById('c').transferControlToOffscreen();"
+                    + "w.onmessage=function(e){document.title=e.data+','+o.width};w.onerror=function(e){document.title=e.message};"
+                    + "w.postMessage(o,[o])</script>"));
+            server.start();
+            panel.setPage(server.url("/page"));
+            long until = System.currentTimeMillis() + 6000;
+            // 원래 요소의 스냅샷이 워커의 지우기 명령을 반영할 때까지 기다린다.
+            while (panel.getTitle().length() == 0 && System.currentTimeMillis() < until) Thread.sleep(10);
+            if ("absent,0".equals(panel.getTitle()) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No worker GPU");
+            }
+            Check.equal("InvalidStateError,true,120,0,0", panel.getTitle(), "detachment");
+            // 첫 그리기 이전에는 이전 페이지가 남아 있을 수 있다.
+            while (paint(panel).getRGB(60, 40) != 0xff00ff00 && System.currentTimeMillis() < until) Thread.sleep(10);
+            Check.equal(0xff00ff00, paint(panel).getRGB(60, 40), "transferred output");
+            panel.clean();
+            drained(initial);
+        } finally {
+            panel.disposeKeepingStorage();
+            server.stop();
+            drained(initial);
+        }
+    }
+
     /** Exercises both canvas types, settings and script-visible pixels.
      * 두 캔버스 형식과 설정, 스크립트에서 보는 화소를 시험한다.
      * @throws Exception on failure / 실패 시 */

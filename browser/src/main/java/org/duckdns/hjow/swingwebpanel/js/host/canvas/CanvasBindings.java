@@ -298,6 +298,44 @@ public final class CanvasBindings implements CanvasSource {
         }
     }
 
+    /** Checks whether the transfer can proceed without detaching the sender.
+     * 보내는 쪽을 분리하지 않고 전달 가능 여부를 확인한다.
+     * @param value sending wrapper target / 송신 래퍼 대상
+     * @return transferable surface / 전달 가능한 표면 */
+    public CanvasSurface prepareTransfer(OffscreenCanvasValue value) {
+        CanvasSurface s = value.surface();
+        if (s == null || s.isDisposed()) {
+            throw new org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredCloneException("Detached OffscreenCanvas");
+        }
+        if (s.hasContext()) throw bridge.domError(DomException.invalidState("Canvas already has a context"));
+        return s;
+    }
+
+    /** Detaches after the whole message has passed validation.
+     * 메시지 전체의 검증이 끝난 뒤 원본을 분리한다.
+     * @param value sending object / 보내는 객체 */
+    public void commitTransfer(OffscreenCanvasValue value) {
+        CanvasSurface s = value.detach();
+        synchronized (surfaces) {
+            offscreens.remove(s);
+        }
+        s.setStrongOwner(null);
+    }
+
+    /** Attaches the transferred buffer to a fresh wrapper in the receiving realm.
+     * 전달한 버퍼를 수신 영역의 새 래퍼에 연결한다.
+     * @param s transferred surface / 전달한 표면
+     * @return new wrapper / 새 래퍼 */
+    public JsObject receiveTransfer(CanvasSurface s) {
+        if (s.isDisposed() || disposed || s.getOwner() instanceof OffscreenCanvasValue) {
+            throw new org.duckdns.hjow.swingwebpanel.js.host.structured.StructuredCloneException("Unavailable OffscreenCanvas");
+        }
+        Object prior = s.getOwner();
+        OffscreenCanvasValue value = new OffscreenCanvasValue(s, prior instanceof Element ? (Element) prior : null);
+        track(s);
+        return bridge.wrap(value);
+    }
+
     /**
      * Tells whether a canvas element is the placeholder of an <code>OffscreenCanvas</code>.
      * <p>

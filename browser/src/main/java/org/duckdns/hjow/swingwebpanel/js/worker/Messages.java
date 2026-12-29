@@ -80,7 +80,8 @@ final class Messages {
         // 전달 목록의 항목은 중복 없는 ArrayBuffer 이거나 MessagePort 여야 한다.
         for (int i = 0; i < items.length; i++) {
             boolean port = DomBridge.targetOf(items[i], PortTarget.class) != null;
-            if (!items[i].isObject() || !(port || items[i] instanceof ArrayBufferObject)) {
+            boolean canvas = DomBridge.targetOf(items[i], org.duckdns.hjow.swingwebpanel.js.host.canvas.OffscreenCanvasValue.class) != null;
+            if (!items[i].isObject() || !(port || canvas || items[i] instanceof ArrayBufferObject)) {
                 throw cloneError(ctx, "Value not transferable.");
             }
             JsObject o = (JsObject) items[i];
@@ -139,7 +140,14 @@ final class Messages {
      * @return the value / 값
      */
     static JsValue deserialize(ScriptContext ctx, ClonedValue data, List<JsObject> ports) {
-        return StructuredClone.deserializeForMessaging(ctx.getRealm(), data, new PortTransfer(ctx), ports);
+        JsValue value = StructuredClone.deserializeForMessaging(ctx.getRealm(), data, new PortTransfer(ctx), ports);
+        // MessageEvent.ports에는 전송 목록에 섞인 캔버스가 들어가지 않는다.
+        if (ports != null) {
+            for (int i = ports.size() - 1; i >= 0; i--) {
+                if (DomBridge.targetOf(ports.get(i), PortTarget.class) == null) ports.remove(i);
+            }
+        }
+        return value;
     }
 
     /**

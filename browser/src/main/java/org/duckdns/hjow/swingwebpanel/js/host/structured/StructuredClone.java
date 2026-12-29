@@ -214,6 +214,14 @@ public final class StructuredClone {
     /** A host object serialized through a {@link org.duckdns.hjow.swingwebpanel.js.CloneSnapshot}. / 스냅샷으로 직렬화한 호스트 객체. */
     static final int HOST_CLONE = 21;
 
+    /** Optional final check after property getters run. / 속성 접근자 실행 뒤의 선택적 최종 확인이다. */
+    public interface TransferValidation {
+        /** Checks the prepared object before any transfer is committed. / 전달 확정 전에 준비한 객체를 확인한다.
+         * @param object original object / 원본 객체
+         * @param payload prepared payload / 준비한 전달 자료 */
+        void validate(JsObject object, Object payload);
+    }
+
     /**
      * The hook through which objects other than ArrayBuffers (for example a <code>MessagePort</code>) are put in a transfer list. The
      * serializer calls {@link #prepare(JsObject)} for every such entry without changing anything, then {@link #commit(JsObject, Object)} once
@@ -1211,7 +1219,12 @@ public final class StructuredClone {
             }
             // 처리기가 받은 객체도 값에 닿지 않았더라도 칸으로 만든다(받는 쪽이 목록 순서대로 받을 수 있도록).
             for (int i = 0; i < handledList.size(); i++) {
-                ref(handledList.get(i));
+                JsObject item = handledList.get(i);
+                // 접근자가 캔버스에 컨텍스트를 열거나 포트를 옮겼다면 어떤 원본도 분리하지 않는다.
+                if (handler instanceof TransferValidation) {
+                    ((TransferValidation) handler).validate(item, handled.get(item)[0]);
+                }
+                ref(item);
             }
             run();
             // getter가 바꾼 버퍼 상태와 한도를 모두 검사한 뒤에만 전달을 확정한다.

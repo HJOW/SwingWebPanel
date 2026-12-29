@@ -16,6 +16,10 @@ import org.duckdns.hjow.swingwebpanel.net.Origin;
  * 검사점이 뒤따름)으로 실행된다.
  */
 final class PageContext implements ScriptContext {
+    /** Returns the owner of transferred surfaces. / 전달 표면의 소유자를 반환한다.
+     * @return page bindings / 페이지 바인딩 */
+    org.duckdns.hjow.swingwebpanel.js.host.canvas.CanvasBindings canvases() { return page.canvases(); }
+
 
     /**
      * The page.

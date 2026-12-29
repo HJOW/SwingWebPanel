@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-01-b2 (2026-12-29) ===
+
+현재 작업 번호: P73-01-b2
+
+완료한 내용: 전용 Worker와 페이지 사이의 OffscreenCanvas 전송, 원본 분리, 접근자 실행 뒤 재검증과 원본 요소의 가속 화소 출력을 확인했다.
+
+변경 파일: browser의 PageScripts·CanvasBindings·StructuredClone·Messages·PageContext·PortTransfer 및 WorkerCanvasTest, nativebridge의 WebGLPageTest, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: JRE 6 Worker 90건 통과, Windows 가속 전송 1건, WSLg 가속·llvmpipe 각 3건 통과. sourcecheck 8개 위반 0.
+
+미해결 사항: 서로 다른 창과 공유 워커 사이의 복합 전달은 추가 시험 대상이다.
+
+다음 작업 번호: P73-01-c, P72-03-b.
+
 === P73-01-b1 (2026-12-29) ===
 
 현재 작업 번호: P73-01-b1
@@ -11472,6 +11486,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-01-b2 | 전용 Worker와 페이지 사이의 OffscreenCanvas 전송, 원본 분리, 접근자 실행 뒤 재검증과 원본 요소의 가속 화소 출력을 확인했다.
 
 - 2026-12-29 | P73-01-b1 | 워커에 문서 요소를 노출하지 않고 공통 OffscreenCanvas 바인딩과 소유 패널의 가속 정책을 연결했다. 종료할 때 표면을 해제한다.
 

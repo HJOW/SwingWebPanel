@@ -862,7 +862,7 @@ public final class PageScripts {
      *
      * @return the canvas bindings / 캔버스 연결
      */
-    org.duckdns.hjow.swingwebpanel.js.host.canvas.CanvasBindings canvases() {
+    public org.duckdns.hjow.swingwebpanel.js.host.canvas.CanvasBindings canvases() {
         return canvases;
     }
 
