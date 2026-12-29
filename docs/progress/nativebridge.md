@@ -121,3 +121,8 @@ Windows x64 JRE 6u45에서 MFTEnumEx로 두 번 열거한 비트 값은 893이�
 [HTML Living Standard 4.12.5 OffscreenCanvas](https://html.spec.whatwg.org/multipage/canvas.html#the-offscreencanvas-interface)를 tools/webfetch로 확인했다. 전송 목록을 만들 때와 메시지의 속성 접근자 실행 후 원본 상태를 검사한다. 컨텍스트를 이미 선택했다면 InvalidStateError, 중복·분리된 전송 대상 또는 전송 목록에서 빠진 캔버스는 DataCloneError다. 성공할 때만 원래 객체를 분리한다. 원본 요소에 표시되는 캔버스는 같은 표면과 변경 알림을 유지하고 수신 영역에서 새 래퍼를 생성한다. MessageEvent.ports에는 포트만 전달한다.
 
 기본 WorkerCanvasTest에서 전송 중 상태 변경과 버퍼 보존, 포트를 함께 실은 전송 및 반환을 검증했다. WebGLPageTest에서는 Worker가 원본 요소에 녹색을 그린 뒤 재전송이 거부되고, clean()에서 실제 장치가 해제됐다.
+
+## P73-01-c·P72-03-b 패널 수명 (2026-12-29)
+
+- WebGLPageTest의 Policy는 잘못된 powerPreference에서 TypeError를 확인하고 유효한 모드를 다시 선택한다. 캔버스를 클릭해 설정 변경 전후의 기존 컨텍스트 동일성, 새 요청 거부와 재활성화를 검사했다. 별도 패널에서 4회 반복한 대상 한도 초과와 애니메이션 중 이동·clean 뒤 첫 패널의 장치 두 개와 빨간 화소를 유지했다.
+- Media에서는 첫 패널의 비디오를 로드하고 브리지 설정을 껐다. 다른 패널 3개에서 가속 버퍼 하나의 할당 실패와 다른 버퍼의 정상 동작을 확인하고 폐기한 뒤 첫 비디오를 1.5초로 이동했다. 요청은 1회였고 2D 캔버스에 파란 화소가 보였다. Windows 6u45와 WSLg JRE 17, 시스템 VP8을 사용했다. 장치 손실은 할당 한도 초과로 재현했다. 물리적인 GPU 제거와 드라이버 강제 재설정은 시험하지 않았다.

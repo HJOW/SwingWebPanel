@@ -146,6 +146,129 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Clicks in the first canvas while the document stays loaded. / 문서를 유지한 상태에서 첫 캔버스를 클릭한다.
+     * @param panel browser / 브라우저
+     * @param previous previous title / 이전 제목
+     * @return updated title / 새 제목
+     * @throws Exception on event errors / 이벤트 오류 시 */
+    private static String click(final SwingWebPanel panel, String previous) throws Exception {
+        paint(panel);
+        SwingUtilities.invokeAndWait(new Runnable() {
+            /** Delivers one browser click. / 브라우저 클릭 한 건을 전달한다. */
+            public void run() {
+                panel.dispatchEvent(new java.awt.event.MouseEvent(panel, java.awt.event.MouseEvent.MOUSE_CLICKED,
+                        System.currentTimeMillis(), 0, 45, 40, 1, false, 1));
+            }
+        });
+        long end = System.currentTimeMillis() + 4000;
+        // 문서 스레드에서 클릭을 처리할 때까지 기다린다.
+        while (previous.equals(panel.getTitle()) && System.currentTimeMillis() < end) Thread.sleep(10);
+        return panel.getTitle();
+    }
+
+    /** Checks option conversion, panel isolation, shutdown and simulated device loss.
+     * 속성 변환, 패널 격리, 종료와 모의 장치 손실을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLPolicy() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        SwingWebPanel other = new SwingWebPanel();
+        try {
+            paint(panel);
+            paint(other);
+            String first = run(panel, "var bad=false;try{c.getContext('webgl',{powerPreference:'wrong'})}"
+                    + "catch(e){bad=e.name==='TypeError'}"
+                    + "var g=c.getContext('webgl'),d=document.createElement('canvas');"
+                    + "if(!g)document.title='absent';else{document.title=bad?'ready':'option error';"
+                    + "c.onclick=function(){g.clearColor(1,0,0,1);g.clear(16384);"
+                    + "document.title=[g===c.getContext('webgl'),!g.isContextLost(),!!d.getContext('webgl')].join(',')}}");
+            if ("absent".equals(first) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No accelerated device");
+            }
+            Check.equal("ready", first, "invalid option does not choose a mode");
+            panel.setNativeBridgeEnabled(false);
+            Check.equal("true,true,false", click(panel, first), "only new devices blocked");
+            panel.setNativeBridgeEnabled(true);
+            Check.equal("true,true,true", click(panel, "true,true,false"), "re-enabled");
+            // 다른 문서에서 한도를 넘겨도 첫 문서의 두 장치는 계속 살아 있어야 한다.
+            for (int i = 0; i < 4; i++) {
+                String state = run(other, "var d=new OffscreenCanvas(5,5),g=d.getContext('webgl');"
+                        + "var t=c.getContext('2d');t.fillStyle='blue';t.fillRect(0,0,60,60);"
+                        + "d.width=20000;document.title=[g.isContextLost(),g.drawingBufferWidth,"
+                        + "t.getImageData(1,1,1,1).data[2]," + i + "].join(',')");
+                Check.equal("true,0,255," + i, state, "isolated resource rejection");
+                Check.equal("running" + i, run(other, "var g=c.getContext('webgl'),i=0;"
+                        + "function frame(){c.width=100+(i++%2);g.clearColor(0,1,0,1);g.clear(16384);"
+                        + "document.title='running" + i + "';requestAnimationFrame(frame)}frame()"), "resizing");
+                if (i % 2 == 0) other.clean();
+                else other.setPage("about:blank");
+                drained(initial + 2);
+                Check.equal(0xffff0000, paint(panel).getRGB(45, 40), "unaffected context");
+            }
+            panel.clean();
+            drained(initial);
+        } finally {
+            panel.disposeKeepingStorage();
+            other.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+    /** Keeps a real video open across GPU loss and disposal on another panel.
+     * 다른 패널의 장치 손실과 폐기 중 실제 비디오를 유지한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLMedia() throws Exception {
+        java.io.File file = new java.io.File("build/fixtures", "colors-vp8.webm");
+        SystemVideoProvider video = SystemVideoProvider.create();
+        if (!file.isFile() || video == null || video.canPlayType("video/webm; codecs=vp8").length() == 0) {
+            Check.skip("Requires system VP8 and colors-vp8.webm");
+        }
+        int initial = SystemGraphics.count();
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel player = new SwingWebPanel();
+        try {
+            paint(player);
+            player.setVideoModuleEnabled(true);
+            byte[] bytes = NativeLibraryImage.read(new java.io.FileInputStream(file));
+            server.routeFixed("/v", new TestHttpServer.Response(200).bytes("video/webm", bytes));
+            server.routeFixed("/p", TestHttpServer.Response.html("<style>body{margin:0}</style>"
+                    + "<canvas id=c width=120 height=80></canvas><video id=v></video>"
+                    + "<script>var v=document.getElementById('v'),c=document.getElementById('c'),d=c.getContext('2d');"
+                    + "v.onloadeddata=function(){document.title='loaded'};c.onclick=function(){v.currentTime=1.5};"
+                    + "v.onseeked=function(){d.drawImage(v,0,0);document.title=d.getImageData(30,30,1,1).data[2]>200?'blue':'wrong'};"
+                    + "v.onerror=function(){document.title='error'};v.src='/v'</script>"));
+            server.start();
+            player.setPage(server.url("/p"));
+            long until = System.currentTimeMillis() + 8000;
+            // 첫 프레임을 받은 후에만 설정을 바꾼다.
+            while (player.getTitle().length() == 0 && System.currentTimeMillis() < until) Thread.sleep(10);
+            Check.equal("loaded", player.getTitle(), "video before device loss");
+            player.setNativeBridgeEnabled(false);
+            // 새 패널을 폐기할 때 이전 영상의 공급자와 버퍼는 유지되어야 한다.
+            for (int i = 0; i < 3; i++) {
+                SwingWebPanel tab = new SwingWebPanel();
+                try {
+                    String state = run(tab, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                            + "var x=new OffscreenCanvas(6,7),other=x.getContext('webgl');x.height=20000;"
+                            + "document.title=other.isContextLost()&&!g.isContextLost()?'lost':'failed'}");
+                    if ("absent".equals(state) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                        Check.skip("No hardware device");
+                    }
+                    Check.equal("lost", state, "single device loss");
+                } finally {
+                    tab.disposeKeepingStorage();
+                }
+                drained(initial);
+            }
+            Check.equal("blue", click(player, "loaded"), "existing video can seek and draw");
+            Check.equal(1, server.count("/v"), "no media reload");
+        } finally {
+            player.disposeKeepingStorage();
+            server.stop();
+        }
+    }
+
     /** Exercises both canvas types, settings and script-visible pixels.
      * 두 캔버스 형식과 설정, 스크립트에서 보는 화소를 시험한다.
      * @throws Exception on failure / 실패 시 */
