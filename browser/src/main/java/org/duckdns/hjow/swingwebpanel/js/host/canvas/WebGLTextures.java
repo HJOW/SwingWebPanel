@@ -315,7 +315,7 @@ final class WebGLTextures {
             int start = i * 13;
             Level base = next[start];
             // WebGL 1의 EXT_sRGB 형식에서는 ES 3 드라이버가 허용해도 자동 밉맵을 생성하지 않는다.
-            if (base == null || base.type == 0x1406 || base.type == 0x140b || base.type == 0x1400
+            if (base == null || base.storage == 0x8c3a || base.storage == 0x8c3d || base.type == 0x1406 || base.type == 0x140b || base.type == 0x1400
                     || base.width == 0 || base.height == 0 || base.storage == 0x8c41
                     || !gl.second && (base.format == 0x8c40 || base.format == 0x8c42
                     || Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
@@ -362,6 +362,23 @@ final class WebGLTextures {
         }
         gl.fail(0x500);
         return 0;
+    }
+
+    /** Encodes a normalized byte in a signless floating-point field.
+     * 정규화한 바이트를 부호 없는 실수 필드로 변환한다.
+     * @param channel color channel / 색 성분
+     * @param bits fraction bits / 가수 비트 수
+     * @return encoded value / 인코딩한 값 */
+    private static int mini(int channel, int bits) {
+        if (channel == 0) return 0;
+        double value = channel / 255.0;
+        int exponent = 0;
+        // 0이 아닌 8비트 입력은 모두 정규수 범위다.
+        while (value < 1.0) {
+            value *= 2;
+            exponent--;
+        }
+        return ((15 + exponent) << bits) + (int)Math.rint((value - 1.0) * (1 << bits));
     }
 
     /** Stores a normalized DOM channel as a little-endian float.
@@ -452,6 +469,16 @@ final class WebGLTextures {
                 for (int j = i; j < i + bpp - 4; j += 4) packed.putFloat(j, packed.getFloat(j) * a);
             }
         }
+        if (pixels.multiply && type == 0x8368 && format == 0x1908) {
+            java.nio.ByteBuffer packed = java.nio.ByteBuffer.wrap(result).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            // 상위 두 비트의 알파를 아래쪽 세 성분에 적용한다.
+            for (int i = 0; i < result.length; i += 4) {
+                int color = packed.getInt(i), a = color >>> 30, word = a << 30;
+                // 채널 사이의 올림은 각 성분에서 차단한다.
+                for (int j = 0; j < 30; j += 10) word |= ((color >>> j & 1023) * a + 1) / 3 << j;
+                packed.putInt(i, word);
+            }
+        }
         if (pixels.multiply && (type == 0x8033 || type == 0x8034)) {
             java.nio.ByteBuffer packed = java.nio.ByteBuffer.wrap(result).order(java.nio.ByteOrder.nativeOrder());
             // 5551의 알파는 한 비트이고 4444의 각 채널은 0부터 15까지다.
@@ -514,7 +541,13 @@ final class WebGLTextures {
                     g = (g * a + 127) / 255;
                     b = (b * a + 127) / 255;
                 }
-                if (type == 0x140b || format == 0x1903 || format == 0x8227) {
+                if (type == 0x8368 || type == 0x8c3b) {
+                    int word = type == 0x8368 ? (r * 1023 + 127) / 255 | (g * 1023 + 127) / 255 << 10
+                            | (b * 1023 + 127) / 255 << 20 | (a * 3 + 127) / 255 << 30
+                            : mini(r, 6) | mini(g, 6) << 11 | mini(b, 5) << 22;
+                    // 하위 바이트부터 한 워드를 쓴다.
+                    for (int j = 0; j < 4; j++) out[pos++] = (byte)(word >>> (8 * j));
+                } else if (type == 0x140b || format == 0x1903 || format == 0x8227) {
                     int count = bpp / WebGLFormats.element(type).getSize();
                     // RED·RG는 알파 대신 앞쪽 성분만 저장한다.
                     for (int j = 0; j < count; j++) {

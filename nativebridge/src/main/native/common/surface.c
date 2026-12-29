@@ -601,6 +601,7 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
             case 0x8f94: case 0x8f95: case 0x8f96: case 0x8f97:
             case 0x822d: case 0x822e: case 0x822f: case 0x8230:
             case 0x8814: case 0x8815: case 0x881a: case 0x881b:
+            case 0x8056: case 0x8057: case 0x8d62: case 0x8059: case 0x8c3a: case 0x8c3d:
                 storage = sized;
                 break;
             default: return 0x502;
@@ -615,7 +616,9 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
             : (format == 0x1906 || format == 0x1909) ? 1 : 0;
     if (s->GetInteger64v && (format == 0x1903 || format == 0x8227)) size = format == 0x1903 ? 1 : 2;
     if (!size) return 0x0500;
-    if (s->GetInteger64v && type == 0x140b) size *= 2;
+    if (s->GetInteger64v && ((format == RGBA && type == 0x8368)
+            || (format == 0x1907 && (type == 0x8c3b || type == 0x8c3e)))) size = 4;
+    else if (s->GetInteger64v && type == 0x140b) size *= 2;
     else if (s->GetInteger64v && type == 0x1400) { /* 부호 있는 정규화 바이트 */ }
     else if (type == 0x1406 && (s->textureCaps & 1)) {
         size *= 4;
@@ -649,7 +652,7 @@ static int allocateRenderbuffer(Surface *s, unsigned format, int width, int heig
             if (!(s->textureCaps & 4)) return 0x0500;
             point = COLOR_ATTACHMENT0;
             break;
-        case 0x8051: case 0x8058:
+        case 0x8229: case 0x822b: case 0x8051: case 0x8058: case 0x8059:
             if (!s->GetInteger64v) return 0x0500;
             point = COLOR_ATTACHMENT0;
             break;

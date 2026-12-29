@@ -1889,6 +1889,36 @@ public final class WebGLPageTest {
 
 
 
+    /** Samples packed normalized and float inputs.
+     * 압축 정규화 및 실수 입력을 표본으로 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2PackedTexels() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var p=program(g,'uniform highp sampler2D s;void main(){color=texture(s,vec2(.5));}'),r=[],t=g.TEXTURE_2D;"
+                    + "g.bindTexture(t,g.createTexture());g.texParameteri(t,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(t,g.TEXTURE_MAG_FILTER,g.NEAREST);"
+                    + "function test(i,f,k,v){g.texImage2D(t,0,i,1,1,0,f,k,v);r.push(pixel(),g.getError())}"
+                    + "test(g.RGB565,g.RGB,g.UNSIGNED_SHORT_5_6_5,new Uint16Array([63488]));"
+                    + "test(g.RGBA4,g.RGBA,g.UNSIGNED_SHORT_4_4_4_4,new Uint16Array([3855]));"
+                    + "test(g.RGB5_A1,g.RGBA,g.UNSIGNED_SHORT_5_5_5_1,new Uint16Array([63]));"
+                    + "test(g.RGB10_A2,g.RGBA,g.UNSIGNED_INT_2_10_10_10_REV,new Uint32Array([0xc00003ff]));"
+                    + "test(g.R11F_G11F_B10F,g.RGB,g.UNSIGNED_INT_10F_11F_11F_REV,new Uint32Array([960]));"
+                    + "test(g.RGB9_E5,g.RGB,g.FLOAT,new Float32Array([0,1,0]));"
+                    + "g.texImage2D(t,0,g.RGB9_E5,1,1,0,g.RGB,g.UNSIGNED_BYTE,null);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("255.0.0.255,0,0.255.0.255,0,0.0.255.255,0,255.0.0.255,0,255.0.0.255,0,0.255.0.255,0,1282", result, "PackedTexels");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
