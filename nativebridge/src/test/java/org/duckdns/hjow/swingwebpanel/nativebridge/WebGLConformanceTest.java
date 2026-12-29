@@ -121,10 +121,13 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
      * @return outer harness / 외부 시험 페이지 */
     private String parent(String path) {
         String url = "/" + path.replace("&", "&amp;").replace("'", "&#39;").replace(" ", "%20");
+        // SDK 자체 옵션으로 통과한 검사마다 생성하는 DOM 노드를 생략할 수 있다.
+        if (Boolean.getBoolean("swp.khronos.quiet")) url += (url.indexOf('?') < 0 ? "?" : "&amp;") + "quiet=1";
         return "<!doctype html><script>var passed=0,failed=0,skipped=0,first='',done=false;"
                 + "window.webglTestHarness={reportResults:function(path,ok,msg,skip){"
                 + "if(skip)skipped++;else if(ok)passed++;else{failed++;if(first.length<3500)first+=(first?' | ':'')+String(msg).slice(0,260)}"
-                + "var n=passed+failed+skipped;if(!done&&(n<32||n%100==0))document.title='RUN '+passed+' '+failed+' '+skipped},"
+                + "var n=passed+failed+skipped;if(!done&&(!ok||n<32||n%100==0||n<1000&&n%8==0))"
+                + "document.title='RUN '+passed+' '+failed+' '+skipped+' '+String(msg).slice(0,140)+' '+first},"
                 + "notifyFinished:function(){if(done)failed++;done=true;"
                 + "document.title=(failed?'FAIL':skipped?'SKIP':passed?'PASS':'EMPTY')+' '+passed+' '+failed+' '+skipped+' '+first}};"
                 + "</script><iframe width='640' height='480' src='" + url + "'></iframe>";
@@ -183,7 +186,8 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
             list("tests/00_test_list.txt", 0, Integer.MAX_VALUE, 0);
             server.route("/*", this);
             server.start();
-            System.out.println("Khronos version=" + version + " total=" + cases.size());
+            System.out.println("Khronos version=" + version + " total=" + cases.size()
+                    + " quiet=" + Boolean.getBoolean("swp.khronos.quiet"));
             boolean inventory = Boolean.getBoolean("swp.khronos.list");
             int start = Integer.getInteger("swp.khronos.start", 0).intValue();
             int stop = Integer.getInteger("swp.khronos.stop", cases.size()).intValue();
