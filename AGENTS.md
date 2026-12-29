@@ -3583,7 +3583,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
   - [ ] P74-03-a. WebGLTextures·WebGLPixels와 surface.c의 픽셀 저장·읽기·저장 형식·샘플링을 두 버전별로 확인한다.
     - [x] P74-03-a1. ES 3의 RGB8·RGBA8을 RGB·RGBA 바이트 입력과 구별한다. 삭제된 픽셀 버퍼 다음의 texImage2D, 부적합 형식 거부와 색상을 확인한다.
     - [ ] P74-03-a2. PACK·UNPACK의 행 길이와 건너뜀, 오프셋과 픽셀 버퍼의 유효 범위를 전송 양쪽에서 대조한다.
-      - [ ] P74-03-a2a. WebGLPixels·WebGLBuffers에서 행 길이와 건너뜀 상태, readPixels 뷰·PIXEL_PACK_BUFFER 위치 및 부족한 구간을 검사한다. 정렬과 보호 바이트를 확인한다.
+      - [x] P74-03-a2a. WebGLPixels·WebGLBuffers에서 행 길이와 건너뜀 상태, readPixels 뷰·PIXEL_PACK_BUFFER 위치 및 부족한 구간을 검사한다. 정렬과 보호 바이트를 확인한다.
       - [ ] P74-03-a2b. WebGLTextures에서 형식 배열 및 PIXEL_UNPACK_BUFFER의 원소·바이트 오프셋, 행 선택, 중복 바인딩과 DOM 입력 규칙을 대조한다.
     - [ ] P74-03-a3. 나머지 정수·실수·깊이·sRGB 저장 형식, 비거듭제곱 크기와 밉맵을 원본 화소와 비교한다.
   - [ ] P74-03-b. 3D·배열 및 불변 텍스처와 샘플러의 생성·전송·복사·질의를 검증한다.

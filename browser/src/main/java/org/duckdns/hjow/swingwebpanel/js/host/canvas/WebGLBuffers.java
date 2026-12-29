@@ -328,7 +328,7 @@ final class WebGLBuffers {
      * 웹의 큰 수가 다른 오프셋으로 잘리지 않게 변환한다.
      * @param value input / 입력
      * @return byte offset or negative on overflow / 위치 또는 범위 초과 시 음수 */
-    private static int offset(JsValue value) {
+    static int offset(JsValue value) {
         double n = pointer(value);
         return n < 0 || n > Integer.MAX_VALUE ? -1 : (int)n;
     }
@@ -446,7 +446,7 @@ final class WebGLBuffers {
      * 현재 인덱스 배열을 포함한 일반 바인딩 하나를 읽는다.
      * @param target binding target / 바인딩 대상
      * @return bound buffer or null / 바인딩한 버퍼 또는 null */
-    private Buffer bound(int target) {
+    Buffer bound(int target) {
         return target == 0x8892 ? vertices : target == 0x8893 ? indices : extra.get(Integer.valueOf(target));
     }
 
@@ -509,7 +509,7 @@ final class WebGLBuffers {
      * 일시정지한 활성 객체의 바인딩이 풀려 있어도 기록 버퍼를 보호한다.
      * @param b buffer / 버퍼
      * @return true if data access must fail / 자료 접근을 거부해야 하면 참 */
-    private boolean busy(Buffer b) {
+    boolean busy(Buffer b) {
         return b.captures > 0 || contains(capture.slots, b) && conflict(b);
     }
 

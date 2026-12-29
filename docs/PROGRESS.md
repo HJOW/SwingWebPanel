@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-03-a2a (2026-12-29) ===
+
+현재 작업 번호: P74-03-a2a
+
+완료한 내용: PACK·UNPACK 행과 이미지 설정, readPixels의 배열 위치·픽셀 버퍼 바이트 위치와 행 정렬 및 범위 검사를 연결했다.
+
+변경 파일: WebGLBuffers·WebGLPixels, WebGLPageTest, AGENTS.md, 이 문서.
+
+검증 결과: Windows JRE 6 및 WSL JRE 17 x64 BridgeWebGL2Pack 각 2/2 통과. Khronos 2.0.1 pack143 2/6, 허용 열거값과 조합 거부를 구별한 뒤 pack143b 3/3 통과(행 배치 252건). sourcecheck 3개 통과.
+
+미해결 사항: read-pixels-from-fbo-test 및 RGB8 렌더버퍼, DRAW_BUFFER0·READ_BUFFER 상태는 a3·c에서 재검사한다.
+
+다음 작업 번호: P74-03-a2b.
+
 === P74-02-f3 (2026-12-29) ===
 
 현재 작업 번호: P74-02-f3
@@ -12984,6 +12998,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-03-a2a | PACK·UNPACK 행과 이미지 설정, readPixels의 배열 위치·픽셀 버퍼 바이트 위치와 행 정렬 및 범위 검사를 연결했다.
 
 - 2026-12-29 | P74-02-f3 | 그리기별로 GPU에서 변환 피드백을 회수하고 완성 도형 수와 출력 범위를 검증한다. D3D12에서 점 확장에 따른 기록 순서 문제를 분리 처리했다.
 

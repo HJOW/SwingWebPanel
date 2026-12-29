@@ -3,6 +3,7 @@ package org.duckdns.hjow.swingwebpanel.js.host.canvas;
 import org.duckdns.hjow.swingwebpanel.js.Js;
 import org.duckdns.hjow.swingwebpanel.js.JsException;
 import org.duckdns.hjow.swingwebpanel.js.JsValue;
+import org.duckdns.hjow.swingwebpanel.js.JsObject;
 import org.duckdns.hjow.swingwebpanel.js.Ops;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.TypedArrayObject;
 import org.duckdns.hjow.swingwebpanel.js.builtins.typed.ElementType;
@@ -18,6 +19,9 @@ final class WebGLPixels {
     private int pack = 4;
     /** Upload row alignment. / 업로드 행 정렬이다. */
     int unpack = 4;
+    /** Row lengths and skips for pack and unpack, followed by image skips and height.
+     * 읽기·업로드의 행 길이와 건너뛸 행·화소, 이어서 건너뛸 이미지 수와 높이다. */
+    private final int[] layout = new int[8];
     /** Flip uploaded rows. / 업로드 행 반전 여부다. */
     boolean flip;
     /** Premultiply uploaded colors. / 업로드 색에 알파를 미리 곱할지 여부다. */
@@ -33,10 +37,44 @@ final class WebGLPixels {
         this.canvas = canvas;
     }
 
+    /** Finds an ES 3 row layout setting. / ES 3 행 배치 설정을 찾는다.
+     * @param key storage parameter / 저장 매개변수
+     * @return slot or minus one / 슬롯 또는 -1 */
+    private int slot(int key) {
+        if (!gl.second) return -1;
+        if (key >= 0xd02 && key <= 0xd04) return key - 0xd02;
+        if (key >= 0xcf2 && key <= 0xcf4) return key - 0xcf2 + 3;
+        return key == 0x806d ? 6 : key == 0x806e ? 7 : -1;
+    }
+
+    /** Checks aligned rows against the available bytes without overflowing products.
+     * 곱셈이 넘치지 않게 정렬된 행과 사용 가능한 바이트 수를 확인한다.
+     * @param reading pack instead of unpack / 읽기 여부
+     * @param w width / 너비
+     * @param h height / 높이
+     * @param unit bytes per pixel / 화소당 바이트
+     * @param available accessible bytes / 사용할 수 있는 바이트
+     * @return byte offset and pitch, or null on failure / 시작 위치와 행 간격 또는 실패 시 null */
+    int[] rows(boolean reading, int w, int h, int unit, int available) {
+        int i = reading ? 0 : 3, alignment = reading ? pack : unpack;
+        long width = layout[i] == 0 ? w : layout[i];
+        long row = (long) w * unit, pitch = (width * unit + alignment - 1) / alignment * alignment;
+        long count = (long) layout[i + 1] + h - 1, skip = (long) layout[i + 2] * unit;
+        if (available < 0 || width < (long)layout[i + 2] + w
+                || w > 0 && h > 0 && (skip + row > available || count > (available - skip - row) / pitch)) {
+            gl.fail(0x502);
+            return null;
+        }
+        if (w == 0 || h == 0) return new int[2];
+        return new int[] { (int)(layout[i + 1] * pitch + skip), h == 1 ? 0 : (int)pitch };
+    }
+
     /** Queries a pixel parameter. / 화소 매개변수를 조회한다.
      * @param key parameter / 매개변수
      * @return value or Java null for another dispatcher / 결과 또는 다른 처리기용 null */
     JsValue get(int key) {
+        int index = slot(key);
+        if (index >= 0) return Js.num(layout[index]);
         switch (key) {
             case 0x0d05: return Js.num(pack);
             case 0x0cf5: return Js.num(unpack);
@@ -54,7 +92,11 @@ final class WebGLPixels {
      * @param key parameter / 매개변수
      * @param value setting / 설정 */
     void set(int key, int value) {
-        if (key == 0x0d05 || key == 0x0cf5) {
+        int index = slot(key);
+        if (index >= 0) {
+            if (value < 0) gl.fail(0x501);
+            else layout[index] = value;
+        } else if (key == 0x0d05 || key == 0x0cf5) {
             if (value != 1 && value != 2 && value != 4 && value != 8) gl.fail(0x501);
             else if (key == 0x0d05) pack = value;
             else unpack = value;
@@ -85,29 +127,47 @@ final class WebGLPixels {
             return;
         }
         if (format != 0x1908 || type != 0x1401) {
-            gl.fail(format == 0x1907 || type == 0x1406 ? 0x502 : 0x500);
+            boolean color = format >= 0x1906 && format <= 0x1908 || format == 0x1903 || format == 0x8227
+                    || format == 0x8d94 || format == 0x8228 || format == 0x8d98 || format == 0x8d99;
+            boolean value = type >= 0x1400 && type <= 0x1406 || type == 0x140b || type == 0x8033
+                    || type == 0x8034 || type == 0x8363 || type == 0x8368 || type == 0x8c3b;
+            gl.fail((gl.second ? color && value : format == 0x1907 || type == 0x1406) ? 0x502 : 0x500);
             return;
         }
-        if (!(args[6] instanceof TypedArrayObject)) {
-            if (args[6].isNullOrUndefined()) gl.fail(0x501);
-            else throw JsException.typeError("Expected a pixel array");
-            return;
-        }
-        TypedArrayObject array = (TypedArrayObject) args[6];
-        if (array.getType() != ElementType.UINT8 && array.getType() != ElementType.UINT8_CLAMPED
-                || array.getBuffer().isDetached() || array.isOutOfBounds()) {
-            gl.fail(0x502);
-            return;
+        boolean offsetOnly = gl.second && !(args[6] instanceof JsObject) && !args[6].isNullOrUndefined();
+        long offset = offsetOnly ? WebGLBuffers.offset(args[6]) : gl.second && args.length > 7 ? Ops.toUint32(args[7]) : 0;
+        WebGLBuffers.Buffer pbo = gl.second ? gl.buffers.bound(0x88eb) : null;
+        byte[] output;
+        int start, length;
+        if (offsetOnly) {
+            if (offset < 0 || pbo == null || gl.buffers.busy(pbo)) {
+                gl.fail(offset < 0 ? 0x501 : 0x502);
+                return;
+            }
+            output = pbo.bytes;
+            start = (int)offset;
+            length = output.length - start;
+        } else {
+            if (!(args[6] instanceof TypedArrayObject)) {
+                if (args[6].isNullOrUndefined()) gl.fail(0x501);
+                else throw JsException.typeError("Expected a pixel array");
+                return;
+            }
+            TypedArrayObject array = (TypedArrayObject) args[6];
+            if (pbo != null || array.getType() != ElementType.UINT8 && array.getType() != ElementType.UINT8_CLAMPED
+                    || array.getBuffer().isDetached() || array.isOutOfBounds() || offset > array.getByteLength()) {
+                gl.fail(0x502);
+                return;
+            }
+            output = array.getBuffer().getData();
+            start = array.getByteOffset() + (int)offset;
+            length = array.getByteLength() - (int)offset;
         }
         if (!gl.frames.ready(true) || w == 0 || h == 0) return;
-        long row = (long) w * 4;
-        long stride = (row + pack - 1) / pack * pack;
-        int length = array.getByteLength();
-        // 선행 행 수와 마지막 행 크기를 나누어 검사해 long 곱셈 한계도 넘지 않는다.
-        if (row > length || h - 1 > (length - row) / stride) {
-            gl.fail(0x502);
-            return;
-        }
+        int[] rows = rows(true, w, h, 4, length);
+        if (rows == null) return;
+        start += rows[0];
+        int stride = rows[1];
         int left = Math.max(0, x), bottom = Math.max(0, y);
         WebGLTextures.Level color = gl.frames.custom() ? gl.frames.level(0) : null;
         int right = (int) Math.min(color == null ? canvas.drawingWidth() : color.width, (long)x + w);
@@ -126,9 +186,8 @@ final class WebGLPixels {
                 for (int i = 3; i < data.length; i += 4) data[i] = (byte)255;
             }
         }
-        byte[] output = array.getBuffer().getData();
-        int start = array.getByteOffset();
         if (data == null) return;
+        if (pbo != null) pbo.version++;
         // 프레임버퍼 밖 화소와 행 패딩은 기존 값 그대로 두고 교차 영역의 행만 쓴다.
         for (int i = 0; i < height; i++) {
             int pos = start + (int)(((long)bottom - y + i) * stride + ((long)left - x) * 4);

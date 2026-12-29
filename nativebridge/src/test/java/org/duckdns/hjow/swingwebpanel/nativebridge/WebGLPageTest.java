@@ -1775,6 +1775,34 @@ public final class WebGLPageTest {
 
 
 
+    /** Checks pack row pitch and destination byte guards.
+     * 읽기 행 간격과 출력 구간 바깥의 보호 값을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Pack() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + "var r=[],t=g.PIXEL_PACK_BUFFER,b=g.createBuffer(),v=new Uint8Array(48);"
+                    + "g.clearColor(1,0,0,1);g.clear(g.COLOR_BUFFER_BIT);g.pixelStorei(g.PACK_ALIGNMENT,8);g.pixelStorei(g.PACK_ROW_LENGTH,3);"
+                    + "g.pixelStorei(g.PACK_SKIP_ROWS,1);g.pixelStorei(g.PACK_SKIP_PIXELS,1);g.readPixels(0,0,2,2,g.RGBA,g.UNSIGNED_BYTE,v,2);"
+                    + "r.push(g.getError(),v[21],v[22],v[29],v[30],v[38],v[45],v[46]);g.bindBuffer(t,b);g.bufferData(t,45,g.STREAM_READ);"
+                    + "g.readPixels(0,0,2,2,g.RGBA,g.UNSIGNED_BYTE,2);r.push(g.getError());g.bufferData(t,48,g.STREAM_READ);"
+                    + "g.readPixels(0,0,2,2,g.RGBA,g.UNSIGNED_BYTE,1);g.getBufferSubData(t,0,v);r.push(g.getError(),v[20],v[21],v[28],v[29],v[37],v[44],v[45]);"
+                    + "g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,v);r.push(g.getError());g.pixelStorei(g.PACK_SKIP_ROWS,-1);"
+                    + "r.push(g.getError(),g.getParameter(g.PACK_SKIP_ROWS));g.pixelStorei(g.PACK_SKIP_ROWS,2147483647);"
+                    + "g.readPixels(0,0,2,2,g.RGBA,g.UNSIGNED_BYTE,0);r.push(g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0,0,255,255,0,255,255,0,1282,0,0,255,255,0,255,255,0,1282,1281,1,1282", result, "Pack");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Exercises GLSL ES 3 inputs, flat integer outputs, version macros and mixed-version rejection.
      * GLSL ES 3 입력·정수 출력·버전 매크로와 버전 혼합 거부를 확인한다.
      * @throws Exception on failure / 실패 시 */
