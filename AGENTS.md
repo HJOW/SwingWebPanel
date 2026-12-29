@@ -3667,10 +3667,13 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
           - [x] P74-04-b2e3c. WebGLTextures·WebGLBuffers에서 크기·형식 오류와 미완성 프레임버퍼의 인덱스 그리기 검사를 대조한다. negativetextureapi와 negativevertexarrayapi를 재실행한다.
           - [ ] P74-04-b2e3d. WebGLConformanceTest로 장시간 대표 사례와 상태 조회 잔여 실패를 분류하고 실제 렌더링 오류와 시간·단계 초과를 구분한다.
             - [x] P74-04-b2e3d1. WebGLBuffers와 WebGLPageTest에서 반복 그리기 버퍼의 생존과 해제, 64MiB 예약을 대조한다. SDK sync의 이전 단계 GL 오류 및 해제 후 재할당을 확인한다.
-            - [ ] P74-04-b2e3d2. WebGLArraySizes·WebGLPrograms와 원본 shaderindexing에서 varying·uniform·지역 배열과 행렬의 동적 읽기와 쓰기를 구분하여 실행하고 경계 회귀를 검사한다.
+            - [x] P74-04-b2e3d2. WebGLArraySizes·WebGLPrograms와 원본 shaderindexing에서 varying·uniform·지역 배열과 행렬의 동적 읽기와 쓰기를 구분하여 실행하고 경계 회귀를 검사한다.
               - [x] P74-04-b2e3d2a. WebGLArraySizes·WebGLVectorIndices에서 선언 길이가 명확한 일반 배열의 정수 변수 첨자만 보정한다. 샘플러 거부·버퍼 경계와 배열·함수 원본 회귀를 확인한다.
-              - [ ] P74-04-b2e3d2b. WebGLConformanceTest에서 shaderindexing의 varying·uniform·tmp·vec4·mat 원본 장시간 실행을 대조하고 컴파일 오류와 시간 초과를 구별한다.
+              - [x] P74-04-b2e3d2b. WebGLConformanceTest에서 shaderindexing의 varying·uniform·tmp·vec4·mat 원본 장시간 실행을 대조하고 컴파일 오류와 시간 초과를 구별한다.
             - [ ] P74-04-b2e3d3. WebGLConformanceTest의 장시간 draw·텍스처·버퍼·transformfeedback 대표 입력에서 실패를 재실행해 완료·제한·남은 오류를 기록한다.
+              - [ ] P74-04-b2e3d3a. WebGLPrograms와 WebGLPageTest에서 프로그램·셰이더 2,048개 할당과 해제를 시험한다. 수거된 객체의 드라이버 이름을 정리하고 공유 셰이더의 마지막 연결과 사용 중인 프로그램을 보존한다.
+              - [ ] P74-04-b2e3d3b. WebGLConformanceTest의 uniformapi/value_assigned.html에서 중첩 구조체 배열의 화소와 객체 생성 실패를 분리하고 WebGLUniforms와 WebGLPrograms의 실제 오류를 회귀 검증한다.
+              - [ ] P74-04-b2e3d3c. WebGLConformanceTest에서 draw·텍스처·버퍼 복사·행렬 곱셈·transformfeedback의 장시간 실행을 정리하고 제한과 실패를 구별한다.
         - [ ] P74-04-b2e4. docs/progress에서 WebGL 1.0.4 전수와 2.0.0 구간별 목록의 누락·중복 및 재시험 상태를 추적하고 실기 결과와 남은 오류를 구분한다.
           - [x] P74-04-b2e4a. WebGL 1.0.4의 971개 원본을 기존 목록과 대조해 전체·재시험 상태와 간헐 실패를 docs/progress에 남긴다.
           - [ ] P74-04-b2e4b. WebGL 2.0.0 초기 전수와 구간별 재실행, 선택 시험을 2,669개 원본 경로와 대조해 docs/progress에 남긴다.
@@ -3698,6 +3701,9 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
     - [ ] P75-05-b2. 기본 Maven 전체 회귀와 별도 nativebridge 빌드, 예제 실행·선택 설치와 미설치 동작, sourcecheck 및 Swing 창 결과를 변경 뒤 재검증해 기록한다.
       - [x] P75-05-b2a. 루트 mvn install 전 모듈과 독립 nativebridge clean install을 대조한다. JRE 6 회귀와 생성 JAR의 검사 결과를 기록한다.
       - [ ] P75-05-b2b. 나머지 제품 변경 뒤 전체 회귀와 패키징, 창과 예제 smoke, 선택 조합과 sourcecheck를 재검증한다.
+        - [ ] P75-05-b2b1. 루트 Maven 전체 설치와 nativebridge 단독 clean install의 최종 회귀 수와 제외 항목을 대조한다. JAR에 들어 있는 네 장치 라이브러리의 경로·검증값을 확인한다.
+        - [ ] P75-05-b2b2. SwingWebPanel·WebGLPageTest와 데스크톱 설정·창에서 두 x64 환경의 GPU 사용·거부·실기 화소, 영상 및 네 모듈 조합을 재검증한다.
+        - [ ] P75-05-b2b3. desktopapp 배포 스크립트의 기본·선택 결과 및 예제와 브리지 제거 후 실행을 확인하고, tools/sourcecheck와 git diff 검사 후 docs/progress에 기록한다.
 
 ## 중간 실행 목표와 다음 작업 선택
 
