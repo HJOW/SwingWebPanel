@@ -71,7 +71,7 @@
 typedef struct {
     GL_API(FIELD)
     unsigned fbo, texture, auxiliary, userFbo, userRb;
-    int depth, stencil, opaque;
+    int depth, stencil, opaque, floatCaps;
     unsigned char write[4], depthWrite;
     unsigned frontWrite, backWrite;
     float clearDepth;
@@ -119,6 +119,17 @@ static int software(const char *name) {
     return 0;
 }
 
+/* 확장 이름의 일부만 일치하는 경우는 제외한다. */
+static int advertises(const char *list, const char *name) {
+    size_t n = strlen(name);
+    const char *p = list;
+    while (p && (p = strstr(p, name)) != NULL) {
+        if ((p == list || p[-1] == ' ') && (p[n] == ' ' || !p[n])) return 1;
+        p += n;
+    }
+    return 0;
+}
+
 static const char *configure(Surface *s, int major, char *info, size_t count) {
     char device[128] = { 0 };
     const char *error = swpMakeCurrent(major, device, sizeof(device));
@@ -135,6 +146,11 @@ static const char *configure(Surface *s, int major, char *info, size_t count) {
     if (!swpHardware(renderer, device)) return "No verified GPU acceleration";
     if (strncmp(version, "OpenGL ES ", 10) || version[10] < '0' + major || version[10] > '9')
         return "Insufficient OpenGL ES version";
+    const char *extensions = (const char *)s->GetString(0x1f03);
+    if (version[10] >= '3' || advertises(extensions, "GL_OES_texture_float")) {
+        s->floatCaps = 1;
+        if (advertises(extensions, "GL_OES_texture_float_linear")) s->floatCaps |= 2;
+    }
     s->GetIntegerv(0x8869, &s->attributes);
     if (s->attributes < 8) return "Insufficient vertex attributes";
     if (s->attributes > 16) s->attributes = 16;
@@ -462,7 +478,10 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
     int size = format == RGBA ? 4 : format == 0x1907 ? 3 : format == 0x190a ? 2
             : (format == 0x1906 || format == 0x1909) ? 1 : 0;
     if (!size) return 0x0500;
-    if (type != UNSIGNED_BYTE) {
+    if (type == 0x1406 && (s->floatCaps & 1)) {
+        size *= 4;
+        if ((int64_t)w * h * 16 > 67108864) return 0x0505;
+    } else if (type != UNSIGNED_BYTE) {
         if ((format == RGBA && (type == 0x8033 || type == 0x8034))
                 || (format == 0x1907 && type == 0x8363)) size = 2;
         else return 0x0502;
@@ -780,6 +799,9 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 103:
             if (object >= (unsigned)s->attributes) return 0x501;
             s->VertexAttrib4f(object, realValue(v[1]), realValue(v[2]), realValue(v[3]), realValue(v[4]));
+            break;
+        case 106:
+            result = s->floatCaps;
             break;
         case 105:
             /* 화면에 합성한 기본 버퍼만 지우고 사용자 바인딩과 쓰기 상태를 유지한다. */

@@ -824,7 +824,7 @@ public final class WebGLPageTest {
             String result = run(panel, "var g=c.getContext('webgl',{stencil:true});if(!g)document.title='absent';else{"
                     + "var ext=g.getExtension('webgl_lose_context'),old=g.createTexture(),b=g.createBuffer(),p=g.createProgram();"
                     + "g.bindTexture(g.TEXTURE_2D,old);g.bindBuffer(g.ARRAY_BUFFER,b);g.enable(g.BLEND);"
-                    + "var v=[g.getSupportedExtensions().join('.'),ext===g.getExtension('WEBGL_lose_context'),"
+                    + "var v=[g.getSupportedExtensions().slice(0,2).join('.'),ext===g.getExtension('WEBGL_lose_context'),"
                     + "g.getExtension('unknown')===null,new WebGLContextEvent('a',{statusMessage:'ok'}).statusMessage];"
                     + "c.addEventListener('webglcontextlost',function(e){v.push(e instanceof WebGLContextEvent,e.isTrusted,"
                     + "e.cancelable,e.target===c,e.statusMessage==='');e.preventDefault();ext.restoreContext();v.push(g.getError());"
@@ -966,6 +966,40 @@ public final class WebGLPageTest {
             + "g.texParameteri(t,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(t,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);"
             + "function sample(){g.drawArrays(g.TRIANGLES,0,3);var px=new Uint8Array(4);g.readPixels(60,40,1,1,rgba,byteType,px);"
             + "return px.join('.')}";
+
+    /** Checks device-specific float textures and opt-in linear filtering.
+     * 장치별 실수 텍스처와 선택적 선형 필터링을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLFloatTexture() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + SAMPLER
+                    + "function upload(v){g.texImage2D(t,0,rgba,1,1,0,rgba,g.FLOAT,v);return g.getError()}"
+                    + "var r=[upload(null)],e=g.getExtension('OES_texture_float');"
+                    + "if(!e){document.title='unsupported:'+r[0]+':'+upload(null)}else{"
+                    + "for(var i=0;i<5;i++){var fmt=[rgba,g.RGB,g.LUMINANCE,g.ALPHA,g.LUMINANCE_ALPHA][i];"
+                    + "g.texImage2D(t,0,fmt,2,2,0,fmt,g.FLOAT,new Float32Array([16,12,4,4,8][i]));r.push(g.getError())}"
+                    + "r.push(e===g.getExtension('oes_texture_float'),upload(new Uint8Array(16)),"
+                    + "upload(new Float32Array([1,0,0,1])),sample());"
+                    + "var d=document.createElement('canvas');d.width=d.height=1;var a=d.getContext('2d');"
+                    + "a.fillStyle='#00ff00';a.fillRect(0,0,1,1);g.texSubImage2D(t,0,0,0,rgba,g.FLOAT,d);r.push(sample());"
+                    + "g.texParameteri(t,g.TEXTURE_MAG_FILTER,g.LINEAR);r.push(sample());"
+                    + "var l=g.getExtension('OES_texture_float_linear');r.push(sample()===(l?'0.255.0.255':'0.0.0.255'),"
+                    + "upload(null),sample(),g.getError());document.title=r.join(',')}}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                Check.skip("No accelerated device");
+            }
+            if ("unsupported:1280:1280".equals(result)) Check.skip("No float texture support");
+            Check.equal("1280,0,0,0,0,0,true,1282,0,255.0.0.255,0.255.0.255,0.0.0.255,true,0,0.0.0.0,0", result, "float textures");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
 
     /** Compares incomplete textures, active sampler feedback and restored bindings.
      * 미완성 텍스처, 활성 샘플러 피드백과 바인딩 복구를 비교한다.

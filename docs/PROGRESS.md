@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d6b3c2a (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d6b3c2a
+
+완료한 내용: 부동소수점 텍스처의 장치별 지원과 확장 활성화, 실수 입력 및 필터 검증을 구현했다.
+
+변경 파일: WebGLContext, WebGLFramebuffers, WebGLTextures, WebGLPageTest, surface.c, 네 DLL·SO, docs/FEATURE_MATRIX.md, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: 네 대상 빌드, sourcecheck 41개 위반 0. Windows ALPHA 단독 실수 입력 오류 수정 후 원본 14페이지 1,305개 검사 통과. BridgeWebGL Windows JRE 6과 WSLg 17 각 30개 통과.
+
+미해결 사항: 실물 미지원 GPU 검증 및 ARM64 실행 미확인. 실수 색 출력과 밉맵 자동 생성은 미지원.
+
+다음 작업 번호: P73-05-b5d6b3c2b.
+
 === P73-05-b5d6b3c1 (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d6b3c1
@@ -11976,6 +11990,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d6b3c2a | 부동소수점 텍스처의 장치별 지원과 확장 활성화, 실수 입력 및 필터 검증을 구현했다.
 
 - 2026-12-29 | P73-05-b5d6b3c1 | 정점 배열 확장에서 배열별 버퍼와 전역 상수, 참조 중인 삭제 버퍼 및 복원 후 이름 공간을 구분했다.
 

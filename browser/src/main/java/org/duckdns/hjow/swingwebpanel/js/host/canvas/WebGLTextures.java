@@ -46,6 +46,8 @@ final class WebGLTextures {
         int refs;
         /** Minification filter. / 축소 필터다. */
         int min = 0x2702;
+        /** Magnification filter. / 확대 필터다. */
+        int mag = 0x2601;
         /** Wrapping along S. / S축 반복 방식이다. */
         int wrapS = 0x2901;
         /** Wrapping along T. / T축 반복 방식이다. */
@@ -73,7 +75,7 @@ final class WebGLTextures {
         final int format;
         /** Element type. / 원소 종류다. */
         final int type;
-        /** Reserves the equivalent of four bytes per pixel. / 화소당 네 바이트만큼 예약한다.
+        /** Records a storage level. / 저장 단계 하나를 기록한다.
          * @param w width / 너비
          * @param h height / 높이
          * @param format format / 형식
@@ -93,8 +95,45 @@ final class WebGLTextures {
     WebGLTextures(WebGLContext gl, WebGLPixels pixels, CanvasBindings bindings) {
         this.gl = gl;
         this.pixels = pixels;
+        floatCaps = gl.object(106, 0, 0, null);
         this.bindings = bindings;
         units = new Texture[Math.max(1, Math.min(32, gl.object(58, 0x8b4d, 0, null)))][2];
+    }
+
+    /** Device support for float storage and linear filtering. / 장치의 실수 저장·선형 필터 지원 표시다. */
+    private final int floatCaps;
+    /** Activated float storage extension. / 활성화한 실수 저장 확장이다. */
+    private JsObject floating;
+    /** Activated float linear sampling extension. / 활성화한 실수 선형 표본 확장이다. */
+    private JsObject linear;
+
+    /** Lists extensions backed by this device. / 이 장치에서 지원하는 확장을 열거한다.
+     * @param realm script realm / 스크립트 영역
+     * @return extension names / 확장 이름 */
+    JsValue extensions(org.duckdns.hjow.swingwebpanel.js.JsRealm realm) {
+        java.util.List<JsValue> names = new java.util.ArrayList<JsValue>();
+        names.add(Js.str("WEBGL_lose_context"));
+        names.add(Js.str("OES_vertex_array_object"));
+        if ((floatCaps & 1) != 0) names.add(Js.str("OES_texture_float"));
+        if ((floatCaps & 2) != 0) names.add(Js.str("OES_texture_float_linear"));
+        return realm.newArray(names.toArray(new JsValue[names.size()]));
+    }
+
+    /** Enables device-specific float support for this namespace.
+     * 현재 이름 공간에서 장치별 실수 텍스처 기능을 활성화한다.
+     * @param realm script realm / 스크립트 영역
+     * @param name extension name / 확장 이름
+     * @return extension object or null / 확장 객체 또는 null */
+    JsValue enable(org.duckdns.hjow.swingwebpanel.js.JsRealm realm, String name) {
+        if ("OES_texture_float".equalsIgnoreCase(name) && (floatCaps & 1) != 0) {
+            if (floating == null) floating = realm.newObject();
+            return floating;
+        }
+        if ("OES_texture_float_linear".equalsIgnoreCase(name) && (floatCaps & 2) != 0) {
+            if (linear == null) linear = realm.newObject();
+            return linear;
+        }
+        return Js.NULL;
     }
 
     /** Returns the exposed unit limit. / 노출한 텍스처 단위 한도를 반환한다.
@@ -108,6 +147,8 @@ final class WebGLTextures {
     private boolean complete(Texture t) {
         Level base = t.levels[0];
         if (base == null || base.width == 0 || base.height == 0) return false;
+        if (base.type == 0x1406 && linear == null
+                && (t.mag != 0x2600 || t.min != 0x2600 && t.min != 0x2700)) return false;
         boolean mips = t.min != 0x2600 && t.min != 0x2601;
         if ((Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)
                 && (mips || t.wrapS != 0x812f || t.wrapT != 0x812f)) return false;
@@ -213,7 +254,7 @@ final class WebGLTextures {
     /** Accounts for one level. / 한 단계의 크기를 계산한다.
      * @param level existing level or null / 이전 단계 또는 null
      * @return byte charge / 예약량 */
-    private int charge(Level level) { return level == null ? 0 : level.width * level.height * 4; }
+    private int charge(Level level) { return level == null ? 0 : level.width * level.height * (level.type == 0x1406 ? 16 : 4); }
 
     /** Generates and accounts for the complete mip chain. / 전체 밉 체인을 만들고 크기를 반영한다.
      * @param texture bound texture / 연결한 텍스처 */
@@ -225,7 +266,7 @@ final class WebGLTextures {
         for (int i = 0; i < faces; i++) {
             int start = i * 13;
             Level base = next[start];
-            if (base == null || Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1
+            if (base == null || base.type == 0x1406 || Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1
                     || base.width != next[0].width || base.height != next[0].height
                     || base.format != next[0].format || base.type != next[0].type) {
                 gl.fail(0x502);
@@ -251,6 +292,7 @@ final class WebGLTextures {
      * @param type element type / 원소 형식
      * @return bytes per pixel or zero / 화소당 바이트 또는 0 */
     private int size(int format, int type) {
+        if (type == 0x1406 && floating != null) return size(format, 0x1401) * 4;
         if (type == 0x1401) {
             if (format == 0x1908) return 4;
             if (format == 0x1907) return 3;
@@ -263,6 +305,19 @@ final class WebGLTextures {
         }
         gl.fail(0x500);
         return 0;
+    }
+
+    /** Stores a normalized DOM channel as a little-endian float.
+     * DOM 성분을 정규화하고 리틀 엔디언 실수로 저장한다.
+     * @param out target / 출력
+     * @param pos byte position / 바이트 위치
+     * @param value channel / 성분
+     * @return next position / 다음 위치 */
+    private static int channel(byte[] out, int pos, int value) {
+        int bits = Float.floatToRawIntBits(value / 255f);
+        // 네 바이트 모두 한도 안에 할당한 연속 출력에 기록한다.
+        for (int j = 0; j < 4; j++) out[pos++] = (byte)(bits >>> (j * 8));
+        return pos;
     }
 
     /** Copies typed input into a tightly packed buffer. / 형식 배열을 연속 버퍼에 복사한다.
@@ -283,7 +338,7 @@ final class WebGLTextures {
         TypedArrayObject view = (TypedArrayObject) input;
         int row = w * bpp, stride = (row + pixels.unpack - 1) / pixels.unpack * pixels.unpack;
         if (view.getBuffer().isDetached() || view.isOutOfBounds()
-                || view.getType() != (type == 0x1401 ? ElementType.UINT8 : ElementType.UINT16)
+                || view.getType() != (type == 0x1401 ? ElementType.UINT8 : type == 0x1406 ? ElementType.FLOAT32 : ElementType.UINT16)
                 || h > 0 && (h - 1) * stride + row > view.getByteLength()) {
             gl.fail(0x502);
             return null;
@@ -293,6 +348,15 @@ final class WebGLTextures {
         for (int i = 0; i < h; i++) {
             int pos = (pixels.flip ? h - i - 1 : i) * row;
             System.arraycopy(view.getBuffer().getData(), view.getByteOffset() + stride * i, result, pos, row);
+        }
+        if (pixels.multiply && type == 0x1406 && (bpp == 16 || bpp == 8)) {
+            java.nio.ByteBuffer packed = java.nio.ByteBuffer.wrap(result).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            // 정규화 범위를 넘는 실수 성분도 자르지 않고 알파를 곱한다.
+            for (int i = 0; i < result.length; i += bpp) {
+                float a = packed.getFloat(i + bpp - 4);
+                // 마지막 알파 성분은 그대로 둔다.
+                for (int j = i; j < i + bpp - 4; j += 4) packed.putFloat(j, packed.getFloat(j) * a);
+            }
         }
         if (pixels.multiply && type == 0x1401 && (bpp == 4 || bpp == 2)) {
             // RGBA 또는 휘도와 알파 조합에만 투명도를 곱한다.
@@ -328,7 +392,14 @@ final class WebGLTextures {
                     g = (g * a + 127) / 255;
                     b = (b * a + 127) / 255;
                 }
-                if (type != 0x1401) {
+                if (type == 0x1406) {
+                    if (format == 0x1907 || format == 0x1908) {
+                        pos = channel(out, pos, r);
+                        pos = channel(out, pos, g);
+                        pos = channel(out, pos, b);
+                    } else if (format != 0x1906) pos = channel(out, pos, r);
+                    if (format != 0x1907 && format != 0x1909) pos = channel(out, pos, a);
+                } else if (type != 0x1401) {
                     int word = type == 0x8363 ? (r >> 3 << 11) | (g >> 2 << 5) | (b >> 3)
                             : type == 0x8033 ? (r >> 4 << 12) | (g >> 4 << 8) | (b >> 4 << 4) | (a >> 4)
                             : (r >> 3 << 11) | (g >> 3 << 6) | (b >> 3 << 1) | (a >> 7);
@@ -414,6 +485,14 @@ final class WebGLTextures {
             return;
         }
         byte[] bytes = dom ? convert(image, format, type, bpp) : typed(source, w, h, bpp, type, sub);
+        // 일부 ES 장치가 ALPHA 실수 저장을 거부하므로 실제 저장은 동일한 (0,0,0,A) 표본을 갖는 RGBA로 한다.
+        if (bytes != null && format == 0x1906 && type == 0x1406) {
+            byte[] expanded = new byte[bytes.length * 4];
+            // 원래 실수 비트를 유지하며 알파 성분에만 복사한다.
+            for (int i = 0; i < bytes.length; i += 4) System.arraycopy(bytes, i, expanded, 4 * i + 12, 4);
+            bytes = expanded;
+            format = 0x1908;
+        }
         int[] command = { face, level, x, y, w, h, format, type };
         if (bytes != null && gl.vertex(sub ? 56 : 55, command, bytes)) {
             texture.levels[slot] = next;
@@ -462,7 +541,7 @@ final class WebGLTextures {
         if (texture == null || !gl.frames.ready(true)) return;
         int slot = (cube ? (face - 0x8515) * 13 : 0) + level;
         Level old = texture.levels[slot];
-        if (sub && old == null || gl.frames.writes(texture) && level == 0 && gl.frames.face() == face) {
+        if (sub && (old == null || old.type == 0x1406) || gl.frames.writes(texture) && level == 0 && gl.frames.face() == face) {
             gl.fail(0x502);
             return;
         }
@@ -588,6 +667,7 @@ final class WebGLTextures {
                 : value == 0x2901 || value == 0x812f || value == 0x8370;
         if (!valid) gl.fail(0x500);
         else if (gl.vertex(54, new int[] { target, key, value }, null)) {
+            if (key == 0x2800) texture.mag = value;
             if (key == 0x2801) texture.min = value;
             if (key == 0x2802) texture.wrapS = value;
             if (key == 0x2803) texture.wrapT = value;

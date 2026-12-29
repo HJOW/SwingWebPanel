@@ -126,6 +126,8 @@ final class WebGLFramebuffers {
             if (frame.slots[i] == null) continue;
             Level l = level(i);
             if (l == null || l.width == 0 || l.height == 0) return 0x8cd6;
+            // 실수 텍스처의 색 출력 확장은 별도이며 현재는 표본 읽기만 지원한다.
+            if (l.type == 0x1406) return 0x8cd6;
             int f = l.format;
             if (i == 0 && f != 0x1908 && f != 0x1907 && f != 0x8056 && f != 0x8057 && f != 0x8d62) return 0x8cd6;
             if (i != 0 && f != (i == 1 ? 0x81a5 : i == 2 ? 0x8d48 : 0x84f9)) return 0x8cd6;

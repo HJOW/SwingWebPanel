@@ -617,11 +617,11 @@ final class WebGLContext {
             if (name.startsWith("create")) return lostObject(bridge, name, args);
             return name.startsWith("get") ? Js.NULL : Js.UNDEFINED;
         }
-        if ("getSupportedExtensions".equals(name)) return r.newArray(new JsValue[] {
-                Js.str("WEBGL_lose_context"), Js.str("OES_vertex_array_object") });
+        if ("getSupportedExtensions".equals(name)) return textures.extensions(r);
         if ("getExtension".equals(name)) {
             String ext = Ops.toString(args[0]);
             if ("OES_vertex_array_object".equalsIgnoreCase(ext) && ext.matches("[a-zA-Z_]+")) return buffers.arrays(bridge);
+            if (ext.regionMatches(true, 0, "OES_texture_", 0, 12) && ext.matches("[a-zA-Z_]+")) return textures.enable(r, ext);
             return extension(r, ext);
         }
         if ("clearColor".equals(name)) {

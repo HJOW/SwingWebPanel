@@ -3471,7 +3471,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
               - [ ] P73-05-b5d6b3c. `WebGLBuffers`의 정점 배열 확장과 손실·복원을 창 및 OffscreenCanvas에서 점검한다. 워커 전송과 페이지 해제 관련 시험을 다시 실행하고 미해결 원인을 분리한다.
                 - [x] P73-05-b5d6b3c1. `WebGLBuffers`·`WebGLContext`에서 OES_vertex_array_object의 확장 활성화, 속성 전환·인덱스 바인딩·삭제·복원 격리를 구현한다. oes-vertex-array-object, bufferData와 창·워커 원본에서 검증한다.
                 - [ ] P73-05-b5d6b3c2. OffscreenCanvas에서 ImageBitmap 전달과 손실 복원, 재로드·워커 해제 페이지를 다시 대조하고 남은 차이를 추적한다.
-                  - [ ] P73-05-b5d6b3c2a. 복원 검사에서 요구한 OES_texture_float의 장치 탐지와 입력 검증을 `surface.c`, `WebGLTextures`, `WebGLFramebuffers` 및 `WebGLContext`에 연결한다. Float32Array·DOM 입력, 선형 필터 제한, 확장 재요청과 장치 미지원 경로를 확인한다.
+                  - [x] P73-05-b5d6b3c2a. 복원 검사에서 요구한 OES_texture_float의 장치 탐지와 입력 검증을 `surface.c`, `WebGLTextures`, `WebGLFramebuffers` 및 `WebGLContext`에 연결한다. Float32Array·DOM 입력, 선형 필터 제한, 확장 재요청과 장치 미지원 경로를 확인한다. 확장 활성 전 거부 및 장치별 탐지를 검증했다. 실물 미지원 장치 대조는 P75-04에 남긴다.
                   - [ ] P73-05-b5d6b3c2b. `OffscreenBindings` 및 워커 메시지 처리에서 ImageBitmap 전송·분리와 페이지 해제 시험을 보완하고 원본 미완료 결과를 재실행한다.
         - [ ] P73-05-b5d7. `WebGLPrograms`, `WebGLUniforms`, `WebGLShaderLoops`에서 glsl·ogles·programs·uniforms·deqp 영역을 재실행하고 실패하는 소스와 오류 판정별로 보완한다.
         - [ ] P73-05-b5d8. `WebGLTextures`, `WebGLPixels`에서 textures·reading 영역의 DOM 입력, 자료형과 복사·되읽기를 검증한다. 소스별 원본 화소와 대조한다.

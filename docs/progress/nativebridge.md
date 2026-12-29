@@ -244,3 +244,8 @@ Windows JRE 6의 WebRequestApiTest.testXhrSynchronousNavigation에서 두 출처
 
 [OES_vertex_array_object](https://github.com/KhronosGroup/WebGL/blob/2b9666b8a8d14939e0f3133b6b1e74f0e41b8d4b/extensions/OES_vertex_array_object/extension.xml)를 고정 ZIP에서 대조했다. 배열별 속성 포인터·활성 여부·인덱스 버퍼를 관리하고 상수 속성은 공유한다. 바인딩하지 않은 배열의 버퍼 참조는 버퍼 삭제 후에도 마지막 참조가 분리될 때까지 유지한다.
 Windows SDK 1.0.4 oes-vertex-array-object 및 bufferData 100개 검사, context의 손실·복원 242개, OffscreenCanvas 손실 7개 검사 통과. 별도 OffscreenCanvas 손실 후 복원 시험 2개는 canvas-tests-utils.js의 testOESTextureFloat가 미지원 장치에서 참을 반환하지 않아 실패했다. Windows와 WSLg에서 WebGLPageTest.testBridgeWebGLVertexArray의 복원 격리와 실제 그리기를 확인했다.
+
+### P73-05-b5d6b3c2a 부동소수점 텍스처
+
+[OES_texture_float](https://registry.khronos.org/webgl/extensions/OES_texture_float/)와 [OES_texture_float_linear](https://registry.khronos.org/webgl/extensions/OES_texture_float_linear/)를 참고했다(2026-12-29 조회, 고정 SDK의 extensions 디렉터리). 장치의 ES 버전과 확장 이름을 확인한 뒤 컨텍스트별 활성화를 요구한다. RGBA, RGB, LUMINANCE_ALPHA, LUMINANCE, ALPHA 입력의 한도는 화소당 16바이트로 계산한다. ALPHA의 FLOAT 질감이 Windows 장치에서 INVALID_OPERATION을 반환해 (0,0,0,A)로 저장한다. WEBGL_color_buffer_float 미지원으로 FLOAT 색 부착은 불완전한 것으로 판정한다. 실수 밉맵 자동 생성 미지원.
+Windows 6u45에서 SDK oes-texture-float, oes-vertex-array, context-lost 선택식에 해당한 14페이지 1,305개 검사 모두 통과했다. 창과 워커의 손실·복원 포함이다. Windows와 WSLg 장치 모두 FLOAT를 지원했으며, 확장 활성화 전 거부와 선형 필터 별도 요청을 확인했다. 실물 미지원 장치에서의 반환은 미확인이다.
