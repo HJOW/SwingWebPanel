@@ -5,6 +5,11 @@
 #include <mfidl.h>
 #include <mfreadwrite.h>
 #include <jni.h>
+#include <mferror.h>
+#include <shlwapi.h>
+#include <wrl/client.h>
+#include <new>
+using Microsoft::WRL::ComPtr;
 
 namespace {
 /** Resolves one optional Media Foundation entry point. / 선택 Media Foundation 함수를 하나 찾는다. */
@@ -26,6 +31,9 @@ class MediaPlatform {
 public:
     decltype(&MFTEnumEx) enumerate;
     decltype(&MFCreateSourceReaderFromByteStream) open;
+    decltype(&MFCreateMFByteStreamOnStream) stream;
+    decltype(&MFCreateAttributes) attributes;
+    decltype(&MFCreateMediaType) type;
 
     /** Delays system imports until media is requested. / 미디어 요청 시에만 시스템 DLL을 로드한다. */
     MediaPlatform() : apartment(CoInitializeEx(nullptr, COINIT_MULTITHREADED)),
@@ -33,10 +41,14 @@ public:
             reader(LoadLibraryExW(L"mfreadwrite.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)),
             shutdown(symbol<decltype(&MFShutdown)>(platform, "MFShutdown")), started(false),
             enumerate(symbol<decltype(&MFTEnumEx)>(platform, "MFTEnumEx")),
-            open(symbol<decltype(&MFCreateSourceReaderFromByteStream)>(reader, "MFCreateSourceReaderFromByteStream")) {
+            open(symbol<decltype(&MFCreateSourceReaderFromByteStream)>(reader, "MFCreateSourceReaderFromByteStream")),
+            stream(symbol<decltype(&MFCreateMFByteStreamOnStream)>(platform, "MFCreateMFByteStreamOnStream")),
+            attributes(symbol<decltype(&MFCreateAttributes)>(platform, "MFCreateAttributes")),
+            type(symbol<decltype(&MFCreateMediaType)>(platform, "MFCreateMediaType")) {
         auto startup = symbol<decltype(&MFStartup)>(platform, "MFStartup");
         // 이미 다른 아파트로 초기화된 스레드의 COM 소유권은 가져오지 않는다.
-        if ((SUCCEEDED(apartment) || apartment == RPC_E_CHANGED_MODE) && startup && shutdown && open && enumerate) {
+        if ((SUCCEEDED(apartment) || apartment == RPC_E_CHANGED_MODE) && startup && shutdown
+                && open && enumerate && stream && attributes && type) {
             started = SUCCEEDED(startup(MF_VERSION, MFSTARTUP_NOSOCKET));
         }
     }
@@ -87,4 +99,190 @@ Java_org_duckdns_hjow_swingwebpanel_nativebridge_NativeBridgeLoader_windowsDecod
         if (media.supports(*formats[i], i < 5)) flags |= 1 << i;
     }
     return flags;
+}
+
+namespace {
+#define CHECK_MEDIA(expr) do { HRESULT status_ = (expr); if (FAILED(status_)) return status_; } while (0)
+
+/** One synchronous reader per owning media thread. No raw handles cross JNI.
+ * 미디어 소유 스레드마다 동기 판독기를 하나 두며 JNI로 포인터를 전달하지 않는다. */
+class Movie {
+    MediaPlatform media;
+    ComPtr<IMFSourceReader> video;
+    ComPtr<IMFSample> current;
+    LONGLONG start = -1;
+    LONGLONG end = -1;
+    LONG stride = 0;
+
+    /** Wraps browser data in a local stream without invoking a URL resolver.
+     * URL 해석기를 호출하지 않고 브라우저의 데이터를 지역 스트림으로 감싼다. */
+    HRESULT input(JNIEnv *env, jbyteArray bytes, jstring file, IStream **out) {
+        if (file) {
+            const jsize size = env->GetStringLength(file);
+            if (size < 1 || size >= 32767) return E_INVALIDARG;
+            WCHAR *name = new (std::nothrow) WCHAR[size + 1];
+            if (!name) return E_OUTOFMEMORY;
+            env->GetStringRegion(file, 0, size, reinterpret_cast<jchar *>(name));
+            name[size] = 0;
+            HRESULT result = SHCreateStreamOnFileEx(name, STGM_READ | STGM_SHARE_DENY_WRITE,
+                    FILE_ATTRIBUTE_NORMAL, FALSE, nullptr, out);
+            delete[] name;
+            return result;
+        }
+        if (!bytes) return E_INVALIDARG;
+        jsize length = env->GetArrayLength(bytes);
+        jbyte *data = env->GetByteArrayElements(bytes, nullptr);
+        if (!data) return E_OUTOFMEMORY;
+        *out = SHCreateMemStream(reinterpret_cast<const BYTE *>(data), length);
+        env->ReleaseByteArrayElements(bytes, data, JNI_ABORT);
+        return *out ? S_OK : E_OUTOFMEMORY;
+    }
+
+    /** Selects just the video stream and obtains the actual RGB output dimensions.
+     * 영상 스트림만 선택하고 RGB 출력의 실제 크기를 얻는다. */
+    HRESULT configure() {
+        const DWORD id = static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
+        ComPtr<IMFMediaType> rgb;
+        CHECK_MEDIA(video->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS), FALSE));
+        CHECK_MEDIA(video->SetStreamSelection(id, TRUE));
+        CHECK_MEDIA(media.type(&rgb));
+        CHECK_MEDIA(rgb->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video));
+        CHECK_MEDIA(rgb->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32));
+        CHECK_MEDIA(video->SetCurrentMediaType(id, nullptr, rgb.Get()));
+        ComPtr<IMFMediaType> format;
+        CHECK_MEDIA(video->GetCurrentMediaType(id, &format));
+        CHECK_MEDIA(MFGetAttributeSize(format.Get(), MF_MT_FRAME_SIZE, &width, &height));
+        // 복호 전에 곱셈 범위와 Java 배열의 크기를 제한한다.
+        if (!width || !height || UINT64(width) * height > 64000000) return MF_E_INVALIDMEDIATYPE;
+        UINT32 row = 0;
+        stride = SUCCEEDED(format->GetUINT32(MF_MT_DEFAULT_STRIDE, &row)) ? LONG(row) : LONG(width * 4);
+        if (stride == LONG_MIN || labs(stride) < LONG(width * 4)) return MF_E_INVALIDMEDIATYPE;
+        return S_OK;
+    }
+
+    /** Finds the frame at a timestamp, seeking backwards to a keyframe when needed.
+     * 필요한 경우 키 프레임으로 되돌아가 요청 시각의 화면을 찾는다. */
+    HRESULT advance(LONGLONG target) {
+        const DWORD id = static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
+        if (current && start <= target && target < end) return S_OK;
+        // 역방향이나 긴 이동은 판독기의 탐색 기능을 사용한다.
+        if (target < start || target - end > 10000000LL) {
+            PROPVARIANT pos = {};
+            pos.vt = VT_I8;
+            pos.hVal.QuadPart = target;
+            CHECK_MEDIA(video->SetCurrentPosition(GUID_NULL, pos));
+            current.Reset();
+        }
+        // 시스템은 목표보다 앞선 키 프레임을 반환할 수 있어 표시할 시각까지 읽는다.
+        for (int attempts = 0; attempts < 4096; ++attempts) {
+            DWORD flags = 0;
+            LONGLONG timestamp = 0;
+            ComPtr<IMFSample> next;
+            CHECK_MEDIA(video->ReadSample(id, 0, nullptr, &flags, &timestamp, &next));
+            if (flags & (MF_SOURCE_READERF_ERROR | MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED)) {
+                return MF_E_INVALIDMEDIATYPE;
+            }
+            if (next) {
+                LONGLONG interval = 0;
+                if (FAILED(next->GetSampleDuration(&interval)) || interval <= 0) interval = 1;
+                if (timestamp < 0) timestamp = 0;
+                if (timestamp > LLONG_MAX - interval) return E_INVALIDARG;
+                current = next;
+                start = timestamp;
+                end = start + interval;
+                if (target < end) return S_OK;
+            }
+            if (flags & MF_SOURCE_READERF_ENDOFSTREAM) return current ? S_OK : MF_E_END_OF_STREAM;
+        }
+        return MF_E_INVALID_FILE_FORMAT;
+    }
+
+public:
+    UINT32 width = 0;
+    UINT32 height = 0;
+    LONGLONG duration = 0;
+
+    /** Creates the byte stream, decoder and format converter. / 바이트 스트림과 디코더, 형식 변환기를 만든다. */
+    HRESULT load(JNIEnv *env, jbyteArray bytes, jstring file) {
+        if (!media.ready()) return MF_E_PLATFORM_NOT_INITIALIZED;
+        ComPtr<IStream> source;
+        ComPtr<IMFByteStream> stream;
+        ComPtr<IMFAttributes> attrs;
+        CHECK_MEDIA(input(env, bytes, file, &source));
+        CHECK_MEDIA(media.stream(source.Get(), &stream));
+        CHECK_MEDIA(media.attributes(&attrs, 1));
+        CHECK_MEDIA(attrs->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE));
+        CHECK_MEDIA(media.open(stream.Get(), attrs.Get(), &video));
+        PROPVARIANT value = {};
+        CHECK_MEDIA(video->GetPresentationAttribute(static_cast<DWORD>(MF_SOURCE_READER_MEDIASOURCE), MF_PD_DURATION, &value));
+        if (value.vt == VT_UI8 && value.uhVal.QuadPart <= LLONG_MAX) duration = value.uhVal.QuadPart;
+        PropVariantClear(&value);
+        if (duration <= 0) return MF_E_INVALID_FILE_FORMAT;
+        return configure();
+    }
+
+    /** Copies one frame as packed BGRX rows for TYPE_INT_RGB.
+     * TYPE_INT_RGB용 BGRX 행으로 화면을 복사한다. */
+    HRESULT frame(JNIEnv *env, LONGLONG target, jintArray pixels) {
+        if (!pixels || target < 0 || target > duration || UINT32(env->GetArrayLength(pixels)) != width * height) {
+            return E_INVALIDARG;
+        }
+        CHECK_MEDIA(advance(target));
+        ComPtr<IMFMediaBuffer> buffer;
+        CHECK_MEDIA(current->ConvertToContiguousBuffer(&buffer));
+        BYTE *base = nullptr;
+        DWORD length = 0;
+        CHECK_MEDIA(buffer->Lock(&base, nullptr, &length));
+        HRESULT hr = S_OK;
+        // 음수 보폭은 아래에서 위로 저장된 영상이다. 잠금 길이 밖의 화소는 읽지 않는다.
+        UINT64 row = labs(stride);
+        if (row * (height - 1) + width * 4 > length || row % 4 != 0) {
+            hr = MF_E_BUFFERTOOSMALL;
+        } else {
+            // 바이트 순서가 같은 두 플랫폼에서 정수 행을 그대로 전달한다.
+            for (UINT32 y = 0; y < height; ++y) {
+                UINT64 offset = row * (stride < 0 ? height - 1 - y : y);
+                env->SetIntArrayRegion(pixels, y * width, width, reinterpret_cast<jint *>(base + offset));
+                if (env->ExceptionCheck()) { hr = E_FAIL; break; }
+            }
+        }
+        buffer->Unlock();
+        return hr;
+    }
+};
+
+/** Valid only on the Java media owner thread. / 자바 미디어 소유 스레드에서만 유효하다. */
+thread_local Movie *active = nullptr;
+}
+
+/** Opens one stream and returns dimensions and duration. / 스트림을 열고 크기와 길이를 알린다. */
+extern "C" JNIEXPORT jint JNICALL
+Java_org_duckdns_hjow_swingwebpanel_nativebridge_NativeBridgeLoader_windowsOpen(
+        JNIEnv *env, jclass, jbyteArray bytes, jstring file, jlongArray meta) {
+    if (active || !meta || env->GetArrayLength(meta) < 3 || (!!file == !!bytes)) return E_INVALIDARG;
+    Movie *movie = new (std::nothrow) Movie();
+    if (!movie) return E_OUTOFMEMORY;
+    HRESULT hr = movie->load(env, bytes, file);
+    if (FAILED(hr)) {
+        delete movie;
+        return hr;
+    }
+    jlong values[] = { movie->width, movie->height, movie->duration };
+    env->SetLongArrayRegion(meta, 0, 3, values);
+    active = movie;
+    return S_OK;
+}
+
+/** Reads a frame on its owning thread. / 소유 스레드에서 화면을 읽는다. */
+extern "C" JNIEXPORT jint JNICALL
+Java_org_duckdns_hjow_swingwebpanel_nativebridge_NativeBridgeLoader_windowsFrame(
+        JNIEnv *env, jclass, jlong target, jintArray pixels) {
+    return active ? active->frame(env, target, pixels) : E_UNEXPECTED;
+}
+
+/** Releases the reader before shutting down its media platform. / 플랫폼보다 판독기를 먼저 해제한다. */
+extern "C" JNIEXPORT void JNICALL
+Java_org_duckdns_hjow_swingwebpanel_nativebridge_NativeBridgeLoader_windowsClose(JNIEnv *, jclass) {
+    delete active;
+    active = nullptr;
 }

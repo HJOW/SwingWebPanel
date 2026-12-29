@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P69-02-a (2026-12-29) ===
+
+현재 작업 번호: P69-02-a
+
+완료한 내용: Windows Source Reader가 브라우저의 메모리 또는 로컬 스풀에서 영상 크기·길이와 시각별 RGB32 화소를 읽는다. 판독기는 스레드에 귀속하며 포인터를 Java에 노출하지 않는다.
+
+변경 파일: nativebridge/{build.bat,windows/media.cpp,NativeBridgeLoader,WindowsVideoTest,Windows DLL 두 개}, AGENTS.md, 이 문서.
+
+검증 결과: nativebridge/build.bat(MSVC /W4 /WX), JDK 6u45 javac 및 TestRunner --scan target/test-classes 7건 통과. colors.mp4의 160×96·2초, 0초 빨강→1.5초 파랑→0.2초 빨강, 잘못된 버퍼와 중복 닫기를 메모리와 파일에서 대조했다. sourcecheck nativebridge 20개 위반 0.
+
+미해결 사항: Windows x64만 실제 실행했다. 음성 출력과 Java 재생 스레드 연결은 다음 작업이다.
+
+다음 작업 번호: P69-02-b1.
+
 === P69-02-a1 (2026-12-29) ===
 
 현재 작업 번호: P69-02-a1
@@ -11178,6 +11192,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P69-02-a | Windows Source Reader가 브라우저의 메모리 또는 로컬 스풀에서 영상 크기·길이와 시각별 RGB32 화소를 읽는다. 판독기는 스레드에 귀속하며 포인터를 Java에 노출하지 않는다.
 
 - 2026-12-29 | P69-02-a1 | Windows의 설치된 Media Foundation 인코더로 무음·오디오 포함 H.264 시험 표본을 만드는 경로를 추가했다.
 

@@ -188,4 +188,21 @@ class NativeBridgeLoader {
     /** Enumerates installed Media Foundation decoders. / 설치된 Media Foundation 디코더를 열거한다.
      * @return supported subtype bits / 지원 입력 형식 비트 */
     private static native int windowsDecoders();
+
+    /** Opens a memory or file resource on the owning thread.
+     * 소유 스레드에서 메모리나 파일 자원을 연다.
+     * @param data memory bytes or null / 메모리 바이트 또는 null
+     * @param file spool path or null / 임시 파일 경로 또는 null
+     * @param metadata output dimensions and duration / 출력 크기와 길이
+     * @return system status / 시스템 상태 */
+    static native int windowsOpen(byte[] data, String file, long[] metadata);
+
+    /** Reads RGB rows at a presentation time. / 표시 시각의 RGB 행을 읽는다.
+     * @param time time in 100 ns units / 100 ns 단위 시각
+     * @param pixels destination array / 대상 배열
+     * @return system status / 시스템 상태 */
+    static native int windowsFrame(long time, int[] pixels);
+
+    /** Releases the reader on the owning thread. / 소유 스레드에서 판독기를 해제한다. */
+    static native void windowsClose();
 }

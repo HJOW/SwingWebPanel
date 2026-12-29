@@ -19,6 +19,6 @@ set "OUT=%~dp0src\main\resources\native\windows-%1"
 if not exist "%OUT%" mkdir "%OUT%" || exit /b 1
 if not exist "%~dp0build\%1" mkdir "%~dp0build\%1" || exit /b 1
 cd /d "%~dp0build\%1" || exit /b 1
-cl /nologo /O2 /W4 /WX /utf-8 /MT /LD /I"%JAVA6_HOME%\include" /I"%JAVA6_HOME%\include\win32" "%~dp0src\main\native\common\bridge.c" "%~dp0src\main\native\windows\media.cpp" ole32.lib mfuuid.lib /link /Brepro /OUT:swpbridge.dll || exit /b 1
+cl /nologo /O2 /W4 /WX /utf-8 /MT /LD /I"%JAVA6_HOME%\include" /I"%JAVA6_HOME%\include\win32" "%~dp0src\main\native\common\bridge.c" "%~dp0src\main\native\windows\media.cpp" ole32.lib mfuuid.lib shlwapi.lib /link /Brepro /OUT:swpbridge.dll || exit /b 1
 copy /y swpbridge.dll "%OUT%\swpbridge.dll" >nul || exit /b 1
 exit /b 0
