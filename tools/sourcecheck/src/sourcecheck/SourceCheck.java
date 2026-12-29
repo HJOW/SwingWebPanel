@@ -124,7 +124,7 @@ public final class SourceCheck {
             return SelfTest.run(out, err);
         }
         if (paths.isEmpty()) {
-            paths.addAll(Arrays.asList("browser", "engine", "tls13", "image", "audio", "video", "pdf", "examples", "desktopapp",
+            paths.addAll(Arrays.asList("browser", "engine", "tls13", "image", "audio", "video", "pdf", "nativebridge", "examples", "desktopapp",
                     "tools", "scripts", "docs", "AGENTS.md", "build.sh", "build.bat", "test.sh", "test.bat"));
         }
         List<File> files = new ArrayList<File>();
@@ -199,7 +199,12 @@ public final class SourceCheck {
         String name = f.getName().toLowerCase();
         int dot = name.lastIndexOf('.');
         String ext = dot < 0 ? "" : name.substring(dot + 1);
-        if (ARTIFACT_EXT.contains(ext) && only.contains("forbidden")) {
+        // 전용 소스와 플랫폼별 내장 라이브러리만 허용한다. 나머지 확장자도 경로를 검사한다.
+        boolean bridgeSource = path.matches("nativebridge/src/main/native/(common|windows|linux)/[A-Za-z0-9_-]+[.](c|cpp|h|hpp)");
+        boolean bridgeLibrary = path.matches("nativebridge/src/main/resources/native/(windows-(x64|arm64)/swpbridge[.]dll"
+                + "|linux-(x64|arm64)/libswpbridge[.]so)");
+        boolean restricted = path.startsWith("nativebridge/src/main/native/") || path.startsWith("nativebridge/src/main/resources/native/");
+        if (only.contains("forbidden") && (restricted || ARTIFACT_EXT.contains(ext)) && !bridgeSource && !bridgeLibrary) {
             out.add(new Violation(path, 0, "native-artifact", "native/binary/C source file is not allowed in the repository"));
             return;
         }
@@ -210,7 +215,7 @@ public final class SourceCheck {
                 || path.startsWith("pdf/src/test/resources/")) {
             return;
         }
-        if (!"java".equals(ext) && !"md".equals(ext) && !"sh".equals(ext) && !"bat".equals(ext)) {
+        if (!bridgeSource && !"java".equals(ext) && !"md".equals(ext) && !"sh".equals(ext) && !"bat".equals(ext)) {
             return;
         }
         byte[] data = readAll(f);

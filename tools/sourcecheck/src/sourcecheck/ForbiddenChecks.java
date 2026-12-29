@@ -165,12 +165,17 @@ final class ForbiddenChecks {
      * @param out  list receiving violations / 위반을 받을 목록
      */
     static void check(JavaScanner sc, String path, List<Violation> out) {
+        boolean loader = path.equals("nativebridge/src/main/java/org/duckdns/hjow/swingwebpanel/nativebridge/NativeBridgeLoader.java");
         // 규칙마다 코드 텍스트에서 일치하는 곳을 모두 찾는다.
         for (int r = 0; r < RULES.size(); r++) {
             Rule rule = RULES.get(r);
             Matcher m = rule.pattern.matcher(sc.code);
             // 같은 규칙에 일치하는 곳을 모두 보고한다.
             while (m.find()) {
+                // 절대 경로 로딩 이외의 규칙은 전용 로더에서도 그대로 적용한다.
+                if (loader && "forbidden-native".equals(rule.id) && "load".equals(m.group(1))) {
+                    continue;
+                }
                 int line = sc.lineOf(m.start());
                 if (!isAllowed(sc, line)) {
                     out.add(new Violation(path, line, rule.id, rule.message));
@@ -180,7 +185,7 @@ final class ForbiddenChecks {
         // native 한정자는 토큰으로 검사한다.
         for (int i = 0; i < sc.toks.size(); i++) {
             JavaScanner.Tok k = sc.toks.get(i);
-            if (k.isIdent("native") && !isAllowed(sc, k.line)) {
+            if (!loader && k.isIdent("native") && !isAllowed(sc, k.line)) {
                 out.add(new Violation(path, k.line, "forbidden-native", "native methods (JNI) are forbidden"));
             }
         }

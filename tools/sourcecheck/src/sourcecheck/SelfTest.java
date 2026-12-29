@@ -79,7 +79,7 @@ final class SelfTest {
                     missing.add(expected[i]);
                 }
             }
-            boolean ok = true;
+            boolean ok = checkBridge(dir, err);
             if (!missing.isEmpty()) {
                 err.println("selftest FAILED: expected violations not reported: " + missing);
                 err.println(badReport);
@@ -108,6 +108,57 @@ final class SelfTest {
                 deleteTree(dir);
             }
         }
+    }
+
+    /**
+     * Verifies exact bridge paths and the remaining forbidden calls.
+     * 브리지 경로와 예외에 포함되지 않는 호출을 실제 검사기로 대조한다.
+     * @param dir test root / 시험 루트
+     * @param err failure output / 실패 출력
+     * @return true on matching reports / 보고서가 맞으면 참
+     * @throws IOException on file errors / 파일 오류 발생 시
+     */
+    private static boolean checkBridge(File dir, PrintStream err) throws IOException {
+        String base = "nativebridge/src/main/";
+        String binary = base + "resources/native/";
+        String loader = base + "java/org/duckdns/hjow/swingwebpanel/nativebridge/NativeBridgeLoader.java";
+        String code = "/** Native entry. 브리지 진입점. */ class NativeBridgeLoader {\n"
+                + "/** Native call. 네이티브 호출. */ native void open();\n"
+                + "/** Load library. 라이브러리 로드. */ void init() { System.load(path); }\n}\n";
+        write(dir, loader, code);
+        write(dir, base + "native/common/bridge.h", "/* header */");
+        write(dir, base + "native/windows/media.cpp", "/* source */");
+        write(dir, base + "native/linux/media.c", "/* source */");
+        // 두 운영체제의 두 아키텍처를 모두 확인한다.
+        for (String arch : new String[] { "x64", "arm64" }) {
+            write(dir, binary + "windows-" + arch + "/swpbridge.dll", "DLL");
+            write(dir, binary + "linux-" + arch + "/libswpbridge.so", "ELF");
+        }
+        String clean = capture(dir, "nativebridge");
+        if (clean.indexOf("0 violation(s) in 8 file(s)") < 0) {
+            err.println(clean);
+            return false;
+        }
+        String[] bad = { binary + "windows-arm64/swpbridge.so", binary + "linux-x86/libswpbridge.so",
+                base + "native/common/extra.exe", "tools/nativebridge/src/main/native/linux/media.c",
+                "browser/src/main/resources/native/windows-x64/swpbridge.dll", base + "native/windows/source.txt" };
+        // 허용 위치 밖과 잘못된 파일 형식을 따로 검사한다.
+        for (String name : bad) {
+            write(dir, name, "x");
+            if (capture(dir, name).indexOf("[native-artifact]") < 0) {
+                err.println("unexpected native file: " + name);
+                return false;
+            }
+        }
+        write(dir, base + "Other.java", code);
+        write(dir, loader, code.replace("System.load(path)", "System.loadLibrary(path); new ProcessBuilder()"));
+        String report = capture(dir, "nativebridge");
+        if (report.indexOf("Other.java:2: [forbidden-native]") < 0 || report.indexOf("Other.java:3: [forbidden-native]") < 0
+                || report.indexOf(loader + ":3: [forbidden-native]") < 0 || report.indexOf(loader + ":3: [forbidden-process]") < 0) {
+            err.println(report);
+            return false;
+        }
+        return true;
     }
 
     /**
