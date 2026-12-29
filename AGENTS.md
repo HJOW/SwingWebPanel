@@ -3690,6 +3690,8 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
               - [x] P74-04-b2e4b3a. WebGLPrograms에서 textureOffset 계열의 상수 오프셋을 장치 범위와 대조한다. WebGLPageTest에서 상·하한과 한 칸 밖 입력의 컴파일 결과를 비교한다.
               - [x] P74-04-b2e4b3b. WebGLShaderLoops와 WebGLPageTest에서 단락 연산을 포함한 반복문의 부수 효과와 실제 화소를 확인한다. loops-with-side-effects의 Windows와 Linux 차이를 재시험한다.
               - [ ] P74-04-b2e4b3c. WebGLTextures와 WebGLPageTest의 정규화 깊이 비교에서 범위 밖 참조값과 스텐실을 확인한다. WSLg의 depth24_stencil8 원본 차이를 분리한다.
+                - [x] P74-04-b2e4b3c1. surface.c의 D3D12 경로에서 스텐실 값이 깊이에 섞이는 업로드를 보완하고 WebGLPageTest로 깊이와 스텐실, 부분 갱신 및 상태 복원을 대조한다.
+                - [ ] P74-04-b2e4b3c2. WebGLConformanceTest에서 두 x64 장치의 원본 2D 그림자 비교 결과와 시간 제한을 기록한다.
 
 ### P75. 데스크톱 설정, 선택 배포와 통합 검증
 

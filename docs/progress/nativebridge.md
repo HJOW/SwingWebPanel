@@ -559,3 +559,10 @@ WSLg D3D12에서 `loops-with-side-effects.html`의 처음 두 검사에 실패�
 
 - Windows JRE 6u45의 es1final204는 32초 제한, 125개씩 나누어 966개 통과, 2개 실패, 3개 시간 초과였다. retry1206에서 350초로 늘려 many-draw-calls, multisample-corruption, out-of-bounds-uniform-array-access와 uniform-default-values를 실행해 모두 통과했다. 마지막 열은 이 조합으로 969/971이다.
 - WSLg JRE 17 linux1v205는 11개 중 8개 통과했다. 색 변환 수정 후 grayre206의 sRGB 및 투명 영상 시험은 모두 통과했다. 두 x64 환경 모두 shader-with-reserved-words에서 이중 밑줄 8건, shader-with-double-underscore에서 프래그먼트 단계의 attribute 1건이 실패했다. 위에 기록한 규격 판정을 유지하며 P73-05의 미해결 항목으로 남긴다.
+
+### P74-04-b2e4b3c1 D3D12의 깊이·스텐실 전송 (2026-12-29)
+
+WSLg D3D12에서 `UNSIGNED_INT_24_8`의 깊이를 0으로 고정하고 하위 스텐실을 0에서 1로 바꾸면 깊이 표본이 1로 읽혔다. `0x12345678`의 깊이를 빨강으로 출력하면 255가 나왔고, 하위 바이트를 0으로 바꾸면 18이었다. 전체 입력과 부분 갱신에서 모두 재현했다. WebGLTextures가 선택한 연속 바이트를 확인하고 surface.c의 D3D12 경로에서만 원본 스텐실을 유지한 채 임시 텍스처의 깊이만 다시 복사한다. 스텐실이 모두 0이면 이 과정은 생략한다. 추가 메모리는 한 층의 복사본과 임시 GPU 저장소이며 64 MiB 입력 제한을 유지한다.
+
+- nativebridge/build.bat 및 build.sh로 Windows MSVC, Linux GCC 15의 x64와 ARM64 라이브러리를 빌드했다. ARM64는 실행하지 못했다.
+- JRE 6u45 Windows와 WSLg JRE 17의 `BridgeWebGL2Depth` 각각 6/6 통과. 참조값 1.1, -0.1, 0.5를 고정소수점과 실수 깊이에서 대조했다. 가위 검사로 가려진 위치에 부분 갱신한 깊이와 스텐실 109를 독립적으로 확인했다. 스텐실 비교값 108은 그려지지 않았으며 입력 배열, 가위 검사 및 양쪽 프레임버퍼 바인딩을 유지했다.

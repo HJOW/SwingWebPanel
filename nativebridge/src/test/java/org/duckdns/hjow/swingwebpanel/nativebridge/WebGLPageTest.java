@@ -2005,6 +2005,66 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Checks packed depth, stencil and shadow reference limits.
+     * 깊이와 스텐실 비트 배치 및 그림자 기준값의 범위를 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2DepthPacked() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],p=program(g,'uniform highp sampler2DShadow s;void main(){color=vec4("
+                    + "texture(s,vec3(.5,.5,1.1)),texture(s,vec3(.5,.5,-.1)),texture(s,vec3(.5)),1.);}');"
+                    + "var t=g.TEXTURE_2D;g.bindTexture(t,g.createTexture());"
+                    + "g.texParameteri(t,g.TEXTURE_MIN_FILTER,g.NEAREST_MIPMAP_NEAREST);g.texParameteri(t,g.TEXTURE_MAG_FILTER,g.NEAREST);"
+                    + "g.texParameteri(t,g.TEXTURE_COMPARE_MODE,g.COMPARE_REF_TO_TEXTURE);"
+                    + "function check(d){g.texParameteri(t,g.TEXTURE_COMPARE_FUNC,d?g.LEQUAL:g.LESS);"
+                    + "g.texImage2D(t,0,g.DEPTH_COMPONENT16,1,1,0,g.DEPTH_COMPONENT,g.UNSIGNED_SHORT,new Uint16Array([65535*d]));r.push(pixel(),g.getError());"
+                    + "g.texImage2D(t,0,g.DEPTH_COMPONENT24,1,1,0,g.DEPTH_COMPONENT,g.UNSIGNED_INT,new Uint32Array([4294967295*d]));r.push(pixel(),g.getError());"
+                    + "g.texImage2D(t,0,g.DEPTH24_STENCIL8,1,1,0,g.DEPTH_STENCIL,g.UNSIGNED_INT_24_8,new Uint32Array([d?0xffffff00:255]));r.push(pixel(),g.getError());"
+                    + "g.texImage2D(t,0,g.DEPTH_COMPONENT32F,1,1,0,g.DEPTH_COMPONENT,g.FLOAT,new Float32Array([d]));r.push(pixel(),g.getError());}"
+                    + "check(1);check(0);document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("255.255.255.255,0,255.255.255.255,0,255.255.255.255,0,0.255.255.255,0,"
+                    + "0.0.0.255,0,0.0.0.255,0,0.0.0.255,0,0.255.0.255,0", result, "DepthPacked");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+    /** Checks stencil preservation and depth updates with scissor enabled.
+     * 가위 검사 상태에서 부분 갱신한 깊이와 스텐실 보존을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2DepthStencilUpdate() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],t=g.TEXTURE_2D,d=g.createTexture(),f=g.FRAMEBUFFER,h=g.createFramebuffer();"
+                    + "program(g,'void main(){color=vec4(0.,1.,0.,1.);}');g.bindTexture(t,d);"
+                    + "g.texImage2D(t,0,g.DEPTH24_STENCIL8,120,80,0,g.DEPTH_STENCIL,g.UNSIGNED_INT_24_8,null);"
+                    + "g.bindFramebuffer(f,h);g.framebufferTexture2D(f,g.DEPTH_STENCIL_ATTACHMENT,t,d,0);"
+                    + "g.bindRenderbuffer(g.RENDERBUFFER,g.createRenderbuffer());g.renderbufferStorage(g.RENDERBUFFER,g.RGBA8,120,80);"
+                    + "g.framebufferRenderbuffer(f,g.COLOR_ATTACHMENT0,g.RENDERBUFFER,g.getParameter(g.RENDERBUFFER_BINDING));"
+                    + "g.enable(g.SCISSOR_TEST);g.scissor(0,0,1,1);var a=new Uint32Array([0x4000006d]);"
+                    + "g.texSubImage2D(t,0,60,40,1,1,g.DEPTH_STENCIL,g.UNSIGNED_INT_24_8,a);"
+                    + "r.push(g.getError(),g.isEnabled(g.SCISSOR_TEST),g.getParameter(g.TEXTURE_BINDING_2D)===d,"
+                    + "g.getParameter(g.READ_FRAMEBUFFER_BINDING)===h,g.getParameter(g.DRAW_FRAMEBUFFER_BINDING)===h,a[0]===0x4000006d);"
+                    + "g.disable(g.SCISSOR_TEST);g.enable(g.DEPTH_TEST);g.depthFunc(g.GREATER);g.depthMask(false);"
+                    + "g.enable(g.STENCIL_TEST);g.stencilFunc(g.EQUAL,109,255);r.push(pixel(),g.getError());"
+                    + "g.clearColor(0,0,0,1);g.clear(g.COLOR_BUFFER_BIT);g.stencilFunc(g.EQUAL,108,255);r.push(pixel(),g.getError());"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0,true,true,true,true,true,0.255.0.255,0,0.0.0.255,0", result, "DepthStencilUpdate");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Checks linear depth comparisons without the floating color extension.
      * 실수 색상 확장 없이 깊이 비교의 선형 필터를 검증한다.
      * @throws Exception on failure / 실패 시 */

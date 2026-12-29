@@ -664,6 +664,71 @@ static jint setVariable(JNIEnv *env, Surface *s, int op, int location, int width
     return (jint)s->GetError();
 }
 
+/* Restore depth independently of the uploaded stencil plane on Mesa D3D12.
+ * Mesa D3D12에서 스텐실 비트가 깊이에 섞이지 않도록 깊이 평면만 다시 복사한다. */
+static int restorePackedDepth(Surface *s, unsigned texture, unsigned target, int level,
+        int x, int y, int z, int w, int h, int layers, const jbyte *bytes) {
+    enum { READ_FB = 0x8ca8, DRAW_FB = 0x8ca9, BASE = 0x813c, MAX_LEVEL = 0x813d };
+    unsigned bind = target == TEXTURE_2D || target == 0x8c1a ? target : 0x8513;
+    int count = w * h, base = 0, max = 0, read = 0, draw = 0;
+    unsigned tmp = 0, fbo[2] = { 0, 0 };
+    // 전체 입력 크기는 uploadTexture에서 64 MiB 이하로 확인했다.
+    int length = count * layers * 4;
+    int i = 0;
+    while (i < length && !bytes[i]) i += 4;
+    if (i == length) return 0;
+    jbyte *plane = (jbyte *)malloc((size_t)count * 4);
+    if (!plane) return 0x505;
+    s->GetIntegerv(0x8caa, &read);
+    s->GetIntegerv(0x8ca6, &draw);
+    s->GetTexParameteriv(bind, BASE, &base);
+    s->GetTexParameteriv(bind, MAX_LEVEL, &max);
+    s->GenFramebuffers(2, fbo);
+    s->GenTextures(1, &tmp);
+    int error = (int)s->GetError();
+    if (!error && (!tmp || !fbo[0] || !fbo[1])) error = 0x505;
+    if (!error) {
+        // 아직 다른 밉을 정의하지 않았어도 현재 단계만 첨부할 수 있게 한다.
+        s->TexParameteri(bind, BASE, level);
+        s->TexParameteri(bind, MAX_LEVEL, level);
+        s->BindFramebuffer(READ_FB, fbo[0]);
+        s->BindFramebuffer(DRAW_FB, fbo[1]);
+        if (s->clipped) s->Disable(SCISSOR_TEST);
+        int previous = 0;
+        s->GetIntegerv(0x8069, &previous);
+        s->BindTexture(TEXTURE_2D, tmp);
+        // Java 측 원본과 목적지의 스텐실을 유지하고, 한 층씩 임시 텍스처를 재사용한다.
+        for (int layer = 0; layer < layers && !error; ++layer) {
+            memcpy(plane, bytes + layer * count * 4, (size_t)count * 4);
+            // 지원하는 네 플랫폼은 리틀 엔디언이므로 각 워드의 첫 바이트가 스텐실이다.
+            for (int j = 0; j < count * 4; j += 4) plane[j] = 0;
+            s->TexImage2D(TEXTURE_2D, 0, 0x88f0, w, h, 0, 0x84f9, 0x84fa, plane);
+            s->FramebufferTexture2D(READ_FB, DEPTH_ATTACHMENT, TEXTURE_2D, tmp, 0);
+            if (target == 0x8c1a)
+                s->FramebufferTextureLayer(DRAW_FB, DEPTH_ATTACHMENT, texture, level, z + layer);
+            else s->FramebufferTexture2D(DRAW_FB, DEPTH_ATTACHMENT, target, texture, level);
+            error = (int)s->GetError();
+            if (!error && (s->CheckFramebufferStatus(READ_FB) != COMPLETE
+                    || s->CheckFramebufferStatus(DRAW_FB) != COMPLETE)) error = 0x506;
+            if (!error) {
+                s->BlitFramebuffer(0, 0, w, h, x, y, x + w, y + h, 0x100, 0x2600);
+                error = (int)s->GetError();
+            }
+        }
+        s->BindTexture(TEXTURE_2D, (unsigned)previous);
+        s->TexParameteri(bind, BASE, base);
+        s->TexParameteri(bind, MAX_LEVEL, max);
+        s->BindFramebuffer(READ_FB, (unsigned)read);
+        s->BindFramebuffer(DRAW_FB, (unsigned)draw);
+        if (s->clipped) s->Enable(SCISSOR_TEST);
+    }
+    s->DeleteFramebuffers(2, fbo);
+    s->DeleteTextures(1, &tmp);
+    free(plane);
+    int cleanup = (int)s->GetError();
+    return error ? error : cleanup;
+}
+
 /* 업로드의 행 정렬과 반전은 Java에서 처리한다. 드라이버에는 완전한 연속 자료만 보낸다. */
 static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteArray data, unsigned sized, int volume) {
     unsigned target = (unsigned)v[0], format = (unsigned)v[6], type = (unsigned)v[7];
@@ -746,9 +811,13 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
     else if (volume) s->TexImage3D(target, level, (int)storage, w, h, d, 0, format, type, bytes);
     else if (sub) s->TexSubImage2D(target, level, x, y, w, h, format, type, bytes);
     else s->TexImage2D(target, level, (int)storage, w, h, 0, format, type, bytes);
+    int error = (int)s->GetError();
+    // D3D12의 24+8 업로드에서만 깊이 평면을 독립적으로 복원한다.
+    if (!error && s->d3d12 && length && format == 0x84f9 && type == 0x84fa && target != 0x806f)
+        error = restorePackedDepth(s, (unsigned)binding, target, level, x, y, z, w, h, d, bytes);
     if (sub == 2) free(bytes);
     else if (bytes) (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
-    return (int)s->GetError();
+    return error;
 }
 
 /* Allocate immutable storage and initialize every face and slice before returning.
