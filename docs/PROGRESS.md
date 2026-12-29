@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d6b3c2b3b (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d6b3c2b3b
+
+완료한 내용: 문서별 전용 워커 상한에 도달하면 결과 전송 후 작업과 전역 리스너가 없는 워커를 회수한다. 통신 포트 사용, 격리, 모듈, 예약 작업과 외부 요청·DB 연결은 보호한다.
+
+변경 파일: WorkerScope.java, WorkerApi.java, BroadcastChannelTarget.java, PortTarget.java, WebApis.java, IndexedDbApi.java, WorkerLifecycleTest.java, AGENTS.md, 이 문서.
+
+검증 결과: mvn -B -o -pl browser -am -Dtest.filter=Worker install 91 통과, 새 타이머 검사가 중간 응답을 읽어 1 실패. 완료 응답만 기록하도록 시험을 수정하고 JRE 6 해당 시험 1/1 통과. 수신 워커와 타이머 유지, 단발 35회, 기존 17번째 거부 확인. sourcecheck 위반 0.
+
+미해결 사항: SDK offscreencanvas-transfer-image-bitmap 시간 초과 해소, 161 통과와 Worker 미정의 16 실패. Worker 전체 재실행 예정.
+
+다음 작업 번호: P73-05-b5d6b3c2b3c.
+
 === P73-05-b5d6b3c2b3a (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d6b3c2b3a
@@ -12032,6 +12046,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d6b3c2b3b | 문서별 전용 워커 상한에 도달하면 결과 전송 후 작업과 전역 리스너가 없는 워커를 회수한다. 통신 포트 사용, 격리, 모듈, 예약 작업과 외부 요청·DB 연결은 보호한다.
 
 - 2026-12-29 | P73-05-b5d6b3c2b3a | 문서와 전용 워커에서만 장치 생성 순서를 공유하고 양방향으로 한도 도달 시 오래된 장치를 회수한다.
 

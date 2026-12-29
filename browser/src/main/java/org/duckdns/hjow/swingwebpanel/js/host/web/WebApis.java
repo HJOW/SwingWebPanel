@@ -285,6 +285,18 @@ public final class WebApis {
     /** The results that wait for the page thread, in arrival order. / 페이지 스레드를 기다리는 결과(도착 순서). */
     private final ConcurrentLinkedQueue<Runnable> inbox = new ConcurrentLinkedQueue<Runnable>();
 
+    /** Checks for external events not yet queued on the worker thread.
+     * 아직 워커 스레드에 예약되지 않은 외부 이벤트를 확인한다.
+     * @return whether more work can arrive / 작업이 더 도착할 수 있으면 참 */
+    public boolean hasPendingEvents() {
+        synchronized (calls) {
+            if (!calls.isEmpty() || !inbox.isEmpty()) return true;
+        }
+        return indexedDb != null && indexedDb.hasResources();
+    }
+
+
+
     /** The requests that have not ended yet; guarded by itself. / 아직 끝나지 않은 요청. 자기 자신으로 보호한다. */
     private final Set<WebRequestSource.Call> calls = new LinkedHashSet<WebRequestSource.Call>();
 

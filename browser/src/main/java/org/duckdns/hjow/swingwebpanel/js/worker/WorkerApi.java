@@ -329,6 +329,7 @@ public final class WorkerApi {
                 Origin.of(page.getDocument().getOriginUrl()), page.getDocument().getContentSecurityPolicy());
         scope.canvases().shareDeviceQueue(page.canvases());
         handle.attach(scope);
+        WorkerScope completed = null;
         synchronized (live) {
             if (closed) {
                 throw bridge.domError(DomException.invalidState("Failed to construct 'Worker': the page is closed."));
@@ -339,12 +340,23 @@ public final class WorkerApi {
                     live.remove(i);
                 }
             }
+            // 한도에 도달한 경우에만 결과를 보낸 뒤 수신 경로가 사라진 전용 워커를 회수한다.
+            if (live.size() >= WorkerLimits.MAX_WORKERS_PER_PAGE) {
+                for (int i = 0; i < live.size(); i++) {
+                    if (live.get(i).getScope().claimIdle()) {
+                        completed = live.remove(i).getScope();
+                        break;
+                    }
+                }
+            }
             if (live.size() >= WorkerLimits.MAX_WORKERS_PER_PAGE) {
                 throw bridge.domError(new DomException("QuotaExceededError", DomException.QUOTA_EXCEEDED_ERR,
                         "Failed to construct 'Worker': the page already has " + WorkerLimits.MAX_WORKERS_PER_PAGE + " workers."));
             }
             live.add(handle);
         }
+        // 자원 해제와 콜백은 목록 잠금을 풀고 수행한다. 이미 보낸 응답은 전달한다.
+        if (completed != null) completed.terminate();
         scope.start();
         return handle;
     }

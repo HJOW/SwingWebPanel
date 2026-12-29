@@ -235,6 +235,37 @@ public class WorkerLifecycleTest {
         }
     }
 
+    /** Checks that completed one-shot workers yield their slots before live receivers or timers.
+     * 수신 중이거나 타이머를 기다리는 워커를 유지하면서 단발 작업의 자리를 회수한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testWorkerRetireCompleted() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        int before = WorkerTestSupport.workerThreads();
+        try {
+            server.routeFixed("/receiver", WorkerTestSupport.js("onmessage=function(e){postMessage(e.data)};postMessage('ready')"));
+            server.routeFixed("/timer", WorkerTestSupport.js("setTimeout(function(){postMessage('late')},2000);postMessage('ready')"));
+            server.routeFixed("/once", WorkerTestSupport.js("postMessage(1)"));
+            server.routeFixed("/page", TestHttpServer.Response.html(WorkerTestSupport.page(
+                    "var a=new Worker('/receiver'),b=new Worker('/timer'),i=0;"
+                    + "a.onmessage=function(e){if(e.data=='ready')next();else put('reply',e.data)};"
+                    + "b.onmessage=function(e){if(e.data!='ready')put('timer',e.data)};"
+                    + "function next(){var w=new Worker('/once');w.onmessage=function(e){"
+                    + "if((i+=e.data)<35)next();else a.postMessage('done'+i)}}")));
+            server.start();
+            panel.setPage(server.url("/page"));
+            Check.equal("done35", WorkerTestSupport.await(panel, "reply"), "keep message receiver");
+            Check.equal("late", WorkerTestSupport.await(panel, "timer"), "keep timer");
+            panel.clean();
+            Check.isTrue(WorkerTestSupport.awaitThreads("swingwebpanel-worker-", before, 10000) <= before, "release all");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+
+
     /**
      * A page that creates workers in a loop gets a <code>QuotaExceededError</code> after the limit and does not exhaust the threads; after
      * one worker is terminated another can be created.

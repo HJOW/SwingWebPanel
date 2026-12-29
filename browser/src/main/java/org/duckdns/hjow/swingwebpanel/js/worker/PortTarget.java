@@ -46,6 +46,7 @@ public final class PortTarget extends EventTarget {
      */
     PortTarget(ScriptContext context) {
         this.context = context;
+        if (context instanceof WorkerScope) ((WorkerScope) context).retainChannel();
     }
 
     /**

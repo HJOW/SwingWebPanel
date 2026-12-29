@@ -226,6 +226,31 @@ final class WorkerScope implements ScriptContext {
      */
     private boolean started;
 
+    /** External ports can wake this worker independently of its global listeners.
+     * 외부 포트가 전역 리스너와 무관하게 워커를 깨울 수 있는지 표시한다. */
+    private boolean channel;
+
+    /** A result has been sent to the creator. / 생성자에게 결과를 전송했는지 표시한다. */
+    private boolean sent;
+
+    /** Task-end snapshot published to the creator. / 생성자에게 공개한 작업 종료 시점의 상태다. */
+    private volatile boolean idle;
+
+    /** Conservatively retains workers that have owned communication ports.
+     * 통신 포트를 소유한 워커는 보수적으로 유지한다. */
+    void retainChannel() { channel = true; }
+
+    /** Reserves a completed dedicated worker for retirement only under quota pressure.
+     * 한도에 도달했을 때만 처리를 마친 전용 워커를 회수 대상으로 예약한다.
+     * @return true if the creator must terminate this worker / 생성자가 종료해야 하면 참 */
+    boolean claimIdle() {
+        synchronized (lock) {
+            if (!idle || closing || terminated || pendingIn.get() != 0 || !executor.getQueue().isEmpty()) return false;
+            closing = true;
+            return true;
+        }
+    }
+
     /**
      * The realm; created by the worker thread (visible to {@link #terminate()} for the cancellation).
      * <p>
@@ -976,6 +1001,7 @@ final class WorkerScope implements ScriptContext {
      */
     void postToParent(ClonedValue message) {
         if (!terminated) {
+            sent = true;
             parent.messageFromWorker(message);
         }
     }
@@ -1001,11 +1027,16 @@ final class WorkerScope implements ScriptContext {
                  * worker 가 끝나지 않았으면 작업을 실행한다.
                  */
                 public void run() {
-                    if (terminated || closing) {
-                        return;
+                    synchronized (lock) {
+                        if (terminated || closing) return;
+                        idle = false;
                     }
                     try {
                         task.run();
+                        // 수신 경로가 남거나 공유 메모리에서 깨울 수 있는 워커는 회수하지 않는다.
+                        idle = sent && started && !terminated && !closing && !shared && serviceWorker == null
+                                && !module && !channel && !crossOriginIsolated && global.getEventListenerCount() == 0
+                                && executor.getQueue().isEmpty() && !web.hasPendingEvents();
                     } catch (RuntimeException e) {
                         internalError(e);
                     }

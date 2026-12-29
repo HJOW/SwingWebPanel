@@ -518,6 +518,17 @@ final class IndexedDbApi {
         active.clear();
     }
 
+    /** Checks for open requests or connections before worker retirement.
+     * 워커를 회수하기 전에 남아 있는 요청과 연결을 확인한다.
+     * @return true while callbacks can arrive / 콜백이 도착할 수 있으면 참 */
+    boolean hasResources() {
+        synchronized (resources) {
+            return !resources.isEmpty();
+        }
+    }
+
+
+
     /** Closes outstanding requests and connections after realm shutdown. / 렐름 종료 후 남은 열기 요청과 연결을 닫는다. */
     void dispose() {
         List<Lifetime> closing;

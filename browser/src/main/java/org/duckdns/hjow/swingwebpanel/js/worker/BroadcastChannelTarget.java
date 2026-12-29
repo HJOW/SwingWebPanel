@@ -65,6 +65,7 @@ public final class BroadcastChannelTarget extends EventTarget {
     BroadcastChannelTarget(String name, ScriptContext context, BroadcastHub hub) {
         this.name = name;
         this.context = context;
+        if (context instanceof WorkerScope) ((WorkerScope) context).retainChannel();
         this.hub = hub;
     }
 
