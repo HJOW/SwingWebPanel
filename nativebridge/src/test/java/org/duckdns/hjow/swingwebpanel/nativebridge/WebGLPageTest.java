@@ -2005,6 +2005,34 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Checks linear depth comparisons without the floating color extension.
+     * 실수 색상 확장 없이 깊이 비교의 선형 필터를 검증한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2DepthLinear() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[],p=program(g,'uniform highp sampler2DShadow s;void main(){color=vec4(0.,texture(s,vec3(.5)),0.,1.);}');"
+                    + "var t=g.TEXTURE_2D;g.bindTexture(t,g.createTexture());"
+                    + "g.texImage2D(t,0,g.DEPTH_COMPONENT32F,1,1,0,g.DEPTH_COMPONENT,g.FLOAT,new Float32Array([.5]));"
+                    + "g.texParameteri(t,g.TEXTURE_MIN_FILTER,g.NEAREST_MIPMAP_NEAREST);g.texParameteri(t,g.TEXTURE_MAG_FILTER,g.LINEAR);"
+                    + "g.texParameteri(t,g.TEXTURE_COMPARE_MODE,g.COMPARE_REF_TO_TEXTURE);r.push(pixel(),g.getError());"
+                    + "g.texParameteri(t,g.TEXTURE_COMPARE_FUNC,g.LESS);r.push(pixel(),g.getError());"
+                    + "var sampler=g.createSampler();g.samplerParameteri(sampler,g.TEXTURE_COMPARE_MODE,g.COMPARE_REF_TO_TEXTURE);"
+                    + "g.samplerParameteri(sampler,g.TEXTURE_MIN_FILTER,g.LINEAR);g.bindSampler(0,sampler);r.push(pixel(),g.getError());"
+                    + "g.bindSampler(0,null);g.texParameteri(t,g.TEXTURE_COMPARE_MODE,g.NONE);"
+                    + "program(g,'uniform highp sampler2D s;void main(){color=vec4(texture(s,vec2(.5)).r,0.,0.,1.);}');"
+                    + "r.push(pixel(),g.getError());document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("0.255.0.255,0,0.0.0.255,0,0.255.0.255,0,0.0.0.255,0", result, "DepthLinear");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Checks depth samples and shadow comparisons.
      * 깊이 표본과 그림자 비교를 확인한다.
      * @throws Exception on failure / 실패 시 */

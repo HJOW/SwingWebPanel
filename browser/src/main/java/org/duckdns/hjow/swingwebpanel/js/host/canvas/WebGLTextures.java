@@ -291,8 +291,10 @@ final class WebGLTextures {
         if (first > 12 || first > last) return false;
         Level base = t.levels[first];
         if (base == null || base.width == 0 || base.height == 0 || base.depth == 0) return false;
-        if (((gl.second ? WebGLFormats.fullFloat(base.storage) : base.type == 0x1406) && linear == null
-                || WebGLFormats.integer(base.storage) != 0 || WebGLFormats.depth(base.storage) && compare == 0)
+        // 깊이 비교의 선형 필터는 실수 색상 텍스처 확장과 독립적이다.
+        boolean depth = gl.second && WebGLFormats.depth(base.storage);
+        boolean floating = gl.second ? !depth && WebGLFormats.fullFloat(base.storage) : base.type == 0x1406;
+        if ((floating && linear == null || WebGLFormats.integer(base.storage) != 0 || depth && compare == 0)
                 && (mag != 0x2600 || min != 0x2600 && min != 0x2700)) return false;
         boolean mips = min != 0x2600 && min != 0x2601;
         if (!gl.second && (Integer.bitCount(base.width) != 1 || Integer.bitCount(base.height) != 1)

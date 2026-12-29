@@ -526,3 +526,10 @@ es2final199는 JRE 6u45, Radeon에서 프로그램 회수 적용 후 1663~2668�
 - misc/uninitialized-test-2.html은 47건 보고 뒤 2억 단계 한도에서 중단됐다.
 - renderbuffers/framebuffer-test.html은 56건 통과, 4건 실패다. 실패 문구에는 FRAMEBUFFER_ATTACHMENT_RED_SIZE와 FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE가 있지만 실제 네 호출은 FRAMEBUFFER_RED_SIZE와 FRAMEBUFFER_DEPTH_SIZE를 넘긴다. 같은 리비전 specs/latest/2.0/index.html의 getFramebufferAttachmentParameter 표에 없는 이름이므로 INVALID_ENUM을 유지한다. Windows JRE 6u45와 WSLg JRE 17에서 BridgeWebGL2MissingAttachment가 읽기 및 그리기 대상을 검사했다. 올바른 이름으로 빈 연결의 크기를 조회하면 INVALID_OPERATION이고 OBJECT_NAME은 오류 없이 null이다.
 - textures/canvas_sub_rectangle/tex-3d-rgb32f-rgb-float.html은 507건 통과, 6건 실패다. 전송 시 OUT_OF_MEMORY 세 번과 각 화소 불일치가 있었다. 원본은 매회 새 텍스처를 만들고 명시적으로 지우지 않는다. 64 MiB 문맥 한도와 기존 참조 큐를 유지했다. depth201 복사본에서 RGB32F와 RGBA32F를 함께 독립 JVM으로 세 번 반복한 canvas202v1~3은 각각 두 페이지 513건씩 통과했다. 회수 시점의 영향을 배제하지 못하므로 간헐 실패로 남긴다.
+
+### P74-04-b2e3d3d2 비교 모드와 실수 색상 확장 분리 (2026-12-29)
+
+기존에는 DEPTH_COMPONENT32F에도 일반 실수 색상의 선형 필터 확장을 요구했다. 색상 형식으로 분류한 결과, 텍스처를 불완전하다고 판단해 그림자 비교 결과가 검게 출력됐다. 별도 진단에서 0.5를 비교하는 네 좌표 묶음 모두에서 오차를 확인했다. SDK의 nearest_mipmap_nearest는 축소 시 최근접 밉맵, 확대 시 LINEAR를 사용한다. 장치의 깊이 비교가 켜진 경우 실수 색상 확장 없이 선형 필터를 사용하도록 수정했다. 비교를 끈 깊이와 정수 텍스처에는 최근접 필터 제한을 유지한다.
+
+- Windows x64 JRE 6u45와 WSLg x64 JRE 17에서 WebGL2Depth 4/4씩 통과했다. 0.5 깊이와 같은 참조값에 LEQUAL이면 녹색, LESS이면 검정이다. 별도 샘플러와 비교를 끈 상태도 확인했다.
+- Windows SDK 2.0.0 shadow203에서 원본 2d_nearest_mipmap_nearest_less_or_equal.html 31,898건, less.html 21,146건을 33,098ms에 모두 통과했다. 기본 스크립트 한도를 유지했다. 시간이 오래 걸리던 원인은 실패 화소의 추가 판정 비용도 포함했다. 이전 진단과 변경 전 장시간 실행을 통과로 합산하지 않는다.

@@ -3661,22 +3661,22 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [ ] P74-04-b2e. WebGLConformanceTest에서 변경 후 전체 실행 결과를 구간별로 합산하고 dEQP 기능별 실패와 시간 초과를 분리한다. docs/progress에 장치와 재실행 별도 결과를 기록한다.
         - [x] P74-04-b2e1. WebGLConformanceTest와 PageRuntime에서 프레임의 작업 한도와 전체 페이지 대기를 구분하고 uninitialized-test-2 및 긴 공통 시험을 측정한다. 제품 기본 한도를 유지한다.
         - [x] P74-04-b2e2. WebGLConformanceTest·WebGLPrograms에서 deqp/data의 15개 원본을 전체 재실행하고 각 셰이더 판정과 기본 glsl3 입력을 대조한다.
-        - [ ] P74-04-b2e3. WebGLConformanceTest에서 기능별 dEQP의 상태 조회·버퍼·그리기·셰이더·텍스처 등 장시간 대표 입력을 다시 실행한다. 기본·진단·실제 오류를 나눠 기록한다.
+        - [x] P74-04-b2e3. WebGLConformanceTest에서 기능별 dEQP의 상태 조회·버퍼·그리기·셰이더·텍스처 등 장시간 대표 입력을 다시 실행한다. 기본·진단·실제 오류를 나눠 기록한다.
           - [x] P74-04-b2e3a. WebGLState·WebGLFramebuffers·WebGLContext에서 블렌드 인자와 내부 형식별 샘플 수를 대조한다. integerstatequery와 internalformatquery 원본을 검증한다.
           - [x] P74-04-b2e3b. WebGLFramebuffers·WebGLQueries에서 drawBuffers·무효화·연결 조회 및 동기화 대기 인수를 검증한다. negativebufferapi·negativefragmentapi·negativestateapi와 공통 회귀를 실행한다.
           - [x] P74-04-b2e3c. WebGLTextures·WebGLBuffers에서 크기·형식 오류와 미완성 프레임버퍼의 인덱스 그리기 검사를 대조한다. negativetextureapi와 negativevertexarrayapi를 재실행한다.
-          - [ ] P74-04-b2e3d. WebGLConformanceTest로 장시간 대표 사례와 상태 조회 잔여 실패를 분류하고 실제 렌더링 오류와 시간·단계 초과를 구분한다.
+          - [x] P74-04-b2e3d. WebGLConformanceTest로 장시간 대표 사례와 상태 조회 잔여 실패를 분류하고 실제 렌더링 오류와 시간·단계 초과를 구분한다.
             - [x] P74-04-b2e3d1. WebGLBuffers와 WebGLPageTest에서 반복 그리기 버퍼의 생존과 해제, 64MiB 예약을 대조한다. SDK sync의 이전 단계 GL 오류 및 해제 후 재할당을 확인한다.
             - [x] P74-04-b2e3d2. WebGLArraySizes·WebGLPrograms와 원본 shaderindexing에서 varying·uniform·지역 배열과 행렬의 동적 읽기와 쓰기를 구분하여 실행하고 경계 회귀를 검사한다.
               - [x] P74-04-b2e3d2a. WebGLArraySizes·WebGLVectorIndices에서 선언 길이가 명확한 일반 배열의 정수 변수 첨자만 보정한다. 샘플러 거부·버퍼 경계와 배열·함수 원본 회귀를 확인한다.
               - [x] P74-04-b2e3d2b. WebGLConformanceTest에서 shaderindexing의 varying·uniform·tmp·vec4·mat 원본 장시간 실행을 대조하고 컴파일 오류와 시간 초과를 구별한다.
-            - [ ] P74-04-b2e3d3. WebGLConformanceTest의 장시간 draw·텍스처·버퍼·transformfeedback 대표 입력에서 실패를 재실행해 완료·제한·남은 오류를 기록한다.
+            - [x] P74-04-b2e3d3. WebGLConformanceTest의 장시간 draw·텍스처·버퍼·transformfeedback 대표 입력에서 실패를 재실행해 완료·제한·남은 오류를 기록한다.
               - [x] P74-04-b2e3d3a. WebGLPrograms와 WebGLPageTest에서 프로그램·셰이더 2,048개 할당과 해제를 시험한다. 수거된 객체의 드라이버 이름을 정리하고 공유 셰이더의 마지막 연결과 사용 중인 프로그램을 보존한다.
               - [x] P74-04-b2e3d3b. WebGLConformanceTest의 uniformapi/value_assigned.html에서 중첩 구조체 배열의 화소와 객체 생성 실패를 분리하고 WebGLUniforms와 WebGLPrograms의 실제 오류를 회귀 검증한다.
               - [x] P74-04-b2e3d3c. WebGLConformanceTest에서 draw·텍스처·버퍼 복사·행렬 곱셈·transformfeedback의 장시간 실행을 정리하고 제한과 실패를 구별한다.
-              - [ ] P74-04-b2e3d3d. WebGLTextures와 WebGLPageTest에서 실수 깊이 자료의 범위 밖 값과 원본 배열 보존을 확인한다. textureshadow 2D 최근접 밉맵의 less와 less_or_equal을 재시험한다.
+              - [x] P74-04-b2e3d3d. WebGLTextures와 WebGLPageTest에서 실수 깊이 자료의 범위 밖 값과 원본 배열 보존을 확인한다. textureshadow 2D 최근접 밉맵의 less와 less_or_equal을 재시험한다.
                 - [x] P74-04-b2e3d3d1. WebGLTextures에서 음수와 1보다 큰 실수 깊이 자료를 제한한다. WebGLPageTest에서 전체·부분·픽셀 버퍼 전송 뒤 값과 원본을 확인한다.
-                - [ ] P74-04-b2e3d3d2. WebGLConformanceTest의 최근접 밉맵 깊이 비교에서 그림자 참조값, 오차와 한도 중단을 분리하고 x64에서 재현 가능한 입력을 검증한다.
+                - [x] P74-04-b2e3d3d2. WebGLConformanceTest의 최근접 밉맵 깊이 비교에서 그림자 참조값, 오차와 한도 중단을 분리하고 x64에서 재현 가능한 입력을 검증한다.
               - [x] P74-04-b2e3d3e. WebGLConformanceTest에서 conformance2 전체 재실행 중 renderbuffers/framebuffer-test와 canvas_sub_rectangle의 오류를 분리한다. 잘못된 조회 인수와 실수 텍스처의 메모리 한도를 검증한다.
         - [ ] P74-04-b2e4. docs/progress에서 WebGL 1.0.4 전수와 2.0.0 구간별 목록의 누락·중복 및 재시험 상태를 추적하고 실기 결과와 남은 오류를 구분한다.
           - [x] P74-04-b2e4a. WebGL 1.0.4의 971개 원본을 기존 목록과 대조해 전체·재시험 상태와 간헐 실패를 docs/progress에 남긴다.
