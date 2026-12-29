@@ -28,7 +28,7 @@ GStreamer 1.x 코어와 app 개발 헤더가 필요합니다. 기본값은 `pkg-
 저장소 루트에서 시험용 GStreamer의 `gst-launch-1.0`과 base·good 요소를 사용할 수 있는 셸에서 다음 명령으로 생성합니다. 디코더와 시험 파일은 제품에 포함하지 않습니다.
 
 ```sh
-export GST_PLUGIN_PATH=$LD_LIBRARY_PATH/gstreamer-1.0 GST_REGISTRY=$HOME/.cache/swp-native/test-registry3
+# 저장소 루트에서 실행합니다.
 mkdir -p nativebridge/build/fixtures
 cd nativebridge/build/fixtures
 for codec in vp8 vp9; do

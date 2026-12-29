@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P70-02-b (2026-12-29) ===
+
+현재 작업 번호: P70-02-b
+
+완료한 내용: GStreamer 음성을 48kHz 스테레오 PCM으로 읽고 양 플랫폼에서 SystemVideoSource가 영상·음성 판독기의 수명을 관리하도록 통합했다.
+
+변경 파일: nativebridge의 linux/media.c, 두 SO, NativeBridgeLoader, SystemVideoSource, SystemVideoProvider, 두 OS 시험, README, AGENTS.md, 이 문서.
+
+검증 결과: GCC 15 두 대상 빌드. WSL JRE 17 10건 통과 7건 생략. Opus 무음과 신호 구간, 양방향 탐색과 마지막 프레임, 동시 종료와 다른 판독기 보존 확인. Windows 6u45 두 모듈 14건 통과 3건 생략. sourcecheck 24개 위반 0.
+
+미해결 사항: Linux 공급자 연결 전이며 ARM64와 미설치 디코더는 미검증.
+
+다음 작업 번호: P70-02-c.
+
 === P70-02-a (2026-12-29) ===
 
 현재 작업 번호: P70-02-a
@@ -11276,6 +11290,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P70-02-b | GStreamer 음성을 48kHz 스테레오 PCM으로 읽고 양 플랫폼에서 SystemVideoSource가 영상·음성 판독기의 수명을 관리하도록 통합했다.
 
 - 2026-12-29 | P70-02-a | GStreamer appsrc에서 메모리와 로컬 스풀을 읽고 전용 appsink에서 RGB 프레임을 반환한다.
 

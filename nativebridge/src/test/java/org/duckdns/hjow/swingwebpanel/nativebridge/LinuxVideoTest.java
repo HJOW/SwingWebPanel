@@ -4,6 +4,8 @@ import java.io.DataInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import org.duckdns.hjow.swingwebpanel.testing.Check;
+import org.duckdns.hjow.swingwebpanel.media.MediaException;
+import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 
 /** Exercises local GStreamer pipelines on Linux.
  * Linux에서 로컬 GStreamer 파이프라인을 시험한다. */
@@ -34,6 +36,93 @@ public final class LinuxVideoTest {
         int r = (value >>> 16) & 255;
         int b = value & 255;
         Check.isTrue(red ? r > 220 && b < 30 : b > 220 && r < 30, "RGB " + Integer.toHexString(value));
+    }
+
+    /** Measures a short interval of the stereo PCM output. / 스테레오 PCM의 짧은 구간을 측정한다.
+     * @param frame sample offset / 샘플 위치
+     * @return peak amplitude / 최대 진폭 */
+    private static int peak(long frame) {
+        byte[] block = new byte[480 * 4];
+        Check.equal(0, NativeBridgeLoader.linuxAudio(frame, block), "PCM at " + frame);
+        int peak = 0;
+        // 부호 있는 16비트 샘플의 절댓값을 구한다.
+        for (int i = 0; i < block.length; i += 2) {
+            int sample = (block[i + 1] << 8) | (block[i] & 255);
+            peak = Math.max(peak, Math.abs(sample));
+        }
+        return peak;
+    }
+
+    /** Checks the independent PCM clock, including a seek after the last sample.
+     * 마지막 샘플 뒤의 탐색을 포함해 독립 PCM 시계를 확인한다.
+     * @throws Exception on fixture error / 표본 오류 시 */
+    public void testBridgeLinuxPCM() throws Exception {
+        File file = fixture("pulses-vp8.webm", 2048 | 4 | 64);
+        long[] meta = new long[5];
+        try {
+            Check.equal(0, NativeBridgeLoader.linuxOpen(null, file.getAbsolutePath().getBytes("UTF-8"), meta), "open");
+            Check.equal(48000, (int)meta[3], "rate");
+            Check.equal(2, (int)meta[4], "stereo");
+            Check.isTrue(peak(0) < 100, "starts silent");
+            Check.isTrue(peak(32000) > 5000, "tone");
+            Check.equal(0, NativeBridgeLoader.linuxFrame(15000000L, new int[160 * 96]), "seek picture");
+            Check.isTrue(peak(32480) > 5000, "independent audio");
+            Check.isTrue(peak(76000) < 100, "ends silent");
+            Check.isTrue(peak(95999) < 100, "tail");
+            Check.isTrue(peak(36000) > 5000, "reverse seek");
+            Check.isTrue(NativeBridgeLoader.linuxAudio(0, new byte[3]) < 0, "unaligned");
+        } finally {
+            NativeBridgeLoader.linuxClose();
+        }
+    }
+
+    /** Verifies cancellation and independent audio and video owners.
+     * 취소와 영상·음성 소유자 분리를 검증한다.
+     * @throws Exception on media failure / 미디어 실패 시 */
+    public void testBridgeLinuxClose() throws Exception {
+        File file = fixture("pulses-vp8.webm", 2048 | 4 | 64);
+        MediaData data = MediaData.of(NativeLibraryImage.read(new FileInputStream(file)));
+        final SystemVideoSource first = SystemVideoSource.open(data);
+        SystemVideoSource second = null;
+        try {
+            second = SystemVideoSource.open(data);
+            final java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+            final Throwable[] error = new Throwable[1];
+            Thread reader = new Thread(new Runnable() {
+                public void run() {
+                    try {
+                        first.frameAt(0);
+                        started.countDown();
+                        // 동시 종료와 반복 탐색이 겹치게 한다.
+                        for (int i = 0; i < 50; i++) first.frameAt(i % 2 == 0 ? 1.5 : 0.1);
+                    } catch (MediaException ex) {
+                        if (ex.getKind() != MediaException.Kind.CANCELLED) error[0] = ex;
+                    } catch (Throwable ex) {
+                        error[0] = ex;
+                    }
+                }
+            });
+            reader.start();
+            Check.isTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS), "reader started");
+            first.close();
+            reader.join(5000);
+            Check.isFalse(reader.isAlive(), "reader stopped");
+            Check.isNull(error[0], "expected cancellation");
+            Check.isTrue(second.hasAudio(), "still has audio");
+            Check.equal(160, second.frameAt(1.25).getWidth(), "independent pipeline");
+            second.seekToFrame(second.getFrameCount() - 1);
+            byte[] pcm = new byte[64];
+            Check.equal(4, second.read(pcm, 3, 60), "last frame");
+            Check.equal(-1, second.read(pcm, 3, 60), "end");
+        } finally {
+            first.close();
+            if (second != null) second.close();
+            data.release();
+        }
+        // 전용 작업 스레드의 종료를 확인한다.
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            Check.isFalse(thread.isAlive() && "swingwebpanel-gst-reader".equals(thread.getName()), "worker leaked");
+        }
     }
 
     /** Checks both local file and memory, including repeated reverse seeks.

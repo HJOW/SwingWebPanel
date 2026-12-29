@@ -206,6 +206,12 @@ class NativeBridgeLoader {
      * @return status code / 결과 코드 */
     static native int linuxFrame(long time, int[] pixels);
 
+    /** Reads interleaved stereo samples. / 교차 스테레오 샘플을 읽는다.
+     * @param position first sample frame / 첫 샘플 프레임
+     * @param output whole PCM block / PCM 블록 전체
+     * @return status code / 결과 코드 */
+    static native int linuxAudio(long position, byte[] output);
+
     /** Stops the thread's pipelines. / 현재 스레드의 파이프라인을 종료한다. */
     static native void linuxClose();
 

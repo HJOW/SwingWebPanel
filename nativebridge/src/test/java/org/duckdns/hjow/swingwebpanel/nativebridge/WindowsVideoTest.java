@@ -181,7 +181,7 @@ public final class WindowsVideoTest {
         data[entry] = 'x';
         MediaData unknown = MediaData.of(data);
         try {
-            WindowsVideoSource source = WindowsVideoSource.open(unknown);
+            SystemVideoSource source = SystemVideoSource.open(unknown);
             try {
                 Check.isFalse(source.hasAudio(), "unknown audio must be silent");
                 Check.isTrue((source.frameAt(0).getRGB(80, 48) & 0xff0000) > 0xdc0000, "picture remains available");
@@ -193,7 +193,7 @@ public final class WindowsVideoTest {
         }
         MediaData truncated = MediaData.of(java.util.Arrays.copyOf(data, data.length / 2));
         try {
-            WindowsVideoSource.open(truncated).close();
+            SystemVideoSource.open(truncated).close();
             Check.fail("truncated movie");
         } catch (MediaException failure) {
             Check.equal(MediaException.Kind.CORRUPT, failure.getKind(), "truncated input: " + failure.getMessage());
@@ -213,7 +213,7 @@ public final class WindowsVideoTest {
             byte[] bytes = NativeLibraryImage.read(new FileInputStream(file));
             MediaData data = MediaData.of(bytes);
             try {
-                WindowsVideoSource source = WindowsVideoSource.open(data);
+                SystemVideoSource source = SystemVideoSource.open(data);
                 try {
                     Check.notNull(source.frameAt(0), name);
                     System.out.println("Windows opened " + name);
@@ -235,10 +235,10 @@ public final class WindowsVideoTest {
     public void testBridgeWindowsSources() throws Exception {
         MediaData silent = MediaData.of(NativeLibraryImage.read(new FileInputStream(fixture("colors.mp4"))));
         MediaData sound = MediaData.of(NativeLibraryImage.read(new FileInputStream(fixture("pulses.mp4"))));
-        final WindowsVideoSource one = WindowsVideoSource.open(silent);
-        WindowsVideoSource two = null;
+        final SystemVideoSource one = SystemVideoSource.open(silent);
+        SystemVideoSource two = null;
         try {
-            two = WindowsVideoSource.open(sound);
+            two = SystemVideoSource.open(sound);
             Check.isTrue(two.hasAudio() && !one.hasAudio(), "audio isolation");
             Check.equal(1000, one.getSampleRate(), "silent clock");
             Check.equal(48000, two.getSampleRate(), "audio clock");

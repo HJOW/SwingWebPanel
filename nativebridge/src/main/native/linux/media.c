@@ -19,7 +19,8 @@
     X(gst_element_factory_list_get_elements) X(gst_element_factory_list_filter) \
     X(gst_caps_from_string) X(gst_caps_unref) X(gst_plugin_feature_list_free)
 #define READER_API(X) \
-    X(gst_parse_launch) X(gst_bin_get_by_name) X(g_error_free) \
+    X(gst_parse_launch) X(gst_bin_get_by_name) X(g_error_free) X(gst_element_get_static_pad) \
+    X(gst_sample_get_segment) X(gst_segment_to_stream_time) X(gst_util_uint64_scale_round) \
     X(gst_element_set_state) X(gst_element_query_duration) X(gst_element_seek_simple) \
     X(gst_buffer_new_allocate) X(gst_buffer_map) X(gst_buffer_unmap) X(gst_buffer_unref) \
     X(gst_sample_unref) X(gst_sample_get_caps) X(gst_caps_get_structure) X(gst_structure_get_int) \
@@ -76,7 +77,7 @@ static void discover(void) {
     static const char *types[] = { "video/x-h264", "video/x-h265", "video/x-vp8", "video/x-vp9",
             "video/x-av1", "audio/mpeg,mpegversion=(int)4", "audio/x-opus", "audio/x-vorbis",
             "audio/mpeg,mpegversion=(int)1,layer=(int)3", "audio/x-flac" };
-    int count = available("audioconvert") ? 10 : 5;
+    int count = available("audioconvert") && available("audioresample") ? 10 : 5;
     /* 디코더 이름을 고정하지 않고 해당 코덱의 입력 캡을 비교한다. */
     for (int i = 0; i < count; ++i) {
         if (accepts(list, types[i])) mask |= 1 << i;
@@ -113,7 +114,7 @@ typedef struct {
 
 typedef struct {
     Input input;
-    Reader video;
+    Reader video, audio;
 } Movie;
 
 static __thread Movie *current;
@@ -178,6 +179,7 @@ static void shutdown_reader(Reader *r) {
 
 static void destroy_movie(Movie *movie) {
     if (!movie) return;
+    shutdown_reader(&movie->audio);
     shutdown_reader(&movie->video);
     if (movie->input.fd >= 0) close(movie->input.fd);
     free(movie->input.bytes);
@@ -210,21 +212,25 @@ static int next_sample(Reader *r) {
     r->sample = sample;
     GstBuffer *buffer = api.gst_sample_get_buffer(sample);
     if (!buffer || !GST_BUFFER_PTS_IS_VALID(buffer)) return INVALID;
-    r->start = GST_BUFFER_PTS(buffer);
+    const GstSegment *segment = api.gst_sample_get_segment(sample);
+    r->start = segment ? api.gst_segment_to_stream_time(segment, GST_FORMAT_TIME, GST_BUFFER_PTS(buffer))
+                       : GST_BUFFER_PTS(buffer);
+    if (r->start == GST_CLOCK_TIME_NONE) return INVALID;
     GstClockTime length = GST_BUFFER_DURATION_IS_VALID(buffer) ? GST_BUFFER_DURATION(buffer) : 1;
     if (length >= GST_CLOCK_TIME_NONE - r->start) return INVALID;
     r->end = r->start + length;
     return OK;
 }
 
-static int start_reader(Reader *r, Input *input) {
+static int start_reader(Reader *r, Input *input, int audio) {
     /* 사용자 문자열은 파이프라인에 넣지 않는다. 입력은 반드시 로컬 appsrc 하나다. */
     char description[512];
     snprintf(description, sizeof(description),
-            "appsrc name=src stream-type=random-access ! %s name=d d.video_0 ! "
-            "decodebin ! videoconvert ! video/x-raw,format=BGRx ! "
+            "appsrc name=src stream-type=random-access ! %s name=d d.%s_0 ! decodebin ! %s ! "
             "appsink name=out sync=false max-buffers=3 enable-last-sample=false",
-            input->mp4 ? "qtdemux" : "matroskademux");
+            input->mp4 ? "qtdemux" : "matroskademux", audio ? "audio" : "video",
+            audio ? "audioconvert ! audioresample ! audio/x-raw,format=S16LE,layout=interleaved,channels=2,rate=48000"
+                  : "videoconvert ! video/x-raw,format=BGRx");
     GError *error = NULL;
     r->input = input;
     r->pipeline = api.gst_parse_launch(description, &error);
@@ -244,7 +250,7 @@ static int start_reader(Reader *r, Input *input) {
     if (api.gst_element_set_state(r->pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE)
         return failure(r);
     int status = next_sample(r);
-    if (status != OK) return status;
+    if (status != OK || audio) return status;
     GstCaps *caps = api.gst_sample_get_caps(r->sample);
     const GstStructure *format = caps ? api.gst_caps_get_structure(caps, 0) : NULL;
     if (!format || !api.gst_structure_get_int(format, "width", &r->width)
@@ -293,13 +299,27 @@ JNIEXPORT jint JNICALL LOADER(linuxOpen)(JNIEnv *env, jclass cls, jbyteArray dat
     if (!m) return LIMIT;
     m->input.fd = -1;
     int status = open_input(env, &m->input, data, path);
-    if (status == OK) status = start_reader(&m->video, &m->input);
+    if (status == OK) status = start_reader(&m->video, &m->input, 0);
     if (status != OK) {
         destroy_movie(m);
         return status;
     }
     current = m;
     jlong result[5] = { m->video.width, m->video.height, m->video.duration / 100, 0, 0 };
+    /* 비디오 디먹서가 발견한 오디오 패드가 있을 때만 독립 시계를 연다. */
+    GstElement *demux = api.gst_bin_get_by_name((GstBin *)m->video.pipeline, "d");
+    GstPad *pad = demux ? api.gst_element_get_static_pad(demux, "audio_0") : NULL;
+    if (pad) {
+        api.gst_object_unref(pad);
+        if ((registry & 992) && start_reader(&m->audio, &m->input, 1) == OK) {
+            m->audio.duration = m->video.duration;
+            result[3] = 48000;
+            result[4] = 2;
+        } else {
+            shutdown_reader(&m->audio);
+        }
+    }
+    if (demux) api.gst_object_unref(demux);
     (*env)->SetLongArrayRegion(env, metadata, 0, 5, result);
     return OK;
 }
@@ -343,4 +363,51 @@ JNIEXPORT void JNICALL LOADER(linuxClose)(JNIEnv *env, jclass cls) {
     (void)cls;
     destroy_movie(current);
     current = NULL;
+}
+
+JNIEXPORT jint JNICALL LOADER(linuxAudio)(JNIEnv *env, jclass cls, jlong position, jbyteArray output) {
+    (void)cls;
+    if (!current || !current->audio.pipeline || !output || position < 0) return INVALID;
+    Reader *r = &current->audio;
+    jsize size = (*env)->GetArrayLength(env, output);
+    if (size < 4 || size > 65536 || size % 4) return INVALID;
+    guint64 frame = (guint64)position;
+    GstClockTime target = api.gst_util_uint64_scale_round(frame, GST_SECOND, 48000);
+    if (target >= (guint64)r->duration) return INVALID;
+    /* 같은 판독기에서 먼저 읽던 큐를 유지하되 탐색 시 이전 위치의 버퍼를 폐기한다. */
+    if (target < r->start || (target > r->end && target - r->end > GST_SECOND / 4)) {
+        int status = locate(r, target);
+        if (status != OK) return status;
+    }
+    guint8 block[65536] = { 0 };
+    gsize total = size / 4;
+    gsize done = 0;
+    for (int i = 0; done < total && i < 512; ++i) {
+        guint64 first = api.gst_util_uint64_scale_round(r->start, 48000, GST_SECOND);
+        /* 먼저 끝난 음성이나 타임스탬프 사이의 공백은 무음으로 채운다. */
+        if (first > frame) {
+            gsize gap = MIN(first - frame, total - done);
+            frame += gap;
+            done += gap;
+            if (done == total) break;
+        }
+        GstMapInfo map;
+        GstBuffer *buffer = api.gst_sample_get_buffer(r->sample);
+        if (!api.gst_buffer_map(buffer, &map, GST_MAP_READ)) return INVALID;
+        guint64 skip = frame - first;
+        if (skip < map.size / 4) {
+            gsize take = MIN(map.size / 4 - skip, total - done);
+            memcpy(block + done * 4, map.data + skip * 4, take * 4);
+            done += take;
+            frame += take;
+        }
+        api.gst_buffer_unmap(buffer, &map);
+        if (done < total && next_sample(r) != OK) {
+            if (!api.gst_app_sink_is_eos(r->sink)) return INVALID;
+            done = total;
+        }
+    }
+    if (done != total) return INVALID;
+    (*env)->SetByteArrayRegion(env, output, 0, size, (const jbyte *)block);
+    return OK;
 }

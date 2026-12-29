@@ -97,6 +97,6 @@ final class SystemVideoProvider implements VideoProvider {
 
     /** Opens local bytes without fetching another URL. / 주소를 다시 요청하지 않고 받은 바이트를 연다. */
     public VideoSource open(MediaData encoded) throws MediaException {
-        return WindowsVideoSource.open(encoded);
+        return SystemVideoSource.open(encoded);
     }
 }

@@ -20,9 +20,11 @@ import org.duckdns.hjow.swingwebpanel.media.audio.ByteSourceException;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 import org.duckdns.hjow.swingwebpanel.media.playback.VideoSource;
 
-/** Keeps the COM apartment and both media readers on one worker until close.
- * 닫을 때까지 COM 아파트와 두 미디어 판독기를 한 작업 스레드에서 관리한다. */
-final class WindowsVideoSource implements VideoSource {
+/** Owns the system video and audio readers on one worker until close.
+ * 닫을 때까지 시스템 영상·음성 판독기를 한 작업 스레드에서 관리한다. */
+final class SystemVideoSource implements VideoSource {
+    /** Selects the loaded operating system ABI. / 로딩한 운영체제 ABI를 선택한다. */
+    private static final boolean LINUX = "Linux".equals(System.getProperty("os.name"));
     /** Ticks in one second. / 1초의 미디어 시간 단위 수다. */
     private static final long TICKS = 10000000L;
     /** Protects submission against simultaneous close. / 작업 제출과 닫기 사이의 경합을 막는다. */
@@ -30,7 +32,7 @@ final class WindowsVideoSource implements VideoSource {
     /** Never shared between streams. / 스트림마다 독립적인 소유 스레드다. */
     private final ExecutorService owner = Executors.newSingleThreadExecutor(new ThreadFactory() {
         public Thread newThread(Runnable work) {
-            Thread thread = new Thread(work, "swingwebpanel-mf-reader");
+            Thread thread = new Thread(work, LINUX ? "swingwebpanel-gst-reader" : "swingwebpanel-mf-reader");
             thread.setDaemon(true);
             return thread;
         }
@@ -43,15 +45,15 @@ final class WindowsVideoSource implements VideoSource {
     private long position;
 
     /** Creates a private worker before opening a source. / 소스를 열기 전에 전용 작업자를 만든다. */
-    private WindowsVideoSource() { }
+    private SystemVideoSource() { }
 
     /** Opens only a complete local resource, preserving ownership in the caller.
      * 완성된 지역 리소스만 열고 소유권은 호출자에게 둔다.
      * @param data encoded resource / 인코딩된 리소스
      * @return ready source / 준비한 소스
      * @throws MediaException on invalid or unavailable input / 잘못된 입력 또는 미지원 시 */
-    static WindowsVideoSource open(final MediaData data) throws MediaException {
-        final WindowsVideoSource result = new WindowsVideoSource();
+    static SystemVideoSource open(final MediaData data) throws MediaException {
+        final SystemVideoSource result = new SystemVideoSource();
         boolean success = false;
         try {
             result.call(new Callable<Void>() {
@@ -69,7 +71,7 @@ final class WindowsVideoSource implements VideoSource {
         }
     }
 
-    /** Checks container signatures before passing bytes to Media Foundation.
+    /** Checks container signatures before passing bytes to the system.
      * 미디어 파운데이션에 바이트를 전달하기 전에 컨테이너 표지를 확인한다.
      * @param data original resource / 원본 리소스
      * @throws MediaException on read or format failure / 읽기 또는 형식 오류 시 */
@@ -102,7 +104,9 @@ final class WindowsVideoSource implements VideoSource {
             if (closed || data.isReleased()) {
                 throw cancelled();
             }
-            check(NativeBridgeLoader.windowsOpen(bytes, file == null ? null : file.getAbsolutePath(), meta));
+            String path = file == null ? null : file.getAbsolutePath();
+            check(LINUX ? NativeBridgeLoader.linuxOpen(bytes, path == null ? null : path.getBytes("UTF-8"), meta)
+                    : NativeBridgeLoader.windowsOpen(bytes, path, meta));
             DecodeLimits.DEFAULT.checkImageSize(meta[0], meta[1]);
         } catch (IOException ex) {
             throw new MediaException(data.isReleased() ? Kind.CANCELLED : Kind.ACCESS_FAILED, "Video input unavailable", ex);
@@ -111,8 +115,8 @@ final class WindowsVideoSource implements VideoSource {
         }
     }
 
-    /** Classifies HRESULT failures so only unsupported formats allow a retry.
-     * HRESULT 오류를 분류해 형식 미지원만 재시도를 허용한다.
+    /** Classifies native failures so only unsupported formats allow a retry.
+     * 시스템 오류를 분류해 형식 미지원만 재시도를 허용한다.
      * @param status system result / 시스템 반환값
      * @throws MediaException on failure / 실패 시 */
     private static void check(int status) throws MediaException {
@@ -120,6 +124,13 @@ final class WindowsVideoSource implements VideoSource {
             return;
         }
         Kind kind = Kind.CORRUPT;
+        // Linux의 내부 상태 값은 HRESULT와 구분한다.
+        if (LINUX) {
+            if (status == -1) kind = Kind.UNSUPPORTED_FORMAT;
+            if (status == -3) kind = Kind.ACCESS_FAILED;
+            if (status == -4) kind = Kind.TOO_LARGE;
+            throw new MediaException(kind, "GStreamer reader status " + status);
+        }
         // 지원하지 않는 스트림·미디어 형식 또는 미설치 디코더를 구분한다.
         if (status == 0xc00d36b3 || status == 0xc00d36b4 || status == 0xc00d36c4
                 || status == 0xc00d3e98 || status == 0xc00d5212) {
@@ -208,7 +219,8 @@ final class WindowsVideoSource implements VideoSource {
             byte[] block = call(new Callable<byte[]>() {
                 public byte[] call() throws MediaException {
                     byte[] result = new byte[count];
-                    check(NativeBridgeLoader.windowsAudio(first, result, 0, count));
+                    check(LINUX ? NativeBridgeLoader.linuxAudio(first, result)
+                            : NativeBridgeLoader.windowsAudio(first, result, 0, count));
                     return result;
                 }
             });
@@ -227,7 +239,8 @@ final class WindowsVideoSource implements VideoSource {
             public BufferedImage call() throws MediaException {
                 BufferedImage image = new BufferedImage((int) meta[0], (int) meta[1], BufferedImage.TYPE_INT_RGB);
                 int[] data = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
-                check(NativeBridgeLoader.windowsFrame(target, data));
+                check(LINUX ? NativeBridgeLoader.linuxFrame(target, data)
+                        : NativeBridgeLoader.windowsFrame(target, data));
                 return image;
             }
         });
@@ -241,7 +254,8 @@ final class WindowsVideoSource implements VideoSource {
             closed = true;
             owner.execute(new Runnable() {
                 public void run() {
-                    NativeBridgeLoader.windowsClose();
+                    if (LINUX) NativeBridgeLoader.linuxClose();
+                    else NativeBridgeLoader.windowsClose();
                 }
             });
             owner.shutdown();
