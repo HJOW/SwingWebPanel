@@ -877,7 +877,7 @@ SwingWebPanel 의 공개 API 만으로 만든 Swing 웹 브라우저 응용 프�
 | 기능 | 대상 | 검증 | 상태와 제한 |
 | --- | --- | --- | --- |
 | NB-GL1-CTX | HTML·OffscreenCanvas, 전용 Worker, 속성, clearColor·clear·scissor | WebGLPageTest, GraphicsWindowTest, WorkerCanvasTest | 부분 구현. 기본 색상 버퍼와 모드 선택 확인 |
-| NB-GL1-PROG | WebGLShader·WebGLProgram, 소스, 컴파일·링크·바인딩, 로그, 연결·삭제 | WebGLPrograms, WebGLPageTest.testBridgeWebGLPrograms | 부분 구현. GLSL ES 1.00의 일부만 허용한다. 반복문·매크로·확장 지시문, 64단계 초과 괄호와 긴 소스는 거부한다. |
+| NB-GL1-PROG | WebGLShader·WebGLProgram, 소스, 컴파일·링크·바인딩, 로그, 연결·삭제 | WebGLPrograms, WebGLPageTest.testBridgeWebGLPrograms, testBridgeWebGLShaderBounds | 부분 구현. GLSL ES 1.00의 일부만 허용한다. 반복문·매크로·확장 지시문, 64단계 초과 괄호, 65,523자 초과 소스를 거부한다. 배열 선언과 인덱스는 최대 256의 십진 정수 리터럴로 제한하며 실제 선언 범위는 ES 컴파일러가 검사한다. |
 | NB-GL1-BUF | WebGLBuffer, bufferData·bufferSubData, 정점 속성, drawArrays·drawElements | WebGLBuffers, WebGLPageTest.testBridgeWebGLDraw | 부분 구현. 기본 속성 포인터와 배열 및 8·16비트 인덱스 출력, 범위 검사 확인 |
 | NB-GL1-VAR | WebGLUniformLocation, 활성 변수와 uniform | WebGLUniforms, WebGLPageTest.testBridgeWebGLUniforms | 부분 구현. 활성 변수와 위치 수명, int·vec4·mat4 출력 확인 |
 | NB-GL1-PIX | 텍스처·프레임버퍼·렌더버퍼·픽셀 입력과 출력 | WebGLPixels, WebGLTextures, WebGLFramebuffers, WebGLPageTest | 부분 구현. RGBA8 되읽기·부분 뷰, 2D·큐브 텍스처와 샘플링, DOM 화소의 출처·반전·알파, 버퍼 초기화와 크기 불일치·복원 확인 |

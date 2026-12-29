@@ -306,6 +306,32 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Tests the bounded shader subset before driver compilation.
+     * 드라이버 컴파일 전 셰이더 입력 제한을 검사한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLShaderBounds() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + "var s=g.createShader(g.VERTEX_SHADER);function check(x){g.shaderSource(s,x);g.compileShader(s);"
+                    + "return g.getShaderParameter(s,g.COMPILE_STATUS)?1:g.getShaderInfoLog(s).length?0:2}"
+                    + "function ref(i){return check('uniform vec4 a[2];uniform int j;void main(){gl_Position=a['+i+'];}')}"
+                    + "var good='void main(){gl_Position=vec4(1.);}',r=[ref('1'),ref('2'),ref('j'),ref('9999999999999'),"
+                    + "ref('-1'),ref('0 /* ignored ] */'),check('#define X 1\\n'+good),check('/*'+good),"
+                    + "check('uniform float webgl_test;'+good),check('void main(){(})'),"
+                    + "check(' '.repeat(65536)+good),check(good),g.getError()];document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No accelerated device");
+            }
+            Check.equal("1,0,0,0,0,1,0,0,0,0,0,1,0", result, "shader limits");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Compares two real GPU draws and invalid buffer boundaries.
      * 실제 GPU 그리기 두 방식과 잘못된 버퍼 경계를 대조한다.
      * @throws Exception on failure / 실패 시 */

@@ -122,6 +122,44 @@ final class WebGLPrograms {
         return h;
     }
 
+    /** Limits array declarations and indexing to small decimal constants until
+     * dynamic range analysis is available. The ES compiler also checks the actual declared bounds.
+     * 동적 범위 분석 전까지 배열 선언과 인덱스를 작은 십진 상수로 제한한다. ES 컴파일러도 선언 범위를 검사한다.
+     * @param source comment-free source / 주석을 지운 소스
+     * @return accepted delimiters and indices / 구분자와 인덱스 허용 여부 */
+    private boolean bounded(String source) {
+        char[] stack = new char[64];
+        int depth = 0;
+        int indices = 0;
+        // 주석을 제거한 뒤의 구분자 쌍을 확인하여 서로 다른 종류가 상쇄되지 않게 한다.
+        for (int i = 0; i < source.length(); i++) {
+            char ch = source.charAt(i);
+            if (ch == '(' || ch == '{') {
+                if (depth == stack.length) return false;
+                stack[depth++] = ch == '(' ? ')' : '}';
+            } else if (ch == ')' || ch == '}') {
+                if (depth == 0 || stack[--depth] != ch) return false;
+            } else if (ch == '[') {
+                if (++indices > 512) return false;
+                i++;
+                // 숫자 앞뒤의 공백만 허용한다.
+                while (i < source.length() && source.charAt(i) <= ' ') i++;
+                int start = i;
+                int number = 0;
+                // 드라이버에 큰 배열이나 동적 식을 전달하지 않는다.
+                while (i < source.length() && source.charAt(i) >= '0' && source.charAt(i) <= '9') {
+                    number = number * 10 + source.charAt(i++) - '0';
+                    if (number > 256) return false;
+                }
+                if (start == i || i - start > 1 && source.charAt(start) == '0') return false;
+                // 닫는 괄호까지 식이 이어지면 거부한다.
+                while (i < source.length() && source.charAt(i) <= ' ') i++;
+                if (i >= source.length() || source.charAt(i) != ']') return false;
+            } else if (ch == ']') return false;
+        }
+        return depth == 0;
+    }
+
     /** Compiles a bounded GLSL ES source after stripping comments.
      * 길이를 제한한 GLSL ES에서 주석을 제거한 뒤 컴파일한다.
      * @param shader shader / 셰이더 */
@@ -129,11 +167,10 @@ final class WebGLPrograms {
         shader.compiled = false;
         shader.log = "Source outside supported GLSL ES 1.00 subset";
         String source = shader.source;
-        if (source.length() > 65536) return;
+        if (source.length() > 65536 - 13) return;
         StringBuilder text = new StringBuilder();
         int comment = 0;
         int token = 0;
-        int depth = 0;
         // 줄 번호를 보존하며 주석 속 문자를 드라이버에서 분리한다.
         for (int i = 0; i < source.length(); i++) {
             char c = source.charAt(i);
@@ -153,9 +190,7 @@ final class WebGLPrograms {
             } else if (comment == 0) {
                 if (c < 32 && c != '\t' || c > 126 || c == '\\' || c == '"' || c == '\'') return;
                 token = Character.isLetterOrDigit(c) || c == '_' ? token + 1 : 0;
-                if (c == '(' || c == '{' || c == '[') depth++;
-                if (c == ')' || c == '}' || c == ']') depth--;
-                if (depth > 64 || depth < 0 || token > 256) return;
+                if (token > 256) return;
                 text.append(c);
             }
         }
@@ -163,7 +198,8 @@ final class WebGLPrograms {
         String clean = text.toString().trim();
         // 드라이버에 임의 확장이나 매크로를 넘기지 않는다. 반복문은 별도 검증 전까지 허용하지 않는다.
         if (clean.startsWith("#version 100\n") || clean.startsWith("#version 100\r")) clean = clean.substring(12);
-        if (clean.indexOf('#') >= 0 || java.util.regex.Pattern.compile("\\b(for|while|do|buffer|shared)\\b").matcher(clean).find()) return;
+        if (clean.indexOf('#') >= 0 || !bounded(clean)
+                || java.util.regex.Pattern.compile("\\b(for|while|do|buffer|shared)\\b|\\b_?webgl_").matcher(clean).find()) return;
         shader.compiled = gl.object(2, shader.id, 0, "#version 100\n" + clean) == 1;
         shader.log = gl.log(false, shader.id);
     }
