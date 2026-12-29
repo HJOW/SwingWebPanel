@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d8d4 (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d8d4
+
+완료한 내용: ES 3 하드웨어에서 WebGL 1의 EXT_sRGB 텍스처 및 렌더버퍼와 연결점 색 부호화를 지원한다.
+
+변경 파일: WebGLContext, WebGLFramebuffers, WebGLTextures, surface.c, 네 내장 라이브러리, WebGLPageTest, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: 4 ABI 빌드, Windows JRE 6 BridgeWebGL 40/40, WSLg 17 BridgeWebGLSrgb 1/1. SDK tex111c 7/7, sourcecheck 6파일 위반 0. 전체 textures·reading 167건을 부분 재시험 포함 통과.
+
+미해결 사항: 동시 실행 중 texture-switch-performance의 비교 성능이 0.80배로 한 번 실패했다. 부분 재시험과 단일 실행 결과는 구분한다.
+
+다음 작업 번호: P74-01-a2, P73-05-b5d9c.
+
 === P74-01-a1 (2026-12-29) ===
 
 현재 작업 번호: P74-01-a1
@@ -12536,6 +12550,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d8d4 | ES 3 하드웨어에서 WebGL 1의 EXT_sRGB 텍스처 및 렌더버퍼와 연결점 색 부호화를 지원한다.
 
 - 2026-12-29 | P74-01-a1 | ES 3 하드웨어를 별도 확인해 HTML·OffscreenCanvas에 WebGL 2와 1의 독립 프로토타입 및 배타적 선택을 연결했다. 복원 시 같은 장치 버전을 요청한다.
 

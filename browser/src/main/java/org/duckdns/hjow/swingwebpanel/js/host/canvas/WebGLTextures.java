@@ -121,6 +121,13 @@ final class WebGLTextures {
     private JsObject floating;
     /** Activated float linear sampling extension. / 활성화한 실수 선형 표본 확장이다. */
     private JsObject linear;
+    /** WebGL 1 sRGB storage extension. / WebGL 1 sRGB 저장 확장이다. */
+    private JsObject srgb;
+
+    /** Checks whether sRGB renderbuffer and encoding queries are enabled.
+     * sRGB 렌더버퍼와 색 부호화 조회가 허용되는지 확인한다.
+     * @return true when enabled / 활성화했으면 참 */
+    boolean hasSrgb() { return srgb != null || gl.second && (floatCaps & 4) != 0; }
 
     /** Lists extensions backed by this device. / 이 장치에서 지원하는 확장을 열거한다.
      * @param realm script realm / 스크립트 영역
@@ -131,6 +138,7 @@ final class WebGLTextures {
         names.add(Js.str("OES_vertex_array_object"));
         if ((floatCaps & 1) != 0) names.add(Js.str("OES_texture_float"));
         if ((floatCaps & 2) != 0) names.add(Js.str("OES_texture_float_linear"));
+        if (!gl.second && (floatCaps & 4) != 0) names.add(Js.str("EXT_sRGB"));
         return realm.newArray(names.toArray(new JsValue[names.size()]));
     }
 
@@ -140,6 +148,16 @@ final class WebGLTextures {
      * @param name extension name / 확장 이름
      * @return extension object or null / 확장 객체 또는 null */
     JsValue enable(org.duckdns.hjow.swingwebpanel.js.JsRealm realm, String name) {
+        if (!gl.second && "EXT_sRGB".equalsIgnoreCase(name) && (floatCaps & 4) != 0) {
+            if (srgb == null) {
+                srgb = realm.newObject();
+                srgb.defineData("SRGB_EXT", Js.num(0x8c40), false, true, false);
+                srgb.defineData("SRGB_ALPHA_EXT", Js.num(0x8c42), false, true, false);
+                srgb.defineData("SRGB8_ALPHA8_EXT", Js.num(0x8c43), false, true, false);
+                srgb.defineData("FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING_EXT", Js.num(0x8210), false, true, false);
+            }
+            return srgb;
+        }
         if ("OES_texture_float".equalsIgnoreCase(name) && (floatCaps & 1) != 0) {
             if (floating == null) floating = realm.newObject();
             return floating;
@@ -308,6 +326,11 @@ final class WebGLTextures {
      * @param type element type / 원소 형식
      * @return bytes per pixel or zero / 화소당 바이트 또는 0 */
     private int size(int format, int type) {
+        if (srgb != null && (format == 0x8c40 || format == 0x8c42)) {
+            if (type == 0x1401) return format == 0x8c40 ? 3 : 4;
+            gl.fail(0x502);
+            return 0;
+        }
         if (type == 0x1406 && floating != null) return size(format, 0x1401) * 4;
         if (type == 0x1401) {
             if (format == 0x1908) return 4;
@@ -537,7 +560,9 @@ final class WebGLTextures {
                     image.getWidth(), image.getHeight(), w, h, false, BitmapOps.HIGH);
             image = new CanvasImage(w, h, pixels, true);
         }
-        byte[] bytes = dom ? convert(image, format, type, bpp, DomBridge.targetOf(source, ImageBitmapValue.class) != null)
+        // DOM 입력은 동일한 RGB(A) 성분 순서로 전달하고 장치의 표본 추출 시 선형화한다.
+        int channels = format == 0x8c40 ? 0x1907 : format == 0x8c42 ? 0x1908 : format;
+        byte[] bytes = dom ? convert(image, channels, type, bpp, DomBridge.targetOf(source, ImageBitmapValue.class) != null)
                 : typed(source, w, h, bpp, type, sub);
         // 일부 ES 장치가 ALPHA 실수 저장을 거부하므로 실제 저장은 동일한 (0,0,0,A) 표본을 갖는 RGBA로 한다.
         if (bytes != null && format == 0x1906 && type == 0x1406) {
@@ -608,6 +633,10 @@ final class WebGLTextures {
                 gl.fail(0x501);
                 return;
             }
+        }
+        if (!sub && (format == 0x8c40 || format == 0x8c42)) {
+            gl.fail(0x500);
+            return;
         }
         int stride = size(format, 0x1401);
         if (stride == 0) return;

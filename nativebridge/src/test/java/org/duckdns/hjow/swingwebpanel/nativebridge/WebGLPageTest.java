@@ -1187,6 +1187,37 @@ public final class WebGLPageTest {
             + "function sample(){g.drawArrays(g.TRIANGLES,0,3);var px=new Uint8Array(4);g.readPixels(60,40,1,1,rgba,byteType,px);"
             + "return px.join('.')}";
 
+    /** Verifies sRGB texture decoding and texture and renderbuffer attachment encodings.
+     * sRGB 텍스처 복호와 텍스처·렌더버퍼 연결점의 색 부호화를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLSrgb() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + SAMPLER
+                    + "var r=[],u=new Uint8Array([127,127,127,255]),f=g.FRAMEBUFFER,rb=g.RENDERBUFFER,slot=g.COLOR_ATTACHMENT0;"
+                    + "g.texImage2D(t,0,0x8c42,1,1,0,0x8c42,byteType,u);r.push(g.getError());"
+                    + "var e=g.getExtension('EXT_sRGB');if(!e)document.title='unsupported:'+r;else{"
+                    + "r.push(e===g.getExtension('ext_srgb'));var fmt=e.SRGB_ALPHA_EXT;"
+                    + "g.texImage2D(t,0,fmt,1,1,0,fmt,byteType,u);r.push(sample());"
+                    + "g.texSubImage2D(t,0,0,0,1,1,fmt,byteType,new Uint8Array([0,255,0,255]));r.push(sample());"
+                    + "g.bindFramebuffer(f,g.createFramebuffer());g.framebufferTexture2D(f,slot,t,k,0);"
+                    + "function check(){r.push(g.checkFramebufferStatus(f)===g.FRAMEBUFFER_COMPLETE,"
+                    + "g.getFramebufferAttachmentParameter(f,slot,e.FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING_EXT)===e.SRGB_EXT)}"
+                    + "check();var b=g.createRenderbuffer();g.bindRenderbuffer(rb,b);g.renderbufferStorage(rb,e.SRGB8_ALPHA8_EXT,2,2);"
+                    + "g.framebufferRenderbuffer(f,slot,rb,b);check();r.push(g.getError());document.title=r.join(',')}}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No GPU");
+            if ("unsupported:1280".equals(result)) Check.skip("No sRGB storage");
+            Check.equal("1280,true,54.54.54.255,0.255.0.255,true,true,true,true,0", result, "sRGB");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Verifies separately allocated cube faces and partial updates after completion.
      * 개별 할당한 큐브 면과 완성된 뒤의 부분 갱신을 확인한다.
      * @throws Exception on failure / 실패 시 */

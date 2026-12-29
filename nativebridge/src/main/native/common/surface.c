@@ -71,7 +71,7 @@
 typedef struct {
     GL_API(FIELD)
     unsigned fbo, texture, auxiliary, userFbo, userRb;
-    int depth, stencil, opaque, floatCaps;
+    int depth, stencil, opaque, textureCaps;
     unsigned char write[4], depthWrite;
     unsigned frontWrite, backWrite;
     float clearDepth;
@@ -148,8 +148,8 @@ static const char *configure(Surface *s, int major, char *info, size_t count) {
         return "Insufficient OpenGL ES version";
     const char *extensions = (const char *)s->GetString(0x1f03);
     if (version[10] >= '3' || advertises(extensions, "GL_OES_texture_float")) {
-        s->floatCaps = 1;
-        if (advertises(extensions, "GL_OES_texture_float_linear")) s->floatCaps |= 2;
+        s->textureCaps = 1;
+        if (advertises(extensions, "GL_OES_texture_float_linear")) s->textureCaps |= 2;
     }
     s->GetIntegerv(0x8869, &s->attributes);
     if (s->attributes < 8) return "Insufficient vertex attributes";
@@ -162,6 +162,7 @@ static const char *configure(Surface *s, int major, char *info, size_t count) {
     s->depthWrite = 1;
     s->clearDepth = 1;
     s->PixelStorei(0x0cf5, 1);
+    if (version[10] >= '3') s->textureCaps |= 4;
     s->GenTextures(1, &s->texture);
     s->BindTexture(TEXTURE_2D, s->texture);
     s->TexParameteri(TEXTURE_2D, 0x2801, 0x2600);
@@ -475,10 +476,17 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
     if (target != TEXTURE_2D && (target < 0x8515 || target > 0x851a)) return 0x0500;
     if (level < 0 || level > 12 || x < 0 || y < 0 || w < 0 || h < 0
             || w > (4096 >> level) || h > (4096 >> level) || x > 4096 - w || y > 4096 - h) return 0x0501;
+    /* ES 3은 sRGB 저장 형식과 선형 입력 성분의 열거값을 구분한다. */
+    unsigned storage = format;
+    if (format == 0x8c40 || format == 0x8c42) {
+        if (!(s->textureCaps & 4) || type != UNSIGNED_BYTE) return 0x0500;
+        storage = format == 0x8c40 ? 0x8c41 : 0x8c43;
+        format = format == 0x8c40 ? 0x1907 : RGBA;
+    }
     int size = format == RGBA ? 4 : format == 0x1907 ? 3 : format == 0x190a ? 2
             : (format == 0x1906 || format == 0x1909) ? 1 : 0;
     if (!size) return 0x0500;
-    if (type == 0x1406 && (s->floatCaps & 1)) {
+    if (type == 0x1406 && (s->textureCaps & 1)) {
         size *= 4;
         if ((int64_t)w * h * 16 > 67108864) return 0x0505;
     } else if (type != UNSIGNED_BYTE) {
@@ -494,7 +502,7 @@ static int uploadTexture(JNIEnv *env, Surface *s, int sub, const jint *v, jbyteA
     jbyte *bytes = length ? (*env)->GetByteArrayElements(env, data, NULL) : NULL;
     if (length && !bytes) return -1;
     if (sub) s->TexSubImage2D(target, level, x, y, w, h, format, type, bytes);
-    else s->TexImage2D(target, level, (int)format, w, h, 0, format, type, bytes);
+    else s->TexImage2D(target, level, (int)storage, w, h, 0, format, type, bytes);
     if (bytes) (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
     return (int)s->GetError();
 }
@@ -505,6 +513,10 @@ static int allocateRenderbuffer(Surface *s, unsigned format, int width, int heig
     if (!s->userRb) return 0x0502;
     if (width < 0 || height < 0 || width > 4096 || height > 4096) return 0x0501;
     switch (format) {
+        case 0x8c43:
+            if (!(s->textureCaps & 4)) return 0x0500;
+            point = COLOR_ATTACHMENT0;
+            break;
         case 0x8056: case 0x8057: case 0x8d62: point = COLOR_ATTACHMENT0; break;
         case 0x81a5: point = DEPTH_ATTACHMENT; break;
         case 0x8d48: point = STENCIL_ATTACHMENT; break;
@@ -802,7 +814,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             s->VertexAttrib4f(object, realValue(v[1]), realValue(v[2]), realValue(v[3]), realValue(v[4]));
             break;
         case 106:
-            result = s->floatCaps;
+            result = s->textureCaps;
             break;
         case 105:
             /* 화면에 합성한 기본 버퍼만 지우고 사용자 바인딩과 쓰기 상태를 유지한다. */

@@ -3505,7 +3505,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
                   - [x] P73-05-b5d7d3b3b. WebGLPreprocessor의 #if·#elif에 제한된 정수식 계산을 적용한다. dEQP 단항·이항 우선순위, 단락 평가, 정의되지 않은 이름과 잘못된 지시문을 검사한다.
                   - [x] P73-05-b5d7d3b3c. 남은 지시문과 원본 전처리기 전체를 재실행하고 실패한 입력과 잔여 제약을 기록한다.
                 - [x] P73-05-b5d7d3b4. 원본 OGLES와 dEQP 전 범위에서 종료 통지와 실패·건너뜀·시간 초과를 재집계해 기록한다.
-        - [ ] P73-05-b5d8. `WebGLTextures`, `WebGLPixels`에서 textures·reading 영역의 DOM 입력, 자료형과 복사·되읽기를 검증한다. 소스별 원본 화소와 대조한다.
+        - [x] P73-05-b5d8. `WebGLTextures`, `WebGLPixels`에서 textures·reading 영역의 DOM 입력, 자료형과 복사·되읽기를 검증한다. 소스별 원본 화소와 대조한다.
           - [x] P73-05-b5d8a. OffscreenBindings·CanvasImage·WebGLTextures에서 ImageBitmap 생성 시 방향과 알파 처리 옵션을 보존한다. Worker 전송과 다섯 소스별 텍스처 시험에서 픽셀 저장 상태가 중복 적용되지 않아야 한다.
           - [x] P73-05-b5d8b. WebGLTextures·WebGLPixels의 배열과 DOM 업로드 형식, 감마·패킹·크기·큐브맵·프레임버퍼 상태를 원본과 대조한다.
             - [x] P73-05-b5d8b1. WebGLTextures에서 Uint8ClampedArray와 RGBA 4444·5551을 포함한 배열 형식별 선곱과 행 정렬을 대조한다. 원본 자료 보존과 업로드 결과를 검증한다.
@@ -3522,8 +3522,8 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
                   - [x] P73-05-b5d8c2c2a. WebmFile에서 AlphaMode와 추가 블록 ID 1의 바이트 범위를 개별 표본에 연결한다. 짧은 요소와 잘못된 ID가 다른 표본에 영향을 주지 않는지 검사한다.
                   - [x] P73-05-b5d8c2c2b. 알파를 버리는 시스템 출력에서는 투명 VP8을 미지원으로 구분하고 P71 선택 정책으로 video 모듈에 전달한다. WebmVp8Video에서 독립 알파 디코더를 같은 시각으로 이동하여 원본 투명 화소와 일반 WebM 회귀를 확인한다.
             - [x] P73-05-b5d8c3. Canvas와 WebGL Canvas의 대형 업로드 원본에서 최종 완료 통지를 재검증한다.
-          - [ ] P73-05-b5d8d. readPixels의 범위 밖과 정렬, 형식·자료형별 결과를 원본과 대조하고 textures·reading 전 범위를 재실행한다.
-            - [ ] P73-05-b5d8d4. WebGLTextures·WebGLFramebuffers와 surface.c에 ES 3 기반 EXT_sRGB 형식과 연결점 조회를 추가하고 1.0의 texture-srgb-upload에서 배열·비디오 표본을 대조한다.
+          - [x] P73-05-b5d8d. readPixels의 범위 밖과 정렬, 형식·자료형별 결과를 원본과 대조하고 textures·reading 전 범위를 재실행한다.
+            - [x] P73-05-b5d8d4. WebGLTextures·WebGLFramebuffers와 surface.c에 ES 3 기반 EXT_sRGB 형식과 연결점 조회를 추가하고 1.0의 texture-srgb-upload에서 배열·비디오 표본을 대조한다.
             - [x] P73-05-b5d8d1. WebGLPixels.read의 교차 영역만 복사하고 대상 배열의 나머지 성분과 패딩을 보존한다. 스크립트에서 음수 좌표·완전 이탈·큰 정수와 0 크기를 검사한다.
             - [x] P73-05-b5d8d2. CanvasGraphics·WebGLContext의 연속 draw에서 화면 게시를 합치고 동기 복사·보존·초기화·폐기 시점과 실제 Swing 출력을 확인한다. 원본 read-pixels-test와 many-draw-calls를 다시 실행한다.
             - [x] P73-05-b5d8d3. 전체 textures·reading 결과와 남은 차이를 기록한다.

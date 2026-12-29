@@ -132,7 +132,7 @@ final class WebGLFramebuffers {
             // 실수 텍스처의 색 출력 확장은 별도이며 현재는 표본 읽기만 지원한다.
             if (l.type == 0x1406) return 0x8cd6;
             int f = l.format;
-            if (i == 0 && f != 0x1908 && f != 0x1907 && f != 0x8056 && f != 0x8057 && f != 0x8d62) return 0x8cd6;
+            if (i == 0 && f != 0x1908 && f != 0x1907 && f != 0x8056 && f != 0x8057 && f != 0x8d62 && f != 0x8c42 && f != 0x8c43) return 0x8cd6;
             if (i != 0 && f != (i == 1 ? 0x81a5 : i == 2 ? 0x8d48 : 0x84f9)) return 0x8cd6;
             if (i != 0 && ++auxiliary > 1) return 0x8cdd;
             if (base != null && (base.width != l.width || base.height != l.height)) return 0x8cd9;
@@ -239,6 +239,7 @@ final class WebGLFramebuffers {
         int format = Ops.toInt32(args[1]), w = Ops.toInt32(args[2]), h = Ops.toInt32(args[3]);
         int limit = Math.min(4096, gl.object(73, 0x84e8, 0, null));
         if (render == null) gl.fail(0x502);
+        else if (format == 0x8c43 && !textures.hasSrgb()) gl.fail(0x500);
         else if (w < 0 || h < 0 || w > limit || h > limit) gl.fail(0x501);
         else {
             int total = bytes + 4 * (w * h - render.level.width * render.level.height);
@@ -266,6 +267,11 @@ final class WebGLFramebuffers {
             if (key == 0x8cd0) return Js.num(o == null ? 0 : o instanceof Texture ? 0x1702 : 0x8d41);
             if (o == null) gl.fail(0x500);
             else if (key == 0x8cd1) return o;
+            else if (key == 0x8210 && textures.hasSrgb()) {
+                Level attached = level(slot);
+                int format = attached == null ? 0 : attached.format;
+                return Js.num(format == 0x8c40 || format == 0x8c42 || format == 0x8c43 ? 0x8c40 : 0x2601);
+            }
             else if (o instanceof Texture && key == 0x8cd2) return Js.num(0);
             else if (o instanceof Texture && key == 0x8cd3) return Js.num(frame.face == 0xde1 ? 0 : frame.face);
             else gl.fail(0x500);

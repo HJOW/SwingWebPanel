@@ -205,7 +205,11 @@ final class WebGLContext {
      * @return ready device or null / 준비된 장치 또는 null */
     private static Surface open(CanvasSurface canvas, Attributes a, boolean second) {
         if (!canvas.scalable()) return null;
-        Surface device = NativeBridges.openGraphics(true, second ? 3 : 2, canvas.drawingWidth(), canvas.drawingHeight());
+        // ES 3 장치에서는 WebGL 1의 sRGB 저장도 하드웨어로 처리한다.
+        Surface device = NativeBridges.openGraphics(true, second || supported(3) ? 3 : 2, canvas.drawingWidth(), canvas.drawingHeight());
+        if (device == null && !second && supported(3)) {
+            device = NativeBridges.openGraphics(true, 2, canvas.drawingWidth(), canvas.drawingHeight());
+        }
         if (device == null) return null;
         if (device.command(60, new int[] { a.depth ? 1 : 0, a.stencil ? 1 : 0, a.alpha ? 0 : 1 }, null, null) != 0) {
             device.close();
@@ -682,7 +686,8 @@ final class WebGLContext {
         if ("getExtension".equals(name)) {
             String ext = Ops.toString(args[0]);
             if ("OES_vertex_array_object".equalsIgnoreCase(ext) && ext.matches("[a-zA-Z_]+")) return buffers.arrays(bridge);
-            if (ext.regionMatches(true, 0, "OES_texture_", 0, 12) && ext.matches("[a-zA-Z_]+")) return textures.enable(r, ext);
+            if ((ext.regionMatches(true, 0, "OES_texture_", 0, 12) || "EXT_sRGB".equalsIgnoreCase(ext))
+                    && ext.matches("[a-zA-Z_]+")) return textures.enable(r, ext);
             return extension(r, ext);
         }
         if ("clearColor".equals(name)) {

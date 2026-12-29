@@ -335,3 +335,7 @@ Windows JRE 6u45에서 동일 리비전 dEQP preprocessor의 실패가 매크로
 ### P73-05-b5d8d3 텍스처와 화소 읽기 전체 실행
 
 2026-12-29 Windows JRE 6u45, AMD Radeon, 위와 같은 모듈 및 quiet·video 옵션으로 `conformance/(textures|reading)/` 167페이지를 120초 한도로 검사했다. textures106은 165페이지 통과(37,471개 검사), 1페이지 실패, 1페이지 시간 초과였다. tex-image-and-sub-image-2d-with-array-buffer-view는 스크립트 작업당 10초 제한에 걸렸고 같은 코드로 다시 실행한 array106은 8,082개 검사를 통과했다. texture-srgb-upload는 비디오를 실제 재생할 때 WebGL2RenderingContext 상수를 읽다가 중단돼 P74에서 다시 대조한다. 비디오 비활성 시의 조기 성공과 구분한다.
+
+### P73-05-b5d8d4 sRGB 텍스처
+
+고정한 WebGL ZIP의 extensions/EXT_sRGB/extension.xml을 기준으로 ES 3에 실제로 연결된 WebGL 1 컨텍스트에서만 EXT_sRGB를 노출한다. ES 3 가속이 가능하면 1.0에도 그 장치를 우선 사용하고, 열 수 없을 때는 ES 2로 다시 시도한다. Windows와 WSLg에서 회색 127이 54로 선형화되고 부분 업로드와 렌더버퍼·텍스처의 연결점 부호화가 일치했다. Windows tex111c 7페이지 전부 통과, texture-srgb-upload 7개, 투명 영상 242개, 배열 8,082개 포함. 텍스처 전환 성능 검사는 srgb111b에서 0.80배로 실패해 별도 재실행에서 통과했다. 원본 textures·reading 167건은 106 실행과 후속 보완을 합쳐 모두 한 번 이상 통과했으며 단일 전체 실행 결과와 구분한다.
