@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-03-b3b (2026-12-29) ===
+
+현재 작업 번호: P74-03-b3b
+
+완료한 내용: 3D·배열·정수·비교 샘플러, 다른 문맥의 객체와 기본/최대 단계 설정을 원본으로 대조해 기능 표와 재현 명령을 갱신했다.
+
+변경 파일: docs/FEATURE_MATRIX.md, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: Windows 6u45 Khronos 2.0.1 sam157 6/6. incompatible-texture-type-for-sampler 5468건, samplers 158건, multi-context 5건, drawing 6건, sampler-uniforms 107건, immutable-tex-render-feedback 3265건 통과.
+
+미해결 사항: ARM64 실기 및 전체 적합성 검증 미완료.
+
+다음 작업 번호: P74-03-c1a.
+
 === P74-03-b3a (2026-12-29) ===
 
 현재 작업 번호: P74-03-b3a
@@ -13194,6 +13208,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-03-b3b | 3D·배열·정수·비교 샘플러, 다른 문맥의 객체와 기본/최대 단계 설정을 원본으로 대조해 기능 표와 재현 명령을 갱신했다.
 
 - 2026-12-29 | P74-03-b3a | WebGLSampler 객체 수명과 단위별 필터·깊이 비교 설정을 구현했다. 샘플러와 텍스처의 소수 세부 단계 설정, 문맥 복원 후 기존 객체 거부를 검증했다.
 

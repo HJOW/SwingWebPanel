@@ -378,3 +378,15 @@ D3D12에서 점을 기록할 때 화면 출력이 필요하면 본래 점을 먼
 고정 SDK ZIP의 `sdk/tests/resources/npot-video-1920x1080.mp4`는 Windows x64 Media Foundation에서 최초 형식 1920×1080, 첫 출력 형식 1920×1088, 유효 영역 1920×1080을 보고했다. 저장 높이를 표시 높이로 해석해 0xc00d36b4로 열기를 거부했던 경우다. [Microsoft의 MF_MT_MINIMUM_DISPLAY_APERTURE 설명](https://learn.microsoft.com/en-us/windows/win32/medfound/mf-mt-minimum-display-aperture-attribute)(2026-12-29 tools/webfetch, JRE 25 조회)에 따라 유효 사각형과 실제 행 간격·저장 높이를 구분한다. 영역의 정수 경계를 확인하고 음수 보폭과 P010의 색차 시작을 저장 높이 기준으로 계산한다. 소수점 오프셋 및 P010의 홀수 경계는 지원하지 않는다.
 
 JRE 6u45의 `-Dswp.khronos.zip=build/khronos/webgl.zip -Dswp.test.filter=WindowsNpot` 판독 시험과 Khronos 2.0.1 `npot-video-sizing` 원본이 모두 통과했다. 후자는 HTML 영상에서 WebGL 텍스처로 전송한 높이를 검사한다.
+
+### WebGL 2 텍스처와 샘플러 (2026-12-29)
+
+위에 고정한 Khronos SDK ZIP의 2.0.1 목록에서 아래 필터를 각각 사용했다. Windows x64 6u45의 `WebGLConformanceTest`에 `-Dswp.khronos.version=2.0.1 -Dswp.khronos.ms=30000`과 `-Dswp.khronos.cases=<필터>`를 지정했다. 각 결과의 기준 커밋이 다르고 일부 페이지가 겹치므로 합산하지 않는다.
+
+| 커밋 | 필터 | 결과 |
+| --- | --- | --- |
+| 20261229-154 | `tex-unpack-params\|framebuffer-texture-layer\|textures/canvas/tex-3d-rgba8-rgba-unsigned_byte` | 5/5 |
+| 20261229-156 | `conformance2/textures/misc/(tex-storage\|immutable-tex-render-feedback\|copy-texture)` | 10/10 |
+| 20261229-157 | `conformance2/samplers/\|incompatible-texture-type-for-sampler\|immutable-tex-render-feedback\|sampler-uniforms` | 6/6. 샘플러 형식과 텍스처 조합 5468건 포함 |
+
+Windows에서 1×1×2 배열은 추가 밉 단계가 없는데도 생성 명령을 보낸 직후 10회 중 6회 JVM이 종료됐다. 차원을 줄일 수 없는 경우에 입력 검증만 수행한 뒤 같은 두 시험을 15개 프로세스에서 실행해 30회 통과했다. Windows x64 및 WSLg x64의 `BridgeWebGL2`는 157 기준 각각 44개를 통과했다. ARM64와 다른 GPU는 실기 결과가 없다. 텍스처의 가변 단계를 재정의하면서 읽기 영역을 벗어나는 동일 객체 복사는 RGBA8 일부 사례만 확인했다.

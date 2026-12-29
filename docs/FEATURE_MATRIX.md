@@ -899,3 +899,5 @@ SwingWebPanel 의 공개 API 만으로 만든 Swing 웹 브라우저 응용 프�
 | NB-GL2-VERT | 정점 배열, 정수·반정밀도·압축 입력, 인스턴스와 범위 그리기 | WebGLBuffers, WebGLPageTest | 부분 구현. 정점 속성은 최대 16개, 버퍼 저장소 합계 64 MiB |
 | NB-GL2-BUF | 복사·되읽기, 색인 구간과 uniform 블록 | WebGLBuffers, WebGLPrograms, WebGLUniforms | 부분 구현. 블록당 256 KiB, 최대 256슬롯. [Khronos 선택 시험](progress/nativebridge.md) |
 | NB-GL2-TF | 변환 피드백, 출력 목록과 형식, 일시정지 및 복수 객체 | WebGLBuffers, WebGLPrograms, surface.c, WebGLPageTest | 부분 구현. 그리기마다 GPU 결과를 회수한다. [WSL D3D12의 점 기록 처리](progress/nativebridge.md). 질의·픽셀 버퍼·동기화 조합 미완료 |
+| NB-GL2-PIX | 행·층과 버퍼 오프셋, 정수 및 깊이·스텐실, 읽기와 부분 갱신 | WebGLPixels, WebGLFormats, WebGLTextures, WebGLFramebuffers | 부분 구현. 읽기 대상과 그리기 대상의 분리, 다중 출력은 별도 검증 대상 |
+| NB-GL2-TEX | 3D·배열·불변 텍스처와 층 복사, 샘플러·비교 모드 | WebGLTextures, WebGLSamplers, surface.c, WebGLPageTest | 부분 구현. 텍스처 총 예약 64 MiB, 변 길이 최대 4096, 장치 한도 추가 적용. [조합 검증](progress/nativebridge.md) |
