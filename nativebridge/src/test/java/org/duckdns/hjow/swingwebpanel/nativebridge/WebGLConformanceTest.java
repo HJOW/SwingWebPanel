@@ -30,6 +30,38 @@ public final class WebGLConformanceTest implements TestHttpServer.Handler {
     /** Creates a suite. / 시험 모음을 만든다. */
     public WebGLConformanceTest() { }
 
+    /** Checks the original NPOT video through the system reader before the browser test.
+     * 브라우저 시험 전에 원본 비거듭제곱 영상을 시스템 판독기로 확인한다.
+     * @throws Exception on decoding failure / 복호 실패 시 */
+    public void testBridgeWindowsNpot() throws Exception {
+        String path = System.getProperty("swp.khronos.zip");
+        if (path == null || !System.getProperty("os.name").startsWith("Windows ")) Check.skip("Requires SDK and Windows");
+        Check.isNull(new SystemBridge().initialize(), "JNI ready");
+        sdk = new ZipFile(path);
+        byte[] movie;
+        try {
+            movie = read("tests/resources/npot-video-1920x1080.mp4");
+        } finally {
+            sdk.close();
+        }
+        org.duckdns.hjow.swingwebpanel.media.audio.MediaData data =
+                org.duckdns.hjow.swingwebpanel.media.audio.MediaData.of(movie);
+        try {
+            SystemVideoSource source = SystemVideoSource.open(data);
+            try {
+                java.awt.image.BufferedImage frame = source.frameAt(0);
+                Check.equal(1920, frame.getWidth(), "video width");
+                Check.equal(1080, frame.getHeight(), "video height");
+            } finally {
+                source.close();
+            }
+        } finally {
+            data.release();
+        }
+    }
+
+
+
     /** Reads one entry without extracting filesystem paths. / 파일 경로를 풀지 않고 항목 하나를 읽는다.
      * @param path relative SDK path / SDK 상대 경로
      * @return bytes or null / 바이트 또는 null

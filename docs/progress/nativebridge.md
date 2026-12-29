@@ -372,3 +372,9 @@ WebGLPageTest의 `BridgeWebGL2` 계열은 브리지의 ES 3 가속 컨텍스트�
 WSLg x64의 Mesa 26.0.8 D3D12에서 gl_PointSize를 출력하는 점을 기록할 때 vec2의 순서가 반복 실행마다 달라졌다. glFinish와 출력 바인딩 해제로는 해결되지 않았다. 동일한 셰이더의 선 출력은 일치했다. 2026-12-29에 tools/webfetch(JRE 25)로 [Mesa 26.0.8의 셰이더 선택](https://raw.githubusercontent.com/chaotic-cx/mesa-mirror/mesa-26.0.8/src/gallium/drivers/d3d12/d3d12_compiler.cpp)과 [출력 대상 선택](https://raw.githubusercontent.com/chaotic-cx/mesa-mirror/mesa-26.0.8/src/gallium/drivers/d3d12/d3d12_draw.cpp)을 확인했다. 점의 확장 여부에 따라 다른 경로가 있음을 참고했다.
 
 D3D12에서 점을 기록할 때 화면 출력이 필요하면 본래 점을 먼저 그린다. 기록은 래스터화를 끄고 같은 정점 셰이더의 선 끝점 순으로 얻는다. 홀수 정점의 짝에 필요한 비공개 입력 패딩은 0으로 채우고 인스턴스마다 추가된 출력은 버린다. 이때 별도 그리기와 임시 저장소 비용이 든다. 드라이버 종류와 무관하게 출력은 그리기마다 즉시 회수한다. 큰 버퍼와 잦은 기록의 처리량은 미측정이다.
+
+### Windows MP4 표시 영역 (2026-12-29)
+
+고정 SDK ZIP의 `sdk/tests/resources/npot-video-1920x1080.mp4`는 Windows x64 Media Foundation에서 최초 형식 1920×1080, 첫 출력 형식 1920×1088, 유효 영역 1920×1080을 보고했다. 저장 높이를 표시 높이로 해석해 0xc00d36b4로 열기를 거부했던 경우다. [Microsoft의 MF_MT_MINIMUM_DISPLAY_APERTURE 설명](https://learn.microsoft.com/en-us/windows/win32/medfound/mf-mt-minimum-display-aperture-attribute)(2026-12-29 tools/webfetch, JRE 25 조회)에 따라 유효 사각형과 실제 행 간격·저장 높이를 구분한다. 영역의 정수 경계를 확인하고 음수 보폭과 P010의 색차 시작을 저장 높이 기준으로 계산한다. 소수점 오프셋 및 P010의 홀수 경계는 지원하지 않는다.
+
+JRE 6u45의 `-Dswp.khronos.zip=build/khronos/webgl.zip -Dswp.test.filter=WindowsNpot` 판독 시험과 Khronos 2.0.1 `npot-video-sizing` 원본이 모두 통과했다. 후자는 HTML 영상에서 WebGL 텍스처로 전송한 높이를 검사한다.

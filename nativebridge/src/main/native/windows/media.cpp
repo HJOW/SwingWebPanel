@@ -118,6 +118,8 @@ class Movie {
     LONGLONG start = -1;
     LONGLONG end = -1;
     LONG stride = 0;
+    /** Coded frame height and visible origin. / 저장 프레임 높이와 유효 영상 시작점이다. */
+    UINT32 rows = 0, left = 0, top = 0;
     bool tenBit = false;
     bool bt709 = true;
     bool full = false;
@@ -207,8 +209,9 @@ class Movie {
     /** Converts system-decoded P010 samples using the SDR display matrix.
      * 시스템이 복호한 P010 표본을 SDR 표시 행렬로 변환한다. */
     HRESULT convertP010(JNIEnv *env, jintArray output, const BYTE *base, DWORD size) {
-        if (UINT64(stride) * (height + height / 2) > size) return MF_E_BUFFERTOOSMALL;
-        const BYTE *uv = base + UINT64(stride) * height;
+        if (UINT64(stride) * (rows + rows / 2) > size) return MF_E_BUFFERTOOSMALL;
+        const BYTE *uv = base + UINT64(stride) * (rows + top / 2) + left * 2;
+        base += UINT64(stride) * top + left * 2;
         const double kr = bt709 ? 0.2126 : 0.299;
         const double kb = bt709 ? 0.0722 : 0.114;
         jint *out = new (std::nothrow) jint[width];
@@ -277,7 +280,25 @@ class Movie {
         LONG minimum = LONG(width * (tenBit ? 2 : 4));
         stride = SUCCEEDED(format->GetUINT32(MF_MT_DEFAULT_STRIDE, &row)) ? LONG(row) : minimum;
         if (stride == LONG_MIN || labs(stride) < minimum) return MF_E_INVALIDMEDIATYPE;
-        if (tenBit && (stride < 0 || (width | height | stride) % 2 != 0)) return MF_E_INVALIDMEDIATYPE;
+        rows = height;
+        left = top = 0;
+        MFVideoArea area = {};
+        UINT32 actual = 0;
+        HRESULT aperture = format->GetBlob(MF_MT_MINIMUM_DISPLAY_APERTURE,
+                reinterpret_cast<UINT8 *>(&area), sizeof(area), &actual);
+        // 디코더의 정렬 패딩이 달라져도 표시할 영역이 같으면 같은 해상도다.
+        if (SUCCEEDED(aperture)) {
+            if (actual != sizeof(area) || area.OffsetX.value < 0 || area.OffsetY.value < 0
+                    || area.OffsetX.fract || area.OffsetY.fract || area.Area.cx <= 0 || area.Area.cy <= 0)
+                return MF_E_INVALIDMEDIATYPE;
+            left = UINT32(area.OffsetX.value);
+            top = UINT32(area.OffsetY.value);
+            if (left >= width || top >= height || UINT32(area.Area.cx) > width - left
+                    || UINT32(area.Area.cy) > height - top) return MF_E_INVALIDMEDIATYPE;
+            width = UINT32(area.Area.cx);
+            height = UINT32(area.Area.cy);
+        } else if (aperture != MF_E_ATTRIBUTENOTFOUND) return MF_E_INVALIDMEDIATYPE;
+        if (tenBit && (stride < 0 || (width | height | rows | left | top | stride) % 2 != 0)) return MF_E_INVALIDMEDIATYPE;
         return S_OK;
     }
 
@@ -470,12 +491,12 @@ public:
         UINT64 row = labs(stride);
         if (tenBit) {
             hr = convertP010(env, pixels, base, length);
-        } else if (row * (height - 1) + width * 4 > length || row % 4 != 0) {
+        } else if (row * (stride < 0 ? rows - top - 1 : top + height - 1) + (left + width) * 4 > length || row % 4 != 0) {
             hr = MF_E_BUFFERTOOSMALL;
         } else {
             // 바이트 순서가 같은 두 플랫폼에서 정수 행을 그대로 전달한다.
             for (UINT32 y = 0; y < height; ++y) {
-                UINT64 offset = row * (stride < 0 ? height - 1 - y : y);
+                UINT64 offset = row * (stride < 0 ? rows - top - 1 - y : top + y) + left * 4;
                 env->SetIntArrayRegion(pixels, y * width, width, reinterpret_cast<jint *>(base + offset));
                 if (env->ExceptionCheck()) { hr = E_FAIL; break; }
             }

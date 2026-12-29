@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P74-03-a3a1 (2026-12-29) ===
+
+현재 작업 번호: P74-03-a3a1
+
+완료한 내용: Windows에서 복호 저장 높이와 유효 영상 영역을 구분하여 1088행에 저장된 1080p H.264 영상의 형식 전환과 업로드를 지원한다.
+
+변경 파일: windows/media.cpp, Windows DLL 2종, WebGLConformanceTest, docs/progress/nativebridge.md, AGENTS.md, 이 문서.
+
+검증 결과: MSVC 두 대상 빌드. Windows x64 JRE 6u45 WindowsNpot 원본 판독, Khronos 2.0.1 npot-video-sizing 2건 및 WindowsVideoTest 8개 통과. SDK 옵션이 없는 호출에서 제외한 WindowsNpot는 ZIP을 지정해 별도 통과했다. sourcecheck 및 diff 검사 통과.
+
+미해결 사항: ARM64 실기와 소수점 오프셋, P010 홀수 경계는 확인 또는 지원하지 않았다.
+
+다음 작업 번호: P74-03-a3b1.
+
 === P74-03-a3a (2026-12-29) ===
 
 현재 작업 번호: P74-03-a3a
@@ -13026,6 +13040,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P74-03-a3a1 | Windows에서 복호 저장 높이와 유효 영상 영역을 구분하여 1088행에 저장된 1080p H.264 영상의 형식 전환과 업로드를 지원한다.
 
 - 2026-12-29 | P74-03-a3a | ES 3의 비거듭제곱 밉맵, sRGB 저장·표본 채취와 색 인코딩 질의, RGB8·RGBA8 렌더버퍼를 연결했다.
 

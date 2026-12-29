@@ -3587,7 +3587,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
       - [x] P74-03-a2b. WebGLTextures에서 형식 배열 및 PIXEL_UNPACK_BUFFER의 원소·바이트 오프셋, 행 선택, 중복 바인딩과 DOM 입력 규칙을 대조한다.
     - [ ] P74-03-a3. 나머지 정수·실수·깊이·sRGB 저장 형식, 비거듭제곱 크기와 밉맵을 원본 화소와 비교한다.
       - [x] P74-03-a3a. WebGLTextures·WebGLFramebuffers·surface.c에서 ES 3 비거듭제곱 크기와 밉맵, RGB8·RGBA8 렌더버퍼와 sRGB를 1.0과 구분한다. 읽기와 표본 색상을 대조한다.
-        - [ ] P74-03-a3a1. Khronos npot-video-sizing의 원본 MP4로 WindowsVideoTest와 SystemVideoSource·Media Foundation 경로를 확인한다. 지원 가능한 경우 실제 영상 크기와 업로드한 텍스처 높이를 원본 SDK에서 대조한다.
+        - [x] P74-03-a3a1. Khronos npot-video-sizing의 원본 MP4로 WebGLConformanceTest와 SystemVideoSource·Media Foundation 경로를 확인한다. 지원 가능한 경우 실제 영상 크기와 업로드한 텍스처 높이를 원본 SDK에서 대조한다.
       - [ ] P74-03-a3b. WebGLTextures·WebGLPixels와 장치 코드에서 RED·RG·RGB·RGBA의 정규화·부호 정규화·압축 성분·실수 저장 및 입력 조합을 검증한다. 1.0 전용 확장과 ES 3 형식을 구분하고 표본을 확인한다.
         - [ ] P74-03-a3b1. WebGLFormats·WebGLTextures·surface.c에서 ES 3 정규화 8비트, 16·32비트 실수와 SNORM의 입력 크기, 배열·DOM 변환과 표본을 확인한다. OES_texture_float의 1.0 전용 노출을 확인한다.
         - [ ] P74-03-a3b2. WebGLFormats·WebGLTextures와 장치에서 565·4444·5551·10:10:10:2 및 압축 실수의 전송과 조합 거부를 검증한다. 원본 FBO 시험에서 정규화 저장 형식과 픽셀 값을 대조한다.
