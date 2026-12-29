@@ -120,6 +120,29 @@ final class WorkerScope implements ScriptContext {
      */
     private final WorkerParent parent;
 
+    /** Page-wide dedicated worker registry. / 문서 전체의 전용 워커 등록부다. */
+    private WorkerApi registry;
+    /** Creating worker, or null for a document. / 생성한 워커이며 문서이면 null이다. */
+    private WorkerScope creator;
+    /** Creator-side policy reporting captured before the child thread starts.
+     * 자식 스레드 시작 전에 확보한 생성자 쪽 정책 보고 경로다. */
+    private ContentSecurityPolicy.ViolationListener creatorViolations;
+
+    /** Captures the dedicated worker's creator before startup.
+     * 시작 전에 전용 워커의 생성자를 기록한다.
+     * @param api owner registry / 소유 등록부
+     * @param source parent worker, if nested / 중첩한 경우 부모 워커 */
+    void setCreator(WorkerApi api, WorkerScope source) {
+        registry = api;
+        creator = source;
+        if (source != null) creatorViolations = source.capturePolicyViolations();
+    }
+
+    /** Tests the direct owner. / 직접 소유자를 확인한다.
+     * @param source possible owner / 소유자 후보
+     * @return true for a direct child / 직계 자식이면 참 */
+    boolean createdBy(WorkerScope source) { return creator == source; }
+
     /**
      * The hub of the broadcast channels of the page and its workers.
      * <p>
@@ -471,9 +494,12 @@ final class WorkerScope implements ScriptContext {
         ScriptText entry;
         try {
             Credentials mode = module ? credentials : Credentials.SAME_ORIGIN;
-            ModuleFetchOptions entryOptions = new ModuleFetchOptions(mode, null, false, ownerPolicy, "");
-            entry = serviceWorker == null ? module ? fetchModule(new ModuleRequest(scriptUrl), entryOptions, true, null)
-                    : fetchScript(scriptUrl, env.getEmbedderPolicy(), entryOptions, true, null)
+            String referrer = creator == null ? null : creator.getScriptUrl();
+            CrossOriginPolicy.Embedder inherited = creator == null ? env.getEmbedderPolicy() : creator.getEmbedderPolicy();
+            ModuleFetchOptions entryOptions = new ModuleFetchOptions(mode, null, false, ownerPolicy,
+                    creator == null ? "" : creator.moduleOptions.getReferrerPolicy()).withWorkerViolations(creatorViolations);
+            entry = serviceWorker == null ? module ? fetchModule(new ModuleRequest(scriptUrl), entryOptions, true, referrer)
+                    : fetchScript(scriptUrl, inherited, entryOptions, true, referrer)
                     : serviceWorker.fetchEntry(env.getScriptSource(), entryOptions);
             if (entry == null && serviceWorker != null) {
                 terminate();
@@ -489,7 +515,7 @@ final class WorkerScope implements ScriptContext {
             CrossOriginPolicy policy = entry.getCrossOriginPolicy();
             embedderPolicy = policy.getEmbedder();
             // 격리 가능한 부모 정책 아래에서 opt-in 하지 않은 워커는 실행할 수 없다.
-            if (env.getEmbedderPolicy() != CrossOriginPolicy.Embedder.UNSAFE_NONE && embedderPolicy == CrossOriginPolicy.Embedder.UNSAFE_NONE) {
+            if (inherited != CrossOriginPolicy.Embedder.UNSAFE_NONE && embedderPolicy == CrossOriginPolicy.Embedder.UNSAFE_NONE) {
                 throw new IOException("worker blocked by cross-origin embedder policy");
             }
             securityViolations = new WorkerSecurityViolations(this, scriptUrl, entry.getUrl(), entry.getHttpStatus());
@@ -497,7 +523,7 @@ final class WorkerScope implements ScriptContext {
             moduleOptions = new ModuleFetchOptions(mode, null, false, local ? ownerPolicy : entry.getWorkerPolicy(), entry.getReferrerPolicy());
             moduleResponses.put(scriptUrl, entry);
             crossOriginIsolated = scriptOrigin.isPotentiallyTrustworthy() && policy.allowsIsolation(scriptOrigin)
-                    && embedderPolicy != CrossOriginPolicy.Embedder.UNSAFE_NONE && (shared || env.isCrossOriginIsolated());
+                    && embedderPolicy != CrossOriginPolicy.Embedder.UNSAFE_NONE && (creator != null ? creator.isCrossOriginIsolated() : shared || env.isCrossOriginIsolated());
         } catch (ServiceWorkerScopePolicy.Rejection failure) {
             serviceWorker.fail(failure.name, failure.getMessage());
             terminate();
@@ -735,6 +761,7 @@ final class WorkerScope implements ScriptContext {
         global = new WorkerGlobal(this);
         timers = new WorkerTimers(this);
         WorkerGlobals.install(this);
+        if (registry != null) registry.installDedicated(this);
         canvases.installShared(r.getGlobalObject());
         web = WebApis.install(new WorkerWebHost(this, env, loop), isSecureContext());
         Origin workerOrigin = Origin.of(scriptUrl);
@@ -1287,6 +1314,7 @@ final class WorkerScope implements ScriptContext {
             early.clear();
             earlyConnects.clear();
         }
+        if (registry != null) registry.terminateChildren(this);
         JsRealm r = realm;
         if (r != null) {
             // 폐기된 realm 의 비동기 완료 작업이 실행되지 않도록 표시한다.

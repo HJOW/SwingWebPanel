@@ -8,14 +8,14 @@ import org.duckdns.hjow.swingwebpanel.testing.TestHttpServer;
 /**
  * The global scope of a dedicated worker through the real component and a real HTTP server (plan item P20-09-b): the script runs in a realm
  * of its own, so nothing of the page is visible (no <code>window</code>, <code>document</code>, storage, <code>history</code>, nodes, canvas
- * contexts, <code>Worker</code>, WebGL, <code>navigator.gpu</code>, no Java), what a worker has is there (<code>self</code>, <code>name</code>,
+ * contexts, <code>SharedWorker</code>, WebGL, <code>navigator.gpu</code>, no Java), what a worker has is there (<code>self</code>, <code>name</code>,
  * <code>location</code>, <code>navigator</code>, <code>importScripts</code>, the timers, <code>structuredClone</code>,
  * <code>performance.now()</code>, <code>fetch</code>, <code>XMLHttpRequest</code>), a global variable of the page is not seen by the worker
  * and the other way round, <code>importScripts</code> runs scripts synchronously in the global scope and reports the failures of its
  * scripts, and the timers of a worker keep their order and their cancellation.
  * <p>
  * 실제 컴포넌트와 실제 HTTP 서버로 확인하는 전용 worker 의 전역 범위(계획 P20-09-b): 스크립트는 자기 realm 에서 실행되므로 페이지의 것은 아무것도 보이지
- * 않고(<code>window</code>, <code>document</code>, 저장소, <code>history</code>, 노드, 캔버스 컨텍스트, <code>Worker</code>, WebGL,
+ * 않고(<code>window</code>, <code>document</code>, 저장소, <code>history</code>, 노드, 캔버스 컨텍스트, <code>SharedWorker</code>, WebGL,
  * <code>navigator.gpu</code>, Java 없음), worker 가 가져야 할 것은 있으며(<code>self</code>, <code>name</code>, <code>location</code>,
  * <code>navigator</code>, <code>importScripts</code>, 타이머, <code>structuredClone</code>, <code>performance.now()</code>, <code>fetch</code>,
  * <code>XMLHttpRequest</code>), 페이지의 전역 변수는 worker 에 보이지 않고 그 반대도 마찬가지이며, <code>importScripts</code> 는 스크립트를
@@ -79,12 +79,12 @@ public class WorkerGlobalScopeTest {
                     "var workerVar = 'w';"
                     + "var names = ['window', 'document', 'localStorage', 'sessionStorage', 'history', 'alert', 'confirm', 'prompt', 'open', 'frames', 'parent',"
                     + " 'top', 'Node', 'Element', 'HTMLElement', 'Document', 'DOMParser', 'XMLSerializer', 'Image', 'Audio', 'Option', 'MutationObserver',"
-                    + " 'CanvasRenderingContext2D', 'HTMLCanvasElement', 'WebGLRenderingContext', 'WebGL2RenderingContext', 'Worker', 'SharedWorker',"
+                    + " 'CanvasRenderingContext2D', 'HTMLCanvasElement', 'WebGLRenderingContext', 'WebGL2RenderingContext', 'SharedWorker',"
                     + " 'Range', 'Selection', 'getComputedStyle', 'requestAnimationFrame', 'MouseEvent', 'KeyboardEvent', 'MessageChannel_not', 'Packages', 'java',"
                     + " 'javax', 'Java', 'Storage', 'screen', 'matchMedia', 'getSelection', 'postMessage_page_only'];"
                     + "var missing = [];"
                     + "for (var i = 0; i < names.length; i++) { if (typeof self[names[i]] !== 'undefined') { missing.push(names[i]); } }"
-                    + "var present = ['self', 'name', 'location', 'navigator', 'importScripts', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval',"
+                    + "var present = ['Worker', 'self', 'name', 'location', 'navigator', 'importScripts', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval',"
                     + " 'queueMicrotask', 'structuredClone', 'performance', 'fetch', 'XMLHttpRequest', 'Headers', 'Request', 'Response', 'FormData', 'Blob',"
                     + " 'URL', 'URLSearchParams', 'TextEncoder', 'TextDecoder', 'AbortController', 'Event', 'EventTarget', 'ErrorEvent', 'MessageEvent',"
                     + " 'DOMException', 'close', 'postMessage', 'addEventListener', 'removeEventListener', 'dispatchEvent', 'onmessage', 'onerror',"

@@ -10,6 +10,20 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P73-05-b5d6b3c2b3c (2026-12-29) ===
+
+현재 작업 번호: P73-05-b5d6b3c2b3c
+
+완료한 내용: 전용 워커 안에서 Worker를 생성해 부모 영역에서 응답을 받고, 부모의 CSP·기준 주소 및 문서 한도와 자손 종료를 적용한다. WebAssembly 중첩 전송의 예상 실패를 제거했다.
+
+변경 파일: PageRuntime, WorkerApi, WorkerHandle, WorkerScope, WorkerLifecycleTest, WorkerGlobalScopeTest, wasm/src/test/resources/wpt/expected-failures.txt, docs/progress/nativebridge.md, docs/progress/webassembly.md, AGENTS.md, 이 문서.
+
+검증 결과: 기존 전역 부재 기대값을 중첩 Worker 노출로 변경 후 JRE 6 mvn -B -o -pl browser -am -Dtest.filter=Worker install 94/94, sourcecheck 6개 위반 0. SDK OffscreenCanvas 전송 원본 241/241. WptRunner 113변형 2292 통과, 예상 실패 15, 예상 외 0, 90파일 생략.
+
+미해결 사항: 공유·서비스 워커가 생성하는 자식은 이번 범위 밖이다. SDK 영역 전체 재검증 진행 중.
+
+다음 작업 번호: P73-05-b5d6.
+
 === P73-05-b5d6b3c2b3b (2026-12-29) ===
 
 현재 작업 번호: P73-05-b5d6b3c2b3b
@@ -12046,6 +12060,8 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2026-12-29 | P73-05-b5d6b3c2b3c | 전용 워커 안에서 Worker를 생성해 부모 영역에서 응답을 받고, 부모의 CSP·기준 주소 및 문서 한도와 자손 종료를 적용한다. WebAssembly 중첩 전송의 예상 실패를 제거했다.
 
 - 2026-12-29 | P73-05-b5d6b3c2b3b | 문서별 전용 워커 상한에 도달하면 결과 전송 후 작업과 전역 리스너가 없는 워커를 회수한다. 통신 포트 사용, 격리, 모듈, 예약 작업과 외부 요청·DB 연결은 보호한다.
 

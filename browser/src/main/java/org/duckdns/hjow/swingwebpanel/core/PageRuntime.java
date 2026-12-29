@@ -1956,7 +1956,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @throws IOException if loading or a policy check fails / 로드 또는 정책 확인에 실패하면 */
     public ScriptText fetchWorkerScript(String url, CrossOriginPolicy.Embedder embedder, ModuleFetchOptions options, boolean entry, String referrer)
             throws IOException {
-        ResourceRequest request = scriptRequest(url, referrer, options.getReferrerPolicy(), options.getPolicy(), entry, options.getWorkerViolations())
+        ResourceRequest request = scriptRequest(url, referrer, options.getReferrerPolicy(), options.getPolicy(), entry && referrer == null, options.getWorkerViolations())
                 .setPurpose(entry ? RequestPurpose.WORKER_SCRIPT : RequestPurpose.SCRIPT).setEmbedderPolicy(embedder)
                 .setRequestSource(entry ? null : "WORKER_IMPORT")
                 .setSameOriginCredentialsOnly(true);
@@ -2122,7 +2122,7 @@ final class PageRuntime extends HostEnvironment implements ModuleScriptSource.Wi
      * @return verified text and response policies / 검증한 원문과 응답 정책
      * @throws IOException if fetching or validation fails / 가져오기나 검증에 실패하면 */
     public ScriptText fetchWorkerModule(ModuleRequest module, ModuleFetchOptions options, boolean entry, String referrer) throws IOException {
-        return fetchModule(module, options, "", referrer, entry, entry);
+        return fetchModule(module, options, "", referrer, entry, entry && referrer == null);
     }
 
     /** Loads a static Service Worker dependency with the registration's cache setting. / 등록의 HTTP 캐시 설정에 따라 Service Worker 정적 의존 파일을 가져온다. */

@@ -235,6 +235,59 @@ public class WorkerLifecycleTest {
         }
     }
 
+    /** Verifies nested URL resolution, transfer, the shared quota and recursive termination.
+     * 중첩 주소 해석, 전송, 문서 공통 한도와 재귀 종료를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testWorkerNestedLifetime() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        int before = WorkerTestSupport.workerThreads();
+        try {
+            server.routeFixed("/dir/echo.js", WorkerTestSupport.js(
+                    "onmessage=function(e){var b=e.data;new Uint8Array(b)[0]++;postMessage(b,[b])}"));
+            server.routeFixed("/dir/owner.js", WorkerTestSupport.js(
+                    "var a=[],w=new Worker('echo.js'),origin='',limit='';"
+                    + "try{new Worker('https://example.invalid/a.js')}catch(e){origin=e.name}"
+                    + "try{for(var i=0;i<20;i++)a.push(new Worker('echo.js'))}catch(e){limit=e.name}"
+                    + "var b=new Uint8Array([41]).buffer;w.postMessage(b,[b]);"
+                    + "w.onmessage=function(e){postMessage([a.length,origin,limit,b.byteLength,new Uint8Array(e.data)[0]].join(','))}"));
+            server.routeFixed("/page", TestHttpServer.Response.html(WorkerTestSupport.page(
+                    "var w=new Worker('/dir/owner.js');w.onmessage=function(e){w.terminate();put('answer',e.data)}")));
+            server.start();
+            panel.setPage(server.url("/page"));
+            Check.equal("14,SecurityError,QuotaExceededError,0,42", WorkerTestSupport.await(panel, "answer"), "nested workers");
+            Check.isTrue(WorkerTestSupport.awaitThreads("swingwebpanel-worker-", before, 10000) <= before, "terminate tree");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+    /** Checks that a nested module entry follows its creating worker's policy.
+     * 중첩 모듈의 진입 주소에 생성한 워커의 보안 정책을 적용하는지 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testWorkerNestedPolicy() throws Exception {
+        TestHttpServer server = new TestHttpServer();
+        SwingWebPanel panel = WorkerTestSupport.newPanel();
+        try {
+            server.routeFixed("/child", WorkerTestSupport.js("postMessage('unexpected')"));
+            server.routeFixed("/owner", WorkerTestSupport.js(
+                    "var w=new Worker('/child',{type:'module'});w.onmessage=function(e){postMessage(e.data)};"
+                    + "w.onerror=function(){postMessage('blocked')}")
+                    .header("Content-Security-Policy", "worker-src 'none'"));
+            server.routeFixed("/page", TestHttpServer.Response.html(WorkerTestSupport.page(
+                    "var w=new Worker('/owner');w.onmessage=function(e){put('policy',e.data)}")));
+            server.start();
+            panel.setPage(server.url("/page"));
+            Check.equal("blocked", WorkerTestSupport.await(panel, "policy"), "owner CSP");
+        } finally {
+            panel.dispose();
+            server.stop();
+        }
+    }
+
+
+
     /** Checks that completed one-shot workers yield their slots before live receivers or timers.
      * 수신 중이거나 타이머를 기다리는 워커를 유지하면서 단발 작업의 자리를 회수한다.
      * @throws Exception on failure / 실패 시 */

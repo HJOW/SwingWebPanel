@@ -113,8 +113,17 @@ public final class WorkerApi {
      * 만드는 스레드에서 부른다.
      */
     public void install() {
-        final DomBridge bridge = page.getBridge();
-        final JsRealm realm = page.getRealm();
+        installDedicated(context);
+        installShared(page.getBridge(), page.getRealm());
+        BroadcastApi.install(context, hub);
+    }
+
+    /** Installs the dedicated constructor in the creating realm.
+     * 생성자 영역에 전용 워커 생성자를 설치한다.
+     * @param owner page or dedicated worker / 페이지 또는 전용 워커 */
+    void installDedicated(final ScriptContext owner) {
+        final DomBridge bridge = owner.getBridge();
+        final JsRealm realm = owner.getRealm();
         bridge.addClassifier(new DomBridge.Classifier() {
             /**
              * Chooses the interface of a worker handle.
@@ -150,7 +159,7 @@ public final class WorkerApi {
                     throw JsException.typeError("Illegal invocation");
                 }
                 ScriptUtil.requireArgs(args, 1, "execute 'postMessage' on 'Worker'");
-                h.postToWorker(Messages.serialize(context, args[0], Js.arg(args, 1)));
+                h.postToWorker(Messages.serialize(owner, args[0], Js.arg(args, 1)));
                 return Js.UNDEFINED;
             }
         }), true, true, true);
@@ -167,14 +176,39 @@ public final class WorkerApi {
              * @return the worker wrapper / worker 래퍼
              */
             public JsObject construct(JsRealm r, JsValue[] args, JsObject newTarget) {
-                WorkerHandle h = create(args);
+                WorkerHandle h = create(args, owner);
                 HostObject w = bridge.wrap(h);
                 w.setPrototypeOf(Ops.getPrototypeFromConstructor(r, newTarget, info.getPrototype()));
                 return w;
             }
         }));
-        installShared(bridge, realm);
-        BroadcastApi.install(context, hub);
+    }
+
+    /** Checks for a dependent while holding the page list lock.
+     * 페이지 목록 잠금에서 자식 워커의 존재를 확인한다.
+     * @param creator parent worker / 부모 워커
+     * @return true for a live child / 살아 있는 자식이 있으면 참 */
+    private boolean hasChild(WorkerScope creator) {
+        // 메시지를 기다리는 부모는 자식이 종료된 이후에만 회수한다.
+        for (WorkerHandle child : live) {
+            if (child.getScope().createdBy(creator) && child.isAlive()) return true;
+        }
+        return false;
+    }
+
+    /** Terminates direct children, which in turn release their own children.
+     * 직계 자식의 종료를 통해 그 아래 자손까지 해제한다.
+     * @param creator parent that has stopped / 종료한 부모 */
+    void terminateChildren(WorkerScope creator) {
+        List<WorkerHandle> children = new ArrayList<WorkerHandle>();
+        synchronized (live) {
+            // 재귀 종료 중에는 목록 잠금을 잡지 않는다.
+            for (WorkerHandle handle : live) {
+                if (handle.getScope().createdBy(creator)) children.add(handle);
+            }
+        }
+        // 생성자에게 보낼 미전달 메시지도 함께 취소한다.
+        for (WorkerHandle child : children) child.terminate();
     }
 
     /**
@@ -292,17 +326,19 @@ public final class WorkerApi {
     }
 
     /**
-     * The steps of <code>new Worker(url, options)</code>: validates the arguments, resolves the URL against the base URL of the document,
+     * The steps of <code>new Worker(url, options)</code>: validates the arguments, resolves the URL against the creator's base URL,
      * refuses another origin, enforces the limit of live workers, and starts the worker.
      * <p>
-     * <code>new Worker(url, options)</code> 의 단계: 인수를 검사하고, 문서의 기준 URL로 URL을 해석하고, 다른 오리진을 거부하고, 살아 있는 worker 수의
+     * <code>new Worker(url, options)</code> 의 단계: 인수를 검사하고, 생성자의 기준 URL로 URL을 해석하고, 다른 오리진을 거부하고, 살아 있는 worker 수의
      * 한도를 지키고, worker 를 시작한다.
      *
      * @param args the script arguments / 스크립트 인수
+     * @param owner creating context / 생성 문맥
      * @return the handle / 핸들
      */
-    private WorkerHandle create(JsValue[] args) {
-        final DomBridge bridge = page.getBridge();
+    private WorkerHandle create(JsValue[] args, ScriptContext owner) {
+        final DomBridge bridge = owner.getBridge();
+        WorkerScope creator = owner instanceof WorkerScope ? (WorkerScope) owner : null;
         ScriptUtil.requireArgs(args, 1, "construct 'Worker'");
         String text = Ops.toString(args[0]);
         JsValue options = Js.arg(args, 1);
@@ -314,24 +350,26 @@ public final class WorkerApi {
         Credentials credentials = workerCredentials(options);
         String absolute;
         try {
-            absolute = UrlUtil.stripFragment(UrlUtil.resolve(page.getDocument().getBaseUri(), text));
+            absolute = UrlUtil.stripFragment(UrlUtil.resolve(creator == null ? page.getDocument().getBaseUri() : creator.getScriptUrl(), text));
         } catch (RuntimeException e) {
             throw bridge.domError(DomException.syntax("Failed to construct 'Worker': Script at '" + text + "' cannot be resolved."));
         }
-        Origin mine = Origin.of(page.getDocument().getOriginUrl());
+        Origin mine = Origin.of(creator == null ? page.getDocument().getOriginUrl() : creator.getScriptUrl());
         // 스크립트는 페이지와 같은 오리진의 것만 쓴다.
-        if (!"data".equals(UrlUtil.getScheme(absolute)) && !workerScriptAllowed(mine, absolute)) {
+        if (!"data".equals(UrlUtil.getScheme(absolute)) && !(creator == null ? workerScriptAllowed(mine, absolute)
+                : mine.isSameOrigin(Origin.of(absolute)))) {
             throw bridge.domError(DomException.security("Failed to construct 'Worker': Script at '" + absolute + "' cannot be accessed from origin '"
                     + (mine.isOpaque() ? "null" : mine.serialize()) + "'."));
         }
-        WorkerHandle handle = new WorkerHandle(this, page, context);
+        WorkerHandle handle = new WorkerHandle(this, page, owner);
         WorkerScope scope = new WorkerScope(page.getEnvironment(), handle, hub, absolute, name, false, "module".equals(type), credentials,
-                Origin.of(page.getDocument().getOriginUrl()), page.getDocument().getContentSecurityPolicy());
-        scope.canvases().shareDeviceQueue(page.canvases());
+                mine, creator == null ? page.getDocument().getContentSecurityPolicy() : creator.getContentSecurityPolicy());
+        scope.setCreator(this, creator);
+        scope.canvases().shareDeviceQueue(creator == null ? page.canvases() : creator.canvases());
         handle.attach(scope);
         WorkerScope completed = null;
         synchronized (live) {
-            if (closed) {
+            if (closed || creator != null && !creator.isActive()) {
                 throw bridge.domError(DomException.invalidState("Failed to construct 'Worker': the page is closed."));
             }
             // 이미 끝난 worker 를 목록에서 정리한 뒤 한도를 확인한다.
@@ -343,7 +381,7 @@ public final class WorkerApi {
             // 한도에 도달한 경우에만 결과를 보낸 뒤 수신 경로가 사라진 전용 워커를 회수한다.
             if (live.size() >= WorkerLimits.MAX_WORKERS_PER_PAGE) {
                 for (int i = 0; i < live.size(); i++) {
-                    if (live.get(i).getScope().claimIdle()) {
+                    if (!hasChild(live.get(i).getScope()) && live.get(i).getScope().claimIdle()) {
                         completed = live.remove(i).getScope();
                         break;
                     }

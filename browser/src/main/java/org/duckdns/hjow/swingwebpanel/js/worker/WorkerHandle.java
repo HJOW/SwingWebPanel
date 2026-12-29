@@ -157,7 +157,7 @@ public final class WorkerHandle extends EventTarget implements WorkerParent {
         try {
             dispatchTrustedEvent(event);
         } catch (DomException e) {
-            throw page.getBridge().domError(e);
+            throw pageContext.getBridge().domError(e);
         }
     }
 
@@ -217,7 +217,7 @@ public final class WorkerHandle extends EventTarget implements WorkerParent {
                 event.setContent(message, filename, line, column, null);
                 fire(event);
                 if (!event.isDefaultPrevented()) {
-                    page.getRealm().getConsole().message("error", "Uncaught " + message + " (worker " + filename + ":" + line + ":" + column + ")");
+                    pageContext.getRealm().getConsole().message("error", "Uncaught " + message + " (worker " + filename + ":" + line + ":" + column + ")");
                 }
             }
         });
@@ -241,7 +241,7 @@ public final class WorkerHandle extends EventTarget implements WorkerParent {
                 if (cut) {
                     return;
                 }
-                page.getRealm().getConsole().message("error", reason);
+                pageContext.getRealm().getConsole().message("error", reason);
                 fire(new Event("error", false, false));
             }
         });

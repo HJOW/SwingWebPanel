@@ -18,8 +18,6 @@ wasm/jsapi/memory/grow.any.js|window|Growing shared memory does not detach old b
 wasm/jsapi/memory/grow.any.js|worker|Growing shared memory does not detach old buffer
 
 # 전용 작업자 안의 중첩 Worker 생성자는 구현하지 않았다.
-# Nested workers are not implemented.
-wasm/serialization/module/nested-worker-success.any.js|worker|postMessaging to a dedicated sub-worker allows them to see each others' modifications
 
 # Notification 은 Window 에만 노출한다(P63-07-c 범위).
 # Notification is exposed to Window only.

@@ -3478,7 +3478,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
                     - [ ] P73-05-b5d6b3c2b3. OffscreenCanvas 원본의 연속 생성과 중첩 워커에서 전달·종료 시 장치와 스레드 소유권을 확인한다. 기존 자원 한도를 유지하며 전송 이후 미완료를 추적한다.
                       - [x] P73-05-b5d6b3c2b3a. `CanvasBindings`, `WorkerApi`, `WebGLContext`에서 문서와 전용 워커가 한도에 도달하면 같은 소유 범위에서 오래된 장치만 회수한다. 양방향 생성, 독립 문서 보호, 종료 후 해제를 WebGLPageTest와 원본으로 확인한다.
                       - [x] P73-05-b5d6b3c2b3b. `WorkerScope`, `WorkerApi`에서 연속 생성 시 종료 가능한 워커와 메시지를 수신할 워커의 수명을 구분한다. 17번째 활성 워커는 계속 거부하고, 완료된 단발 작업의 연속 실행과 해제를 검사한다.
-                      - [ ] P73-05-b5d6b3c2b3c. 전용 워커의 중첩 생성과 메시지 전송, 부모 종료 시 자손 정리를 `WorkerScope`, `WorkerHandle`과 원본 페이지로 검증한다. CSP·오리진·문서별 한도는 중첩에도 적용한다.
+                      - [x] P73-05-b5d6b3c2b3c. 전용 워커의 중첩 생성과 메시지 전송, 부모 종료 시 자손 정리를 `WorkerScope`, `WorkerHandle`과 원본 페이지로 검증한다. CSP·오리진·문서별 한도는 중첩에도 적용한다.
         - [ ] P73-05-b5d7. `WebGLPrograms`, `WebGLUniforms`, `WebGLShaderLoops`에서 glsl·ogles·programs·uniforms·deqp 영역을 재실행하고 실패하는 소스와 오류 판정별로 보완한다.
         - [ ] P73-05-b5d8. `WebGLTextures`, `WebGLPixels`에서 textures·reading 영역의 DOM 입력, 자료형과 복사·되읽기를 검증한다. 소스별 원본 화소와 대조한다.
         - [ ] P73-05-b5d9. `WebGLState`, `WebGLContext`와 실행기에서 extensions·rendering·misc·more 등 나머지 페이지의 실패와 미완료를 대조한다. 전체 재실행 표를 보존하고 검증 범위를 갱신한다.

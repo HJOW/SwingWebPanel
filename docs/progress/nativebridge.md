@@ -254,3 +254,9 @@ Windows 6u45에서 SDK oes-texture-float, oes-vertex-array, context-lost 선택�
 
 [HTML Living Standard ImageBitmap](https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html) 2026-12-21 판(최종 URL 동일, 2026-12-29 tools/webfetch JRE 25 조회). 닫힌 비트맵이나 origin-clean 표시가 없는 그림은 전달하지 않는다. 직렬화 중 접근자 실행 뒤 다시 검사하고 전달 목록 전체가 성공하면 원본을 분리한다. 수신한 비트맵은 MessageEvent.ports에 넣지 않는다. 전달 목록 없는 일반 복제는 여기서 구현하지 않았다.
 WorkerCanvasTest.testWorkerCanvasBitmapTransfer에서 2D 왕복, 참조 동일성, 송신자 분리와 오류 시 다른 항목 유지를 확인했다. 원본 SDK의 48개 순차·워커·중첩 워커 조합은 아직 시간 초과와 DataCloneError가 발생해 별도로 추적한다.
+
+### P73-05 전용 워커 연속 생성과 중첩 전송 재검증
+
+2026-12-29 Windows x64 JRE 6u45에서 같은 주소의 iframe 재로드, 문서와 전용 워커 사이의 장치 회수, 워커 수명과 중첩 생성을 차례로 고쳤다. 앞에서 기록한 SDK 1.0.4 `offscreencanvas-transfer-image-bitmap`의 48개 조합이 원본 그대로 241개 검사 통과로 바뀌었다. 시간 초과를 늘려 통과시킨 사례는 아니다. 재실행 시간은 약 6초다.
+
+전용 워커가 만든 자식도 같은 문서의 16개 한도에 포함한다. 한도에서만 응답을 보낸 뒤 리스너와 예약 작업이 없는 단발 전용 워커를 회수한다. 포트를 사용한 워커, 격리된 워커, 모듈 워커와 자식이 살아 있는 부모는 보수적으로 유지한다. 중첩 요청은 생성한 워커의 최종 URL과 CSP를 사용하고, 종료 시 직계 자식부터 재귀적으로 정리한다. 공유 및 서비스 워커 안에서의 추가 생성은 이번 범위에 포함하지 않았다. `WorkerLifecycleTest`에서 35회 연속 호출과 타이머, 상대 주소·ArrayBuffer 왕복, 다른 출처 거부, 모듈 CSP 거부, 부모와 자식 15개의 정리를 확인했다.

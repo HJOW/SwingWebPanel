@@ -180,3 +180,7 @@ WPT 적용 판정: `wasm/jsapi`의 `constructor/`, `function/`, `functions/`, `g
 - 미확인 환경: JRE 6u45에서만 실행했다. JRE 7·8·Zulu 25에서는 모듈을 실행하지 않았다. Linux 실행은 LNX-01에 남는다. WPT `wasm_stream_compile_test`와 `wasm_stream_instantiate_test`는 고정 사본에 `get-host-info.sub.js`가 없어 건너뛴다.
 - 배포 메모: 기본 구성 앱 JAR의 매니페스트 `Class-Path`에 남은 `lib/swingwebpanel-wasm.jar` 항목은 빌드 설정을 바꾸지 않았다. 파일이 없어도 기동한다. 항목을 빼려면 빌드 조립을 바꿔야 하므로 사용자 판단으로 남긴다.
 - 변경 파일: `AGENTS.md`, `docs/progress/webassembly-plan.md`, `docs/progress/webassembly.md`, `docs/FEATURE_MATRIX.md`, `docs/API_CONTRACT.md`, `docs/ARCHITECTURE.md`, `README.md`, `README.ko.md`, `wasm/README.md`, `docs/progress/dist.md`, `docs/PROGRESS.md`.
+
+### 전용 워커 중첩 생성 후 WPT 재검증 (2026-12-29)
+
+P73-05에서 전용 워커의 중첩 생성을 지원해 `wasm/serialization/module/nested-worker-success.any.js`의 worker 변형이 통과했다. 해당 예상 실패 한 건을 삭제하고 Windows x64 JRE 6u45에서 고정 사본의 WptRunner를 다시 실행했다. 113변형 중 2,292건 통과, 예상 실패 15건, 예상 밖 결과 0건, 건너뛴 파일 90개다.
