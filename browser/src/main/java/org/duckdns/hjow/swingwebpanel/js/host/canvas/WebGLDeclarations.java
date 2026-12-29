@@ -30,6 +30,17 @@ final class WebGLDeclarations {
     private static final Pattern MAIN = Pattern.compile("void\\s+main\\s*\\(\\s*(?:void\\s*)?\\)");
     /** Primitive fields of structs already declared. / 앞서 선언한 구조체의 기본 형식 필드다. */
     private final Map<String, String> structs = new HashMap<String, String>();
+    /** Longest chain of named structure types. / 이름 있는 구조체 형식의 최장 중첩 단계다. */
+    private final Map<String, Integer> nesting = new HashMap<String, Integer>();
+    /** Parameter names visible in the outer block of a function.
+     * 함수의 가장 바깥 블록에서 보이는 매개변수 이름이다. */
+    private final Set<String> parameters = new HashSet<String>();
+    /** Parameter identifier, skipping an optional fixed dimension.
+     * 선택적인 고정 차원을 제외한 매개변수 식별자다. */
+    private static final Pattern PARAMETER = Pattern.compile("\\s+([A-Za-z_]\\w*)\\s*(?:\\[\\s*[0-9]+\\s*\\])?$");
+    /** Unary operations on a complete structure are not valid.
+     * 구조체 전체에는 단항 연산을 허용하지 않는다. */
+    private static final Pattern UNARY = Pattern.compile("[-+!~]{1,2}\\s*[A-Za-z_]\\w*");
     /** Names available at this point in global initialization. / 전역 초기화의 현재 위치에서 사용할 수 있는 이름이다. */
     private final Set<String> available = new HashSet<String>();
     /** Ordered statements for the start of main. / main 시작 부분에 넣을 순서 있는 문장이다. */
@@ -41,6 +52,40 @@ final class WebGLDeclarations {
 
     /** Creates one stage-local pass. / 셰이더 단계 하나의 처리기를 만든다. */
     private WebGLDeclarations() { }
+
+    /** Registers the depth of a structure before a uniform can use it.
+     * uniform에서 쓰기 전에 구조체의 중첩 깊이를 등록한다.
+     * @param type declared name, possibly empty / 선언한 이름 또는 빈 문자열
+     * @param body field declarations / 필드 선언
+     * @return true for at most four levels / 네 단계까지이면 참 */
+    private boolean register(String type, String body) {
+        int depth = 1;
+        // 필드의 자료형만 참조하고 변수 이름이 겹치는 경우는 무시한다.
+        for (String field : body.split(";")) {
+            Matcher spec = TYPE.matcher(field.trim());
+            if (!spec.lookingAt()) continue;
+            Integer child = nesting.get(spec.group(1));
+            if (child != null) depth = Math.max(depth, child.intValue() + 1);
+        }
+        if (depth > 4) return false;
+        if (type.length() != 0) nesting.put(type, Integer.valueOf(depth));
+        structs.put(type, body);
+        return true;
+    }
+
+    /** Collects parameter names for a single function body.
+     * 한 함수 본문의 매개변수 이름을 수집한다.
+     * @param header text before its opening brace / 여는 중괄호 앞의 텍스트 */
+    private void function(String header) {
+        parameters.clear();
+        int open = header.indexOf('('), close = header.lastIndexOf(')');
+        if (open < 0 || close <= open) return;
+        // 하위 블록은 같은 이름을 새로 선언할 수 있다.
+        for (String arg : header.substring(open + 1, close).split(",")) {
+            Matcher name = PARAMETER.matcher(arg.trim());
+            if (name.find()) parameters.add(name.group(1));
+        }
+    }
 
     /** Checks the references of a global initializer.
      * 전역 초기화 식의 참조를 확인한다.
@@ -102,10 +147,11 @@ final class WebGLDeclarations {
     /** Splits a private declaration without splitting constructor arguments.
      * 생성자 인수를 분리하지 않고 전용 변수 선언을 나눈다.
      * @param statement original declaration / 원래 선언
-     * @param global true at file scope / 파일 범위이면 참
+     * @param block scope depth / 블록 깊이
      * @param inline named or anonymous inline struct, if present / 인라인 구조체가 있다면 그 이름
      * @return true on success / 성공하면 참 */
-    private boolean statement(String statement, boolean global, String inline) {
+    private boolean statement(String statement, int block, String inline) {
+        boolean global = block == 0;
         String content = statement.trim();
         // 구조체 뒤의 첫 선언이 비어 있으면 다음 변수부터 초기화한다.
         if (inline != null && content.startsWith(",") && content.length() > 1) content = content.substring(1).trim();
@@ -146,6 +192,8 @@ final class WebGLDeclarations {
             Matcher var = VARIABLE.matcher(key);
             if (!var.matches() || inline != null && i < content.length()) return false;
             String name = var.group(1);
+            if (block == 1 && parameters.contains(name)) return false;
+            if (assign >= 0 && structs.containsKey(type) && UNARY.matcher(item.substring(assign + 1).trim()).matches()) return false;
             out.append(prefix);
             if (assign < 0) {
                 out.append(key).append(';');
@@ -177,10 +225,11 @@ final class WebGLDeclarations {
             char ch = source.charAt(i);
             if (ch == '(') parens++;
             if (ch == ')') parens--;
+            if (parens > 0 && ch == '{') return null;
             if (parens != 0 || ch != '{' && ch != '}' && ch != ';') continue;
             String before = source.substring(from, i);
             if (ch == ';') {
-                if (!pass.statement(before, level == 0, inline)) return null;
+                if (!pass.statement(before, level, inline)) return null;
                 inline = null;
             } else {
                 Matcher struct = STRUCT.matcher(before.trim());
@@ -188,14 +237,17 @@ final class WebGLDeclarations {
                     int close = source.indexOf('}', i + 1);
                     if (close < 0 || source.substring(i, close).indexOf('{', 1) >= 0) return null;
                     String type = struct.group(2) == null ? "" : struct.group(2);
-                    pass.structs.put(type, source.substring(i + 1, close));
+                    if (!pass.register(type, source.substring(i + 1, close))) return null;
                     // 인터페이스 변수는 호스트가 채우므로 필드 대입을 생성하지 않는다.
                     inline = struct.group(1) == null ? type : null;
                     pass.out.append(source.substring(from, close + 1));
                     i = close;
                 } else {
                     pass.out.append(before).append(ch);
-                    if (ch == '{' && level == 0 && MAIN.matcher(before.trim()).matches()) entry = pass.out.length();
+                    if (ch == '{' && level == 0) {
+                        pass.function(before);
+                        if (MAIN.matcher(before.trim()).matches()) entry = pass.out.length();
+                    }
                     level += ch == '{' ? 1 : -1;
                 }
             }

@@ -754,6 +754,37 @@ public final class WebGLPageTest {
             + "function draw(d,x,y,b,t){g.uniform1f(z,d);g.uniform4f(paint,x,y,b,t);g.drawArrays(g.TRIANGLES,0,3)}"
             + "function pixel(){var bytes=new Uint8Array(4);g.readPixels(60,40,1,1,g.RGBA,g.UNSIGNED_BYTE,bytes);return bytes.join('.')}";
 
+    /** Links alternating stages to check qualifier lifetime and rejected redeclarations.
+     * 한정자의 수명과 재선언 거부를 확인하려고 셰이더 단계를 번갈아 링크한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLStageDeclarations() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl');if(!g)document.title='absent';else{"
+                    + "function stage(k,t){var s=g.createShader(k);g.shaderSource(s,t);g.compileShader(s);return s}"
+                    + "function pair(q,r,u){var p=g.createProgram();var v=stage(g.VERTEX_SHADER,q+'varying mediump vec4 a;"
+                    + "uniform '+u+' vec4 b;void main(){a=b;gl_Position=b;}');"
+                    + "var f=stage(g.FRAGMENT_SHADER,'precision mediump float;'+r+'varying mediump vec4 a;"
+                    + "uniform mediump vec4 b;void main(){gl_FragColor=a+b;}');g.attachShader(p,v);g.attachShader(p,f);"
+                    + "g.linkProgram(p);return g.getProgramParameter(p,g.LINK_STATUS)?1:0}"
+                    + "function bad(body){var s=stage(g.VERTEX_SHADER,body+'void main(){gl_Position=vec4(0.);}');"
+                    + "return g.getShaderParameter(s,g.COMPILE_STATUS)?1:0}"
+                    + "var inv='invariant ',mid='mediump';document.title=[pair('','',mid),pair('',inv,mid),"
+                    + "pair('#pragma STDGL invariant(all)\\n',inv,mid),pair('','',mid),pair('','','highp'),"
+                    + "bad('int f(int x){int x=3;return x;}'),bad('struct S{int n;};S a;S b=+a;'),g.getError()].join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                Check.skip("No accelerated device");
+            }
+            Check.equal("1,0,1,1,0,0,0,0", result, "shader declarations");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
     /** Checks zero initialization and global evaluation order on consecutive draws.
      * 연속 그리기에서 영 초기화와 전역 변수 계산 순서를 확인한다.
      * @throws Exception on failure / 실패 시 */

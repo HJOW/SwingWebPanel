@@ -36,6 +36,9 @@ final class WebGLPreprocessor {
     private final boolean[] taken = new boolean[33];
     /** Whether an else has already occurred. / else가 이미 나타났는지 표시한다. */
     private final boolean[] terminal = new boolean[33];
+    /** Stage-local STDGL output invariance. / 이 단계에만 적용되는 STDGL 출력 불변 지정이다. */
+    boolean invariantAll;
+
     /** Conditional nesting level. / 조건 중첩 깊이다. */
     private int depth;
 
@@ -225,6 +228,10 @@ final class WebGLPreprocessor {
         } else if (enabled[depth]) {
             // 활성 상태의 정의만 저장하고 다른 지시문은 드라이버에 전달하지 않는다.
             if ("version".equals(op)) return first && "100".equals(rest);
+            if ("pragma".equals(op) && rest.matches("STDGL\\s+invariant\\s*\\(\\s*all\\s*\\)")) {
+                invariantAll = true;
+                return true;
+            }
             if (op.length() == 0) return true;
             if ("extension".equals(op)) {
                 // 지원하지 않는 확장의 필수 요청은 거부하고 선택 요청은 드라이버에 전달하지 않는다.

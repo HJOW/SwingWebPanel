@@ -60,6 +60,8 @@ final class WebGLPrograms {
         String source = "";
         /** Source for the last compiled executable. / 마지막에 컴파일한 실행 코드의 원문이다. */
         String compiledSource;
+        /** Interface captured by compilation. / 컴파일 시점에 확보한 인터페이스다. */
+        WebGLStage declarations;
         /** Latest compilation status. / 최근 컴파일 상태다. */
         boolean compiled;
         /** Attached program count. / 연결된 프로그램 수다. */
@@ -201,7 +203,8 @@ final class WebGLPrograms {
             }
         }
         if (comment == 2) return;
-        String clean = new WebGLPreprocessor(gl, source).process(text.toString());
+        WebGLPreprocessor preprocessor = new WebGLPreprocessor(gl, source);
+        String clean = preprocessor.process(text.toString());
         // 전처리로 선택된 본문만 대상으로 정수 반복문과 배열 인덱스를 검사한다.
         if (clean != null) clean = WebGLShaderLoops.validate(clean);
         if (clean != null && shader.stage == 0x8b31) clean = WebGLUniforms.vertexIndices(clean);
@@ -210,11 +213,15 @@ final class WebGLPrograms {
         // 다중 그리기 버퍼 확장을 제공하지 않으므로 출력은 첫 위치만 허용한다.
         if (clean.indexOf("gl_FragData") >= 0
                 && java.util.regex.Pattern.compile("\\bgl_FragData\\s*\\[(?!\\s*0\\s*\\])").matcher(clean).find()) return;
+        shader.declarations = WebGLStage.read(clean, shader.stage == 0x8b31, preprocessor.invariantAll);
+        if (shader.declarations == null) return;
         clean = WebGLDeclarations.initialize(clean);
         if (clean == null || !bounded(clean)) return;
 
 
-        shader.compiled = gl.object(2, shader.id, 0, "#version 100\n" + clean) == 1;
+        String prefix = preprocessor.invariantAll ? "#version 100\n#pragma STDGL invariant(all)\n" : "#version 100\n";
+        if (prefix.length() + clean.length() > 65536) return;
+        shader.compiled = gl.object(2, shader.id, 0, prefix + clean) == 1;
         if (shader.compiled) shader.compiledSource = clean;
         shader.log = gl.log(false, shader.id);
     }
@@ -277,6 +284,11 @@ final class WebGLPrograms {
         p.linked = false;
         p.log = "A compiled vertex and fragment shader are required";
         if (p.shaders.size() != 2 || !p.shaders.get(0).compiled || !p.shaders.get(1).compiled) return;
+        int vertex = p.shaders.get(0).stage == 0x8b31 ? 0 : 1;
+        if (!p.shaders.get(vertex).declarations.accepts(p.shaders.get(1 - vertex).declarations)) {
+            p.log = "Shader invariance or uniform precision mismatch";
+            return;
+        }
         p.linked = gl.object(8, p.id, 0, null) == 1;
         p.log = gl.log(true, p.id);
         if (p.linked) {
