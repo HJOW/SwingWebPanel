@@ -3623,7 +3623,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
         - [ ] P74-03-c2b2. P74-03-c3의 기본 멀티샘플 화면 구현 뒤 blitframebuffer-resolve-to-back-buffer를 포함해 원본 21개를 다시 검증한다.
       - [x] P74-03-c2c. WebGLFramebuffers와 WebGLContext에 invalidateFramebuffer·invalidateSubFramebuffer의 대상·배열·범위 검사를 구현한다. 버리기 힌트 뒤 초기화 보장과 원본 invalidate-framebuffer를 확인한다.
     - [ ] P74-03-c3. CanvasGraphics·WebGLContext와 장치의 기본 버퍼에서 antialias 요청과 실제 표본 수를 확인한다. context-attributes-alpha-depth-stencil-antialias와 합성·크기 변경을 대조한다.
-      - [ ] P74-03-c3a. surface.c와 WebGLContext·WebGLFramebuffers에서 ES 3 기본 화면의 실제 표본 수와 별도 읽기 이미지를 연결한다. 크기 변경, 읽기·복사·합성 및 blit 대상 제한을 WebGLPageTest에서 검증한다.
+      - [x] P74-03-c3a. surface.c와 WebGLContext·WebGLFramebuffers에서 ES 3 기본 화면의 실제 표본 수와 별도 읽기 이미지를 연결한다. 크기 변경, 읽기·복사·합성 및 blit 대상 제한을 WebGLPageTest에서 검증한다.
       - [ ] P74-03-c3b. Khronos의 context-attributes-alpha-depth-stencil-antialias와 WebGL 1·2 원본, WebGLPageTest와 GraphicsWindowTest를 다시 확인한다. WebGL 1 및 장치별 대체 동작을 기록한다.
   - [ ] P74-03-d. 질의와 동기화 명령의 초기 상태, 결과, 대기 한도 및 문맥 수명과 폐기 시점을 확인한다.
 - [ ] P74-04. WebGL 2.0 적합성 시험, WebGL 1.0 회귀, 창과 Worker의 실제 페이지를 실행한다. 버전별 필수 항목과 확장별 결과, 장치별 차이, 미해결 실패를 기록하고 필수 동작 검증을 마쳐야 완료한다.

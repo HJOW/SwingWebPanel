@@ -104,6 +104,10 @@ final class WebGLContext {
     private static final class Attributes {
         /** Whether to allow transparency. / 투명도 허용 여부다. */
         final boolean alpha;
+        /** Requested multisampling. / 멀티샘플 요청 여부다. */
+        final boolean antialias;
+        /** Allocated samples per pixel, or zero. / 실제 화소당 표본 수 또는 0이다. */
+        int samples;
         /** Depth attachment. / 깊이 버퍼 사용 여부다. */
         final boolean depth;
         /** Stencil attachment. / 스텐실 버퍼 사용 여부다. */
@@ -122,7 +126,7 @@ final class WebGLContext {
             }
             JsObject o = value instanceof JsObject ? (JsObject) value : null;
             alpha = flag(o, "alpha", true);
-            flag(o, "antialias", true);
+            antialias = flag(o, "antialias", true);
             depth = flag(o, "depth", true);
             flag(o, "desynchronized", false);
             flag(o, "failIfMajorPerformanceCaveat", false);
@@ -156,8 +160,9 @@ final class WebGLContext {
             // 기본 프레임버퍼에 실제로 할당한 보조 버퍼를 보고한다.
             o.defineData("depth", Js.bool(depth), true, true, true);
             o.defineData("stencil", Js.bool(stencil), true, true, true);
+            o.defineData("antialias", Js.bool(samples > 0), true, true, true);
             // 아직 구현하지 않은 선택 속성은 꺼짐으로 알린다.
-            for (String key : new String[] { "antialias", "desynchronized", "failIfMajorPerformanceCaveat" }) {
+            for (String key : new String[] { "desynchronized", "failIfMajorPerformanceCaveat" }) {
                 o.defineData(key, Js.bool(false), true, true, true);
             }
             return o;
@@ -228,12 +233,18 @@ final class WebGLContext {
             device = NativeBridges.openGraphics(true, 2, canvas.drawingWidth(), canvas.drawingHeight());
         }
         if (device == null) return null;
-        if (device.command(60, new int[] { a.depth ? 1 : 0, a.stencil ? 1 : 0, a.alpha ? 0 : 1 }, null, null) != 0) {
+        int[] setup = { a.depth ? 1 : 0, a.stencil ? 1 : 0, a.alpha ? 0 : 1 };
+        if (device.command(a.antialias ? 150 : 60, setup, null, null) != 0) {
             device.close();
             return null;
         }
+        a.samples = setup[0];
         return device;
     }
+
+    /** Gets the default framebuffer sample count. / 기본 프레임버퍼의 표본 수를 구한다.
+     * @return samples per pixel / 화소당 표본 수 */
+    int backSamples() { return attributes.samples; }
 
     /** One pending composite per script turn. / 스크립트 작업당 한 번 예약하는 합성이다. */
     private Runnable composite;

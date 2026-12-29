@@ -2306,7 +2306,7 @@ public final class WebGLPageTest {
         int initial = SystemGraphics.count();
         SwingWebPanel panel = new SwingWebPanel();
         try {
-            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+            String result = run(panel, "var g=c.getContext('webgl2',{antialias:false});if(!g)document.title='absent';else{"
                     + "var r=[],a=g.READ_FRAMEBUFFER,d=g.DRAW_FRAMEBUFFER,t=g.RENDERBUFFER,k=g.COLOR_ATTACHMENT0,v=new Uint8Array(4);"
                     + "function make(n){var b=g.createFramebuffer();g.bindFramebuffer(d,b);g.bindRenderbuffer(t,g.createRenderbuffer());"
                     + "g.renderbufferStorageMultisample(t,n,g.RGBA8,4,4);g.framebufferRenderbuffer(d,k,t,g.getParameter(g.RENDERBUFFER_BINDING));return b}"
@@ -2343,6 +2343,36 @@ public final class WebGLPageTest {
                     + "document.title=r.join(',')}");
             if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
             Check.equal("0,1280,1281,255.255.0.255,0", result, "Invalidate");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
+
+
+    /** Checks hardware coverage and resolved reads after resizing.
+     * 하드웨어 가장자리 표본과 크기 변경 후 합성한 화소를 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGL2Antialias() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl2');if(!g)document.title='absent';else{"
+                    + PROGRAM2
+                    + "var r=[g.getContextAttributes().antialias,g.getParameter(g.SAMPLES)>=4,g.getParameter(g.SAMPLE_BUFFERS)];"
+                    + "program(g,'void main(){color=vec4(1,0,0,1);}');r.push(pixel());var v=new Uint8Array(120*80*4);"
+                    + "g.readPixels(0,0,120,80,g.RGBA,g.UNSIGNED_BYTE,v);var n=0;for(var i=3;i<v.length;i+=4)if(v[i]>0&&v[i]<255)n++;r.push(n>0);"
+                    + "c.width=122;g.clearColor(0,1,0,1);g.clear(g.COLOR_BUFFER_BIT);g.enable(g.SCISSOR_TEST);g.scissor(0,0,1,1);"
+                    + "var a=new Uint8Array(4);g.readPixels(40,40,1,1,g.RGBA,g.UNSIGNED_BYTE,a);r.push(a.join('.'),g.getError());"
+                    + "var t=g.TEXTURE_2D;g.bindTexture(t,g.createTexture());g.copyTexImage2D(t,0,g.RGBA8,30,30,4,4,0);"
+                    + "g.bindFramebuffer(g.READ_FRAMEBUFFER,g.createFramebuffer());g.framebufferTexture2D(g.READ_FRAMEBUFFER,g.COLOR_ATTACHMENT0,t,g.getParameter(g.TEXTURE_BINDING_2D),0);"
+                    + "g.readPixels(2,2,1,1,g.RGBA,g.UNSIGNED_BYTE,a);r.push(a.join('.'),g.getError());"
+                    + "g.blitFramebuffer(0,0,4,4,0,0,4,4,g.COLOR_BUFFER_BIT,g.NEAREST);r.push(g.getError());"
+                    + "var h=new OffscreenCanvas(1,1).getContext('webgl2',{antialias:false});r.push(h.getContextAttributes().antialias,h.getParameter(h.SAMPLES));"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) Check.skip("No ES 3 device");
+            Check.equal("true,true,1,255.0.0.255,true,0.255.0.255,0,0.255.0.255,0,1282,false,0", result, "Antialias");
         } finally {
             panel.disposeKeepingStorage();
             drained(initial);

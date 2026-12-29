@@ -438,7 +438,7 @@ final class WebGLFramebuffers {
      * @return samples per pixel or zero / 화소당 표본 수 또는 0 */
     int samples(boolean read) {
         Frame f = read ? reader : frame;
-        if (f == null) return 0;
+        if (f == null) return gl.backSamples();
         // 완전한 대상의 연결은 모두 동일한 표본 수를 가진다.
         for (JsObject slot : f.slots) if (slot instanceof Render) return ((Render)slot).samples;
         return 0;
@@ -678,7 +678,7 @@ final class WebGLFramebuffers {
                 if ((active & 1 << i) == 0) continue;
                 Level destination = frame == null ? gl.backColor() : level(colorSlot(i));
                 if (destination == null) continue;
-                if (identical(selected, colorSlot(i)) || samples(true) != 0 && sized(source()) != sized(destination)) {
+                if (identical(selected, colorSlot(i)) || samples(true) != 0 && sized(reader == null ? gl.backColor() : source()) != sized(destination)) {
                     gl.fail(0x502);
                     return;
                 }

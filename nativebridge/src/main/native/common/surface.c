@@ -124,6 +124,8 @@ typedef struct {
     GL3_API(FIELD)
     unsigned fbo, texture, auxiliary, userFbo, readFbo, userRb;
     int backReadDisabled, backDrawDisabled;
+    unsigned resolved, multisampleColor;
+    int samples;
     int depth, stencil, opaque, textureCaps;
     unsigned char write[4], depthWrite;
     unsigned frontWrite, backWrite;
@@ -316,11 +318,20 @@ static void clearBackBuffer(Surface *s) {
 
 static int defaultStorage(Surface *s) {
     s->BindFramebuffer(FRAMEBUFFER, s->fbo);
+    if (s->samples) {
+        if ((int64_t)s->width * s->height * s->samples > 33554432) return 0;
+        s->BindRenderbuffer(RENDERBUFFER, s->multisampleColor);
+        s->RenderbufferStorageMultisample(RENDERBUFFER, s->samples, s->opaque ? 0x8051 : 0x8058, s->width, s->height);
+        s->FramebufferRenderbuffer(FRAMEBUFFER, COLOR_ATTACHMENT0, RENDERBUFFER, s->multisampleColor);
+        s->GetRenderbufferParameteriv(RENDERBUFFER, 0x8cab, &s->samples);
+        s->BindRenderbuffer(RENDERBUFFER, s->userRb);
+    }
     if (s->depth || s->stencil) {
         if (!s->auxiliary) s->GenRenderbuffers(1, &s->auxiliary);
         s->BindRenderbuffer(RENDERBUFFER, s->auxiliary);
-        s->RenderbufferStorage(RENDERBUFFER, s->depth ? (s->stencil ? 0x88f0 : 0x81a5) : 0x8d48,
-                s->width, s->height);
+        unsigned format = s->depth ? (s->stencil ? 0x88f0 : 0x81a5) : 0x8d48;
+        if (s->samples) s->RenderbufferStorageMultisample(RENDERBUFFER, s->samples, format, s->width, s->height);
+        else s->RenderbufferStorage(RENDERBUFFER, format, s->width, s->height);
         if (s->depth) s->FramebufferRenderbuffer(FRAMEBUFFER, DEPTH_ATTACHMENT, RENDERBUFFER, s->auxiliary);
         if (s->stencil) s->FramebufferRenderbuffer(FRAMEBUFFER, STENCIL_ATTACHMENT, RENDERBUFFER, s->auxiliary);
         s->BindRenderbuffer(RENDERBUFFER, s->userRb);
@@ -329,6 +340,19 @@ static int defaultStorage(Surface *s) {
     if (valid) clearBackBuffer(s);
     restoreFrames(s);
     return valid && !s->GetError();
+}
+
+/* 기본 화면을 읽을 때만 표본을 합친다. 사용자 대상과 가위 영역은 보존한다. */
+static int resolveColor(Surface *s) {
+    if (!s->samples) return 1;
+    if (s->clipped) s->Disable(SCISSOR_TEST);
+    s->BindFramebuffer(0x8ca9, s->resolved);
+    s->BlitFramebuffer(0, 0, s->width, s->height, 0, 0, s->width, s->height, COLOR_BUFFER_BIT, 0x2600);
+    s->BindFramebuffer(0x8ca9, s->userFbo ? s->userFbo : s->fbo);
+    if (s->clipped) s->Enable(SCISSOR_TEST);
+    if (s->GetError()) return 0;
+    s->BindFramebuffer(0x8ca8, s->resolved);
+    return !s->GetError();
 }
 
 JNIEXPORT jboolean JNICALL LOADER(gpuResize)(JNIEnv *env, jclass cls, jint width, jint height) {
@@ -388,7 +412,9 @@ JNIEXPORT jboolean JNICALL LOADER(gpuRead)(JNIEnv *env, jclass cls, jintArray pi
     if (!s || s->userFbo || !pixels || (*env)->GetArrayLength(env, pixels) != s->width * s->height) return JNI_FALSE;
     if (s->readFbo) s->BindFramebuffer(0x8ca8, s->fbo);
     if (s->backReadDisabled) s->ReadBuffer(COLOR_ATTACHMENT0);
+    if (!resolveColor(s)) return JNI_FALSE;
     s->ReadPixels(0, 0, s->width, s->height, RGBA, UNSIGNED_BYTE, s->rgba);
+    if (s->samples) s->BindFramebuffer(0x8ca8, s->fbo);
     if (s->backReadDisabled) s->ReadBuffer(0);
     if (s->readFbo) s->BindFramebuffer(0x8ca8, s->readFbo);
     if (s->GetError()) return JNI_FALSE;
@@ -828,7 +854,7 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
     // 인수가 모자랄 때 나머지 칸을 암묵적인 0으로 해석하지 않는다.
     int arity = 2;
     switch (op) {
-        case 146: case 140: case 141: case 142: case 126: case 119: case 116: case 117: case 54: case 60: case 67: case 69: case 102: arity = 3; break;
+        case 146: case 140: case 141: case 142: case 150: case 126: case 119: case 116: case 117: case 54: case 60: case 67: case 69: case 102: arity = 3; break;
         case 148: case 133: case 130: case 123: case 22: case 23: case 24: case 40: case 83: case 90: case 91:
         case 92: case 94: arity = 4; break;
         case 143: case 72: case 103: case 108: case 109: case 110: case 111: arity = 5; break;
@@ -1084,7 +1110,9 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             if (length > 67108864) return 0x505;
             unsigned char *dest = s->readFbo ? calloc((size_t)length, 1) : s->rgba;
             if (!dest) return 0x0505;
+            if (!s->readFbo && !resolveColor(s)) return -1;
             s->ReadPixels(v[0], v[1], v[2], v[3], format, type, dest);
+            if (!s->readFbo && s->samples) s->BindFramebuffer(0x8ca8, s->fbo);
             unsigned status = s->GetError();
             if (!status) (*env)->SetByteArrayRegion(env, data, 0, length, (const jbyte *)dest);
             if (s->readFbo) free(dest);
@@ -1141,8 +1169,8 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
                     && !(s->GetInteger64v && (param == 0x8072 || param == 0x884c || param == 0x884d))) return 0x0500;
             s->GetTexParameteriv(object, param, &result);
             break;
-        case 60:
-            if (count != 3 || s->auxiliary || s->userFbo) return 0x0502;
+        case 150: case 60:
+            if (count != 3 || s->auxiliary || s->userFbo || s->resolved) return 0x0502;
             s->depth = v[0];
             s->stencil = v[1];
             s->opaque = v[2];
@@ -1151,6 +1179,28 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
                 s->BindTexture(TEXTURE_2D, s->texture);
                 s->TexImage2D(TEXTURE_2D, 0, 0x8051, s->width, s->height, 0, 0x1907, UNSIGNED_BYTE, NULL);
                 s->BindTexture(TEXTURE_2D, 0);
+            }
+            // 새 문맥에 한해 4배 표본 저장소를 시도하고 할당할 수 없으면 단일 표본으로 되돌린다.
+            if (op == 150 && s->BlitFramebuffer && (int64_t)s->width * s->height <= 8388608) {
+                int limit = 0;
+                s->GetIntegerv(0x8d57, &limit);
+                if (limit >= 4) {
+                    s->resolved = s->fbo;
+                    s->fbo = 0;
+                    s->GenFramebuffers(1, &s->fbo);
+                    s->GenRenderbuffers(1, &s->multisampleColor);
+                    s->samples = 4;
+                    if (s->fbo && s->multisampleColor && defaultStorage(s) && s->samples > 0) {
+                        result = s->samples;
+                        break;
+                    }
+                    s->GetError();
+                    if (s->fbo) s->DeleteFramebuffers(1, &s->fbo);
+                    if (s->multisampleColor) s->DeleteRenderbuffers(1, &s->multisampleColor);
+                    s->fbo = s->resolved;
+                    s->resolved = s->multisampleColor = 0;
+                    s->samples = 0;
+                }
             }
             if (!defaultStorage(s)) return -1;
             break;
@@ -1431,9 +1481,11 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
             s->GetIntegerv(volume ? (object == 0x806f ? 0x806a : 0x8c1d)
                     : (object == TEXTURE_2D ? 0x8069 : 0x8514), &binding);
             if (!binding || (unsigned)binding == s->texture) return 0x502;
+            if (!s->readFbo && !resolveColor(s)) return -1;
             if (volume) s->CopyTexSubImage3D(object, v[1], v[2], v[3], v[8], v[4], v[5], v[6], v[7]);
             else if (define) s->CopyTexImage2D(object, v[1], (unsigned)v[2], v[4], v[5], v[6], v[7], 0);
             else s->CopyTexSubImage2D(object, v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
+            if (!s->readFbo && s->samples) s->BindFramebuffer(0x8ca8, s->fbo);
             break;
         }
         default: return 0x0500;
