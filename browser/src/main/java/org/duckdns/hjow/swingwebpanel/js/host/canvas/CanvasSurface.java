@@ -359,11 +359,11 @@ public final class CanvasSurface {
     }
 
     /**
-     * Sets the bitmap size (the canvas attributes changed, or were set to the same value): the bitmap becomes transparent black at the new
-     * size, the context state is reset to its defaults, and the canvas is origin-clean again.
+     * Resets the bitmap and 2D state even for repeated values. WebGL keeps the context state and
+     * replaces its drawing buffer only on an actual size change.
      * <p>
-     * 비트맵 크기를 정한다(캔버스 속성이 바뀌었거나 같은 값으로 지정됨): 비트맵은 새 크기의 투명한 검정이 되고, 컨텍스트 상태는 기본값으로 돌아가며,
-     * 캔버스는 다시 origin-clean 이 된다.
+     * 2D는 같은 크기로 지정해도 비트맵과 상태를 초기화한다. WebGL은 컨텍스트 상태를 유지하고
+     * 실제로 크기가 달라졌을 때만 그리기 버퍼를 교체한다.
      *
      * @param w new width in pixels / 새 너비(화소)
      * @param h new height in pixels / 새 높이(화소)
@@ -372,6 +372,8 @@ public final class CanvasSurface {
         if (disposed) {
             return;
         }
+        // WebGL은 실제 크기가 같으면 색·깊이·스텐실을 유지한다. 2D는 같은 값도 초기화한다.
+        if (graphics != null && width == w && height == h) return;
         width = w;
         height = h;
         // HTML canvas의 유효한 전달 그림은 콘텐츠 속성이 바뀌어도 유지된다.

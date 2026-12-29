@@ -3466,7 +3466,7 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
             - [x] P73-05-b5d6b1. `WebGLPrograms`·`WebGLShaderLoops`에 정수 상수 정의와 제한된 배열 반복의 정적 전개를 추가한다. gl-min-uniforms·gl-min-textures, 과도한 크기와 재정의 입력을 검증한다.
             - [x] P73-05-b5d6b2. `WebGLContext`에서 손실 중 생성한 객체를 장치에 바인딩할 수 없도록 격리한다. context-lost와 복원 전후의 객체 검사를 대조한다.
             - [ ] P73-05-b5d6b3. `CanvasSurface`, `WebGLContext`의 크기 변경 및 한도 도달 시 동작, OffscreenCanvas와 워커의 손실·전송을 대조한다. 미완료 페이지를 다시 분류한다.
-              - [ ] P73-05-b5d6b3a. `CanvasBindings`에서 동일 크기 재지정의 WebGL 동작과 2D 초기화를 분리해 render-after-resize-test와 2D 회귀를 검사한다.
+              - [x] P73-05-b5d6b3a. `CanvasBindings`에서 동일 크기 재지정의 WebGL 동작과 2D 초기화를 분리해 render-after-resize-test와 2D 회귀를 검사한다.
               - [ ] P73-05-b5d6b3b. `CanvasSurface`와 WebGL의 장치 할당 크기를 구분해 drawingbuffer-static-canvas-test, drawingbuffer-test의 대형 입력과 0 크기를 검증한다.
               - [ ] P73-05-b5d6b3c. `WebGLBuffers`의 정점 배열 확장과 손실·복원을 창 및 OffscreenCanvas에서 점검한다. 워커 전송과 페이지 해제 관련 시험을 다시 실행하고 미해결 원인을 분리한다.
         - [ ] P73-05-b5d7. `WebGLPrograms`, `WebGLUniforms`, `WebGLShaderLoops`에서 glsl·ogles·programs·uniforms·deqp 영역을 재실행하고 실패하는 소스와 오류 판정별로 보완한다.
