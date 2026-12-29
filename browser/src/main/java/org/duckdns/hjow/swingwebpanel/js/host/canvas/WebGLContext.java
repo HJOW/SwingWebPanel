@@ -46,6 +46,10 @@ final class WebGLContext {
     private static final class Attributes {
         /** Whether to allow transparency. / 투명도 허용 여부다. */
         final boolean alpha;
+        /** Depth attachment. / 깊이 버퍼 사용 여부다. */
+        final boolean depth;
+        /** Stencil attachment. / 스텐실 버퍼 사용 여부다. */
+        final boolean stencil;
         /** Premultiplied colors. / 알파를 미리 곱한 색인지 여부다. */
         final boolean premultiplied;
         /** Drawing buffer retention. / 그리기 버퍼 보존 여부다. */
@@ -61,7 +65,7 @@ final class WebGLContext {
             JsObject o = value instanceof JsObject ? (JsObject) value : null;
             alpha = flag(o, "alpha", true);
             flag(o, "antialias", true);
-            flag(o, "depth", true);
+            depth = flag(o, "depth", true);
             flag(o, "desynchronized", false);
             flag(o, "failIfMajorPerformanceCaveat", false);
             JsValue p = o == null ? Js.UNDEFINED : o.get("powerPreference");
@@ -71,7 +75,7 @@ final class WebGLContext {
             }
             premultiplied = flag(o, "premultipliedAlpha", true);
             preserve = flag(o, "preserveDrawingBuffer", false);
-            flag(o, "stencil", false);
+            stencil = flag(o, "stencil", false);
         }
         /** Converts an optional flag. / 선택 플래그를 변환한다.
          * @param o options / 설정
@@ -92,7 +96,10 @@ final class WebGLContext {
             o.defineData("preserveDrawingBuffer", Js.bool(preserve), true, true, true);
             o.defineData("powerPreference", Js.str(power), true, true, true);
             // 현재 기본 프레임버퍼에 실제로 할당한 색상 버퍼만 보고한다.
-            for (String key : new String[] { "depth", "stencil", "antialias", "desynchronized", "failIfMajorPerformanceCaveat" }) {
+            o.defineData("depth", Js.bool(depth), true, true, true);
+            o.defineData("stencil", Js.bool(stencil), true, true, true);
+            // 아직 구현하지 않은 선택 속성은 꺼짐으로 알린다.
+            for (String key : new String[] { "antialias", "desynchronized", "failIfMajorPerformanceCaveat" }) {
                 o.defineData(key, Js.bool(false), true, true, true);
             }
             return o;
@@ -160,6 +167,13 @@ final class WebGLContext {
             if (canvas.webgl != null) return bridge.toJs(canvas.webgl);
             if (canvas.hasContext() || canvas.isDisposed() || !host.graphicsEnabled() || bridge.getInterface(NAME) == null) return Js.NULL;
             Surface device = NativeBridges.openGraphics(true, 2, Math.max(1, canvas.getWidth()), Math.max(1, canvas.getHeight()));
+            if (device == null) return Js.NULL;
+            // 기본 버퍼가 준비된 뒤에만 캔버스의 사용 방식을 고정한다.
+            if (device.command(60, new int[] { attributes.depth ? 1 : 0, attributes.stencil ? 1 : 0,
+                    attributes.alpha ? 0 : 1 }, null, null) != 0) {
+                device.close();
+                return Js.NULL;
+            }
             CanvasGraphics target = canvas.attachGraphics(device, attributes.alpha, attributes.premultiplied);
             if (target == null) return Js.NULL;
             canvas.webgl = new WebGLContext(bindings, canvas, target, attributes);
@@ -194,6 +208,7 @@ final class WebGLContext {
         bridge.defineInterface("WebGLProgram", null, WebGLPrograms.Program.class, new String[0]);
         // 생성자와 프로토타입에 동일한 상수를 설치한다.
         for (String pair : new String[] { "COLOR_BUFFER_BIT:4000", "DEPTH_BUFFER_BIT:100", "STENCIL_BUFFER_BIT:400",
+                "RED_BITS:d52", "GREEN_BITS:d53", "BLUE_BITS:d54", "ALPHA_BITS:d55", "DEPTH_BITS:d56", "STENCIL_BITS:d57",
                 "SCISSOR_TEST:c11", "NO_ERROR:0", "INVALID_ENUM:500", "INVALID_VALUE:501", "INVALID_OPERATION:502",
                 "OUT_OF_MEMORY:505", "INVALID_FRAMEBUFFER_OPERATION:506", "CONTEXT_LOST_WEBGL:9242",
                 "VERTEX_SHADER:8b31", "FRAGMENT_SHADER:8b30", "COMPILE_STATUS:8b81", "LINK_STATUS:8b82",
@@ -340,7 +355,8 @@ final class WebGLContext {
         } else if ("clear".equals(name)) {
             int bits = Ops.toInt32(args[0]);
             if ((bits & ~0x4500) != 0) fail(0x501);
-            else if ((bits & 0x4000) != 0) graphics.clear(color[0], color[1], color[2], color[3]);
+            else vertex(72, new int[] { bits, Float.floatToIntBits(color[0]), Float.floatToIntBits(color[1]),
+                    Float.floatToIntBits(color[2]), Float.floatToIntBits(color[3]) }, null);
         } else if ("scissor".equals(name)) {
             int x = Ops.toInt32(args[0]), y = Ops.toInt32(args[1]), w = Ops.toInt32(args[2]), h = Ops.toInt32(args[3]);
             if (w < 0 || h < 0) fail(0x501);
@@ -374,6 +390,7 @@ final class WebGLContext {
             if ("getParameter".equals(name)) {
                 int key = Ops.toInt32(args[0]);
                 if (key == 0x8b8d) return programs.current();
+                if (key >= 0xd52 && key <= 0xd57) return Js.num(object(73, key, 0, null));
                 JsValue pixel = pixels.get(key);
                 if (pixel != null) return pixel;
                 JsValue texture = textures.get(key);

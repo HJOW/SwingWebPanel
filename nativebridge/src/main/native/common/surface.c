@@ -22,6 +22,14 @@
     X(void, GenFramebuffers, (int, unsigned *)) X(void, BindFramebuffer, (unsigned, unsigned)) \
     X(void, FramebufferTexture2D, (unsigned, unsigned, unsigned, unsigned, int)) \
     X(unsigned, CheckFramebufferStatus, (unsigned)) \
+    X(void, DeleteFramebuffers, (int, const unsigned *)) X(void, GenRenderbuffers, (int, unsigned *)) \
+    X(void, DeleteRenderbuffers, (int, const unsigned *)) X(void, BindRenderbuffer, (unsigned, unsigned)) \
+    X(void, RenderbufferStorage, (unsigned, unsigned, int, int)) \
+    X(void, FramebufferRenderbuffer, (unsigned, unsigned, unsigned, unsigned)) \
+    X(void, GetRenderbufferParameteriv, (unsigned, unsigned, int *)) \
+    X(void, ClearDepthf, (float)) X(void, ClearStencil, (int)) X(void, DepthMask, (unsigned char)) \
+    X(void, StencilMaskSeparate, (unsigned, unsigned)) \
+    X(void, ColorMask, (unsigned char, unsigned char, unsigned char, unsigned char)) \
     X(unsigned, CreateShader, (unsigned)) X(void, DeleteShader, (unsigned)) \
     X(void, ShaderSource, (unsigned, int, const char *const *, const int *)) \
     X(void, CompileShader, (unsigned)) X(void, GetShaderiv, (unsigned, unsigned, int *)) \
@@ -52,7 +60,12 @@
 #define FIELD(type, name, arguments) type (JNICALL *name) arguments;
 typedef struct {
     GL_API(FIELD)
-    unsigned fbo, texture;
+    unsigned fbo, texture, auxiliary, userFbo, userRb;
+    int depth, stencil, opaque;
+    unsigned char write[4], depthWrite;
+    unsigned frontWrite, backWrite;
+    float clearDepth;
+    int clearStencil;
     unsigned vertex[16], indices;
     int capacity[16], attributes;
     int width, height, clipped;
@@ -64,6 +77,7 @@ static SWP_THREAD Surface *activeSurface;
 enum {
     TEXTURE_2D = 0x0de1, RGBA = 0x1908, UNSIGNED_BYTE = 0x1401,
     FRAMEBUFFER = 0x8d40, COLOR_ATTACHMENT0 = 0x8ce0, COMPLETE = 0x8cd5,
+    RENDERBUFFER = 0x8d41, DEPTH_ATTACHMENT = 0x8d00, STENCIL_ATTACHMENT = 0x8d20,
     COLOR_BUFFER_BIT = 0x4000, SCISSOR_TEST = 0x0c11
 };
 
@@ -117,6 +131,10 @@ static const char *configure(Surface *s, int major, char *info, size_t count) {
     int maxTexture = 0;
     s->GetIntegerv(0x0d33, &maxTexture);
     if (s->width > maxTexture || s->height > maxTexture) return "Texture too large";
+    memset(s->write, 1, sizeof(s->write));
+    s->frontWrite = s->backWrite = ~0u;
+    s->depthWrite = 1;
+    s->clearDepth = 1;
     s->PixelStorei(0x0cf5, 1);
     s->GenTextures(1, &s->texture);
     s->BindTexture(TEXTURE_2D, s->texture);
@@ -170,6 +188,47 @@ JNIEXPORT void JNICALL LOADER(gpuClose)(JNIEnv *env, jclass cls) {
     closeSurface();
 }
 
+static void restoreMasks(Surface *s) {
+    s->ColorMask(s->write[0], s->write[1], s->write[2], (unsigned char)(s->write[3] && (s->userFbo || !s->opaque)));
+    s->DepthMask(s->depthWrite);
+    s->StencilMaskSeparate(0x404, s->frontWrite);
+    s->StencilMaskSeparate(0x405, s->backWrite);
+}
+
+/* 새 저장 공간은 클리핑과 쓰기 제한이 있어도 전부 초기화한다. */
+static void initializeStorage(Surface *s, int opaque) {
+    if (s->clipped) s->Disable(SCISSOR_TEST);
+    s->ColorMask(1, 1, 1, 1);
+    s->DepthMask(1);
+    s->StencilMaskSeparate(0x408, ~0u);
+    s->ClearColor(0, 0, 0, opaque ? 1.0f : 0.0f);
+    s->ClearDepthf(1);
+    s->ClearStencil(0);
+    s->Clear(0x4500);
+    s->ClearColor(s->color[0], s->color[1], s->color[2], s->color[3]);
+    s->ClearDepthf(s->clearDepth);
+    s->ClearStencil(s->clearStencil);
+    restoreMasks(s);
+    if (s->clipped) s->Enable(SCISSOR_TEST);
+}
+
+static int defaultStorage(Surface *s) {
+    s->BindFramebuffer(FRAMEBUFFER, s->fbo);
+    if (s->depth || s->stencil) {
+        if (!s->auxiliary) s->GenRenderbuffers(1, &s->auxiliary);
+        s->BindRenderbuffer(RENDERBUFFER, s->auxiliary);
+        s->RenderbufferStorage(RENDERBUFFER, s->depth ? (s->stencil ? 0x88f0 : 0x81a5) : 0x8d48,
+                s->width, s->height);
+        if (s->depth) s->FramebufferRenderbuffer(FRAMEBUFFER, DEPTH_ATTACHMENT, RENDERBUFFER, s->auxiliary);
+        if (s->stencil) s->FramebufferRenderbuffer(FRAMEBUFFER, STENCIL_ATTACHMENT, RENDERBUFFER, s->auxiliary);
+        s->BindRenderbuffer(RENDERBUFFER, s->userRb);
+    }
+    int valid = s->CheckFramebufferStatus(FRAMEBUFFER) == COMPLETE;
+    if (valid) initializeStorage(s, s->opaque);
+    if (s->userFbo) s->BindFramebuffer(FRAMEBUFFER, s->userFbo);
+    return valid && !s->GetError();
+}
+
 JNIEXPORT jboolean JNICALL LOADER(gpuResize)(JNIEnv *env, jclass cls, jint width, jint height) {
     (void)env;
     (void)cls;
@@ -189,13 +248,7 @@ JNIEXPORT jboolean JNICALL LOADER(gpuResize)(JNIEnv *env, jclass cls, jint width
     s->BindTexture(TEXTURE_2D, s->texture);
     s->TexImage2D(TEXTURE_2D, 0, RGBA, width, height, 0, RGBA, UNSIGNED_BYTE, NULL);
     s->BindTexture(TEXTURE_2D, (unsigned)binding);
-    if (s->CheckFramebufferStatus(FRAMEBUFFER) != COMPLETE) return JNI_FALSE;
-    if (s->clipped) s->Disable(SCISSOR_TEST);
-    s->ClearColor(0, 0, 0, 0);
-    s->Clear(COLOR_BUFFER_BIT);
-    s->ClearColor(s->color[0], s->color[1], s->color[2], s->color[3]);
-    if (s->clipped) s->Enable(SCISSOR_TEST);
-    return s->GetError() == 0;
+    return defaultStorage(s) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL LOADER(gpuScissor)(JNIEnv *env, jclass cls, jboolean enabled, jint x, jint y,
@@ -516,6 +569,24 @@ JNIEXPORT jint JNICALL LOADER(gpuCommand)(JNIEnv *env, jclass cls, jint op, jint
         case 59:
             if (param != 0x2800 && param != 0x2801 && param != 0x2802 && param != 0x2803) return 0x0500;
             s->GetTexParameteriv(object, param, &result);
+            break;
+        case 60:
+            if (count != 3 || s->auxiliary || s->userFbo) return 0x0502;
+            s->depth = v[0];
+            s->stencil = v[1];
+            s->opaque = v[2];
+            if (!defaultStorage(s)) return -1;
+            break;
+        case 72:
+            if (count != 5 || (object & ~0x4500u)) return 0x0501;
+            memcpy(s->color, &v[1], sizeof(s->color));
+            s->ClearColor(s->color[0], s->color[1], s->color[2], s->color[3]);
+            s->Clear(object);
+            break;
+        case 73:
+            if ((object < 0x0d52 || object > 0x0d57) && object != 0x84e8) return 0x0500;
+            s->GetIntegerv(object, &result);
+            if (object == 0x0d55 && s->opaque && !s->userFbo) result = 0;
             break;
         default: return 0x0500;
     }

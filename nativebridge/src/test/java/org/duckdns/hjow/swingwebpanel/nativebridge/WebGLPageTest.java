@@ -424,6 +424,34 @@ public final class WebGLPageTest {
         }
     }
 
+    /** Checks actual depth and stencil storage before and after resizing.
+     * 크기 변경 전후의 깊이와 스텐실 저장 공간을 확인한다.
+     * @throws Exception on failure / 실패 시 */
+    public void testBridgeWebGLDefaultStorage() throws Exception {
+        int initial = SystemGraphics.count();
+        SwingWebPanel panel = new SwingWebPanel();
+        try {
+            String result = run(panel, "var g=c.getContext('webgl',{alpha:false,stencil:true});"
+                    + "if(!g)document.title='absent';else{var o=g.getContextAttributes();"
+                    + "var r=[o.depth,o.stencil,g.getParameter(g.DEPTH_BITS)>=16,g.getParameter(g.STENCIL_BITS),"
+                    + "g.getParameter(g.ALPHA_BITS)];g.clearColor(1,0,0,0);g.clear(0x4500);"
+                    + "g.enable(g.SCISSOR_TEST);g.scissor(0,0,1,1);c.width=8;g.clear(0x4500);"
+                    + "var a=new Uint8Array(8);g.readPixels(0,0,2,1,g.RGBA,g.UNSIGNED_BYTE,a);"
+                    + "r.push(g.getError(),a.join('.'),g.getParameter(g.STENCIL_BITS));"
+                    + "var h=new OffscreenCanvas(2,2).getContext('webgl',{depth:false});"
+                    + "r.push(h.getContextAttributes().depth,h.getParameter(h.DEPTH_BITS),h.getParameter(h.STENCIL_BITS));"
+                    + "document.title=r.join(',')}");
+            if ("absent".equals(result) && !"hardware".equals(System.getProperty("swp.test.gpu"))) {
+                if ("reject".equals(System.getProperty("swp.test.gpu"))) return;
+                Check.skip("No accelerated device");
+            }
+            Check.equal("true,true,true,8,0,0,255.0.0.255.0.0.0.255,8,false,0,0", result, "default storage");
+        } finally {
+            panel.disposeKeepingStorage();
+            drained(initial);
+        }
+    }
+
     /** Builds a texture sampler for an interior pixel. / 내부 화소에 쓸 텍스처 샘플러를 만든다. */
     private static final String SAMPLER = "var p=g.createProgram();function stage(k,t){var s=g.createShader(k);g.shaderSource(s,t);g.compileShader(s);"
             + "if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(p,s)}"
