@@ -17,7 +17,7 @@ import org.duckdns.hjow.swingwebpanel.media.MediaException;
  * 탐색은 곧바로 반응하고(큐를 멈추거나 비움) 음량 변경은 그 시간 안에 들린다. 컴퓨터에 오디오 장치가 없거나 장치가 그 형식을 재생할 수 없으면
  * {@link #open(int, int)} 는 {@link MediaException.Kind#ACCESS_FAILED} 로 실패한다.
  */
-public final class JavaSoundOutputFactory implements AudioOutputFactory {
+public class JavaSoundOutputFactory implements AudioOutputFactory {
 
     /**
      * The line buffer length in hundredths of a second.

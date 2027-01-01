@@ -10,6 +10,26 @@ JDK 7/8 도 설치되어 있다(`jdk1.7.0_80`, `jdk1.8.0_202`). 제품 검증은
 
 ## 현재 상태
 
+=== P76-05 (2027-01-02) ===
+
+현재 작업 번호: P76-05
+
+완료한 내용: desktopapp을 제외한 Java 클래스의 상속 기준과 제거·유지 목록을 AGENTS.md P76에 기록했다. 공개 로더, DOM·CSS와 렌더링 구현, 스크립트·소리 팩토리, 이미지 디코더 및 비디오·PDF 제공자 23개에서 클래스 선언의 final만 제거했다. 세션에 로더 두 개를 상속해 전달하고 원문 처리와 파싱 후 제목 변경이 함께 적용되는 시험을 추가했다.
+
+변경 파일: AGENTS.md P76-01 표의 23개 Java 파일(browser 14, engine 1, image 6, video 1, pdf 1), browser/src/test/java/org/duckdns/hjow/swingwebpanel/core/ParsingPageLoaderTest.java, AGENTS.md, 이 문서.
+
+검증 결과: JDK 6u45에서 `mvn -B -pl engine,browser,image,video,pdf -am test-compile` 성공. `javap -public`으로 23개 모두 공개 생성자와 상속 가능한 선언을 확인했다. 제품 소스는 파일별 선언 한 줄만 교체했고 목록 밖 변경은 0건이다. 변경 Java 파일에 대한 `tools\sourcecheck\run.bat` 검사 24개 위반 0건, `git diff --cached --check` 통과.
+
+JRE 6u45의 `org.duckdns.hjow.swingwebpanel.testing.TestRunner`로 관련 시험 327건 통과. engine 16건, browser 274건(로더·DOM·CSS·오디오·이미지 등), pdf 3건, video 2건, 배치·이미지 맵·대체 표시 31건과 선택 비디오 모듈을 빼고 재실행한 `AudioPlayerIntegrationTest.testVideoModuleOmitted` 1건이다. `ParsingPageLoaderTest.testSessionUsesLoaderOverrides`에서 DOM 제목은 A & B, 세션 제목은 Host: A & B로 확인했다.
+
+전체 회귀: JDK 6u45로 루트 `mvn -B -o -l build/p76-root-regression.log install` 성공. TestRunner 6,772건 통과(engine 1,008, tls13 134, browser 5,007, video 96, pdf 449, desktopapp 78), 실패 0건, 건너뜀 65건이다. 로더 재정의 시험도 통과했다. 별도 WebAssembly WPT는 2,292건 통과, 예상 실패 15건, 예상 밖 실패 0건, 건너뜀 90건이다. nativebridge에서 `mvn -B -o -l ../build/p76-nativebridge-regression.log verify` 성공, 148건 통과, 실패 0건, 건너뜀 9건이다.
+
+추가 검증: JRE 6u45 TestRunner로 루트에서 건너뛴 65건 중 48건을 추가 확인했다. `SWP_TLS_SERVER_JAVA_HOME`에 로컬 Zulu 25를 지정한 JsseInteropTest와 OptionalTlsBrowserTest에서 7건, tls13과 비디오 등 선택 모듈을 포함한 브라우저·비디오 시험에서 40건, `-Djava.awt.headless=true`로 DevToolsWindowTest에서 1건이 통과했다. 중복 실행은 전체 회귀 집계에 더하지 않았다.
+
+미확인 범위: 루트의 Opus 전체 벡터 12건, 실제 포인터 3건, GPU·시스템 H.264 연동 2건과 nativebridge의 선택 비디오·GPU 창·Linux·외부 자료 관련 9건은 건너뛰었다. 로더 외 21개 클래스는 각각 하위 클래스를 만들어 실행하지 않았다. NetworkPageLoader의 패키지 전용 호출 경로와 선택 모듈 자동 등록 순서는 P76에 기록했다.
+
+다음 작업 번호: P73-05·P74-04의 미해결 판정 및 실행 한도 검토, 해당 실기 환경 확보 후 P69-01-b·03, P70-03, P75-04·05.
+
 === P74-04-c (2026-12-30) ===
 
 현재 작업 번호: P74-04-c
@@ -14090,6 +14110,10 @@ MEDIA-SVG-AVIF 작업자는 그 전에 보고를 마치고 끝났다. 지금 실
    `index.lock` 충돌이 나면 잠시 후 재시도한다.
 
 ## 작업 로그 (최신이 위)
+
+- 2027-01-02 | P76-05 | 사용자 후속 요청으로 JDK 6 전체 회귀와 nativebridge 검증을 수행했다. 회귀 실패와 WebAssembly WPT 예상 밖 실패 0건을 확인하고 P76 변경을 함께 커밋한다.
+
+- 2027-01-02 | P76-01~04 | 공개 클래스 23개의 상속을 허용하고 두 로더의 재정의 경로와 JRE 6 관련 회귀 시험을 확인했다. 사용자 요청으로 스테이징까지만 진행했다.
 
 - 2026-12-30 | P74-04-c | 시간 초과 116개에 대한 로컬 진단과 원본 집계를 분리하고 이 PC의 최종 확인 내용을 정리했다.
 

@@ -33,7 +33,7 @@ import org.duckdns.hjow.swingwebpanel.net.UrlUtil;
  * 네트워크 로더가 미리 HTML 로 감싼다)은 문서 없이 스냅샷을 그대로 둔다. DOM 은 로딩 스레드에서 만들어 스냅샷과 함께 넘기므로
  * 문서 스레드가 페이지를 확정하기 전에는 아무도 건드리지 않는다. 캐시 삭제는 감싼 로더로 전달한다.
  */
-public final class ParsingPageLoader implements PageLoader, CacheOwner {
+public class ParsingPageLoader implements PageLoader, CacheOwner {
 
     /**
      * The loader whose snapshots are completed.

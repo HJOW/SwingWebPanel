@@ -6,7 +6,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
 import org.duckdns.hjow.swingwebpanel.media.image.ImageDecoder;
 
 /** Decodes JPEG XL still images and animations for the image registry. / 이미지 등록부에서 JPEG XL 정지 영상과 애니메이션을 복호한다. */
-public final class JpegXlDecoder implements ImageDecoder {
+public class JpegXlDecoder implements ImageDecoder {
     /** Creates a stateless decoder. / 요청 상태를 보관하지 않는 복호기를 만든다. */
     public JpegXlDecoder() {
     }

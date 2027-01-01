@@ -30,7 +30,7 @@ import org.duckdns.hjow.swingwebpanel.dom.ProcessingInstruction;
  * <p>
  * 조각 파서와 직렬화기는 <code>pre</code>, <code>textarea</code>, <code>listing</code> 시작 태그 뒤에 줄바꿈을 넣지 않는다(현재 브라우저와 표준도 그렇다).
  */
-public final class HtmlMarkupSupport implements MarkupSupport {
+public class HtmlMarkupSupport implements MarkupSupport {
 
     /**
      * Names of the void elements, which are serialized without an end tag and without children.

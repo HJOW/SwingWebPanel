@@ -29,7 +29,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
  * 프레임별 합성/처리 방법으로 합성하므로 모든 {@link DecodedFrame} 이 완전한 캔버스이다. 애니메이션 헤더의 배경색은 브라우저처럼 무시한다.
  * 지연 10 ms 이하인 프레임은 이 프로젝트의 다른 애니메이션 형식과 같은 정책으로 100 ms 동안 보인다.
  */
-public final class WebpDecoder implements ImageDecoder {
+public class WebpDecoder implements ImageDecoder {
 
     /**
      * Chunk type <code>VP8 </code> (lossy bitstream) as a little-endian integer.

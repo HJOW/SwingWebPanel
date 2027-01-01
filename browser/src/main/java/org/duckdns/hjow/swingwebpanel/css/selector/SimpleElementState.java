@@ -12,7 +12,7 @@ import org.duckdns.hjow.swingwebpanel.dom.html.DetailsSummary;
  * 작은 가변 {@link ElementState}: 호스트가 마우스가 올라간 요소, 활성 요소, 포커스 요소, 프래그먼트 대상 요소를 설정한다. <code>:focus-within</code> 은
  * 포커스 요소의 조상으로 답하고 나머지는 <code>UNKNOWN</code> 으로 둔다. 요소 참조를 강하게 쥐므로 페이지를 바꿀 때 지우거나 이 객체를 버려야 한다.
  */
-public final class SimpleElementState implements ElementState {
+public class SimpleElementState implements ElementState {
 
     /** Hovered element. / 마우스가 올라간 요소. */
     private volatile Element hover;

@@ -37,7 +37,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
  * 브랜드, 모든 도구를 쓰는 인터 프레임, 선택적 알파 트랙, 지속 시간과 편집 목록의 반복 횟수), 계층 이미지(속성 <code>a1op</code>,
  * <code>lsel</code>: 디코딩할 동작 지점과 그릴 공간 계층). 지원하지 않는 것은 UNSUPPORTED_FORMAT 으로 실패한다: 상수 휘도 행렬 계수.
  */
-public final class AvifDecoder implements ImageDecoder {
+public class AvifDecoder implements ImageDecoder {
 
     /**
      * The auxiliary type of the alpha image defined by MPEG.

@@ -39,7 +39,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
  * 보고하는 것: 산술 부호화, 무손실/계층 방식, 12비트 샘플, 성분 2개. 잘린 파일은 디코딩된 부분만 반환하고(브라우저처럼. 나머지는 회색) 헤더가
  * 손상되면 CORRUPT 이다.
  */
-public final class JpegDecoder implements ImageDecoder {
+public class JpegDecoder implements ImageDecoder {
 
     /**
      * Information read from the marker segments.

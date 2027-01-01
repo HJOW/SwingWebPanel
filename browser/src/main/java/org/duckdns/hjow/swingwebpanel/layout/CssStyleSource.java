@@ -12,7 +12,7 @@ import org.duckdns.hjow.swingwebpanel.dom.Element;
  * CSS 엔진 위의 {@link StyleSource}: 계산 스타일은 {@link CssEngine} 의 캐스케이드(사용자 에이전트, 작성자, 인라인 스타일, 미디어 질의,
  * <code>::before</code>/<code>::after</code> 규칙)에서 온다.
  */
-public final class CssStyleSource implements StyleSource, ContainerSource, CounterStyleSource, PositionTrySource {
+public class CssStyleSource implements StyleSource, ContainerSource, CounterStyleSource, PositionTrySource {
 
     /** The CSS engine of the document. 문서의 CSS 엔진. */
     private final CssEngine engine;

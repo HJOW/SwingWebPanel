@@ -3723,6 +3723,29 @@ P68 이후 P69(Windows), P70(Linux), P72(GPU)는 독립적으로 진행할 수 �
         - [x] P75-05-b2b2. SwingWebPanel·WebGLPageTest와 데스크톱 설정·창에서 두 x64 환경의 GPU 사용·거부·실기 화소, 영상 및 네 모듈 조합을 재검증한다.
         - [x] P75-05-b2b3. desktopapp 배포 스크립트의 기본·선택 결과 및 예제와 브리지 제거 후 실행을 확인하고, tools/sourcecheck와 git diff 검사 후 docs/progress에 기록한다.
 
+### P76. 라이브러리 클래스의 상속 범위 검토
+
+선행 조건: 각 대상의 기존 구현. P69~P75의 실기 검증과 독립적으로 진행한다. `desktopapp` 전체를 제외하고 Java 클래스 선언의 `final`만 검토한다. 생성자 접근 범위와 메서드·필드·상수·지역 변수·매개변수의 수식어는 유지한다.
+
+- [x] P76-01. 공개 생성자가 있고 하위 클래스에서 기본 구현의 일부를 재사용할 수 있는 23개 클래스의 상속을 허용한다. 호출자가 하위 클래스의 인스턴스를 직접 만들거나 기존 인터페이스로 전달한다. 입력은 기존 `public final class` 선언, 기대 결과는 같은 이름과 접근 범위의 `public class`이다. 표의 각 클래스명에 해당하는 모듈의 `src/main/java` 파일에서 선언만 바꾸고 JDK 6 컴파일과 선언 비교로 확인한다.
+
+| 기능 | 모듈과 클래스 | 재정의할 수 있는 동작 |
+| --- | --- | --- |
+| 페이지 로딩 | browser의 `DefaultPageLoader`, `ParsingPageLoader` | `PageLoader`로 전달해 원문을 처리하거나 파싱 전후의 동작을 추가한다. 기본 문서 처리와 취소 정리는 `super.load`에 맡긴다. |
+| DOM과 CSS | browser의 `HtmlMarkupSupport`, `CssSelectorEngine`, `SimpleElementState`, `HtmlPresentationalHints` | 문서의 마크업 처리, 선택자 조회, 요소 상태 판정과 HTML 속성 스타일을 각각 바꾼다. |
+| 배치와 그리기 | browser의 `CssStyleSource`, `ImageReplacedResolver` | 스타일 조회와 대체 콘텐츠 결정을 바꿔 렌더러에 전달한다. |
+| 스크립트와 소리 | engine의 `JsScriptEngineFactory`, browser의 `JavaSoundOutputFactory`, `SystemOutputFactory` | 스크립트 엔진 팩토리의 메타데이터와 미디어·Web Audio의 출력 생성을 재정의한다. |
+| 이미지 | browser의 `BmpDecoder`, `GifDecoder`, `JpegDecoder`, `PngDecoder`와 image의 `IcoDecoder`, `AvifDecoder`, `JpegXlDecoder`, `JpegXrDecoder`, `SvgDecoder`, `WebpDecoder` | 형식 판별과 디코딩을 선택적으로 재사용한다. `ImageDecoders.register`는 기존 등록 순서를 따르므로 같은 형식의 기본 구현이 먼저 선택될 수 있다. |
+| 비디오와 PDF | video의 `WebmVideoProvider`, pdf의 `SwingPdfProvider` | 지원 형식 판정, 트랙 열기 또는 문서 열기를 제공자별로 재정의한다. PDF 글꼴 파일을 지정하면 기본 구현은 새 기본 제공자를 반환한다. |
+
+- [x] P76-02. 나머지 클래스는 이번 변경에서 `final`을 유지한다. 입력은 값 객체·수명 관리·내부 구현과 교체 경로가 없는 클래스다. 아래 근거를 확인하고 P76-01 목록 밖의 선언 변경이 0건이면 완료한다.
+  - `StorageEntry`의 동등성·해시, `PageSnapshot`의 생성 경로, `FetchLimits`의 일관된 제한값처럼 호출자가 의존하는 값과 상태를 보호한다. 세션, 취소, 스레드, 캐시, 자원 소유권, DOM 트리와 JS 실행 상태, 보안 정책, 암호·TLS, 네이티브 자원은 기존 인터페이스와 보호 메서드로 확장한다.
+  - `NetworkPageLoader`는 `ParsingPageLoader.loadSource`에서 패키지 전용 4인자 경로를 사용하므로 공개 `load(request)` 재정의로는 기본 경로를 바꿀 수 없다. 최상위 문서에는 `ParsingPageLoader.load`를 재정의하거나 `PageLoader`를 구현한다. 프레임 원문 로딩은 별도 경로다.
+  - 비공개 생성자·정적 전용 클래스, 패키지 내부 구현, 중첩·지역 클래스, 예제·도구·시험 전용 클래스는 외부 상속 용도가 없어 유지한다. 새 후보는 호출자가 하위 객체를 전달하는 위치와 실제로 호출되는 메서드를 확인한 뒤 추가한다.
+- [x] P76-03. `ParsingPageLoaderTest`에서 하위 로더를 세션에 전달하고 일반 텍스트를 HTML 제목으로 감싸서 원문 단계와 파싱 단계의 재정의, 기본 DOM 제목과 세션 제목의 차이를 함께 확인한다. JRE 6에서 관련 모듈 회귀 시험과 `git diff --cached --check`를 통과하면 완료한다.
+- [x] P76-04. P76-01~03의 선언 목록, 검증 결과와 미확인 범위를 `docs/PROGRESS.md`에 기록하고 완료한다.
+- [x] P76-05. 23개 클래스의 선언 변경과 로더 시험을 포함해 JDK 6으로 루트 전체 `mvn -B -o install`과 별도 `nativebridge`의 `mvn -B -o verify`를 실행한다. 두 빌드가 성공하고 회귀 시험 실패와 WebAssembly WPT 예상 밖 실패가 0건이면 건너뛴 항목과 추가 검증 결과를 `docs/PROGRESS.md`에 기록하고 커밋한다.
+
 ## 중간 실행 목표와 다음 작업 선택
 
 | 실행 목표 | 필요한 단계 | 확인해야 하는 동작 | 완료 판정의 범위 |

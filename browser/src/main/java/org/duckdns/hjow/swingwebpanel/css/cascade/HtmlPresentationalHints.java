@@ -35,7 +35,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.svg.SvgLength;
  * <code>type</code>, <code>hr</code> 의 <code>align</code>, <code>size</code>, <code>width</code>, <code>noshade</code>, 프레임의 <code>frameborder</code>. 색은 이전 색
  * 파싱 규칙을 따른다. <code>body</code>의 링크 색은 리졸버의 동적 상태 문맥을 통해 일치하는 링크에 적용한다.
  */
-public final class HtmlPresentationalHints implements StatefulPresentationalHints {
+public class HtmlPresentationalHints implements StatefulPresentationalHints {
 
     /** Unvisited-link selector; HTML5 2014 rendering section 10.3.2. / HTML5 2014 렌더링 10.3.2의 미방문 링크 선택자. */
     private static final SelectorList LINK = stateSelector(":link");

@@ -11,7 +11,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.color.IccLookupProfile;
 
 /** Decodes grayscale, YUV, YUVK and multicomponent tagged JPEG XR images.
  * 회색, YUV, YUVK 및 다성분 태그 기반 JPEG XR 영상을 복호한다. */
-public final class JpegXrDecoder implements ImageDecoder {
+public class JpegXrDecoder implements ImageDecoder {
     /** Prefix of the TIFF-ordered UUIDs for common JPEG XR pixel formats. / 일반 JPEG XR 픽셀 형식 UUID의 TIFF 순서 접두부. */
     private static final byte[] PIXEL_FORMAT_PREFIX = { 0x24, (byte) 0xC3, (byte) 0xDD, 0x6F, 0x03, 0x4E, (byte) 0xFE, 0x4B,
             (byte) 0xB1, (byte) 0x85, 0x3D, 0x77, 0x76, (byte) 0x8D, (byte) 0xC9 };

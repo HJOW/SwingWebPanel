@@ -9,7 +9,7 @@ import java.io.IOException;
  * 기본 {@link OutputFactory}: Java Sound 의 기본 믹서에 {@link JavaSoundOutput} 을 연다. 소리 장치가 없는 컴퓨터에서는 {@link IOException} 으로
  * 실패하며, 드라이버는 그때 {@link NullOutput} 으로 재생한다(실행을 거부하지 않는다).
  */
-public final class SystemOutputFactory implements OutputFactory {
+public class SystemOutputFactory implements OutputFactory {
 
     /**
      * Creates the factory.

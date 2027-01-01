@@ -23,7 +23,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.FragmentImageDecoder;
  * 압축 <code>svgz</code> 도 받는다), {@link SvgImage} 로 해석해 문서의 자연 크기로 Java2D 로 래스터화한다. 결과는 애니메이션 없는 프레임 하나이다.
  * 같은 문서를 선명도를 잃지 않고 다른 크기로 그리려면 {@link SvgImage#parse} 를 직접 쓴다. 외부 자원은 읽지 않고 스크립트는 실행하지 않는다.
  */
-public final class SvgDecoder implements FragmentImageDecoder {
+public class SvgDecoder implements FragmentImageDecoder {
 
     /**
      * Creates the decoder (the registry needs a public constructor without arguments).

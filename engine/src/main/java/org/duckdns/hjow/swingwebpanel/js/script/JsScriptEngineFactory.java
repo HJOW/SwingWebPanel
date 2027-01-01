@@ -37,7 +37,7 @@ import javax.script.ScriptEngineFactory;
  * <code>getEngineByName("javascript")</code> 가 어느 엔진을 돌려주는지는 Java 런타임의 검색 순서에 달려 있다. 이 엔진은 Rhino, Nashorn 등 다른 엔진에 위임하지
  * 않는다.
  */
-public final class JsScriptEngineFactory implements ScriptEngineFactory {
+public class JsScriptEngineFactory implements ScriptEngineFactory {
 
     /**
      * The name of the system property that adds the common names, extension and MIME types.

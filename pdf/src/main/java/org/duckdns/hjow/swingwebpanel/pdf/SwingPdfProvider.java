@@ -11,7 +11,7 @@ import org.duckdns.hjow.swingwebpanel.media.audio.ByteSourceException;
 import org.duckdns.hjow.swingwebpanel.media.audio.MediaData;
 
 /** Exposes the optional PDF engine through the browser's service boundary. / 브라우저 서비스 경계에 선택 PDF 엔진을 제공한다. */
-public final class SwingPdfProvider implements PdfProvider.FontFiles {
+public class SwingPdfProvider implements PdfProvider.FontFiles {
     /** Fallback fonts supplied for this provider's documents. / 이 공급자의 문서에 제공한 대체 글꼴. */
     private final PdfFallbackFonts fallbackFonts;
 

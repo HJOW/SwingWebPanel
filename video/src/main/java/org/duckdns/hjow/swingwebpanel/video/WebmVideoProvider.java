@@ -20,7 +20,7 @@ import org.duckdns.hjow.swingwebpanel.media.playback.VideoSource;
 import org.duckdns.hjow.swingwebpanel.video.vp8.Vp8KeyFrameEncoder;
 
 /** Entry point loaded by the browser when video playback is enabled. / 영상 재생 활성화 시 브라우저가 로드하는 진입점. */
-public final class WebmVideoProvider implements LiveVideoEncoder, TrackPlayback.VideoTracks {
+public class WebmVideoProvider implements LiveVideoEncoder, TrackPlayback.VideoTracks {
 
     /** Creates the provider using the shared pure Java decoders. / 공용 순수 Java 복호기를 사용하는 공급자를 만든다. */
     public WebmVideoProvider() {

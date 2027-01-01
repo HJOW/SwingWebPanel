@@ -33,7 +33,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
  * 데이터가 모자라면 CORRUPT 이며 <code>IEND</code> 가 없는 것은 허용한다. 팔레트 밖의 인덱스는 불투명 검정이다. APNG 부분이 일관되지 않으면(잘못된
  * 순서 번호, 캔버스 밖 프레임, 손상된 프레임 데이터) 기본 이미지를 정지 이미지로 반환한다. 10 ms 이하의 프레임 지연은 브라우저처럼 100 ms 로 바꾼다.
  */
-public final class PngDecoder implements ImageDecoder {
+public class PngDecoder implements ImageDecoder {
     /** Optional APNG chunk and canvas processing. / 선택 APNG 청크 및 캔버스 처리. */
     private static final PngAnimation ANIMATION = OptionalMedia.load(
             "org.duckdns.hjow.swingwebpanel.media.image.ApngAnimation", PngAnimation.class);

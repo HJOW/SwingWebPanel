@@ -26,7 +26,7 @@ import org.duckdns.hjow.swingwebpanel.media.MediaException;
  * 픽셀 전에 종료 코드)은 디코딩된 픽셀을 유지한다. 프레임 중간에서 끝난 파일은 그 프레임을 버리고 완전한 프레임만 유지한다(하나도 없으면 CORRUPT).
  * 트레일러가 없는 것은 허용한다.
  */
-public final class GifDecoder implements ImageDecoder {
+public class GifDecoder implements ImageDecoder {
 
     /**
      * Replacement delay for frames whose delay is 10 ms or less.

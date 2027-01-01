@@ -20,7 +20,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.DecodedImage;
  * 읽은 <code>img</code> 및 <code>object</code> 이미지의 자연 크기를 {@link ImageSource} 에서 읽어 레이아웃에 알려 준다. 읽지 않은 이미지는 콘텐츠를 주지 않으므로 레이아웃이
  * <code>width</code>/<code>height</code> 속성과 기본값을 쓴다(계획 P09-02, P18-05).
  */
-public final class ImageReplacedResolver implements ReplacedResolver, ReplacedFallback, ShapeImageSource, org.duckdns.hjow.swingwebpanel.layout.MarkerImageSource {
+public class ImageReplacedResolver implements ReplacedResolver, ReplacedFallback, ShapeImageSource, org.duckdns.hjow.swingwebpanel.layout.MarkerImageSource {
 
     /**
      * The image states.

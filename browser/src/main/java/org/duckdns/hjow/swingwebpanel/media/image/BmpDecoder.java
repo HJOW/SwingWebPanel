@@ -29,7 +29,7 @@ import org.duckdns.hjow.swingwebpanel.media.image.color.ColorProfile;
  * 프로파일(<code>PROFILE_EMBEDDED</code>). sRGB, Windows 색 공간, 연결된 프로파일(파일 이름), 지원하지 않는 모든 프로파일은 샘플을 sRGB 로
  * 남긴다. ICO/CUR 안의 비트맵은 바꾸지 않는다.
  */
-public final class BmpDecoder implements ImageDecoder {
+public class BmpDecoder implements ImageDecoder {
 
     /**
      * Compression value: no compression.

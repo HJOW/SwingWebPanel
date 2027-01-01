@@ -36,6 +36,43 @@ public class ParsingPageLoaderTest {
     }
 
     /**
+     * Checks that a session uses both loader overrides and the default HTML parser.
+     * 세션이 두 로더의 재정의와 기본 HTML 파서를 함께 사용하는지 확인한다.
+     */
+    public void testSessionUsesLoaderOverrides() {
+        PageLoader source = new DefaultPageLoader() {
+            /** Wraps the supplied text in a title before parsing. / 파싱 전에 입력 텍스트를 제목으로 감싼다.
+             * @param request text navigation / 텍스트 이동
+             * @return HTML source / HTML 원문 */
+            public PageSnapshot load(NavigationRequest request) {
+                PageSnapshot text = super.load(request);
+                return PageSnapshot.text("<title>" + text.getContent() + "</title>", "text/html");
+            }
+        };
+        PageLoader parser = new ParsingPageLoader(source) {
+            /** Prefixes the parsed title. / 파싱한 제목에 접두사를 붙인다.
+             * @param request text navigation / 텍스트 이동
+             * @return page with the custom title / 사용자 지정 제목이 있는 페이지
+             * @throws Exception if loading fails / 로딩 실패 시 */
+            public PageSnapshot load(NavigationRequest request) throws Exception {
+                PageSnapshot page = super.load(request);
+                return page.withTitle("Host: " + page.getTitle());
+            }
+        };
+        BrowserSession session = new BrowserSession(parser, null);
+        try {
+            session.setContent("A &amp; B", "text/plain");
+            TestSupport.settle(session);
+            Check.equal("Host: A & B", session.getTitle(), "the host receives the parsed title");
+            Element title = docOf(session.getSnapshot()).querySelector("title");
+            Check.notNull(title, "the source loader supplied the title element");
+            Check.equal("A & B", title.getTextContent(), "the DOM keeps its own title");
+        } finally {
+            session.dispose();
+        }
+    }
+
+    /**
      * P07: an HTML page gets a DOM tree with the services installed; the source text and the title are right.
      * <p>
      * P07: HTML 페이지는 서비스가 설치된 DOM 트리를 받고 원문과 제목이 올바르다.

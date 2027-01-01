@@ -17,7 +17,7 @@ import org.duckdns.hjow.swingwebpanel.media.MediaException;
  * 비트맵({@link BmpDecoder} 가 디코딩. 알파가 있는 32비트 비트맵은 마스크를 무시)이다. {@link #decode} 는 가장 큰 이미지(같으면 앞선 항목)를 반환하고
  * {@link #decodeAll} 은 모두 반환한다. 이미지를 디코딩할 수 없는 디렉터리 항목은 건너뛰며 하나도 디코딩하지 못하면 CORRUPT 이다.
  */
-public final class IcoDecoder implements ImageDecoder {
+public class IcoDecoder implements ImageDecoder {
 
     /**
      * Creates a decoder.

@@ -23,7 +23,7 @@ import org.duckdns.hjow.swingwebpanel.dom.SelectorEngine;
  * <code>querySelectorAll</code> 이 반환하는 목록은 고정된 스냅샷이다. 네임스페이스 맵이 없으므로 네임스페이스 접두사가 있는 선택자는 여기서 올바르지 않다.
  * 의사 요소는 요소와 일치하지 않는다. {@link #install(Document)} 로 설치한다.
  */
-public final class CssSelectorEngine implements SelectorEngine {
+public class CssSelectorEngine implements SelectorEngine {
 
     /** Number of parsed selector lists kept in the cache. / 캐시에 보관하는 파싱된 선택자 목록의 수. */
     public static final int CACHE_SIZE = 256;

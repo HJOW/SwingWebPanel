@@ -17,7 +17,7 @@ import org.duckdns.hjow.swingwebpanel.net.SchemePolicy;
  * 아직 구현되지 않았다고 분명히 표시한 오류 페이지를 주며(거짓 성공 금지), 금지된 스킴의 주소에는 연결 없이 "지원하지 않는 주소"
  * 오류 페이지를 준다(API 계약 5.2).
  */
-public final class DefaultPageLoader implements PageLoader {
+public class DefaultPageLoader implements PageLoader {
 
     /**
      * HTTP status shown for addresses whose scheme is not allowed.
